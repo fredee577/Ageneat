@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="_图层_1" data-name="图层_1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 50 50">
+  <!-- Generator: Adobe Illustrator 29.0.1, SVG Export Plug-In . SVG Version: 2.1.0 Build 192)  -->
+  <defs>
+    <style>
+      .st0 {
+        fill-rule: evenodd;
+      }
+
+      .st0, .st1 {
+        fill: #fff;
+      }
+
+      .st2 {
+        fill: #0f0f0f;
+      }
+    </style>
+  </defs>
+  <rect class="st2" x=".2" y=".2" width="49.6" height="49.6" rx="10.06" ry="10.06"/>
+  <g>
+    <path class="st0" d="M10.68,9.91h22.63v15.09h-7.54v7.54h-7.54v7.54h-7.54V9.91ZM18.22,17.46v7.54h7.54v-7.54h-7.54Z"/>
+    <path class="st1" d="M33.31,25h7.54v15.09h-7.54v-15.09Z"/>
+  </g>
+</svg>

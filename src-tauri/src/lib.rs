@@ -1,0 +1,20 @@
+mod commands;
+mod error;
+mod models;
+mod platform;
+
+pub fn run() {
+    let mut context = tauri::generate_context!();
+    context.set_default_window_icon(Some(tauri::include_image!("icons/128x128.png")));
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            commands::scan::discover_agents,
+            commands::scan::scan_user_resources,
+            commands::local_file::reveal_local_file,
+            commands::local_file::open_local_file
+        ])
+        .run(context)
+        .expect("启动 Ageneat 应用失败");
+}

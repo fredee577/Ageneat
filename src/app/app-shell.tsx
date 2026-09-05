@@ -1,0 +1,355 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LogicalSize } from '@tauri-apps/api/dpi'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { findInstalledAgents, type DiscoveredAgent } from '../application/find-installed-agents'
+import { revealLocalFile } from '../application/local-file-actions'
+import { scanUserResourceStage } from '../application/resource-scan'
+import type { AppError } from '../contracts/app-error'
+import type { ScanReport } from '../contracts/scan-result'
+import type { ScanResourceKind } from '../contracts/scan-result'
+import { createAdapterRegistry } from './adapter-registry'
+import { TauriNativeGateway } from './tauri-client'
+import { agentDefinitions } from '../domain/agent'
+import { ScanReportView } from '../ui/features/resource-scan/scan-report'
+
+type DiscoveryState =
+  | { kind: 'finding' }
+  | { kind: 'ready'; agents: DiscoveredAgent[] }
+  | { kind: 'error'; error: AppError }
+
+type ScanState =
+  | { kind: 'idle' }
+  | { kind: 'preparing' }
+  | { kind: 'scanning'; activeKind: ScanResourceKind; report?: ScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'ready'; report: ScanReport }
+  | { kind: 'error'; error: AppError }
+
+const defaultWindowSize = { height: 800, width: 1024 }
+
+function isTauriWindow(): boolean {
+  return '__TAURI_INTERNALS__' in window
+}
+
+const agentTranslationKeys = {
+  claudeCli: { name: 'initialization.agents.claudeCli', icon: '/asset/icon/claude.svg' },
+  codexCli: { name: 'initialization.agents.codexCli', icon: '/asset/icon/openai.svg' },
+  piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/icon/pi.svg' },
+  hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/icon/hermes.png' },
+} as const
+
+const supportedAgents = agentDefinitions.filter((agent) => agent.supportStatus === 'supported')
+
+export function AppShell() {
+  const { t } = useTranslation()
+  const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
+  const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
+  const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
+  const scanRunId = useRef(0)
+  const windowSize = useWindowSize()
+  const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
+
+  useEffect(() => {
+    let active = true
+
+    void findInstalledAgents(nativeGateway, adapterRegistry).then((result) => {
+      if (!active) return
+      setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [adapterRegistry, nativeGateway])
+
+  const installedAgents = discoveryState.kind === 'ready'
+    ? discoveryState.agents.filter((agent) => agent.installed)
+    : []
+  const isFinding = discoveryState.kind === 'finding'
+  const canStartScan = discoveryState.kind === 'ready' && discoveryState.agents.some((agent) => agent.agentId === 'claudeCli' && agent.installed)
+  const scanReportState = scanState.kind === 'idle' || scanState.kind === 'error' ? null : scanState
+
+  const startScan = async () => {
+    const currentScanRunId = scanRunId.current + 1
+    scanRunId.current = currentScanRunId
+    setScanState({ kind: 'preparing' })
+    await waitForNextPaint()
+    await waitFor(3_000)
+    if (scanRunId.current !== currentScanRunId) return
+
+    const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
+    let report: ScanReport | undefined
+    const visibleKinds: ScanResourceKind[] = []
+
+    for (let index = 0; index < kinds.length; index += 1) {
+      if (scanRunId.current !== currentScanRunId) return
+      const activeKind = kinds[index]
+      setScanState({ activeKind, kind: 'scanning', report, visibleKinds: [...visibleKinds] })
+      await waitForNextPaint()
+      if (scanRunId.current !== currentScanRunId) return
+
+      const result = await scanUserResourceStage('claudeCli', activeKind, adapterRegistry, nativeGateway)
+      if (scanRunId.current !== currentScanRunId) return
+      if (!result.ok) {
+        setScanState({ kind: 'error', error: result.error })
+        return
+      }
+
+      report = mergeScanReports(report, result.value)
+      visibleKinds.push(activeKind)
+      setScanState({
+        activeKind,
+        kind: 'revealing',
+        report,
+        visibleKinds: [...visibleKinds],
+      })
+      await waitFor(500)
+    }
+    if (scanRunId.current !== currentScanRunId) return
+    setScanState({ kind: 'ready', report: report ?? emptyScanReport() })
+  }
+
+  const returnToAgents = () => {
+    scanRunId.current += 1
+    setScanState({ kind: 'idle' })
+  }
+
+  const resetWindowSize = async () => {
+    if (!isTauriWindow()) return
+    await getCurrentWindow().setSize(new LogicalSize(defaultWindowSize.width, defaultWindowSize.height))
+  }
+
+  return (
+    <div className="initialization-shell">
+      <button
+        aria-label={t('debug.resetWindowSize')}
+        className="window-size-debug"
+        onClick={() => void resetWindowSize()}
+        type="button"
+      >
+        {t('debug.windowSize', { height: windowSize.height, width: windowSize.width })}
+      </button>
+      <header className="initialization-header">
+        <a
+          aria-label={t('app.brandLabel')}
+          className="initialization-brand"
+          href="#agents"
+          onClick={(event) => {
+            event.preventDefault()
+            returnToAgents()
+          }}
+        >
+          <img alt={t('app.brandAlt')} src="/asset/logo.png" />
+        </a>
+        <div className="initialization-status" role="status">{t('initialization.headerStatus')}</div>
+      </header>
+
+      <main className="initialization-layout" id="agents">
+        <aside aria-label={t('initialization.stepsLabel')} className="initialization-steps">
+          <div className="initialization-step-list">
+            <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? t('initialization.finding') : t('initialization.done')} />
+            <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'scanning' || scanState.kind === 'revealing' ? t('initialization.finding') : scanState.kind === 'ready' ? t('initialization.done') : undefined} />
+            <Step label={t('initialization.steps.organize')} number={3} />
+            <Step label={t('initialization.steps.newInstruction')} number={4} />
+            <Step label={t('initialization.steps.done')} number={5} />
+          </div>
+          {isScopeTipsVisible && <ScopeTips onClose={() => setScopeTipsVisible(false)} />}
+        </aside>
+
+        <section aria-live="polite" className="agent-discovery-panel">
+          {scanReportState && (
+            <ScanReportView
+              activeKind={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing' ? scanReportState.activeKind : undefined}
+              report={scanReportState.kind === 'preparing' ? undefined : scanReportState.report}
+              scanning={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing'}
+              onRevealLocalFile={(path) => revealLocalFile({ boundary: 'userScan', path }, nativeGateway)}
+              visibleKinds={scanReportState.kind === 'preparing' ? [] : scanReportState.kind === 'ready' ? undefined : scanReportState.visibleKinds}
+            />
+          )}
+          {scanState.kind === 'error' && <DiscoveryError code={scanState.error.code} />}
+          {scanState.kind === 'idle' && isFinding && <FindingState />}
+          {scanState.kind === 'idle' && discoveryState.kind === 'error' && <DiscoveryError code={discoveryState.error.code} />}
+          {scanState.kind === 'idle' && discoveryState.kind === 'ready' && <InstalledAgents agents={installedAgents} canStartScan={canStartScan} onStartScan={() => void startScan()} />}
+        </section>
+      </main>
+    </div>
+  )
+}
+
+function mergeScanReports(current: ScanReport | undefined, next: ScanReport): ScanReport {
+  return {
+    agentId: next.agentId,
+    resources: [...(current?.resources ?? []), ...next.resources],
+    skippedPaths: [...new Set([...(current?.skippedPaths ?? []), ...next.skippedPaths])],
+  }
+}
+
+function emptyScanReport(): ScanReport {
+  return { agentId: 'claudeCli', resources: [], skippedPaths: [] }
+}
+
+function waitFor(milliseconds: number) {
+  return new Promise<void>((resolve) => window.setTimeout(resolve, milliseconds))
+}
+
+function waitForNextPaint() {
+  return new Promise<void>((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve())
+    })
+  })
+}
+
+function ScopeTips({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
+
+  return (
+    <section aria-labelledby="scope-tips-title" className="scope-tips">
+      <div className="scope-tips-heading">
+        <h2 id="scope-tips-title">{t('initialization.scopeTips.title')}</h2>
+        <button aria-label={t('initialization.scopeTips.close')} className="scope-tips-close" onClick={onClose} type="button">×</button>
+      </div>
+      <div className="scope-tip-group">
+        <h3>{t('initialization.scopeTips.user.title')}</h3>
+        <p>{t('initialization.scopeTips.user.description')}</p>
+        <p>{t('initialization.scopeTips.user.advice')}</p>
+      </div>
+      <div className="scope-tip-group">
+        <h3>{t('initialization.scopeTips.project.title')}</h3>
+        <p>{t('initialization.scopeTips.project.description')}</p>
+        <p>{t('initialization.scopeTips.project.advice')}</p>
+      </div>
+    </section>
+  )
+}
+
+function useWindowSize() {
+  const [windowSize, setWindowSize] = useState(() => ({ height: window.innerHeight, width: window.innerWidth }))
+
+  useEffect(() => {
+    if (!isTauriWindow()) {
+      const updateBrowserWindowSize = () => setWindowSize({ height: window.innerHeight, width: window.innerWidth })
+
+      window.addEventListener('resize', updateBrowserWindowSize)
+      return () => window.removeEventListener('resize', updateBrowserWindowSize)
+    }
+
+    let active = true
+    let unlisten: (() => void) | undefined
+    const appWindow = getCurrentWindow()
+
+    const updateNativeWindowSize = async () => {
+      const [physicalSize, scaleFactor] = await Promise.all([appWindow.outerSize(), appWindow.scaleFactor()])
+      const logicalSize = physicalSize.toLogical(scaleFactor)
+
+      if (active) setWindowSize({ height: logicalSize.height, width: logicalSize.width })
+    }
+
+    void updateNativeWindowSize()
+    void appWindow.onResized(() => void updateNativeWindowSize()).then((dispose) => {
+      if (active) unlisten = dispose
+      else dispose()
+    })
+
+    return () => {
+      active = false
+      unlisten?.()
+    }
+  }, [])
+
+  return windowSize
+}
+
+function Step({ active = false, completed = false, label, number, status }: { active?: boolean; completed?: boolean; label: string; number: number; status?: string }) {
+  const { t } = useTranslation()
+
+  return (
+    <div className={`initialization-step${active ? ' is-active' : ''}`}>
+      <span className="step-label">{label}</span>
+      <span className="step-number">{t('initialization.stepNumber', { number })}</span>
+      {status && <span className="step-status">{completed && <span aria-hidden="true">✓</span>}{status}</span>}
+    </div>
+  )
+}
+
+function FindingState() {
+  const { t } = useTranslation()
+  return (
+    <div className="discovery-content finding-content">
+      <h1>{t('initialization.finding')}</h1>
+      <div className="agent-card-list is-placeholder" aria-hidden="true">
+        {[0, 1, 2, 3].map((index) => <div className="agent-card placeholder-card" key={index} />)}
+      </div>
+      <FooterMark />
+    </div>
+  )
+}
+
+function DiscoveryError({ code }: { code: AppError['code'] }) {
+  const { t } = useTranslation()
+  return (
+    <div className="discovery-content error-content">
+      <h1>{t('initialization.errorTitle')}</h1>
+      <p>{t(`errors.${code}`)}</p>
+      <p className="error-code">{t('initialization.errorCode', { code })}</p>
+    </div>
+  )
+}
+
+function InstalledAgents({ agents, canStartScan, onStartScan }: { agents: DiscoveredAgent[]; canStartScan: boolean; onStartScan: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="discovery-content installed-content">
+      <h1>{t('initialization.installedTitle')}</h1>
+      {agents.length > 0 ? (
+        <div className="agent-card-list">
+          {agents.map((agent) => {
+            const translation = agentTranslationKeys[agent.agentId]
+            return (
+              <article className="agent-card" key={agent.agentId}>
+                <div className="agent-icon-wrap">
+                  <img alt="" className="agent-icon" src={translation.icon} />
+                  <span aria-label={t('initialization.installed')} className="installed-check">✓</span>
+                </div>
+                <h2>{t(translation.name)}</h2>
+              </article>
+            )
+          })}
+        </div>
+      ) : (
+        <p className="empty-agent-state">{t('initialization.noAgents')}</p>
+      )}
+      <button className="start-scan-button" disabled={!canStartScan} onClick={onStartScan} type="button">{t('initialization.startScan')}</button>
+      <FooterMark />
+    </div>
+  )
+}
+
+function FooterMark() {
+  const { t } = useTranslation()
+  return (
+    <div className="support-mark">
+      <div className="support-logo-list">
+        {supportedAgents.map((agent) => {
+          const translation = agentTranslationKeys[agent.id]
+          const agentName = t(translation.name)
+
+          return (
+            <span
+              aria-label={agentName}
+              className="support-agent-logo"
+              data-tooltip={agentName}
+              key={agent.id}
+              role="img"
+            >
+              <img alt="" src={translation.icon} />
+            </span>
+          )
+        })}
+      </div>
+      <span>{t('initialization.supportAgent')}</span>
+    </div>
+  )
+}

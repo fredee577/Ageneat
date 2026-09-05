@@ -1,0 +1,58 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDiscoveryTarget {
+    pub agent_id: String,
+    pub command_names: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDiscoveryRequest {
+    pub agents: Vec<AgentDiscoveryTarget>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SupportedPlatform {
+    Macos,
+    Windows,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentInstallation {
+    pub agent_id: String,
+    pub executable_path: Option<String>,
+    pub installed: bool,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentDiscoveryResult {
+    pub agents: Vec<AgentInstallation>,
+    pub platform: SupportedPlatform,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeScanRequest {
+    pub relative_paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeScannedFile {
+    pub content: Option<String>,
+    pub resolved_path: String,
+    pub size_bytes: u64,
+    pub source_path: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeScanResult {
+    pub files: Vec<NativeScannedFile>,
+    pub skipped_paths: Vec<String>,
+}

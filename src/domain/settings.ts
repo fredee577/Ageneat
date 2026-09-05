@@ -1,0 +1,15 @@
+export const supportedLocales = ['en-US'] as const
+
+export type Locale = (typeof supportedLocales)[number]
+
+export type Theme = 'light'
+
+export interface AppSettings {
+  locale: Locale
+  theme: Theme
+}
+
+export const defaultSettings: AppSettings = {
+  locale: 'en-US',
+  theme: 'light',
+}

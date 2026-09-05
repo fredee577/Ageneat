@@ -1,0 +1,39 @@
+use crate::error::AppError;
+use crate::models::scan_result::{
+    AgentDiscoveryRequest, AgentDiscoveryResult, AgentInstallation, NativeScanRequest,
+    NativeScanResult,
+};
+use crate::platform::{scan_user_files, PlatformCommandResolver};
+
+#[tauri::command]
+pub fn discover_agents(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryResult, AppError> {
+    let resolver = PlatformCommandResolver::from_current_environment()?;
+    let agents = request
+        .agents
+        .into_iter()
+        .map(|target| {
+            let executable_path = resolver
+                .find_executable(&target.command_names)?
+                .map(|path| path.to_string_lossy().into_owned());
+
+            Ok(AgentInstallation {
+                agent_id: target.agent_id,
+                installed: executable_path.is_some(),
+                executable_path,
+            })
+        })
+        .collect::<Result<Vec<_>, AppError>>()?;
+
+    Ok(AgentDiscoveryResult {
+        agents,
+        platform: resolver.platform(),
+    })
+}
+
+#[tauri::command]
+pub async fn scan_user_resources(request: NativeScanRequest) -> Result<NativeScanResult, AppError> {
+    let relative_paths = request.relative_paths;
+    tauri::async_runtime::spawn_blocking(move || scan_user_files(&relative_paths))
+        .await
+        .map_err(|_| AppError::scan_failed())?
+}
