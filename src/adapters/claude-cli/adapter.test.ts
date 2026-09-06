@@ -55,6 +55,7 @@ describe('ClaudeCliAdapter', () => {
           name: 'catalog-only', description: 'Must not be scanned', version: '1.0',
         })),
       ],
+      claudeRootAvailable: true,
       skippedPaths: [],
     }
     const report = {
@@ -66,6 +67,7 @@ describe('ClaudeCliAdapter', () => {
     expect(adapter.createUserScanRequest('skill').relativePaths).toEqual(['.claude/skills'])
     expect(adapter.createFollowUpUserScanRequest('plugin', {
       files: scanResult.files.filter((item) => item.sourcePath.endsWith('settings.json') || item.sourcePath.endsWith('installed_plugins.json')),
+      claudeRootAvailable: true,
       skippedPaths: [],
     })).toEqual({ relativePaths: ['.claude/plugins/cache/marketplace/superpowers/1.0'] })
 
@@ -81,28 +83,56 @@ describe('ClaudeCliAdapter', () => {
     expect(report.resources.filter((resource) => resource.kind === 'plugin')).toHaveLength(1)
   })
 
-  it('resolves Claude-specific @ imports relative to the containing file', () => {
+  it('仅索引主 CLAUDE.md 的一级 @ 引用，并允许精确读取根目录外文件', () => {
     const adapter = new ClaudeCliAdapter()
     const files = [
       file('/Users/example/.claude/CLAUDE.md', '@additional.md\n@/tmp/outside.md'),
       file('/Users/example/.claude/rules/style.md', '# Style rules'),
       file('/Users/example/.claude/additional.md', '@nested.md'),
+      file('/tmp/outside.md', '# Outside instruction'),
       file('/Users/example/.claude/nested.md', '# Nested instruction'),
     ]
 
-    expect(adapter.createFollowUpUserScanRequest('instruction', { files: [files[0]], skippedPaths: [] })).toEqual({
-      relativePaths: ['.claude/additional.md'],
+    expect(adapter.createFollowUpUserScanRequest('instruction', { claudeRootAvailable: true, files: [files[0]], skippedPaths: [] })).toEqual({
+      exactFilePaths: ['/Users/example/.claude/additional.md', '/tmp/outside.md'],
+      relativePaths: [],
     })
 
-    const report = adapter.interpretUserScan('instruction', { files, skippedPaths: [] })
-    expect(report.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'style.md', 'additional.md', 'nested.md'])
+    const report = adapter.interpretUserScan('instruction', { claudeRootAvailable: true, files, skippedPaths: [] })
+    expect(report.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'style.md', 'additional.md', 'outside.md'])
     expect(report.resources
       .filter((resource) => resource.kind === 'instruction')
       .map((resource) => resource.type))
       .toEqual(['main', 'rule', 'included', 'included'])
+    expect(report.resources
+      .filter((resource) => resource.kind === 'instruction')
+      .map((resource) => resource.importOrigin))
+      .toEqual([null, null, 'claudeMdReference', 'claudeMdReference'])
   })
 
-  it('loads at most five recursive Claude instruction imports', () => {
+  it('不会扫描 @ 目标目录，且仍拒绝 Claude 插件目录外的安装路径', () => {
+    const adapter = new ClaudeCliAdapter()
+    const instruction = file('/Users/example/.claude/CLAUDE.md', '@~/Documents')
+    const pluginConfigFiles = [
+      file('/Users/example/.claude/settings.json', '{}'),
+      file('/Users/example/.claude/plugins/installed_plugins.json', JSON.stringify({
+        plugins: {
+          'unsafe@marketplace': [{
+            scope: 'user',
+            installPath: '/Users/example/Documents/unsafe-plugin',
+          }],
+        },
+      })),
+    ]
+
+    expect(adapter.createFollowUpUserScanRequest('instruction', { claudeRootAvailable: true, files: [instruction], skippedPaths: [] })).toEqual({
+      exactFilePaths: ['/Users/example/Documents'],
+      relativePaths: [],
+    })
+    expect(adapter.createFollowUpUserScanRequest('plugin', { claudeRootAvailable: true, files: pluginConfigFiles, skippedPaths: [] })).toBeNull()
+  })
+
+  it('不递归解析被引用文件中的 @', () => {
     const adapter = new ClaudeCliAdapter()
     const files = [file('/Users/example/.claude/CLAUDE.md', '@import-1.md')]
     for (let depth = 1; depth <= 6; depth += 1) {
@@ -112,14 +142,10 @@ describe('ClaudeCliAdapter', () => {
       ))
     }
 
-    const report = adapter.interpretUserScan('instruction', { files, skippedPaths: [] })
+    const report = adapter.interpretUserScan('instruction', { claudeRootAvailable: true, files, skippedPaths: [] })
     expect(report.resources.map((resource) => resource.name)).toEqual([
       'CLAUDE.md',
       'import-1.md',
-      'import-2.md',
-      'import-3.md',
-      'import-4.md',
-      'import-5.md',
     ])
   })
 })

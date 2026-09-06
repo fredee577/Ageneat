@@ -127,15 +127,16 @@ button:focus-visible, a:focus-visible {
   position: relative;
 }
 
-.initialization-step.is-active { border-color: var(--foreground); color: var(--foreground); }
+.initialization-step.is-active, .initialization-step.is-completed { border-color: var(--foreground); color: var(--foreground); }
 .step-label { font-size: 20px; font-weight: 200; letter-spacing: -.045em; line-height: 1.06; max-width: calc(100% - 58px); }
 .step-number { font-size: 10px; font-weight: 600; line-height: 1; position: absolute; right: 14px; top: 8px; }
 .step-status { align-items: center; color: var(--foreground-muted); display: flex; font-size: 9px; gap: 4px; line-height: 1; position: absolute; right: 15px; top: 55%; transform: translateY(-50%); }
-.initialization-step:not(.is-active) .step-label,
-.initialization-step:not(.is-active) .step-number,
-.initialization-step:not(.is-active) .step-status { color: var(--border); }
+.initialization-step:not(.is-active):not(.is-completed) .step-label,
+.initialization-step:not(.is-active):not(.is-completed) .step-number,
+.initialization-step:not(.is-active):not(.is-completed) .step-status { color: var(--border); }
 .step-status span { color: var(--border); font-size: 10px; font-weight: 500; }
-.initialization-step.is-active .step-status { color: var(--foreground-secondary); }
+.initialization-step.is-active .step-status, .initialization-step.is-completed .step-status { color: var(--foreground-secondary); }
+.initialization-step.is-completed .step-status span { color: var(--foreground-secondary); }
 
 .scope-tips {
   background: var(--background);
@@ -249,6 +250,7 @@ button:focus-visible, a:focus-visible {
 .error-content { justify-content: center; }
 .error-content > p { color: var(--foreground-secondary); font-size: 14px; margin: 18px 0 0; }
 .error-content .error-code { color: var(--foreground-muted); font-size: 12px; margin-top: 10px; }
+.scan-interrupted-notice { background: color-mix(in srgb, var(--danger) 10%, var(--background)); border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)); border-radius: 7px; color: var(--danger); font-size: 13px; left: 50%; margin: 0; padding: 9px 14px; position: absolute; top: 20px; transform: translateX(-50%); z-index: 1; }
 
 .scan-report {
   display: flex;
@@ -346,6 +348,8 @@ button:focus-visible, a:focus-visible {
 .scan-report-footer { align-items: flex-start; display: flex; justify-content: space-between; margin-top: auto; padding: 38px 0 10px; }
 .organize-mode-picker { align-items: center; display: flex; gap: 18px; }
 .organize-mode-picker > span { font-size: 14px; font-weight: 300; margin-right: 2px; }
+.organize-mode-recommendation { display: inline-flex; position: relative; }
+.organize-mode-recommendation > span { background: var(--foreground); border-radius: 4px; color: var(--background); font-size: 7px; font-weight: 300; line-height: 1; margin: 0; padding: 2px 7px; position: absolute; right: 10px; top: -6px; white-space: nowrap; z-index: 1; }
 .organize-mode-option {
   background: var(--surface-subtle);
   border: 1.5px solid transparent;
@@ -377,6 +381,7 @@ button:focus-visible, a:focus-visible {
   width: 21px;
 }
 .organize-next-step { align-items: center; display: flex; flex-direction: column; gap: 6px; }
+.organize-next-button-wrap { display: inline-flex; position: relative; }
 .organize-next-button {
   align-items: center;
   background: var(--foreground);
@@ -393,6 +398,8 @@ button:focus-visible, a:focus-visible {
 .organize-next-button:not(:disabled) { cursor: pointer; }
 .organize-next-button:disabled { cursor: not-allowed; opacity: .38; }
 .organize-next-button > span { font-size: 26px; line-height: .7; }
+.organize-mode-required-tip { background: var(--foreground); border-radius: 5px; bottom: calc(100% + 8px); color: var(--background); font-size: 10px; font-weight: 300; left: 50%; opacity: 0; padding: 5px 8px; pointer-events: none; position: absolute; transform: translateX(-50%); transition: opacity 140ms ease; visibility: hidden; white-space: nowrap; z-index: 1; }
+.organize-next-button-wrap.is-awaiting-mode:hover .organize-mode-required-tip { opacity: 1; visibility: visible; }
 .organize-next-step small { color: #ec4c43; font-size: 11px; font-weight: 300; }
 
 .scan-detail-backdrop {

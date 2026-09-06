@@ -11,8 +11,6 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
   apiKey: ['.claude/settings.json'],
 }
-const maximumInstructionImportDepth = 5
-
 export class ClaudeCliAdapter implements AgentAdapter {
   readonly agentId = 'claudeCli' as const
   readonly supportStatus = 'supported' as const
@@ -30,7 +28,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
       if (!userHome) return null
 
       const relativePaths = installedUserPlugins(files)
-        .map((plugin) => relativePathFromUserHome(plugin.installPath, userHome))
+        .map((plugin) => relativePathFromClaudeCache(plugin.installPath, userHome))
         .filter((path): path is string => path !== null)
       return relativePaths.length > 0 ? { relativePaths } : null
     }
@@ -40,11 +38,9 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const userHome = userHomeFromInstructionFiles(files)
     if (!userHome) return null
 
-    const relativePaths = collectInstructionImportPaths(files, userHome)
-      .map((path) => relativePathFromUserHome(path, userHome))
-      .filter((path): path is string => path !== null)
+    const exactFilePaths = collectClaudeMdImportPaths(files, userHome)
 
-    return relativePaths.length > 0 ? { relativePaths } : null
+    return exactFilePaths.length > 0 ? { exactFilePaths, relativePaths: [] } : null
   }
 
   interpretUserScan(kind: ScanResourceKind, result: NativeScanResult): ScanReport {
@@ -61,6 +57,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
 
     return {
       agentId: this.agentId,
+      claudeRootAvailable: result.claudeRootAvailable,
       resources: resources.sort(compareScanResources),
       skippedPaths: result.skippedPaths,
     }
@@ -69,7 +66,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
   private readInstructions(files: NormalizedFile[]): ScanResource[] {
     const userHome = userHomeFromInstructionFiles(files)
     const importedPaths = userHome
-      ? new Set(collectInstructionImportPaths(files, userHome))
+      ? new Set(collectClaudeMdImportPaths(files, userHome))
       : new Set<string>()
 
     return files
@@ -78,6 +75,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
         fullLoadBytes: file.sizeBytes,
         fullLoadTokens: estimateTokens(file.content),
         id: `instruction:${file.normalizedPath}`,
+        importOrigin: isNativeInstruction(file) ? null : 'claudeMdReference' as const,
         kind: 'instruction' as const,
         name: basename(file.normalizedPath),
         resolvedPath: file.resolvedPath,
@@ -343,35 +341,14 @@ function pluginIdentity(identifier: string): { marketplace: string; name: string
     : { marketplace: 'unknown', name: identifier }
 }
 
-function collectInstructionImportPaths(files: NormalizedFile[], userHome: string): string[] {
-  const filesByPath = new Map<string, NormalizedFile>()
-  files.forEach((file) => {
-    filesByPath.set(normalizeAbsolutePath(file.sourcePath), file)
-    filesByPath.set(normalizeAbsolutePath(file.resolvedPath), file)
-  })
-
-  const queue = files
-    .filter(isUserClaudeInstruction)
-    .map((file) => ({ depth: 0, file }))
-  const visitedPaths = new Set<string>()
+function collectClaudeMdImportPaths(files: NormalizedFile[], userHome: string): string[] {
   const importedPaths = new Set<string>()
 
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (!current) continue
-
-    const currentPath = normalizeAbsolutePath(current.file.sourcePath)
-    if (visitedPaths.has(currentPath)) continue
-    visitedPaths.add(currentPath)
-    if (current.depth >= maximumInstructionImportDepth) continue
-
-    for (const reference of instructionImportReferences(current.file.content)) {
-      const importedPath = resolveInstructionImportPath(reference, current.file.sourcePath, userHome)
+  for (const claudeMd of files.filter(isUserClaudeInstruction)) {
+    for (const reference of instructionImportReferences(claudeMd.content)) {
+      const importedPath = resolveInstructionImportPath(reference, claudeMd.sourcePath, userHome)
       if (!importedPath) continue
       importedPaths.add(importedPath)
-
-      const importedFile = filesByPath.get(importedPath)
-      if (importedFile) queue.push({ depth: current.depth + 1, file: importedFile })
     }
   }
 
@@ -399,23 +376,17 @@ function resolveInstructionImportPath(reference: string, sourcePath: string, use
       : joinPath(dirname(normalizePath(sourcePath)), reference)
   const resolvedPath = normalizeAbsolutePath(expandedReference)
 
-  return isPathWithinUserHome(resolvedPath, normalizedHome) ? resolvedPath : null
+  return resolvedPath
 }
 
-function relativePathFromUserHome(path: string, userHome: string): string | null {
+function relativePathFromClaudeCache(path: string, userHome: string): string | null {
   const normalizedPath = normalizeAbsolutePath(path)
   const normalizedHome = normalizeAbsolutePath(userHome)
-  if (!isPathWithinUserHome(normalizedPath, normalizedHome)) return null
+  const cacheDirectory = joinPath(normalizedHome, '.claude/plugins/cache')
+  if (!isPathAtOrBelow(normalizedPath, cacheDirectory)) return null
 
   const relativePath = normalizedPath.slice(normalizedHome.length).replace(/^\/+/, '')
   return relativePath || null
-}
-
-function isPathWithinUserHome(path: string, userHome: string): boolean {
-  const isWindowsPath = /^[A-Za-z]:\//u.test(userHome)
-  const comparablePath = isWindowsPath ? path.toLowerCase() : path
-  const comparableHome = isWindowsPath ? userHome.toLowerCase() : userHome
-  return comparablePath.startsWith(`${comparableHome}/`)
 }
 
 function isPathAtOrBelow(path: string, parentPath: string): boolean {

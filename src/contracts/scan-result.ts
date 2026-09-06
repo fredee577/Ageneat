@@ -11,6 +11,7 @@ export interface ScanInstruction extends ScanFileLocation {
   fullLoadBytes: number
   fullLoadTokens: number
   id: string
+  importOrigin: 'claudeMdReference' | null
   kind: 'instruction'
   name: string
   type: 'main' | 'rule' | 'included'
@@ -64,6 +65,8 @@ export type ScanResource = ScanInstruction | ScanSkill | ScanMcp | ScanPlugin | 
 
 export interface ScanReport {
   agentId: AgentId
+  /** `false` 表示本机尚未创建 Claude 用户配置根目录。 */
+  claudeRootAvailable: boolean
   resources: ScanResource[]
   skippedPaths: string[]
 }

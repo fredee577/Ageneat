@@ -5,21 +5,29 @@ import type { NativeGateway } from './ports/native-gateway'
 
 describe('scanUserResourceStage', () => {
   it('scans Claude instruction imports in a follow-up request before interpreting the stage', async () => {
-    const requestedPaths: string[][] = []
+    const requests: Array<{ exactFilePaths?: string[], relativePaths: string[] }> = []
     const gateway: NativeGateway = {
       discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
       scanUserResources: async (request) => {
-        requestedPaths.push(request.relativePaths)
+        requests.push(request)
         return {
           ok: true,
           value: {
-            files: request.relativePaths.flatMap((path) => {
-              if (path === '.claude/CLAUDE.md') return [file('/Users/example/.claude/CLAUDE.md', '@additional.md')]
-              if (path === '.claude/additional.md') return [file('/Users/example/.claude/additional.md', '# Additional instruction')]
-              return []
-            }),
+            claudeRootAvailable: true,
+            files: [
+              ...request.relativePaths.flatMap((path) => (
+                path === '.claude/CLAUDE.md'
+                  ? [file('/Users/example/.claude/CLAUDE.md', '@additional.md')]
+                  : []
+              )),
+              ...(request.exactFilePaths?.flatMap((path) => (
+                path === '/Users/example/.claude/additional.md'
+                  ? [file('/Users/example/.claude/additional.md', '# Additional instruction')]
+                  : []
+              )) ?? []),
+            ],
             skippedPaths: [],
           },
         }
@@ -30,11 +38,59 @@ describe('scanUserResourceStage', () => {
 
     expect(result).toEqual(expect.objectContaining({ ok: true }))
     if (!result.ok) return
-    expect(requestedPaths).toEqual([
-      ['.claude/CLAUDE.md', '.claude/rules'],
-      ['.claude/additional.md'],
+    expect(requests).toEqual([
+      { relativePaths: ['.claude/CLAUDE.md', '.claude/rules'] },
+      { exactFilePaths: ['/Users/example/.claude/additional.md'], relativePaths: [] },
     ])
     expect(result.value.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'additional.md'])
+  })
+
+  it('保留缺少 Claude 根目录的正常空扫描状态', async () => {
+    const gateway: NativeGateway = {
+      discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
+      openLocalFile: async () => ({ ok: true, value: undefined }),
+      revealLocalFile: async () => ({ ok: true, value: undefined }),
+      scanUserResources: async () => ({
+        ok: true,
+        value: { claudeRootAvailable: false, files: [], skippedPaths: [] },
+      }),
+    }
+
+    const result = await scanUserResourceStage('claudeCli', 'skill', createAdapterRegistry(), gateway)
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        agentId: 'claudeCli',
+        claudeRootAvailable: false,
+        resources: [],
+        skippedPaths: [],
+      },
+    })
+  })
+
+  it('根目录存在但没有可收录资源时返回零资源结果', async () => {
+    const gateway: NativeGateway = {
+      discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
+      openLocalFile: async () => ({ ok: true, value: undefined }),
+      revealLocalFile: async () => ({ ok: true, value: undefined }),
+      scanUserResources: async () => ({
+        ok: true,
+        value: { claudeRootAvailable: true, files: [], skippedPaths: [] },
+      }),
+    }
+
+    const result = await scanUserResourceStage('claudeCli', 'skill', createAdapterRegistry(), gateway)
+
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        agentId: 'claudeCli',
+        claudeRootAvailable: true,
+        resources: [],
+        skippedPaths: [],
+      },
+    })
   })
 })
 

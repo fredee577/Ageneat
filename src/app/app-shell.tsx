@@ -24,7 +24,6 @@ type ScanState =
   | { kind: 'scanning'; activeKind: ScanResourceKind; report?: ScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'ready'; report: ScanReport }
-  | { kind: 'error'; error: AppError }
 
 const defaultWindowSize = { height: 800, width: 1024 }
 
@@ -45,6 +44,7 @@ export function AppShell() {
   const { t } = useTranslation()
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
   const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
+  const [scanError, setScanError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
   const scanRunId = useRef(0)
   const windowSize = useWindowSize()
@@ -69,50 +69,64 @@ export function AppShell() {
     : []
   const isFinding = discoveryState.kind === 'finding'
   const canStartScan = discoveryState.kind === 'ready' && discoveryState.agents.some((agent) => agent.agentId === 'claudeCli' && agent.installed)
-  const scanReportState = scanState.kind === 'idle' || scanState.kind === 'error' ? null : scanState
+  const scanReportState = scanState.kind === 'idle' ? null : scanState
 
   const startScan = async () => {
     const currentScanRunId = scanRunId.current + 1
     scanRunId.current = currentScanRunId
+    setScanError(null)
     setScanState({ kind: 'preparing' })
-    await waitForNextPaint()
-    await waitFor(3_000)
-    if (scanRunId.current !== currentScanRunId) return
-
-    const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
-    let report: ScanReport | undefined
-    const visibleKinds: ScanResourceKind[] = []
-
-    for (let index = 0; index < kinds.length; index += 1) {
-      if (scanRunId.current !== currentScanRunId) return
-      const activeKind = kinds[index]
-      setScanState({ activeKind, kind: 'scanning', report, visibleKinds: [...visibleKinds] })
+    try {
       await waitForNextPaint()
+      await waitFor(3_000)
       if (scanRunId.current !== currentScanRunId) return
 
-      const result = await scanUserResourceStage('claudeCli', activeKind, adapterRegistry, nativeGateway)
-      if (scanRunId.current !== currentScanRunId) return
-      if (!result.ok) {
-        setScanState({ kind: 'error', error: result.error })
-        return
+      const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
+      let report: ScanReport | undefined
+      const visibleKinds: ScanResourceKind[] = []
+
+      for (let index = 0; index < kinds.length; index += 1) {
+        if (scanRunId.current !== currentScanRunId) return
+        const activeKind = kinds[index]
+        setScanState({ activeKind, kind: 'scanning', report, visibleKinds: [...visibleKinds] })
+        await waitForNextPaint()
+        if (scanRunId.current !== currentScanRunId) return
+
+        const result = await scanUserResourceStage('claudeCli', activeKind, adapterRegistry, nativeGateway)
+        if (scanRunId.current !== currentScanRunId) return
+        if (!result.ok) {
+          setScanState({ kind: 'idle' })
+          setScanError(result.error)
+          return
+        }
+
+        if (!result.value.claudeRootAvailable) {
+          setScanState({ kind: 'ready', report: emptyScanReport(false) })
+          return
+        }
+
+        report = mergeScanReports(report, result.value)
+        visibleKinds.push(activeKind)
+        setScanState({
+          activeKind,
+          kind: 'revealing',
+          report,
+          visibleKinds: [...visibleKinds],
+        })
+        await waitFor(500)
       }
-
-      report = mergeScanReports(report, result.value)
-      visibleKinds.push(activeKind)
-      setScanState({
-        activeKind,
-        kind: 'revealing',
-        report,
-        visibleKinds: [...visibleKinds],
-      })
-      await waitFor(500)
+      if (scanRunId.current !== currentScanRunId) return
+      setScanState({ kind: 'ready', report: report ?? emptyScanReport(true) })
+    } catch {
+      if (scanRunId.current !== currentScanRunId) return
+      setScanState({ kind: 'idle' })
+      setScanError({ code: 'scanFailed', params: {} })
     }
-    if (scanRunId.current !== currentScanRunId) return
-    setScanState({ kind: 'ready', report: report ?? emptyScanReport() })
   }
 
   const returnToAgents = () => {
     scanRunId.current += 1
+    setScanError(null)
     setScanState({ kind: 'idle' })
   }
 
@@ -168,10 +182,14 @@ export function AppShell() {
               visibleKinds={scanReportState.kind === 'preparing' ? [] : scanReportState.kind === 'ready' ? undefined : scanReportState.visibleKinds}
             />
           )}
-          {scanState.kind === 'error' && <DiscoveryError code={scanState.error.code} />}
           {scanState.kind === 'idle' && isFinding && <FindingState />}
           {scanState.kind === 'idle' && discoveryState.kind === 'error' && <DiscoveryError code={discoveryState.error.code} />}
-          {scanState.kind === 'idle' && discoveryState.kind === 'ready' && <InstalledAgents agents={installedAgents} canStartScan={canStartScan} onStartScan={() => void startScan()} />}
+          {scanState.kind === 'idle' && discoveryState.kind === 'ready' && (
+            <>
+              {scanError && <ScanInterruptedNotice />}
+              <InstalledAgents agents={installedAgents} canStartScan={canStartScan} onStartScan={() => void startScan()} />
+            </>
+          )}
         </section>
       </main>
     </div>
@@ -181,13 +199,14 @@ export function AppShell() {
 function mergeScanReports(current: ScanReport | undefined, next: ScanReport): ScanReport {
   return {
     agentId: next.agentId,
+    claudeRootAvailable: (current?.claudeRootAvailable ?? true) && next.claudeRootAvailable,
     resources: [...(current?.resources ?? []), ...next.resources],
     skippedPaths: [...new Set([...(current?.skippedPaths ?? []), ...next.skippedPaths])],
   }
 }
 
-function emptyScanReport(): ScanReport {
-  return { agentId: 'claudeCli', resources: [], skippedPaths: [] }
+function emptyScanReport(claudeRootAvailable: boolean): ScanReport {
+  return { agentId: 'claudeCli', claudeRootAvailable, resources: [], skippedPaths: [] }
 }
 
 function waitFor(milliseconds: number) {
@@ -266,7 +285,7 @@ function Step({ active = false, completed = false, label, number, status }: { ac
   const { t } = useTranslation()
 
   return (
-    <div className={`initialization-step${active ? ' is-active' : ''}`}>
+    <div className={`initialization-step${active ? ' is-active' : ''}${completed ? ' is-completed' : ''}`}>
       <span className="step-label">{label}</span>
       <span className="step-number">{t('initialization.stepNumber', { number })}</span>
       {status && <span className="step-status">{completed && <span aria-hidden="true">✓</span>}{status}</span>}
@@ -285,6 +304,11 @@ function FindingState() {
       <FooterMark />
     </div>
   )
+}
+
+function ScanInterruptedNotice() {
+  const { t } = useTranslation()
+  return <p className="scan-interrupted-notice" role="alert">{t('initialization.scanInterrupted')}</p>
 }
 
 function DiscoveryError({ code }: { code: AppError['code'] }) {

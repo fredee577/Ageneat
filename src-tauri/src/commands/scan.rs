@@ -33,7 +33,10 @@ pub fn discover_agents(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
 #[tauri::command]
 pub async fn scan_user_resources(request: NativeScanRequest) -> Result<NativeScanResult, AppError> {
     let relative_paths = request.relative_paths;
-    tauri::async_runtime::spawn_blocking(move || scan_user_files(&relative_paths))
-        .await
-        .map_err(|_| AppError::scan_failed())?
+    let exact_file_paths = request.exact_file_paths;
+    tauri::async_runtime::spawn_blocking(move || {
+        scan_user_files(&relative_paths, &exact_file_paths)
+    })
+    .await
+    .map_err(|_| AppError::scan_failed())?
 }

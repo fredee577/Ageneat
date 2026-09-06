@@ -30,6 +30,7 @@ export function ScanReportView({
     kind,
     report?.resources.filter((resource) => resource.kind === kind) ?? [],
   ])), [report])
+  const claudeRootAvailable = report?.claudeRootAvailable ?? true
 
   useEffect(() => {
     if (!selectedKind) return
@@ -85,12 +86,12 @@ export function ScanReportView({
           return (
             <div className="scan-summary-cell" key={kind}>
               <button
-                className={`scan-summary-card${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
+                className={`scan-summary-card${!claudeRootAvailable ? ' is-unavailable' : ''}${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
                 disabled={resources.length === 0}
                 onClick={() => setSelectedKind(kind)}
                 type="button"
               >
-                {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} tokenTotal={tokenTotal} />}
+                {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} rootAvailable={claudeRootAvailable} tokenTotal={tokenTotal} />}
               </button>
               {isCustomSelectable && (
                 <button
@@ -113,14 +114,17 @@ export function ScanReportView({
         <footer className="scan-report-footer">
           <div className="organize-mode-picker" role="group" aria-label={t('scanReport.chooseMode')}>
             <span>{t('scanReport.chooseMode')}</span>
-            <button
-              aria-pressed={organizeMode === 'neat'}
-              className={`organize-mode-option${organizeMode === 'neat' ? ' is-selected' : ''}`}
-              onClick={() => toggleOrganizeMode('neat')}
-              type="button"
-            >
-              {t('scanReport.neatMode')}
-            </button>
+            <span className="organize-mode-recommendation">
+              <span>{t('scanReport.recommendation')}</span>
+              <button
+                aria-pressed={organizeMode === 'neat'}
+                className={`organize-mode-option${organizeMode === 'neat' ? ' is-selected' : ''}`}
+                onClick={() => toggleOrganizeMode('neat')}
+                type="button"
+              >
+                {t('scanReport.neatMode')}
+              </button>
+            </span>
             <button
               aria-pressed={organizeMode === 'custom'}
               className={`organize-mode-option${organizeMode === 'custom' ? ' is-selected' : ''}`}
@@ -131,9 +135,12 @@ export function ScanReportView({
             </button>
           </div>
           <div className="organize-next-step">
-            <button className="organize-next-button" disabled={!organizeMode || (organizeMode === 'custom' && customSelectedKinds.length === 0)} type="button">
-              <span aria-hidden="true">✦</span>{t('scanReport.organize')}&nbsp;&gt;
-            </button>
+            <span className={`organize-next-button-wrap${!organizeMode ? ' is-awaiting-mode' : ''}`}>
+              <button className="organize-next-button" disabled={!organizeMode || (organizeMode === 'custom' && customSelectedKinds.length === 0)} type="button">
+                <span aria-hidden="true">✦</span>{t('scanReport.organize')}&nbsp;&gt;
+              </button>
+              {!organizeMode && <span className="organize-mode-required-tip" role="tooltip">{t('scanReport.selectOrganizeModeFirst')}</span>}
+            </span>
             <small>{t('scanReport.organizeBackup')}</small>
           </div>
         </footer>
@@ -172,10 +179,12 @@ function ScanStatusIndicator({ status }: { status: ScanStatus }) {
   )
 }
 
-function ScanMetric({ active, count, tokenTotal }: { active: boolean; count: number; tokenTotal: number | null }) {
+function ScanMetric({ active, count, rootAvailable, tokenTotal }: { active: boolean; count: number; rootAvailable: boolean; tokenTotal: number | null }) {
   const { t } = useTranslation()
   const displayedCount = useRisingNumber(count, active)
   const displayedTokens = useRisingNumber(tokenTotal ?? 0, active)
+
+  if (!rootAvailable) return <strong>−</strong>
 
   return (
     <>
