@@ -46,6 +46,11 @@
 
 结构体与枚举统一标注 `#[serde(rename_all = "camelCase")]`。枚举变体遵循该规则：单词变体序列化为全小写（`Ageneat` → `"ageneat"`），多词变体为小驼峰（`ProjectExisting` → `"projectExisting"`）。
 
+## 代码注释规范
+
+- 新增或修改代码时，仅在关键逻辑、核心字段语义或默认值变更处添加最简中英双语注释，说明功能边界或改动理由。
+- 不注释显而易见的实现，不重复代码已经表达的含义。
+
 ## 例外
 
 - 工具原生文件（`Cargo.toml`、`SKILL.md`、`CLAUDE.md`、`.claude/`）及环境变量（如 `CODEX_HOME`）保留原名，不强制改造。

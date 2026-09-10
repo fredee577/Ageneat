@@ -4,7 +4,9 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub enum LocalFileBoundary {
     UserScan,
+    SharedSkillSource,
     AgeneatLibrary,
+    AgeneatBackup,
 }
 
 #[derive(Debug, Deserialize)]

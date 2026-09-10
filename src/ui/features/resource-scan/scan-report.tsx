@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
+import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
 import { LocalFileActions } from '../../components/local-file-actions'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
@@ -8,24 +9,36 @@ import type { AppError } from '../../../contracts/app-error'
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
 type ScanStatus = 'preparing' | 'scanning' | 'done'
 type OrganizeMode = 'neat' | 'custom'
+type ScanDetailTarget = { kind: ScanResourceKind; source: 'agent' | 'shared' }
 
 export function ScanReportView({
   activeKind,
   report,
+  sharedSkillReport,
+  sharedSkillScanning = false,
+  sharedSourceResolved = false,
   scanning = false,
   visibleKinds = resourceKinds,
   onRevealLocalFile,
+  onRevealSharedSkillFile,
+  onOrganize,
 }: {
   activeKind?: ScanResourceKind
   report?: ScanReport
+  sharedSkillReport?: SharedSkillScanReport
+  sharedSkillScanning?: boolean
+  sharedSourceResolved?: boolean
   scanning?: boolean
   visibleKinds?: ScanResourceKind[]
   onRevealLocalFile: (path: string) => Promise<GatewayResult<void>>
+  onRevealSharedSkillFile: (path: string) => Promise<GatewayResult<void>>
+  onOrganize: (selectedKinds: ScanResourceKind[], sharedSkillsSelected: boolean) => void
 }) {
   const { t } = useTranslation()
-  const [selectedKind, setSelectedKind] = useState<ScanResourceKind | null>(null)
+  const [selectedDetail, setSelectedDetail] = useState<ScanDetailTarget | null>(null)
   const [organizeMode, setOrganizeMode] = useState<OrganizeMode | null>(null)
   const [customSelectedKinds, setCustomSelectedKinds] = useState<ScanResourceKind[]>([])
+  const [customSharedSkillsSelected, setCustomSharedSkillsSelected] = useState(false)
   const resourcesByKind = useMemo(() => new Map(resourceKinds.map((kind) => [
     kind,
     report?.resources.filter((resource) => resource.kind === kind) ?? [],
@@ -33,22 +46,26 @@ export function ScanReportView({
   const claudeRootAvailable = report?.claudeRootAvailable ?? true
 
   useEffect(() => {
-    if (!selectedKind) return
+    if (!selectedDetail) return
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedKind(null)
+        if (event.key === 'Escape') setSelectedDetail(null)
     }
 
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [selectedKind])
+  }, [selectedDetail])
 
   const highlightedKind = activeKind
+  const showAgentRow = sharedSourceResolved && (!sharedSkillReport?.agentsRootAvailable || !sharedSkillScanning)
   const status: ScanStatus = scanning ? 'scanning' : report ? 'done' : 'preparing'
   const toggleOrganizeMode = (mode: OrganizeMode) => {
     if (organizeMode === mode) {
       setOrganizeMode(null)
-      if (mode === 'custom') setCustomSelectedKinds([])
+      if (mode === 'custom') {
+        setCustomSelectedKinds([])
+        setCustomSharedSkillsSelected(false)
+      }
       return
     }
     setOrganizeMode(mode)
@@ -66,7 +83,43 @@ export function ScanReportView({
           <span aria-hidden="true" />
           {resourceKinds.map((kind) => <span key={kind}>{t(`scanReport.kinds.${kind}`)}</span>)}
         </div>
-        <div className="scan-summary-row">
+        {sharedSkillReport?.agentsRootAvailable && (
+          <div className="scan-summary-row scan-shared-source-row">
+            <div className="scan-agent-identity">
+              <img alt="" src="/asset/icon/folder-open.svg" />
+              <span>{t('scanReport.sharedSkillSource')}</span>
+            </div>
+            {resourceKinds.map((kind) => {
+              if (kind !== 'skill') return <div className="scan-summary-empty" key={kind}>—</div>
+              const resources = sharedSkillReport.resources
+              const isCustomSelectable = organizeMode === 'custom' && resources.length > 0
+              const isNeatSelected = organizeMode === 'neat' && resources.length > 0
+              const isCustomSelected = organizeMode === 'custom' && customSharedSkillsSelected
+              return (
+                <div className="scan-summary-cell" key={kind}>
+                  <button
+                    className={`scan-summary-card${sharedSkillScanning ? ' is-scanning' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
+                    disabled={resources.length === 0}
+                    onClick={() => setSelectedDetail({ kind, source: 'shared' })}
+                    type="button"
+                  >
+                    <ScanMetric active={sharedSkillScanning} count={resources.length} rootAvailable tokenTotal={resources.reduce((total, resource) => total + resource.preloadTokens, 0)} />
+                  </button>
+                  {isCustomSelectable && (
+                    <button
+                      aria-label={t('scanReport.selectKind', { kind: `${t('scanReport.sharedSkillSource')} ${t('scanReport.kinds.skill')}` })}
+                      aria-pressed={isCustomSelected}
+                      className={`scan-summary-selection${isCustomSelected ? ' is-selected' : ''}`}
+                      onClick={() => setCustomSharedSkillsSelected((current) => !current)}
+                      type="button"
+                    />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {showAgentRow && <div className="scan-summary-row">
           <div className="scan-agent-identity">
             <img alt="" src="/asset/icon/claude.svg" />
             <span>{t('scanReport.agentName')}</span>
@@ -88,7 +141,7 @@ export function ScanReportView({
               <button
                 className={`scan-summary-card${!claudeRootAvailable ? ' is-unavailable' : ''}${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
                 disabled={resources.length === 0}
-                onClick={() => setSelectedKind(kind)}
+                onClick={() => setSelectedDetail({ kind, source: 'agent' })}
                 type="button"
               >
                 {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} rootAvailable={claudeRootAvailable} tokenTotal={tokenTotal} />}
@@ -107,7 +160,7 @@ export function ScanReportView({
             </div>
           )
       })}
-        </div>
+        </div>}
       </div>
       {report && report.skippedPaths.length > 0 && <p className="scan-warning">{t('scanReport.skipped', { count: report.skippedPaths.length })}</p>}
       {report && (
@@ -136,7 +189,15 @@ export function ScanReportView({
           </div>
           <div className="organize-next-step">
             <span className={`organize-next-button-wrap${!organizeMode ? ' is-awaiting-mode' : ''}`}>
-              <button className="organize-next-button" disabled={!organizeMode || (organizeMode === 'custom' && customSelectedKinds.length === 0)} type="button">
+              <button
+                className="organize-next-button"
+                disabled={!organizeMode || (organizeMode === 'custom' && customSelectedKinds.length === 0 && !customSharedSkillsSelected)}
+                onClick={() => onOrganize(
+                  organizeMode === 'neat' ? resourceKinds : customSelectedKinds,
+                  organizeMode === 'neat' ? (sharedSkillReport?.resources.length ?? 0) > 0 : customSharedSkillsSelected,
+                )}
+                type="button"
+              >
                 <span aria-hidden="true">✦</span>{t('scanReport.organize')}&nbsp;&gt;
               </button>
               {!organizeMode && <span className="organize-mode-required-tip" role="tooltip">{t('scanReport.selectOrganizeModeFirst')}</span>}
@@ -145,12 +206,13 @@ export function ScanReportView({
           </div>
         </footer>
       )}
-      {selectedKind && (
+      {selectedDetail && (
         <ScanDetailDialog
-          kind={selectedKind}
-          onClose={() => setSelectedKind(null)}
-          onRevealLocalFile={onRevealLocalFile}
-          resources={resourcesByKind.get(selectedKind) ?? []}
+          kind={selectedDetail.kind}
+          onClose={() => setSelectedDetail(null)}
+          onRevealLocalFile={selectedDetail.source === 'shared' ? onRevealSharedSkillFile : onRevealLocalFile}
+          resources={selectedDetail.source === 'shared' ? sharedSkillReport?.resources ?? [] : resourcesByKind.get(selectedDetail.kind) ?? []}
+          sourceLabel={selectedDetail.source === 'shared' ? t('scanReport.sharedSkillSource') : t('scanReport.agentName')}
         />
       )}
     </div>
@@ -217,11 +279,12 @@ function useRisingNumber(target: number, active: boolean): number {
   return value
 }
 
-function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources }: {
+function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceLabel }: {
   kind: ScanResourceKind
   onClose: () => void
   onRevealLocalFile: (path: string) => Promise<GatewayResult<void>>
   resources: ScanResource[]
+  sourceLabel: string
 }) {
   const { t } = useTranslation()
   const [localFileActionError, setLocalFileActionError] = useState<AppError | null>(null)
@@ -241,7 +304,7 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources }: {
     >
       <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
         <button aria-label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} type="button">×</button>
-        <p className="scan-detail-agent">{t('scanReport.agentName')} · {t('scanReport.userScope')}</p>
+        <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
         {kind === 'skill' && <SkillDetailGuide />}
         <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>
         <div className="scan-detail-table" data-kind={kind}>

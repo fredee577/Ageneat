@@ -69,4 +69,6 @@ export interface ScanReport {
   claudeRootAvailable: boolean
   resources: ScanResource[]
   skippedPaths: string[]
+  /** 原始节点为软链接的资源入口路径，由 Adapter 用于生成安全的整理计划。 */
+  symlinkPaths?: string[]
 }

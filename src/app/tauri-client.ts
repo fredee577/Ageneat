@@ -1,9 +1,14 @@
 import { invoke } from '@tauri-apps/api/core'
+import { isDevelopmentDiagnostics } from './development-diagnostics'
 import type { NativeGateway, GatewayResult } from '../application/ports/native-gateway'
 import type { AgentDiscoveryRequest, AgentDiscoveryResult } from '../contracts/agent-discovery'
 import type { AppError } from '../contracts/app-error'
 import type { NativeScanRequest, NativeScanResult } from '../contracts/native-scan'
+import type { NativeSharedSkillScanResult } from '../contracts/shared-skill-source'
 import type { LocalFileReference } from '../contracts/local-file-action'
+import type { NativeBackupRequest, NativeBackupResult, NativeRestoreBackupRequest, NativeRestoreBackupResult } from '../contracts/backup'
+import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
+import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../contracts/skill-organize'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -13,10 +18,81 @@ function isAppError(value: unknown): value is AppError {
 
 function toAppError(reason: unknown): AppError {
   if (isAppError(reason)) return reason
+  if (typeof reason === 'string') {
+    try {
+      const parsed = JSON.parse(reason) as unknown
+      if (isAppError(parsed)) return parsed
+    } catch {
+      return { code: 'unknown', diagnostic: isDevelopmentDiagnostics ? reason : undefined, params: {} }
+    }
+  }
   return { code: 'unknown', params: {} }
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>> {
+    try {
+      const value = await invoke<NativeBackupResult>('create_user_backup', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async restoreBackup(request: NativeRestoreBackupRequest): Promise<GatewayResult<NativeRestoreBackupResult>> {
+    try {
+      const value = await invoke<NativeRestoreBackupResult>('restore_backup', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async organizeInstructions(request: NativeInstructionOrganizeRequest): Promise<GatewayResult<NativeInstructionOrganizeResult>> {
+    try {
+      const value = await invoke<NativeInstructionOrganizeResult>('organize_instructions', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async prepareInstructions(request: NativePrepareInstructionOrganizeRequest): Promise<GatewayResult<NativePrepareInstructionOrganizeResult>> {
+    try {
+      const value = await invoke<NativePrepareInstructionOrganizeResult>('prepare_instructions', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async prepareSkills(request: NativePrepareSkillOrganizeRequest): Promise<GatewayResult<NativePrepareSkillOrganizeResult>> {
+    try {
+      const value = await invoke<NativePrepareSkillOrganizeResult>('prepare_skills', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async organizeSkills(request: NativeOrganizeSkillsRequest): Promise<GatewayResult<NativeOrganizeSkillsResult>> {
+    try {
+      const value = await invoke<NativeOrganizeSkillsResult>('organize_skills', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async initializeAgeneatData(): Promise<GatewayResult<void>> {
+    try {
+      await invoke('initialize_ageneat_data')
+      return { ok: true, value: undefined }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
   async discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>> {
     try {
       const value = await invoke<AgentDiscoveryResult>('discover_agents', { request })
@@ -29,6 +105,15 @@ export class TauriNativeGateway implements NativeGateway {
   async scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>> {
     try {
       const value = await invoke<NativeScanResult>('scan_user_resources', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async scanSharedSkills(request: NativeScanRequest): Promise<GatewayResult<NativeSharedSkillScanResult>> {
+    try {
+      const value = await invoke<NativeSharedSkillScanResult>('scan_shared_skills', { request })
       return { ok: true, value }
     } catch (reason) {
       return { ok: false, error: toAppError(reason) }

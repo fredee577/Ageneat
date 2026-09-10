@@ -58,4 +58,15 @@ pub struct NativeScanResult {
     pub claude_root_available: bool,
     pub files: Vec<NativeScannedFile>,
     pub skipped_paths: Vec<String>,
+    pub symlink_paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeSharedSkillScanResult {
+    /// `false` 表示用户尚未创建共享资源根目录。 / Indicates that the shared resource root has not been created.
+    pub agents_root_available: bool,
+    pub files: Vec<NativeScannedFile>,
+    pub skipped_paths: Vec<String>,
+    pub symlink_paths: Vec<String>,
 }

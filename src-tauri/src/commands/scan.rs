@@ -1,9 +1,11 @@
 use crate::error::AppError;
 use crate::models::scan_result::{
     AgentDiscoveryRequest, AgentDiscoveryResult, AgentInstallation, NativeScanRequest,
-    NativeScanResult,
+    NativeScanResult, NativeSharedSkillScanResult,
 };
-use crate::platform::{scan_user_files, PlatformCommandResolver};
+use crate::platform::{
+    scan_shared_skills as scan_shared_skills_at_home, scan_user_files, PlatformCommandResolver,
+};
 
 #[tauri::command]
 pub fn discover_agents(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryResult, AppError> {
@@ -39,4 +41,16 @@ pub async fn scan_user_resources(request: NativeScanRequest) -> Result<NativeSca
     })
     .await
     .map_err(|_| AppError::scan_failed())?
+}
+
+#[tauri::command]
+pub async fn scan_shared_skills(
+    request: NativeScanRequest,
+) -> Result<NativeSharedSkillScanResult, AppError> {
+    if request.relative_paths != [".agents/skills"] || !request.exact_file_paths.is_empty() {
+        return Err(AppError::invalid_request());
+    }
+    tauri::async_runtime::spawn_blocking(scan_shared_skills_at_home)
+        .await
+        .map_err(|_| AppError::scan_failed())?
 }

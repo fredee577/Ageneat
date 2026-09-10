@@ -1,9 +1,9 @@
 import type { NativeGateway } from './ports/native-gateway'
 import type { AdapterRegistry } from '../app/adapter-registry'
-import { agentDefinitions, type AgentId } from '../domain/agent'
+import { agentDefinitions, type ExecutableAgentId } from '../domain/agent'
 
 export interface DiscoveredAgent {
-  agentId: AgentId
+  agentId: ExecutableAgentId
   executablePath: string | null
   installed: boolean
   supported: boolean

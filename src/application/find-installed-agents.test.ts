@@ -6,6 +6,10 @@ import type { NativeGateway } from './ports/native-gateway'
 describe('findInstalledAgents', () => {
   it('maps installed agents and marks only registered adapters as supported', async () => {
     const gateway: NativeGateway = {
+      createUserBackup: async () => ({ ok: true, value: { agentBackups: [], agentIds: [], backupId: 'test', backupPath: '', entries: [] } }),
+      restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
+      organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
+      initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       discoverAgents: async () => ({
         ok: true,
         value: {
@@ -36,6 +40,10 @@ describe('findInstalledAgents', () => {
 
   it('preserves gateway failures for the UI to translate', async () => {
     const gateway: NativeGateway = {
+      createUserBackup: async () => ({ ok: true, value: { agentBackups: [], agentIds: [], backupId: 'test', backupPath: '', entries: [] } }),
+      restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
+      organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
+      initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       discoverAgents: async () => ({ ok: false, error: { code: 'scanFailed', params: {} } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),

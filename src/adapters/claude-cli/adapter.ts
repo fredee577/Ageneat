@@ -1,7 +1,10 @@
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
-import type { ScanApiKey, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
+import type { ScanApiKey, ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
 import type { ScanResourceKind } from '../../contracts/scan-result'
+import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
+import type { InstructionConflictDecision, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
+import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
 
 const textEncoder = new TextEncoder()
 const pathsByKind: Record<ScanResourceKind, string[]> = {
@@ -18,6 +21,112 @@ export class ClaudeCliAdapter implements AgentAdapter {
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     return {
       relativePaths: pathsByKind[kind],
+    }
+  }
+
+  createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan {
+    const selected = new Set(selectedKinds)
+    const entries: BackupPlanEntry[] = []
+    const resources = report.resources
+
+    if (selected.has('instruction')) {
+      const selectedInstructionPaths = instructionOriginalPaths ? new Set(instructionOriginalPaths) : null
+      for (const resource of resources) {
+        if (resource.kind !== 'instruction' || resource.type === 'included') continue
+        if (isEmptyMainInstruction(resource)) continue
+        const originalPath = userClaudeInstructionPath(resource)
+        if (originalPath && selectedInstructionPaths && !selectedInstructionPaths.has(originalPath)) continue
+        if (originalPath) entries.push({ modules: ['instruction'], originalPath, plannedOperation: 'remove' })
+      }
+    }
+
+    if (selected.has('skill')) {
+      const selectedSkillPaths = skillOriginalPaths ? new Set(skillOriginalPaths) : null
+      const symlinkPaths = new Set((report.symlinkPaths ?? []).map(normalizeAbsolutePath))
+      for (const resource of resources) {
+        if (resource.kind !== 'skill') continue
+        const originalPath = userSkillPath(resource.sourcePath)
+        if (!originalPath) continue
+        if (selectedSkillPaths && !selectedSkillPaths.has(originalPath)) continue
+        if (symlinkPaths.has(normalizeAbsolutePath(resource.sourcePath))) {
+          entries.push({ expectedEntryType: 'symlink', modules: ['skill'], originalPath, plannedOperation: 'remove' })
+          continue
+        }
+        entries.push({ modules: ['skill'], originalPath, plannedOperation: 'move' })
+      }
+    }
+
+    if (selected.has('plugin') && resources.some((resource) => resource.kind === 'plugin')) {
+      entries.push({ modules: ['plugin'], originalPath: '.claude/settings.json', plannedOperation: 'modify' })
+    }
+    if (selected.has('mcp') && resources.some((resource) => resource.kind === 'mcp')) {
+      entries.push({ modules: ['mcp'], originalPath: '.claude.json', plannedOperation: 'modify' })
+    }
+
+    return { agentId: this.agentId, entries: mergeBackupPlanEntries(entries) }
+  }
+
+  createInstructionOrganizePreparationRequest(report: ScanReport): NativePrepareInstructionOrganizeRequest {
+    const sources = report.resources
+      .flatMap((resource) => {
+        if (resource.kind !== 'instruction') return []
+        if (isEmptyMainInstruction(resource)) return []
+        const originalPath = userClaudeInstructionPath(resource)
+        return originalPath ? [{ originalPath, sourceType: resource.type }] : []
+      })
+
+    const sourceByPath = new Map<string, NativeInstructionOrganizeRequest['sources'][number]>()
+    for (const source of sources) sourceByPath.set(source.originalPath, source)
+
+    return {
+      agentId: this.agentId,
+      sources: [...sourceByPath.values()].sort((left, right) => left.originalPath.localeCompare(right.originalPath)),
+    }
+  }
+
+  createInstructionOrganizeRequest(
+    report: ScanReport,
+    backupId: string,
+    prepared: NativePrepareInstructionOrganizeResult,
+    decisions: readonly InstructionConflictDecision[],
+  ): NativeInstructionOrganizeRequest {
+    return {
+      ...this.createInstructionOrganizePreparationRequest(report),
+      backupId,
+      candidates: prepared.candidates,
+      decisions: [...decisions],
+    }
+  }
+
+  createSkillOrganizeCandidates(report: ScanReport, sourceMode: SkillSourceMode = 'move'): NativePrepareSkillOrganizeRequest {
+    const symlinkPaths = new Set((report.symlinkPaths ?? []).map(normalizeAbsolutePath))
+    const candidates = report.resources.flatMap((resource) => {
+      if (resource.kind !== 'skill') return []
+      const originalPath = userSkillPath(resource.sourcePath)
+      if (!originalPath) return []
+      const isSymlink = symlinkPaths.has(normalizeAbsolutePath(resource.sourcePath))
+      return [{
+        agentId: this.agentId,
+        originalPath,
+        expectedEntryType: isSymlink ? 'symlink' as const : 'directory' as const,
+        // 软链接只复制其目标实体；选中整理后删除链接节点，不操作目标来源。 / Links copy their target entity and only remove the selected link node.
+        sourceMode: isSymlink ? 'copy' as const : sourceMode,
+        removeSource: sourceMode === 'move',
+      }]
+    })
+    const byPath = new Map(candidates.map((candidate) => [candidate.originalPath, candidate]))
+    return { candidates: [...byPath.values()].sort((left, right) => left.originalPath.localeCompare(right.originalPath)) }
+  }
+
+  createSkillOrganizeRequest(
+    prepared: NativePrepareSkillOrganizeResult,
+    backupId: string,
+    decisions: readonly SkillConflictDecision[],
+  ): NativeOrganizeSkillsRequest {
+    return {
+      backupId,
+      candidates: prepared.candidates,
+      decisions: [...decisions],
     }
   }
 
@@ -60,6 +169,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
       claudeRootAvailable: result.claudeRootAvailable,
       resources: resources.sort(compareScanResources),
       skippedPaths: result.skippedPaths,
+      symlinkPaths: result.symlinkPaths ?? [],
     }
   }
 
@@ -189,6 +299,44 @@ export class ClaudeCliAdapter implements AgentAdapter {
       sourcePath: settings.sourcePath,
     }]
   }
+}
+
+function userSkillPath(sourcePath: string): string | null {
+  const normalizedPath = normalizeAbsolutePath(sourcePath)
+  const marker = '/.claude/skills/'
+  const markerIndex = normalizedPath.indexOf(marker)
+  if (markerIndex < 0) return null
+  const skillName = normalizedPath.slice(markerIndex + marker.length)
+  return skillName && !skillName.includes('/') ? `.claude/skills/${skillName}` : null
+}
+
+function userClaudeInstructionPath(resource: ScanInstruction): string | null {
+  const normalizedPath = normalizeAbsolutePath(resource.sourcePath)
+  const marker = '/.claude/'
+  const markerIndex = normalizedPath.indexOf(marker)
+  if (markerIndex < 0) return null
+
+  const originalPath = normalizedPath.slice(markerIndex + 1)
+  if (!originalPath.startsWith('.claude/') || originalPath.includes('/../')) return null
+  return originalPath
+}
+
+/** 空主文件保留在扫描结果中，但没有可复用正文，不进入备份或整理。 */
+function isEmptyMainInstruction(resource: ScanInstruction): boolean {
+  return resource.type === 'main' && resource.fullLoadBytes === 0
+}
+
+function mergeBackupPlanEntries(entries: BackupPlanEntry[]): BackupPlanEntry[] {
+  const byPath = new Map<string, BackupPlanEntry>()
+  for (const entry of entries) {
+    const existing = byPath.get(entry.originalPath)
+    if (!existing) {
+      byPath.set(entry.originalPath, { ...entry, modules: [...entry.modules] })
+      continue
+    }
+    existing.modules = [...new Set([...existing.modules, ...entry.modules])]
+  }
+  return [...byPath.values()].sort((left, right) => left.originalPath.localeCompare(right.originalPath))
 }
 
 interface NormalizedFile extends NativeScannedFile {

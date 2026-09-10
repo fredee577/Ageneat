@@ -52,5 +52,6 @@ function mergeNativeScanResults(left: NativeScanResult, right: NativeScanResult)
     claudeRootAvailable: left.claudeRootAvailable && right.claudeRootAvailable,
     files: [...files.values()].sort((first, second) => first.sourcePath.localeCompare(second.sourcePath)),
     skippedPaths: [...new Set([...left.skippedPaths, ...right.skippedPaths])].sort(),
+    symlinkPaths: [...new Set([...(left.symlinkPaths ?? []), ...(right.symlinkPaths ?? [])])].sort(),
   }
 }

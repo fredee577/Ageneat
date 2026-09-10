@@ -7,6 +7,10 @@ describe('scanUserResourceStage', () => {
   it('scans Claude instruction imports in a follow-up request before interpreting the stage', async () => {
     const requests: Array<{ exactFilePaths?: string[], relativePaths: string[] }> = []
     const gateway: NativeGateway = {
+      createUserBackup: async () => ({ ok: true, value: { agentBackups: [], agentIds: [], backupId: 'test', backupPath: '', entries: [] } }),
+      restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
+      organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
+      initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
@@ -47,6 +51,10 @@ describe('scanUserResourceStage', () => {
 
   it('保留缺少 Claude 根目录的正常空扫描状态', async () => {
     const gateway: NativeGateway = {
+      createUserBackup: async () => ({ ok: true, value: { agentBackups: [], agentIds: [], backupId: 'test', backupPath: '', entries: [] } }),
+      restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
+      organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
+      initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
@@ -65,12 +73,17 @@ describe('scanUserResourceStage', () => {
         claudeRootAvailable: false,
         resources: [],
         skippedPaths: [],
+        symlinkPaths: [],
       },
     })
   })
 
   it('根目录存在但没有可收录资源时返回零资源结果', async () => {
     const gateway: NativeGateway = {
+      createUserBackup: async () => ({ ok: true, value: { agentBackups: [], agentIds: [], backupId: 'test', backupPath: '', entries: [] } }),
+      restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
+      organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
+      initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
@@ -89,6 +102,7 @@ describe('scanUserResourceStage', () => {
         claudeRootAvailable: true,
         resources: [],
         skippedPaths: [],
+        symlinkPaths: [],
       },
     })
   })

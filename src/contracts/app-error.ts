@@ -7,6 +7,7 @@ export type AppErrorCode =
   | 'notFound'
   | 'unsupported'
   | 'scanFailed'
+  | 'backupFailed'
   | 'pathOutOfBounds'
   | 'preconditionFailed'
   | 'operationFailed'
@@ -15,5 +16,6 @@ export type AppErrorCode =
 
 export interface AppError {
   code: AppErrorCode
+  diagnostic?: string
   params: ErrorParams
 }

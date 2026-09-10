@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ScanInstruction } from '../../contracts/scan-result'
 import { ClaudeCliAdapter } from './adapter'
 
 describe('ClaudeCliAdapter', () => {
@@ -148,7 +149,140 @@ describe('ClaudeCliAdapter', () => {
       'import-1.md',
     ])
   })
+
+  it('根据软链接元数据生成安全的用户级 Skill 备份计划', () => {
+    const adapter = new ClaudeCliAdapter()
+    const plan = adapter.createUserBackupPlan({
+      agentId: 'claudeCli',
+      claudeRootAvailable: true,
+      skippedPaths: [],
+      symlinkPaths: ['/Users/example/.claude/skills/external-skill'],
+      resources: [
+        { ...instruction('/Users/example/.claude/CLAUDE.md', 'main'), type: 'main' },
+        { ...instruction('/Users/example/.claude/rules/style.md', 'rule'), type: 'rule' },
+        skill('/Users/example/.claude/skills/example-skill'),
+        skill('/Users/example/.claude/skills/external-skill'),
+        plugin('/Users/example/.claude/settings.json'),
+        mcp('/Users/example/.claude.json'),
+      ],
+    }, ['instruction', 'skill', 'plugin', 'mcp', 'apiKey'])
+
+    expect(plan).toEqual({
+      agentId: 'claudeCli',
+      entries: [
+        { modules: ['mcp'], originalPath: '.claude.json', plannedOperation: 'modify' },
+        { modules: ['instruction'], originalPath: '.claude/CLAUDE.md', plannedOperation: 'remove' },
+        { modules: ['instruction'], originalPath: '.claude/rules/style.md', plannedOperation: 'remove' },
+        { modules: ['plugin'], originalPath: '.claude/settings.json', plannedOperation: 'modify' },
+        { modules: ['skill'], originalPath: '.claude/skills/example-skill', plannedOperation: 'move' },
+        { expectedEntryType: 'symlink', modules: ['skill'], originalPath: '.claude/skills/external-skill', plannedOperation: 'remove' },
+      ],
+    })
+  })
+
+  it('仅将 Claude 根目录内的 Instruction 与一级引用转换为整理请求', () => {
+    const adapter = new ClaudeCliAdapter()
+    const request = adapter.createInstructionOrganizePreparationRequest({
+      agentId: 'claudeCli',
+      claudeRootAvailable: true,
+      skippedPaths: [],
+      resources: [
+        instruction('/Users/example/.claude/CLAUDE.md', 'main'),
+        instruction('/Users/example/.claude/rules/style.md', 'rule'),
+        instruction('/Users/example/.claude/additional.md', 'included'),
+        instruction('/tmp/outside.md', 'included'),
+      ],
+    })
+
+    expect(request).toEqual({
+      agentId: 'claudeCli',
+      sources: [
+        { originalPath: '.claude/additional.md', sourceType: 'included' },
+        { originalPath: '.claude/CLAUDE.md', sourceType: 'main' },
+        { originalPath: '.claude/rules/style.md', sourceType: 'rule' },
+      ],
+    })
+  })
+
+  it('保留空主文件的扫描结果，但不将其纳入备份或整理请求', () => {
+    const adapter = new ClaudeCliAdapter()
+    const report = {
+      agentId: 'claudeCli' as const,
+      claudeRootAvailable: true,
+      skippedPaths: [],
+      resources: [{
+        ...instruction('/Users/example/.claude/CLAUDE.md', 'main'),
+        fullLoadBytes: 0,
+        fullLoadTokens: 0,
+      }],
+    }
+
+    expect(adapter.createUserBackupPlan(report, ['instruction']).entries).toEqual([])
+    expect(adapter.createInstructionOrganizePreparationRequest(report).sources).toEqual([])
+  })
 })
+
+function instruction(sourcePath: string, type: 'main' | 'rule' | 'included'): ScanInstruction {
+  return {
+    fullLoadBytes: 1,
+    fullLoadTokens: 1,
+    id: `instruction:${sourcePath}`,
+    importOrigin: type === 'included' ? 'claudeMdReference' as const : null,
+    kind: 'instruction' as const,
+    name: 'instruction',
+    resolvedPath: sourcePath,
+    sourcePath,
+    type,
+  }
+}
+
+function skill(sourcePath: string) {
+  return {
+    description: null,
+    extraFileBytes: 0,
+    extraFileCount: 0,
+    fullLoadBytes: 1,
+    fullLoadTokens: 1,
+    id: `skill:${sourcePath}`,
+    kind: 'skill' as const,
+    name: 'example-skill',
+    preloadBytes: 1,
+    preloadTokens: 1,
+    resolvedPath: sourcePath,
+    sourcePath,
+  }
+}
+
+function plugin(sourcePath: string) {
+  return {
+    agentCount: 0,
+    description: null,
+    enabled: true,
+    hookFileCount: 0,
+    id: 'plugin:example',
+    kind: 'plugin' as const,
+    marketplace: 'example',
+    mcpCount: 0,
+    name: 'example',
+    resolvedPath: sourcePath,
+    scope: 'user',
+    skillCount: 0,
+    sourcePath,
+    version: null,
+  }
+}
+
+function mcp(sourcePath: string) {
+  return {
+    description: null,
+    id: 'mcp:example',
+    kind: 'mcp' as const,
+    name: 'example',
+    resolvedPath: sourcePath,
+    sourcePath,
+    transport: 'stdio' as const,
+  }
+}
 
 function file(sourcePath: string, content: string) {
   return {

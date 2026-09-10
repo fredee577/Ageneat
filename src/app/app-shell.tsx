@@ -5,13 +5,21 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { findInstalledAgents, type DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
 import { scanUserResourceStage } from '../application/resource-scan'
+import { scanSharedSkills } from '../application/shared-skill-scan'
+import { createOrganizeBackup } from '../application/create-user-backup'
+import { organizeInstructions, prepareInstructions } from '../application/organize-instructions'
+import { organizePreparedSkills, prepareSkillCandidates } from '../application/organize-skills'
+import { restoreBackup } from '../application/restore-backup'
 import type { AppError } from '../contracts/app-error'
 import type { ScanReport } from '../contracts/scan-result'
 import type { ScanResourceKind } from '../contracts/scan-result'
+import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import { createAdapterRegistry } from './adapter-registry'
+import { createResourceSourceRegistry } from './resource-source-registry'
 import { TauriNativeGateway } from './tauri-client'
 import { agentDefinitions } from '../domain/agent'
 import { ScanReportView } from '../ui/features/resource-scan/scan-report'
+import { BackupStep } from '../ui/features/organize/backup-step'
 
 type DiscoveryState =
   | { kind: 'finding' }
@@ -21,9 +29,9 @@ type DiscoveryState =
 type ScanState =
   | { kind: 'idle' }
   | { kind: 'preparing' }
-  | { kind: 'scanning'; activeKind: ScanResourceKind; report?: ScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'ready'; report: ScanReport }
+  | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; report?: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'ready'; report: ScanReport; sharedSkillReport?: SharedSkillScanReport }
 
 const defaultWindowSize = { height: 800, width: 1024 }
 
@@ -46,10 +54,18 @@ export function AppShell() {
   const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
   const [scanError, setScanError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
+  const [isOrganizing, setOrganizing] = useState(false)
+  const [organizeSelection, setOrganizeSelection] = useState<ScanResourceKind[]>([])
+  // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
+  const [sharedSkillsSelected, setSharedSkillsSelected] = useState(false)
+  const [lastBackupId, setLastBackupId] = useState<string | null>(null)
+  const [restoreError, setRestoreError] = useState<AppError | null>(null)
+  const [isRestoring, setRestoring] = useState(false)
   const scanRunId = useRef(0)
   const windowSize = useWindowSize()
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
+  const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 
   useEffect(() => {
     let active = true
@@ -70,27 +86,70 @@ export function AppShell() {
   const isFinding = discoveryState.kind === 'finding'
   const canStartScan = discoveryState.kind === 'ready' && discoveryState.agents.some((agent) => agent.agentId === 'claudeCli' && agent.installed)
   const scanReportState = scanState.kind === 'idle' ? null : scanState
+  const claudeSkillSourceMode = organizeSelection.includes('skill') ? 'move' as const : 'copy' as const
+  const sharedSkillSourceMode = sharedSkillsSelected ? 'move' as const : 'copy' as const
+  const organizeSkillCandidates = scanState.kind === 'ready'
+    ? [
+        ...(adapterRegistry.get(scanState.report.agentId)?.createSkillOrganizeCandidates(scanState.report, claudeSkillSourceMode).candidates ?? []),
+        ...(scanState.sharedSkillReport?.agentsRootAvailable
+          ? resourceSourceRegistry.get(scanState.sharedSkillReport.sourceId)?.createSkillOrganizeCandidates(scanState.sharedSkillReport, sharedSkillSourceMode).candidates ?? []
+          : []),
+      ]
+    : []
+  const backupAgentIds = scanState.kind === 'ready'
+    ? [scanState.report.agentId, ...(scanState.sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
+    : []
 
   const startScan = async () => {
+    setOrganizing(false)
+    setOrganizeSelection([])
+    setSharedSkillsSelected(false)
+    setLastBackupId(null)
+    setRestoreError(null)
     const currentScanRunId = scanRunId.current + 1
     scanRunId.current = currentScanRunId
     setScanError(null)
     setScanState({ kind: 'preparing' })
     try {
       await waitForNextPaint()
-      await waitFor(3_000)
-      if (scanRunId.current !== currentScanRunId) return
 
       const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
       let report: ScanReport | undefined
+      let sharedSkillReport: SharedSkillScanReport | undefined
       const visibleKinds: ScanResourceKind[] = []
+
+      const sharedSkillResult = await scanSharedSkills(resourceSourceRegistry, nativeGateway)
+      if (scanRunId.current !== currentScanRunId) return
+      if (!sharedSkillResult.ok) {
+        setScanState({ kind: 'idle' })
+        setScanError(sharedSkillResult.error)
+        return
+      }
+      sharedSkillReport = sharedSkillResult.value
+
+      if (sharedSkillReport.agentsRootAvailable) {
+        setScanState({
+          activeKind: 'skill',
+          activeSharedSkillSource: true,
+          kind: 'scanning',
+          sharedSkillReport,
+          visibleKinds: [],
+        })
+        await waitForNextPaint()
+        await waitFor(3_000)
+        if (scanRunId.current !== currentScanRunId) return
+      }
 
       for (let index = 0; index < kinds.length; index += 1) {
         if (scanRunId.current !== currentScanRunId) return
         const activeKind = kinds[index]
-        setScanState({ activeKind, kind: 'scanning', report, visibleKinds: [...visibleKinds] })
+        setScanState({ activeKind, kind: 'scanning', report, sharedSkillReport, visibleKinds: [...visibleKinds] })
         await waitForNextPaint()
         if (scanRunId.current !== currentScanRunId) return
+        if (index === 0 && !sharedSkillReport.agentsRootAvailable) {
+          await waitFor(3_000)
+          if (scanRunId.current !== currentScanRunId) return
+        }
 
         const result = await scanUserResourceStage('claudeCli', activeKind, adapterRegistry, nativeGateway)
         if (scanRunId.current !== currentScanRunId) return
@@ -101,7 +160,7 @@ export function AppShell() {
         }
 
         if (!result.value.claudeRootAvailable) {
-          setScanState({ kind: 'ready', report: emptyScanReport(false) })
+          setScanState({ kind: 'ready', report: emptyScanReport(false), sharedSkillReport })
           return
         }
 
@@ -111,12 +170,13 @@ export function AppShell() {
           activeKind,
           kind: 'revealing',
           report,
+          sharedSkillReport,
           visibleKinds: [...visibleKinds],
         })
         await waitFor(500)
       }
       if (scanRunId.current !== currentScanRunId) return
-      setScanState({ kind: 'ready', report: report ?? emptyScanReport(true) })
+      setScanState({ kind: 'ready', report: report ?? emptyScanReport(true), sharedSkillReport })
     } catch {
       if (scanRunId.current !== currentScanRunId) return
       setScanState({ kind: 'idle' })
@@ -124,9 +184,25 @@ export function AppShell() {
     }
   }
 
-  const returnToAgents = () => {
+  // 开发期临时入口：Logo 恢复本轮备份后返回第一步，后续正式设置页接管恢复能力。
+  const returnToAgents = async () => {
+    if (isRestoring) return
+    if (lastBackupId) {
+      setRestoring(true)
+      const restoreResult = await restoreBackup(lastBackupId, nativeGateway)
+      setRestoring(false)
+      if (!restoreResult.ok) {
+        setRestoreError(restoreResult.error)
+        return
+      }
+      setLastBackupId(null)
+    }
     scanRunId.current += 1
+    setOrganizing(false)
+    setOrganizeSelection([])
+    setSharedSkillsSelected(false)
     setScanError(null)
+    setRestoreError(null)
     setScanState({ kind: 'idle' })
   }
 
@@ -152,7 +228,7 @@ export function AppShell() {
           href="#agents"
           onClick={(event) => {
             event.preventDefault()
-            returnToAgents()
+            void returnToAgents()
           }}
         >
           <img alt={t('app.brandAlt')} src="/asset/logo.png" />
@@ -160,12 +236,14 @@ export function AppShell() {
         <div className="initialization-status" role="status">{t('initialization.headerStatus')}</div>
       </header>
 
+      {restoreError && <p className="restore-debug-error" role="alert">{t('backup.restoreFailed')}</p>}
+
       <main className="initialization-layout" id="agents">
         <aside aria-label={t('initialization.stepsLabel')} className="initialization-steps">
           <div className="initialization-step-list">
             <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? t('initialization.finding') : t('initialization.done')} />
             <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'scanning' || scanState.kind === 'revealing' ? t('initialization.finding') : scanState.kind === 'ready' ? t('initialization.done') : undefined} />
-            <Step label={t('initialization.steps.organize')} number={3} />
+            <Step active={isOrganizing} label={t('initialization.steps.organize')} number={3} />
             <Step label={t('initialization.steps.newInstruction')} number={4} />
             <Step label={t('initialization.steps.done')} number={5} />
           </div>
@@ -173,12 +251,49 @@ export function AppShell() {
         </aside>
 
         <section aria-live="polite" className="agent-discovery-panel">
-          {scanReportState && (
+          {isOrganizing && scanState.kind === 'ready' ? <BackupStep
+            agentIds={backupAgentIds}
+            onCreateBackup={(skillOriginalPaths, instructionOriginalPaths) => createOrganizeBackup(
+              scanState.report,
+              organizeSelection,
+              adapterRegistry,
+              resourceSourceRegistry,
+              nativeGateway,
+              sharedSkillSourceMode,
+              skillOriginalPaths,
+              instructionOriginalPaths,
+              scanState.sharedSkillReport,
+            )}
+            onBackupCreated={(backup) => setLastBackupId(backup.backupId)}
+            onPrepareInstructions={organizeSelection.includes('instruction')
+              ? () => prepareInstructions(scanState.report, adapterRegistry, nativeGateway)
+              : undefined}
+            onOrganizeInstructions={organizeSelection.includes('instruction')
+              ? (backup, prepared, decisions) => organizeInstructions(scanState.report, backup, prepared, decisions, adapterRegistry, nativeGateway)
+              : undefined}
+            onPrepareSkills={organizeSkillCandidates.length > 0
+              ? () => prepareSkillCandidates(organizeSkillCandidates, nativeGateway)
+              : undefined}
+            onOrganizeSkills={organizeSkillCandidates.length > 0
+              ? (backup, prepared, decisions) => organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, nativeGateway)
+              : undefined}
+            onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
+          /> : scanReportState && (
             <ScanReportView
               activeKind={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing' ? scanReportState.activeKind : undefined}
               report={scanReportState.kind === 'preparing' ? undefined : scanReportState.report}
               scanning={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing'}
               onRevealLocalFile={(path) => revealLocalFile({ boundary: 'userScan', path }, nativeGateway)}
+              onRevealSharedSkillFile={(path) => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)}
+              onOrganize={(selectedKinds, selectedSharedSkills) => {
+                setOrganizeSelection(selectedKinds)
+                setSharedSkillsSelected(selectedSharedSkills)
+                setLastBackupId(null)
+                setOrganizing(true)
+              }}
+              sharedSkillReport={scanReportState.kind === 'preparing' ? undefined : scanReportState.sharedSkillReport}
+              sharedSkillScanning={scanReportState.kind === 'scanning' && scanReportState.activeSharedSkillSource === true}
+              sharedSourceResolved={scanReportState.kind !== 'preparing'}
               visibleKinds={scanReportState.kind === 'preparing' ? [] : scanReportState.kind === 'ready' ? undefined : scanReportState.visibleKinds}
             />
           )}
@@ -202,11 +317,12 @@ function mergeScanReports(current: ScanReport | undefined, next: ScanReport): Sc
     claudeRootAvailable: (current?.claudeRootAvailable ?? true) && next.claudeRootAvailable,
     resources: [...(current?.resources ?? []), ...next.resources],
     skippedPaths: [...new Set([...(current?.skippedPaths ?? []), ...next.skippedPaths])],
+    symlinkPaths: [...new Set([...(current?.symlinkPaths ?? []), ...(next.symlinkPaths ?? [])])],
   }
 }
 
 function emptyScanReport(claudeRootAvailable: boolean): ScanReport {
-  return { agentId: 'claudeCli', claudeRootAvailable, resources: [], skippedPaths: [] }
+  return { agentId: 'claudeCli', claudeRootAvailable, resources: [], skippedPaths: [], symlinkPaths: [] }
 }
 
 function waitFor(milliseconds: number) {

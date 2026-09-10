@@ -1,15 +1,31 @@
 import type { AgentDiscoveryRequest, AgentDiscoveryResult } from '../../contracts/agent-discovery'
 import type { AppError } from '../../contracts/app-error'
 import type { NativeScanRequest, NativeScanResult } from '../../contracts/native-scan'
+import type { NativeSharedSkillScanResult } from '../../contracts/shared-skill-source'
 import type { LocalFileReference } from '../../contracts/local-file-action'
+import type { NativeBackupRequest, NativeBackupResult, NativeRestoreBackupRequest, NativeRestoreBackupResult } from '../../contracts/backup'
+import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
+import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../../contracts/skill-organize'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>>
+  restoreBackup(request: NativeRestoreBackupRequest): Promise<GatewayResult<NativeRestoreBackupResult>>
+  organizeInstructions(request: NativeInstructionOrganizeRequest): Promise<GatewayResult<NativeInstructionOrganizeResult>>
+  prepareInstructions?(request: NativePrepareInstructionOrganizeRequest): Promise<GatewayResult<NativePrepareInstructionOrganizeResult>>
+  prepareSkills?(request: NativePrepareSkillOrganizeRequest): Promise<GatewayResult<NativePrepareSkillOrganizeResult>>
+  organizeSkills?(request: NativeOrganizeSkillsRequest): Promise<GatewayResult<NativeOrganizeSkillsResult>>
+  /**
+   * 在用户确认整理后初始化 Ageneat 数据空间。
+   * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
+   */
+  initializeAgeneatData(): Promise<GatewayResult<void>>
   discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
+  scanSharedSkills?(request: NativeScanRequest): Promise<GatewayResult<NativeSharedSkillScanResult>>
   revealLocalFile(reference: LocalFileReference): Promise<GatewayResult<void>>
   openLocalFile(reference: LocalFileReference): Promise<GatewayResult<void>>
 }

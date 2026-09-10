@@ -10,8 +10,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::backup::initialize_ageneat_data,
+            commands::backup::create_user_backup,
+            commands::backup::restore_backup,
+            commands::backup::prepare_instructions,
+            commands::backup::organize_instructions,
+            commands::backup::prepare_skills,
+            commands::backup::organize_skills,
             commands::scan::discover_agents,
             commands::scan::scan_user_resources,
+            commands::scan::scan_shared_skills,
             commands::local_file::reveal_local_file,
             commands::local_file::open_local_file
         ])
