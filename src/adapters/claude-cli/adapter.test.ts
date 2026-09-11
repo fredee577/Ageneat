@@ -111,6 +111,34 @@ describe('ClaudeCliAdapter', () => {
       .toEqual([null, null, 'claudeMdReference', 'claudeMdReference'])
   })
 
+  it('将无 manifest 但含合法组件的安装登记识别为 Plugin，并跳过无实体登记', () => {
+    const adapter = new ClaudeCliAdapter()
+    const report = adapter.interpretUserScan('plugin', {
+      claudeRootAvailable: true,
+      files: [
+        file('/Users/example/.claude/settings.json', JSON.stringify({ enabledPlugins: { 'session-report@official': true } })),
+        file('/Users/example/.claude/plugins/installed_plugins.json', JSON.stringify({
+          plugins: {
+            'session-report@official': [{ scope: 'user', version: 'abc123', installPath: '/Users/example/.claude/plugins/cache/official/session-report/abc123' }],
+            'stale@official': [{ scope: 'user', version: 'abc123', installPath: '/Users/example/.claude/plugins/cache/official/stale/abc123' }],
+          },
+        })),
+        file('/Users/example/.claude/plugins/cache/official/session-report/abc123/skills/session-report/SKILL.md', '# Session report'),
+      ],
+      skippedPaths: [],
+    })
+
+    expect(report.resources).toEqual([
+      expect.objectContaining({
+        kind: 'plugin',
+        name: 'session-report',
+        enabled: true,
+        skillCount: 1,
+        sourcePath: '/Users/example/.claude/plugins/cache/official/session-report/abc123',
+      }),
+    ])
+  })
+
   it('不会扫描 @ 目标目录，且仍拒绝 Claude 插件目录外的安装路径', () => {
     const adapter = new ClaudeCliAdapter()
     const instruction = file('/Users/example/.claude/CLAUDE.md', '@~/Documents')

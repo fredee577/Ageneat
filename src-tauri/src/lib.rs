@@ -17,6 +17,8 @@ pub fn run() {
             commands::backup::organize_instructions,
             commands::backup::prepare_skills,
             commands::backup::organize_skills,
+            commands::backup::prepare_resources,
+            commands::backup::organize_resources,
             commands::scan::discover_agents,
             commands::scan::scan_user_resources,
             commands::scan::scan_shared_skills,

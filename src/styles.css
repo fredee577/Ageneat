@@ -387,6 +387,7 @@ button:focus-visible, a:focus-visible {
   width: 21px;
 }
 .organize-next-step { align-items: center; display: flex; flex-direction: column; gap: 6px; }
+.organize-complete-footer { display: flex; justify-content: flex-end; padding: 38px 30px 10px; }
 .organize-next-button-wrap { display: inline-flex; position: relative; }
 .organize-next-button {
   align-items: center;
@@ -399,11 +400,11 @@ button:focus-visible, a:focus-visible {
   font-size: 19px;
   font-weight: 300;
   gap: 11px;
-  padding: 12px 24px;
+  padding: 10px 22px;
 }
 .organize-next-button:not(:disabled) { cursor: pointer; }
 .organize-next-button:disabled { cursor: not-allowed; opacity: .38; }
-.organize-next-button > span { font-size: 26px; line-height: .7; }
+.organize-next-icon { height: 24px; width: 24px; }
 .organize-mode-required-tip { background: var(--foreground); border-radius: 5px; bottom: calc(100% + 8px); color: var(--background); font-size: 10px; font-weight: 300; left: 50%; opacity: 0; padding: 5px 8px; pointer-events: none; position: absolute; transform: translateX(-50%); transition: opacity 140ms ease; visibility: hidden; white-space: nowrap; z-index: 1; }
 .organize-next-button-wrap.is-awaiting-mode:hover .organize-mode-required-tip { opacity: 1; visibility: visible; }
 .organize-next-step small { color: #ec4c43; font-size: 11px; font-weight: 300; }
@@ -424,6 +425,7 @@ button:focus-visible, a:focus-visible {
 .backup-diagnostic { background: #fff4f2; border: 1px solid #ec4c43; color: #9f2019; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 16px auto 0; max-width: 760px; overflow-wrap: anywhere; padding: 10px 12px; text-align: left; white-space: pre-wrap; }
 .organize-stage-list { margin: 0 auto; padding: 0 30px 34px; width: 100%; }
 .organize-stage-row { align-items: center; border-bottom: 1px solid #777; display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 58px; padding: 12px 4px; }
+.organize-stage-list > .organize-stage-row:last-child { border-bottom: 0; }
 .organize-stage-heading { align-items: center; display: flex; justify-content: space-between; width: 100%; }
 .organize-stage-row h2 { font-size: 21px; font-weight: 500; margin: 0; }
 .organize-stage-toggle { align-items: center; background: transparent; border: 0; color: inherit; cursor: pointer; display: inline-flex; gap: 10px; padding: 0; }
@@ -441,6 +443,9 @@ button:focus-visible, a:focus-visible {
 .execution-result-table.is-instruction .execution-result-row { grid-template-columns: minmax(92px, .8fr) minmax(78px, .65fr) minmax(180px, 1.7fr) minmax(68px, .55fr) 96px; }
 .execution-result-table.is-skill .execution-result-row { grid-template-columns: minmax(90px, 1fr) minmax(48px, .5fr) minmax(96px, .9fr) minmax(88px, .8fr) minmax(68px, .55fr) 96px; }
 .execution-result-table.is-backup .execution-result-row { grid-template-columns: minmax(90px, .7fr) minmax(0, 2.1fr) 96px; }
+.execution-result-table.is-plugin .execution-result-row,
+.execution-result-table.is-mcp .execution-result-row { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) minmax(90px, 1fr) 96px; }
+.execution-result-table.is-apiKey .execution-result-row { grid-template-columns: minmax(220px, 1.4fr) minmax(180px, 1.35fr) 96px; }
 .execution-result-row span { font-size: 11px; font-weight: 300; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .execution-result-row.is-header { background: var(--surface-subtle); color: var(--foreground-muted); min-height: 31px; }
 .execution-result-row.is-header span { font-size: 9px; font-weight: 400; }

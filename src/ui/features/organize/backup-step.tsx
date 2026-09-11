@@ -6,6 +6,7 @@ import type { NativeBackupResult } from '../../../contracts/backup'
 import type { InstructionConflictDecision, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult, PreparedInstructionCandidate } from '../../../contracts/instruction-organize'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult, PreparedSkillCandidate, SkillConflictDecision } from '../../../contracts/skill-organize'
+import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult, ResourceConflictDecision } from '../../../contracts/resource-organize'
 import type { AppError } from '../../../contracts/app-error'
 
 type BackupStatus = 'pending' | 'running' | 'done' | 'failed'
@@ -13,31 +14,38 @@ type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed'
 type ExecutionRowStatus = OrganizeStageStatus | 'skipped'
 
 interface ExecutionRow {
+  apiKey?: string | null
   cells: string[]
   id: string
   status: ExecutionRowStatus
 }
 
-const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'mcp', 'plugin'] as const
+const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 type OrganizeStageKey = (typeof organizeStageKeys)[number]
 
 export function BackupStep({
   agentIds,
+  apiKeyValues,
   onCreateBackup,
   onBackupCreated,
   onPrepareInstructions,
   onOrganizeInstructions,
   onPrepareSkills,
   onOrganizeSkills,
+  onPrepareResources,
+  onOrganizeResources,
   onRevealBackup,
 }: {
   agentIds: readonly AgentId[]
+  apiKeyValues: Readonly<Record<string, string | null>>
   onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]) => Promise<GatewayResult<NativeBackupResult>>
   onBackupCreated?: (backup: NativeBackupResult) => void
   onPrepareInstructions?: () => Promise<GatewayResult<NativePrepareInstructionOrganizeResult>>
   onOrganizeInstructions?: (backup: NativeBackupResult, prepared: NativePrepareInstructionOrganizeResult, decisions: readonly InstructionConflictDecision[]) => Promise<GatewayResult<NativeInstructionOrganizeResult>>
   onPrepareSkills?: () => Promise<GatewayResult<NativePrepareSkillOrganizeResult>>
   onOrganizeSkills?: (backup: NativeBackupResult, prepared: NativePrepareSkillOrganizeResult, decisions: readonly SkillConflictDecision[]) => Promise<GatewayResult<NativeOrganizeSkillsResult>>
+  onPrepareResources?: () => Promise<GatewayResult<NativePrepareResourceOrganizeResult>>
+  onOrganizeResources?: (backup: NativeBackupResult, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]) => Promise<GatewayResult<NativeResourceOrganizeResult>>
   onRevealBackup: (path: string) => Promise<GatewayResult<void>>
 }) {
   const { t } = useTranslation()
@@ -50,6 +58,7 @@ export function BackupStep({
     skill: 'pending',
     mcp: 'pending',
     plugin: 'pending',
+    apiKey: 'pending',
   })
   const [expanded, setExpanded] = useState(true)
   const [preparedInstructions, setPreparedInstructions] = useState<NativePrepareInstructionOrganizeResult | null>(null)
@@ -58,7 +67,10 @@ export function BackupStep({
   const [skillDecisions, setSkillDecisions] = useState<Record<string, SkillConflictDecision>>({})
   const [instructionResult, setInstructionResult] = useState<NativeInstructionOrganizeResult | null>(null)
   const [skillResult, setSkillResult] = useState<NativeOrganizeSkillsResult | null>(null)
-  const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true })
+  const [preparedResources, setPreparedResources] = useState<NativePrepareResourceOrganizeResult | null>(null)
+  const [resourceDecisions, setResourceDecisions] = useState<Record<string, ResourceConflictDecision>>({})
+  const [resourceResult, setResourceResult] = useState<NativeResourceOrganizeResult | null>(null)
+  const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
   const started = useRef(false)
 
   const runBackup = async (
@@ -68,13 +80,24 @@ export function BackupStep({
     preparedForRun: NativePrepareSkillOrganizeResult | null = preparedSkills,
     instructionDecisionsForRun: Record<string, InstructionConflictDecision> = instructionDecisions,
     decisionsForRun: Record<string, SkillConflictDecision> = skillDecisions,
+    preparedResourcesForRun: NativePrepareResourceOrganizeResult | null = preparedResources,
+    resourceDecisionsForRun: Record<string, ResourceConflictDecision> = resourceDecisions,
   ) => {
     setStatus('running')
     setError(null)
     setResult(null)
     setInstructionResult(null)
     setSkillResult(null)
-    setStageStatuses({ conflictCheck: 'pending', instruction: 'pending', skill: 'pending', mcp: 'pending', plugin: 'pending' })
+    setResourceResult(null)
+    // 无候选资源无需执行，直接视为完成，避免“等待”造成流程未结束的误解。 / Stages without candidates are complete, not waiting.
+    setStageStatuses({
+      conflictCheck: 'pending',
+      instruction: preparedInstructionsForRun?.candidates.length ? 'pending' : 'done',
+      skill: preparedForRun?.candidates.length ? 'pending' : 'done',
+      plugin: preparedResourcesForRun?.plugins.length ? 'pending' : 'done',
+      mcp: preparedResourcesForRun?.mcps.length ? 'pending' : 'done',
+      apiKey: preparedResourcesForRun?.apiKeys.length ? 'pending' : 'done',
+    })
     const nextResult = await onCreateBackup(skillOriginalPaths, instructionOriginalPaths)
     if (!nextResult.ok) {
       setError(nextResult.error)
@@ -100,13 +123,23 @@ export function BackupStep({
       const skillResult = await onOrganizeSkills(nextResult.value, preparedForRun, Object.values(decisionsForRun))
       if (skillResult.ok) setSkillResult(skillResult.value)
       setStageStatuses((current) => ({ ...current, skill: skillResult.ok ? 'done' : 'failed' }))
+      if (!skillResult.ok) return
+    }
+    if (onOrganizeResources && preparedResourcesForRun) {
+      const hasPlugins = preparedResourcesForRun.plugins.length > 0
+      const hasMcps = preparedResourcesForRun.mcps.length > 0
+      const hasApiKeys = preparedResourcesForRun.apiKeys.length > 0
+      setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? 'running' : current.plugin, mcp: hasMcps ? 'running' : current.mcp, apiKey: hasApiKeys ? 'running' : current.apiKey }))
+      const organizeResult = await onOrganizeResources(nextResult.value, preparedResourcesForRun, Object.values(resourceDecisionsForRun))
+      if (organizeResult.ok) setResourceResult(organizeResult.value)
+      setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? (organizeResult.ok ? 'done' : 'failed') : current.plugin, mcp: hasMcps ? (organizeResult.ok ? 'done' : 'failed') : current.mcp, apiKey: hasApiKeys ? (organizeResult.ok ? 'done' : 'failed') : current.apiKey }))
     }
   }
 
   useEffect(() => {
     if (started.current) return
     started.current = true
-    if (!onPrepareInstructions && !onPrepareSkills) {
+    if (!onPrepareInstructions && !onPrepareSkills && !onPrepareResources) {
       void runBackup()
       return
     }
@@ -121,13 +154,21 @@ export function BackupStep({
         setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' }))
         return
       }
+      const resourcePreparation = onPrepareResources ? await onPrepareResources() : null
+      if (resourcePreparation && !resourcePreparation.ok) {
+        setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' }))
+        return
+      }
       const preparedInstructionResult = instructionPreparation?.value ?? null
       const preparedSkillResult = skillPreparation?.value ?? null
+      const preparedResourceResult = resourcePreparation?.value ?? null
       setPreparedInstructions(preparedInstructionResult)
       setPreparedSkills(preparedSkillResult)
+      setPreparedResources(preparedResourceResult)
       const instructionConflicts = preparedInstructionResult?.conflicts ?? []
       const skillConflicts = preparedSkillResult?.conflicts ?? []
-      if (instructionConflicts.length === 0 && skillConflicts.length === 0) {
+      const resourceConflicts = preparedResourceResult?.conflicts ?? []
+      if (instructionConflicts.length === 0 && skillConflicts.length === 0 && resourceConflicts.length === 0) {
         setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
         void runBackup(
           preparedSkillResult?.candidates.filter((candidate) => candidate.removeSource).map((candidate) => candidate.originalPath),
@@ -135,6 +176,8 @@ export function BackupStep({
           preparedInstructionResult,
           preparedSkillResult,
           {},
+          {},
+          preparedResourceResult,
           {},
         )
         return
@@ -147,11 +190,15 @@ export function BackupStep({
         originalPath: conflict.candidate.originalPath,
         resolution: 'skip' as const,
       }])))
+      setResourceDecisions(Object.fromEntries(resourceConflicts.map((conflict) => [conflict.candidateKey, {
+        candidateKey: conflict.candidateKey,
+        resolution: 'skip' as const,
+      }])))
     })()
   }, [])
 
   const continueAfterConflicts = () => {
-    if (!preparedInstructions && !preparedSkills) return
+    if (!preparedInstructions && !preparedSkills && !preparedResources) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
     const acceptedInstructionPaths = preparedInstructions?.candidates
       .filter((candidate) => instructionDecisions[candidate.originalPath]?.resolution !== 'skip')
@@ -160,7 +207,7 @@ export function BackupStep({
       .filter((candidate) => skillDecisions[candidate.originalPath]?.resolution !== 'skip')
       .filter((candidate) => candidate.removeSource)
       .map((candidate) => candidate.originalPath)
-    void runBackup(acceptedSkillPaths, acceptedInstructionPaths, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions)
+    void runBackup(acceptedSkillPaths, acceptedInstructionPaths, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)
   }
 
   const instructionRows = buildInstructionExecutionRows(
@@ -175,8 +222,11 @@ export function BackupStep({
     skillResult,
     stageStatuses.skill,
   )
+  const pluginRows = buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceDecisions, resourceResult, stageStatuses.plugin)
+  const mcpRows = buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp)
+  const apiKeyRows = buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey)
 
-  return <div className="organize-flow" aria-busy={status === 'running' || stageStatuses.instruction === 'running'}>
+  return <div className="organize-flow" aria-busy={status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
     <section className={`backup-step organize-stage-row is-${status}`}>
       <header className="backup-heading organize-stage-heading">
         <div className="backup-title">
@@ -223,9 +273,9 @@ export function BackupStep({
     </section>
     <div className="organize-stage-list">
       {organizeStageKeys.map((stage) => {
-        const rows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : []
-        const isExecutionStage = stage === 'instruction' || stage === 'skill'
-        const isExpanded = stage === 'instruction' ? expandedExecutionStages.instruction : expandedExecutionStages.skill
+        const rows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : stage === 'apiKey' ? apiKeyRows : []
+        const isExecutionStage = stage === 'instruction' || stage === 'skill' || stage === 'plugin' || stage === 'mcp' || stage === 'apiKey'
+        const isExpanded = isExecutionStage ? expandedExecutionStages[stage] : false
         return <section className={`organize-stage-row is-${stageStatuses[stage]}`} key={stage}>
         <div className="organize-stage-heading">
           {isExecutionStage && rows.length > 0
@@ -267,30 +317,86 @@ export function BackupStep({
               </div>
             </div>
           })}
+          {preparedResources?.conflicts.map((conflict) => {
+            const decision = resourceDecisions[conflict.candidateKey]
+            return <div className="skill-conflict" key={conflict.candidateKey}>
+              <p>{conflict.kind.toUpperCase()} · {conflict.name}</p>
+              <div>
+                {(['skip', 'replace', 'new'] as const).map((resolution) => <button key={resolution} onClick={() => setResourceDecisions((current) => ({ ...current, [conflict.candidateKey]: { ...current[conflict.candidateKey], candidateKey: conflict.candidateKey, resolution } }))} type="button">{resolution}</button>)}
+                {decision?.resolution === 'new' && <input aria-label={`New ${conflict.kind} name`} onChange={(event) => setResourceDecisions((current) => ({ ...current, [conflict.candidateKey]: { ...current[conflict.candidateKey], newName: event.target.value } }))} placeholder={`new-${conflict.kind}-name`} value={decision.newName ?? ''} />}
+              </div>
+            </div>
+          })}
           <button className="backup-confirm-button" onClick={continueAfterConflicts} type="button">{t('backup.retry')}</button>
         </div>}
       </section>
       })}
     </div>
+    {status === 'done' && organizeStageKeys.every((stage) => stageStatuses[stage] === 'done') && <div className="organize-complete-footer">
+      <div className="organize-next-step">
+      <button className="organize-next-button" type="button">
+        <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('organizeStages.nextInstruction')}
+      </button>
+      </div>
+    </div>}
   </div>
 }
 
-function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill', rows: readonly ExecutionRow[] }) {
+function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 'plugin' | 'mcp' | 'apiKey', rows: readonly ExecutionRow[] }) {
   const { t } = useTranslation()
   const headers = kind === 'instruction'
     ? [t('organizeStages.execution.fileName'), t('organizeStages.execution.from'), t('organizeStages.execution.moduleTransform'), t('organizeStages.execution.action')]
-    : [t('organizeStages.execution.name'), t('organizeStages.execution.scope'), t('organizeStages.execution.type'), t('organizeStages.execution.from'), t('organizeStages.execution.action')]
-
+    : kind === 'skill'
+      ? [t('organizeStages.execution.name'), t('organizeStages.execution.scope'), t('organizeStages.execution.type'), t('organizeStages.execution.from'), t('organizeStages.execution.action')]
+      : kind === 'apiKey'
+        ? [t('organizeStages.execution.apiKey'), t('organizeStages.execution.url')]
+        : [t('organizeStages.execution.name'), t('organizeStages.execution.from'), t('organizeStages.execution.userState')]
   return <div className={`execution-result-table is-${kind}`} role="status">
     <div className="execution-result-row is-header">
       {headers.map((header) => <span key={header}>{header}</span>)}
       <span>{t('organizeStages.execution.status')}</span>
     </div>
     {rows.map((row) => <div className="execution-result-row" key={row.id}>
-      {row.cells.map((cell, index) => <span key={`${row.id}-${index}`} title={cell}>{cell}</span>)}
+      {row.cells.map((cell, index) => kind === 'apiKey' && index === 0
+        ? <ApiKeyValue apiKey={row.apiKey ?? null} key={`${row.id}-${index}`} maskedValue={cell} />
+        : <span key={`${row.id}-${index}`} title={cell}>{cell}</span>)}
       <ExecutionRowStatus status={row.status} />
     </div>)}
   </div>
+}
+
+function ApiKeyValue({ apiKey, maskedValue }: { apiKey: string | null, maskedValue: string }) {
+  const { t } = useTranslation()
+  const [revealed, setRevealed] = useState(false)
+
+  return <span className="api-key-value">
+    {apiKey && <button
+      aria-label={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
+      className="api-key-toggle"
+      onClick={() => setRevealed((current) => !current)}
+      title={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
+      type="button"
+    >
+      <ApiKeyVisibilityIcon hidden={revealed} />
+    </button>}
+    <span className="api-key-text">{revealed ? apiKey ?? maskedValue : maskedValue}</span>
+  </span>
+}
+
+function ApiKeyVisibilityIcon({ hidden }: { hidden: boolean }) {
+  return hidden ? (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="m3 3 18 18" />
+      <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
+      <path d="M9.9 5.2A10.9 10.9 0 0 1 12 5c5.2 0 8.7 4.2 10 7-0.5 1.1-1.3 2.3-2.4 3.4" />
+      <path d="M6.6 6.6C4.5 8 3.2 10.2 2 12c1.3 2.8 4.8 7 10 7 1.6 0 3.1-.4 4.3-1" />
+    </svg>
+  ) : (
+    <svg aria-hidden="true" viewBox="0 0 24 24">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  )
 }
 
 function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {
@@ -361,6 +467,60 @@ function buildSkillExecutionRows(
   }
 
   return [...entityRows, ...symlinkRows, ...targetRows]
+}
+
+function buildPluginExecutionRows(
+  candidates: readonly NativePrepareResourceOrganizeResult['plugins'][number][],
+  decisions: Readonly<Record<string, ResourceConflictDecision>>,
+  result: NativeResourceOrganizeResult | null,
+  stageStatus: OrganizeStageStatus,
+): ExecutionRow[] {
+  const completed = new Set(result?.plugins.map((plugin) => plugin.name) ?? [])
+  return candidates.map((candidate) => {
+    const key = `plugin:${candidate.originalPath}`
+    const skipped = decisions[key]?.resolution === 'skip'
+    return {
+      id: key,
+      cells: [candidate.name, 'claude-cli', skipped ? '—' : 'Disabled'],
+      status: executionStatus(stageStatus, completed.has(candidate.name), skipped),
+    }
+  })
+}
+
+function buildMcpExecutionRows(
+  candidates: readonly NativePrepareResourceOrganizeResult['mcps'][number][],
+  decisions: Readonly<Record<string, ResourceConflictDecision>>,
+  result: NativeResourceOrganizeResult | null,
+  stageStatus: OrganizeStageStatus,
+): ExecutionRow[] {
+  const completed = new Set(result?.mcps.map((mcp) => mcp.name) ?? [])
+  return candidates.map((candidate) => {
+    const key = `mcp:${candidate.originalPath}:${candidate.name}`
+    const skipped = decisions[key]?.resolution === 'skip'
+    return {
+      id: key,
+      cells: [candidate.name, 'claude-cli', skipped ? '—' : 'Disabled'],
+      status: executionStatus(stageStatus, completed.has(candidate.name), skipped),
+    }
+  })
+}
+
+function buildApiKeyExecutionRows(
+  candidates: readonly NativePrepareResourceOrganizeResult['apiKeys'][number][],
+  apiKeyValues: Readonly<Record<string, string | null>>,
+  result: NativeResourceOrganizeResult | null,
+  stageStatus: OrganizeStageStatus,
+): ExecutionRow[] {
+  const completed = new Map(result?.apiKeys.map((apiKey) => [apiKey.keyName, apiKey]) ?? [])
+  return candidates.map((candidate) => {
+    const organized = completed.get(candidate.keyName)
+    return {
+      apiKey: apiKeyValues[candidate.keyName] ?? null,
+      id: candidate.keyName,
+      cells: [organized?.maskedValue ?? candidate.maskedValue, organized?.baseUrl ?? '—'],
+      status: executionStatus(stageStatus, Boolean(organized), false),
+    }
+  })
 }
 
 function executionStatus(stageStatus: OrganizeStageStatus, completed: boolean, skipped: boolean): ExecutionRowStatus {

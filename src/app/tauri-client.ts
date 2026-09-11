@@ -9,6 +9,7 @@ import type { LocalFileReference } from '../contracts/local-file-action'
 import type { NativeBackupRequest, NativeBackupResult, NativeRestoreBackupRequest, NativeRestoreBackupResult } from '../contracts/backup'
 import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../contracts/skill-organize'
+import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../contracts/resource-organize'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -78,6 +79,24 @@ export class TauriNativeGateway implements NativeGateway {
   async organizeSkills(request: NativeOrganizeSkillsRequest): Promise<GatewayResult<NativeOrganizeSkillsResult>> {
     try {
       const value = await invoke<NativeOrganizeSkillsResult>('organize_skills', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async prepareResources(request: NativePrepareResourceOrganizeRequest): Promise<GatewayResult<NativePrepareResourceOrganizeResult>> {
+    try {
+      const value = await invoke<NativePrepareResourceOrganizeResult>('prepare_resources', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async organizeResources(request: NativeResourceOrganizeRequest): Promise<GatewayResult<NativeResourceOrganizeResult>> {
+    try {
+      const value = await invoke<NativeResourceOrganizeResult>('organize_resources', { request })
       return { ok: true, value }
     } catch (reason) {
       return { ok: false, error: toAppError(reason) }

@@ -5,6 +5,7 @@ import type { ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
 import type { InstructionConflictDecision, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
+import type { NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 
 const textEncoder = new TextEncoder()
 const pathsByKind: Record<ScanResourceKind, string[]> = {
@@ -130,6 +131,37 @@ export class ClaudeCliAdapter implements AgentAdapter {
     }
   }
 
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): NativePrepareResourceOrganizeRequest {
+    const selected = new Set(selectedKinds)
+    return {
+      mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp'
+        ? [{ agentId: this.agentId, name: resource.name, originalPath: '.claude.json' }]
+        : []) : [],
+      plugins: selected.has('plugin') ? report.resources.flatMap((resource) => resource.kind === 'plugin'
+        ? [{
+            agentId: this.agentId,
+            identifier: pluginIdentifierFromScanId(resource.id),
+            name: resource.name,
+            originalPath: userClaudePluginPath(resource.sourcePath) ?? '',
+            settingsPath: '.claude/settings.json',
+          }]
+        : []).filter((candidate) => candidate.originalPath.length > 0) : [],
+      apiKeys: selected.has('apiKey') ? report.resources.flatMap((resource) => resource.kind === 'apiKey'
+        ? [{ agentId: this.agentId, baseUrlKey: 'ANTHROPIC_BASE_URL', keyName: resource.name, originalPath: '.claude/settings.json' }]
+        : []) : [],
+    }
+  }
+
+  createResourceOrganizeRequest(
+    report: ScanReport,
+    selectedKinds: readonly ScanResourceKind[],
+    backupId: string,
+    prepared: NativePrepareResourceOrganizeResult,
+    decisions: readonly ResourceConflictDecision[],
+  ): NativeResourceOrganizeRequest {
+    return { ...this.createResourceOrganizePreparationRequest(report, selectedKinds), backupId, decisions: [...decisions], prepared }
+  }
+
   createFollowUpUserScanRequest(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null {
     const files = result.files.map((file) => ({ ...file, normalizedPath: normalizePath(file.sourcePath) }))
     if (kind === 'plugin') {
@@ -252,18 +284,19 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const enabledPlugins = getObject(safeJson(settings?.content)?.enabledPlugins) ?? {}
 
     return installedUserPlugins(files)
-      .map((plugin) => {
+      .flatMap((plugin) => {
         const pluginPath = normalizeAbsolutePath(plugin.installPath)
         const pluginFiles = files.filter((file) => isPathAtOrBelow(file.sourcePath, pluginPath))
         const manifestFile = pluginFiles.find((file) => file.normalizedPath.endsWith('/.claude-plugin/plugin.json'))
         const manifest = getObject(safeJson(manifestFile?.content))
-        const name = typeof manifest?.name === 'string' ? manifest.name : plugin.name
+        // 安装登记定义 Plugin 身份；manifest 仅补充元数据，允许官方的无 manifest Plugin。 / Registry defines identity; manifest only enriches metadata and may be absent.
+        if ((manifestFile && !manifest) || !hasPluginComponent(pluginFiles, pluginPath)) return []
         const agentCount = pluginAgentCount(pluginFiles, pluginPath)
         const skillCount = pluginSkillCount(pluginFiles, pluginPath)
         const mcpCount = pluginMcpServerCount(pluginFiles, manifest)
         const hookFileCount = pluginHookCount(pluginFiles, pluginPath, manifest)
 
-        return {
+        return [{
           agentCount,
           description: typeof manifest?.description === 'string' ? manifest.description : null,
           enabled: enabledValue(plugin.identifier, enabledPlugins),
@@ -272,13 +305,13 @@ export class ClaudeCliAdapter implements AgentAdapter {
           kind: 'plugin' as const,
           marketplace: plugin.marketplace,
           mcpCount,
-          name,
+          name: plugin.name,
           resolvedPath: manifestFile ? dirname(dirname(manifestFile.resolvedPath)) : plugin.installPath,
           scope: plugin.scope,
           skillCount,
           sourcePath: manifestFile ? dirname(dirname(manifestFile.sourcePath)) : plugin.installPath,
           version: plugin.version ?? (typeof manifest?.version === 'string' ? manifest.version : null),
-        }
+        }]
       })
   }
 
@@ -287,7 +320,8 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const environment = getObject(safeJson(settings?.content)?.env)
     const apiKey = getString(environment?.ANTHROPIC_AUTH_TOKEN)
     const baseUrl = getString(environment?.ANTHROPIC_BASE_URL)
-    if (!settings || (!apiKey && !baseUrl)) return []
+    // URL 不是可独立收录的凭据；仅明文 Key 才进入 API Key 入库流。 / A URL alone is not a credential; only plaintext keys enter the API-key flow.
+    if (!settings || !apiKey) return []
 
     return [{
       apiKey,
@@ -319,6 +353,19 @@ function userClaudeInstructionPath(resource: ScanInstruction): string | null {
   const originalPath = normalizedPath.slice(markerIndex + 1)
   if (!originalPath.startsWith('.claude/') || originalPath.includes('/../')) return null
   return originalPath
+}
+
+function userClaudePluginPath(sourcePath: string): string | null {
+  const normalizedPath = normalizeAbsolutePath(sourcePath)
+  const marker = '/.claude/'
+  const markerIndex = normalizedPath.indexOf(marker)
+  if (markerIndex < 0) return null
+  const relativePath = normalizedPath.slice(markerIndex + 1)
+  return relativePath.startsWith('.claude/plugins/') && !relativePath.includes('/../') ? relativePath : null
+}
+
+function pluginIdentifierFromScanId(id: string): string {
+  return id.startsWith('plugin:') ? id.slice('plugin:'.length).split(':')[0] : id
 }
 
 /** 空主文件保留在扫描结果中，但没有可复用正文，不进入备份或整理。 */
@@ -441,6 +488,23 @@ function pluginSkillCount(files: NormalizedFile[], pluginPath: string): number {
     if (/^commands\/.+\.md$/u.test(relativePath)) return [relativePath]
     return []
   })).size
+}
+
+function hasPluginComponent(files: NormalizedFile[], pluginPath: string): boolean {
+  return files.some((file) => {
+    const relativePath = pluginRelativePath(file, pluginPath)
+    return relativePath === 'SKILL.md'
+      || /^skills\/[^/]+\/SKILL\.md$/u.test(relativePath)
+      || /^commands\/.+\.md$/u.test(relativePath)
+      || /^agents\/[^/]+\.md$/u.test(relativePath)
+      || relativePath === 'hooks/hooks.json'
+      || relativePath === '.mcp.json'
+      || relativePath === '.lsp.json'
+      || /^monitors\/monitors\.json$/u.test(relativePath)
+      || /^output-styles\/.+\.md$/u.test(relativePath)
+      || /^themes\/.+/u.test(relativePath)
+      || /^bin\/.+/u.test(relativePath)
+  })
 }
 
 function pluginAgentCount(files: NormalizedFile[], pluginPath: string): number {

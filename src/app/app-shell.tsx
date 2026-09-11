@@ -9,6 +9,7 @@ import { scanSharedSkills } from '../application/shared-skill-scan'
 import { createOrganizeBackup } from '../application/create-user-backup'
 import { organizeInstructions, prepareInstructions } from '../application/organize-instructions'
 import { organizePreparedSkills, prepareSkillCandidates } from '../application/organize-skills'
+import { organizeResources, prepareResources } from '../application/organize-resources'
 import { restoreBackup } from '../application/restore-backup'
 import type { AppError } from '../contracts/app-error'
 import type { ScanReport } from '../contracts/scan-result'
@@ -253,6 +254,10 @@ export function AppShell() {
         <section aria-live="polite" className="agent-discovery-panel">
           {isOrganizing && scanState.kind === 'ready' ? <BackupStep
             agentIds={backupAgentIds}
+            // 明文仅复用本次扫描的内存结果，供用户主动查看；不会进入整理请求或持久化。 / Plaintext stays in this scan's memory only for user-initiated viewing; it is neither persisted nor sent in organize requests.
+            apiKeyValues={Object.fromEntries(scanState.report.resources
+              .filter((resource) => resource.kind === 'apiKey')
+              .map((resource) => [resource.name, resource.apiKey]))}
             onCreateBackup={(skillOriginalPaths, instructionOriginalPaths) => createOrganizeBackup(
               scanState.report,
               organizeSelection,
@@ -276,6 +281,12 @@ export function AppShell() {
               : undefined}
             onOrganizeSkills={organizeSkillCandidates.length > 0
               ? (backup, prepared, decisions) => organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, nativeGateway)
+              : undefined}
+            onPrepareResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
+              ? () => prepareResources(scanState.report, organizeSelection, adapterRegistry, nativeGateway)
+              : undefined}
+            onOrganizeResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
+              ? (backup, prepared, decisions) => organizeResources(scanState.report, organizeSelection, backup, prepared, decisions, adapterRegistry, nativeGateway)
               : undefined}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
           /> : scanReportState && (

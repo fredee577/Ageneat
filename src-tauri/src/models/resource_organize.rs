@@ -1,0 +1,143 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ResourceConflictResolution {
+    Skip,
+    Replace,
+    New,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeMcpOrganizeCandidate {
+    pub agent_id: String,
+    pub name: String,
+    pub original_path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePluginOrganizeCandidate {
+    pub agent_id: String,
+    pub identifier: String,
+    pub name: String,
+    pub original_path: String,
+    pub settings_path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeApiKeyOrganizeCandidate {
+    pub agent_id: String,
+    pub base_url_key: Option<String>,
+    pub key_name: String,
+    pub original_path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePrepareResourceOrganizeRequest {
+    pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
+    pub mcps: Vec<NativeMcpOrganizeCandidate>,
+    pub plugins: Vec<NativePluginOrganizeCandidate>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedMcpCandidate {
+    #[serde(flatten)]
+    pub candidate: NativeMcpOrganizeCandidate,
+    pub checksum: String,
+    pub resource_id: String,
+    pub transport: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedPluginCandidate {
+    #[serde(flatten)]
+    pub candidate: NativePluginOrganizeCandidate,
+    pub checksum: String,
+    pub resource_id: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreparedApiKeyCandidate {
+    #[serde(flatten)]
+    pub candidate: NativeApiKeyOrganizeCandidate,
+    pub masked_value: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeResourceConflict {
+    pub candidate_key: String,
+    pub existing_checksum: Option<String>,
+    pub kind: String,
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativePrepareResourceOrganizeResult {
+    pub api_keys: Vec<PreparedApiKeyCandidate>,
+    pub conflicts: Vec<NativeResourceConflict>,
+    pub mcps: Vec<PreparedMcpCandidate>,
+    pub plugins: Vec<PreparedPluginCandidate>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceConflictDecision {
+    pub candidate_key: String,
+    pub new_name: Option<String>,
+    pub resolution: ResourceConflictResolution,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeResourceOrganizeRequest {
+    pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
+    pub backup_id: String,
+    pub decisions: Vec<ResourceConflictDecision>,
+    pub mcps: Vec<NativeMcpOrganizeCandidate>,
+    pub plugins: Vec<NativePluginOrganizeCandidate>,
+    pub prepared: NativePrepareResourceOrganizeResult,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrganizedMcp {
+    pub agent_id: String,
+    pub name: String,
+    pub resource_id: String,
+    pub user_state: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrganizedPlugin {
+    pub agent_id: String,
+    pub name: String,
+    pub resource_id: String,
+    pub user_state: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrganizedApiKey {
+    pub base_url: Option<String>,
+    pub key_name: String,
+    pub masked_value: String,
+    pub record_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeResourceOrganizeResult {
+    pub api_keys: Vec<OrganizedApiKey>,
+    pub mcps: Vec<OrganizedMcp>,
+    pub plugins: Vec<OrganizedPlugin>,
+}

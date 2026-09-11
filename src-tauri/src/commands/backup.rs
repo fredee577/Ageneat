@@ -6,6 +6,10 @@ use crate::models::instruction_organize::{
     NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult,
     NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult,
 };
+use crate::models::resource_organize::{
+    NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
+    NativeResourceOrganizeRequest, NativeResourceOrganizeResult,
+};
 use crate::models::skill_organize::{
     NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest,
     NativePrepareSkillOrganizeResult,
@@ -14,9 +18,10 @@ use crate::platform::{
     create_user_backup as create_platform_backup,
     initialize_ageneat_data as initialize_platform_data,
     organize_instructions as organize_platform_instructions,
-    organize_skills as organize_platform_skills,
+    organize_resources as organize_platform_resources, organize_skills as organize_platform_skills,
     prepare_instructions as prepare_platform_instructions,
-    prepare_skills as prepare_platform_skills, restore_backup as restore_platform_backup,
+    prepare_resources as prepare_platform_resources, prepare_skills as prepare_platform_skills,
+    restore_backup as restore_platform_backup,
 };
 
 #[tauri::command]
@@ -76,6 +81,24 @@ pub async fn organize_skills(
     request: NativeOrganizeSkillsRequest,
 ) -> Result<NativeOrganizeSkillsResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || organize_platform_skills(&request))
+        .await
+        .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn prepare_resources(
+    request: NativePrepareResourceOrganizeRequest,
+) -> Result<NativePrepareResourceOrganizeResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || prepare_platform_resources(&request))
+        .await
+        .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn organize_resources(
+    request: NativeResourceOrganizeRequest,
+) -> Result<NativeResourceOrganizeResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || organize_platform_resources(&request))
         .await
         .map_err(|_| AppError::operation_failed())?
 }
