@@ -73,16 +73,11 @@ export function BackupStep({
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
   const started = useRef(false)
 
-  const runBackup = async (
-    skillOriginalPaths?: readonly string[],
-    instructionOriginalPaths?: readonly string[],
-    preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null = preparedInstructions,
-    preparedForRun: NativePrepareSkillOrganizeResult | null = preparedSkills,
-    instructionDecisionsForRun: Record<string, InstructionConflictDecision> = instructionDecisions,
-    decisionsForRun: Record<string, SkillConflictDecision> = skillDecisions,
-    preparedResourcesForRun: NativePrepareResourceOrganizeResult | null = preparedResources,
-    resourceDecisionsForRun: Record<string, ResourceConflictDecision> = resourceDecisions,
-  ) => {
+  const createBackupSnapshot = async (
+    preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null,
+    preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
+    preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
+  ): Promise<NativeBackupResult | null> => {
     setStatus('running')
     setError(null)
     setResult(null)
@@ -93,24 +88,38 @@ export function BackupStep({
     setStageStatuses({
       conflictCheck: 'pending',
       instruction: preparedInstructionsForRun?.candidates.length ? 'pending' : 'done',
-      skill: preparedForRun?.candidates.length ? 'pending' : 'done',
+      skill: preparedSkillsForRun?.candidates.length ? 'pending' : 'done',
       plugin: preparedResourcesForRun?.plugins.length ? 'pending' : 'done',
       mcp: preparedResourcesForRun?.mcps.length ? 'pending' : 'done',
       apiKey: preparedResourcesForRun?.apiKeys.length ? 'pending' : 'done',
     })
-    const nextResult = await onCreateBackup(skillOriginalPaths, instructionOriginalPaths)
+    const nextResult = await onCreateBackup(
+      preparedSkillsForRun?.candidates.filter((candidate) => candidate.removeSource).map((candidate) => candidate.originalPath),
+      preparedInstructionsForRun?.candidates.map((candidate) => candidate.originalPath),
+    )
     if (!nextResult.ok) {
       setError(nextResult.error)
       setStatus('failed')
-      return
+      return null
     }
     setResult(nextResult.value)
     setStatus('done')
     onBackupCreated?.(nextResult.value)
-    setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
+    return nextResult.value
+  }
+
+  const organizePreparedResources = async (
+    backup: NativeBackupResult,
+    preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null,
+    preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
+    instructionDecisionsForRun: Record<string, InstructionConflictDecision>,
+    skillDecisionsForRun: Record<string, SkillConflictDecision>,
+    preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
+    resourceDecisionsForRun: Record<string, ResourceConflictDecision>,
+  ) => {
     if (onOrganizeInstructions && preparedInstructionsForRun) {
       setStageStatuses((current) => ({ ...current, instruction: 'running' }))
-      const organizeResult = await onOrganizeInstructions(nextResult.value, preparedInstructionsForRun, Object.values(instructionDecisionsForRun))
+      const organizeResult = await onOrganizeInstructions(backup, preparedInstructionsForRun, Object.values(instructionDecisionsForRun))
       if (organizeResult.ok) setInstructionResult(organizeResult.value)
       setStageStatuses((current) => ({
         ...current,
@@ -118,9 +127,9 @@ export function BackupStep({
       }))
       if (!organizeResult.ok) return
     }
-    if (onOrganizeSkills && preparedForRun) {
+    if (onOrganizeSkills && preparedSkillsForRun) {
       setStageStatuses((current) => ({ ...current, skill: 'running' }))
-      const skillResult = await onOrganizeSkills(nextResult.value, preparedForRun, Object.values(decisionsForRun))
+      const skillResult = await onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun))
       if (skillResult.ok) setSkillResult(skillResult.value)
       setStageStatuses((current) => ({ ...current, skill: skillResult.ok ? 'done' : 'failed' }))
       if (!skillResult.ok) return
@@ -130,17 +139,50 @@ export function BackupStep({
       const hasMcps = preparedResourcesForRun.mcps.length > 0
       const hasApiKeys = preparedResourcesForRun.apiKeys.length > 0
       setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? 'running' : current.plugin, mcp: hasMcps ? 'running' : current.mcp, apiKey: hasApiKeys ? 'running' : current.apiKey }))
-      const organizeResult = await onOrganizeResources(nextResult.value, preparedResourcesForRun, Object.values(resourceDecisionsForRun))
+      const organizeResult = await onOrganizeResources(backup, preparedResourcesForRun, Object.values(resourceDecisionsForRun))
       if (organizeResult.ok) setResourceResult(organizeResult.value)
       setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? (organizeResult.ok ? 'done' : 'failed') : current.plugin, mcp: hasMcps ? (organizeResult.ok ? 'done' : 'failed') : current.mcp, apiKey: hasApiKeys ? (organizeResult.ok ? 'done' : 'failed') : current.apiKey }))
     }
+  }
+
+  const startPreparedWorkflow = async (
+    preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null,
+    preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
+    preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
+  ) => {
+    const instructionConflicts = preparedInstructionsForRun?.conflicts ?? []
+    const skillConflicts = preparedSkillsForRun?.conflicts ?? []
+    const resourceConflicts = preparedResourcesForRun?.conflicts ?? []
+    const hasConflicts = instructionConflicts.length > 0 || skillConflicts.length > 0 || resourceConflicts.length > 0
+    const nextInstructionDecisions = Object.fromEntries(instructionConflicts.map((conflict) => [conflict.candidate.originalPath, {
+      originalPath: conflict.candidate.originalPath,
+      resolution: 'skip' as const,
+    }]))
+    const nextSkillDecisions = Object.fromEntries(skillConflicts.map((conflict) => [conflict.candidate.originalPath, {
+      originalPath: conflict.candidate.originalPath,
+      resolution: 'skip' as const,
+    }]))
+    const nextResourceDecisions = Object.fromEntries(resourceConflicts.map((conflict) => [conflict.candidateKey, {
+      candidateKey: conflict.candidateKey,
+      resolution: 'skip' as const,
+    }]))
+    setInstructionDecisions(nextInstructionDecisions)
+    setSkillDecisions(nextSkillDecisions)
+    setResourceDecisions(nextResourceDecisions)
+
+    // 预检仅确定候选项与冲突；备份必须先完成，用户再决定入库方式。 / Preflight only determines candidates and conflicts; back up before the user decides ingestion.
+    const backup = await createBackupSnapshot(preparedInstructionsForRun, preparedSkillsForRun, preparedResourcesForRun)
+    if (!backup) return
+    if (hasConflicts) return
+    setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
+    await organizePreparedResources(backup, preparedInstructionsForRun, preparedSkillsForRun, nextInstructionDecisions, nextSkillDecisions, preparedResourcesForRun, nextResourceDecisions)
   }
 
   useEffect(() => {
     if (started.current) return
     started.current = true
     if (!onPrepareInstructions && !onPrepareSkills && !onPrepareResources) {
-      void runBackup()
+      void startPreparedWorkflow(null, null, null)
       return
     }
     void (async () => {
@@ -165,49 +207,14 @@ export function BackupStep({
       setPreparedInstructions(preparedInstructionResult)
       setPreparedSkills(preparedSkillResult)
       setPreparedResources(preparedResourceResult)
-      const instructionConflicts = preparedInstructionResult?.conflicts ?? []
-      const skillConflicts = preparedSkillResult?.conflicts ?? []
-      const resourceConflicts = preparedResourceResult?.conflicts ?? []
-      if (instructionConflicts.length === 0 && skillConflicts.length === 0 && resourceConflicts.length === 0) {
-        setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
-        void runBackup(
-          preparedSkillResult?.candidates.filter((candidate) => candidate.removeSource).map((candidate) => candidate.originalPath),
-          preparedInstructionResult?.candidates.map((candidate) => candidate.originalPath),
-          preparedInstructionResult,
-          preparedSkillResult,
-          {},
-          {},
-          preparedResourceResult,
-          {},
-        )
-        return
-      }
-      setInstructionDecisions(Object.fromEntries(instructionConflicts.map((conflict) => [conflict.candidate.originalPath, {
-        originalPath: conflict.candidate.originalPath,
-        resolution: 'skip' as const,
-      }])))
-      setSkillDecisions(Object.fromEntries(skillConflicts.map((conflict) => [conflict.candidate.originalPath, {
-        originalPath: conflict.candidate.originalPath,
-        resolution: 'skip' as const,
-      }])))
-      setResourceDecisions(Object.fromEntries(resourceConflicts.map((conflict) => [conflict.candidateKey, {
-        candidateKey: conflict.candidateKey,
-        resolution: 'skip' as const,
-      }])))
+      void startPreparedWorkflow(preparedInstructionResult, preparedSkillResult, preparedResourceResult)
     })()
   }, [])
 
   const continueAfterConflicts = () => {
-    if (!preparedInstructions && !preparedSkills && !preparedResources) return
+    if (!result || (!preparedInstructions && !preparedSkills && !preparedResources)) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
-    const acceptedInstructionPaths = preparedInstructions?.candidates
-      .filter((candidate) => instructionDecisions[candidate.originalPath]?.resolution !== 'skip')
-      .map((candidate) => candidate.originalPath)
-    const acceptedSkillPaths = preparedSkills?.candidates
-      .filter((candidate) => skillDecisions[candidate.originalPath]?.resolution !== 'skip')
-      .filter((candidate) => candidate.removeSource)
-      .map((candidate) => candidate.originalPath)
-    void runBackup(acceptedSkillPaths, acceptedInstructionPaths, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)
+    void organizePreparedResources(result, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)
   }
 
   const instructionRows = buildInstructionExecutionRows(
@@ -268,7 +275,7 @@ export function BackupStep({
       {expanded && status === 'failed' && <div className="backup-retry">
         <p className="backup-error" role="alert">{t('backup.failed')}</p>
         {isDevelopmentDiagnostics && error && <pre className="backup-diagnostic">{formatDiagnostic(error)}</pre>}
-        <button className="backup-confirm-button" onClick={() => void runBackup()} type="button">{t('backup.retry')}</button>
+        <button className="backup-confirm-button" onClick={() => void startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)} type="button">{t('backup.retry')}</button>
       </div>}
     </section>
     <div className="organize-stage-list">
@@ -294,9 +301,9 @@ export function BackupStep({
         {isExecutionStage && rows.length > 0 && isExpanded && <ExecutionResultTable kind={stage} rows={rows} />}
         {stage === 'instruction' && stageStatuses.instruction === 'failed' && <div className="organize-stage-error" role="alert">
           <p>{t('organizeStages.failed')}</p>
-          <button className="organize-stage-retry" onClick={() => void runBackup()} type="button">{t('backup.retry')}</button>
+          <button className="organize-stage-retry" disabled={!result} onClick={() => result && void organizePreparedResources(result, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)} type="button">{t('backup.retry')}</button>
         </div>}
-        {stage === 'conflictCheck' && ((preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0) && status === 'pending' && <div className="skill-conflict-list">
+        {stage === 'conflictCheck' && ((preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending' && <div className="skill-conflict-list">
           {preparedInstructions?.conflicts.map((conflict) => {
             const decision = instructionDecisions[conflict.candidate.originalPath]
             return <div className="skill-conflict" key={conflict.candidate.originalPath}>
