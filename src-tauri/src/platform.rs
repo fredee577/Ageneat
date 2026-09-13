@@ -24,6 +24,12 @@ use crate::models::instruction_organize::{
     PreparedInstructionCandidate,
 };
 use crate::models::local_file_action::{LocalFileBoundary, LocalFileReference};
+use crate::models::new_instruction::{
+    NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult,
+    NativeApplyNewInstructionTarget, NativePrepareNewInstructionRequest,
+    NativePrepareNewInstructionResult, NewInstructionFileState, NewInstructionTarget,
+    PreparedNewInstructionTarget,
+};
 use crate::models::resource_organize::{
     NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
@@ -224,6 +230,125 @@ pub fn initialize_ageneat_data() -> Result<(), AppError> {
     current_platform()?;
     let user_home = current_user_home()?;
     initialize_ageneat_data_at_home(&user_home)
+}
+
+pub fn prepare_new_instruction(
+    request: &NativePrepareNewInstructionRequest,
+) -> Result<NativePrepareNewInstructionResult, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    prepare_new_instruction_at_home(&user_home, request)
+}
+
+fn prepare_new_instruction_at_home(
+    user_home: &Path,
+    request: &NativePrepareNewInstructionRequest,
+) -> Result<NativePrepareNewInstructionResult, AppError> {
+    let mut seen = BTreeSet::new();
+    let mut targets = Vec::new();
+    for target in &request.targets {
+        validate_new_instruction_target(target)?;
+        if !seen.insert(target.original_path.as_str()) {
+            return Err(AppError::invalid_request());
+        }
+        let path = user_home.join(&target.original_path);
+        let contents = if path.exists() {
+            fs::read(&path).map_err(|_| {
+                AppError::operation_failed()
+                    .with_diagnostic(|| format!("读取新提示词目标失败: path={}", path.display()))
+            })?
+        } else {
+            Vec::new()
+        };
+        let state = if !path.exists() {
+            NewInstructionFileState::Missing
+        } else if contents.is_empty() {
+            NewInstructionFileState::Empty
+        } else {
+            NewInstructionFileState::Present
+        };
+        targets.push(PreparedNewInstructionTarget {
+            agent_id: target.agent_id.clone(),
+            current_bytes: contents.len() as u64,
+            current_checksum: path.exists().then(|| sha256(&contents)),
+            current_estimated_tokens: estimate_text_tokens(&contents),
+            file_name: target.file_name.clone(),
+            original_path: target.original_path.clone(),
+            state,
+        });
+    }
+    Ok(NativePrepareNewInstructionResult { targets })
+}
+
+pub fn apply_new_instruction(
+    request: &NativeApplyNewInstructionRequest,
+) -> Result<NativeApplyNewInstructionResult, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    apply_new_instruction_at_home(&user_home, request)
+}
+
+fn apply_new_instruction_at_home(
+    user_home: &Path,
+    request: &NativeApplyNewInstructionRequest,
+) -> Result<NativeApplyNewInstructionResult, AppError> {
+    if request.content.trim().is_empty() || request.targets.is_empty() {
+        return Err(AppError::invalid_request());
+    }
+    let mut seen = BTreeSet::new();
+    for target in &request.targets {
+        validate_new_instruction_apply_target(target)?;
+        if !seen.insert(target.original_path.as_str()) {
+            return Err(AppError::invalid_request());
+        }
+        let path = user_home.join(&target.original_path);
+        let current_checksum = if path.exists() {
+            Some(sha256(
+                &fs::read(&path).map_err(|_| AppError::operation_failed())?,
+            ))
+        } else {
+            None
+        };
+        // 确认框打开后若原文件被外部修改，拒绝覆盖以避免丢失更新。 / Refuse overwrite when a source changed after confirmation opened.
+        if current_checksum != target.expected_checksum {
+            return Err(AppError::precondition_failed()
+                .with_diagnostic(|| format!("新提示词目标已变化: path={}", path.display())));
+        }
+    }
+    let mut written_paths = Vec::new();
+    for target in &request.targets {
+        let path = user_home.join(&target.original_path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|_| AppError::operation_failed())?;
+        }
+        replace_file_atomically(&path, request.content.as_bytes())?;
+        written_paths.push(target.original_path.clone());
+    }
+    Ok(NativeApplyNewInstructionResult { written_paths })
+}
+
+fn validate_new_instruction_target(target: &NewInstructionTarget) -> Result<(), AppError> {
+    if target.agent_id != "claudeCli"
+        || target.file_name != "CLAUDE.md"
+        || target.original_path != ".claude/CLAUDE.md"
+    {
+        return Err(AppError::invalid_request());
+    }
+    Ok(())
+}
+
+fn validate_new_instruction_apply_target(
+    target: &NativeApplyNewInstructionTarget,
+) -> Result<(), AppError> {
+    validate_new_instruction_target(&NewInstructionTarget {
+        agent_id: target.agent_id.clone(),
+        file_name: target.file_name.clone(),
+        original_path: target.original_path.clone(),
+    })
+}
+
+fn estimate_text_tokens(contents: &[u8]) -> u64 {
+    ((contents.len() as u64) + 3) / 4
 }
 
 fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), AppError> {
@@ -3560,12 +3685,12 @@ fn current_user_home() -> Result<PathBuf, AppError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        create_user_backup_at_home, initialize_ageneat_data_at_home, is_command_name_safe,
-        operation_accepts_node_type, organize_instructions_at_home, organize_resources_at_home,
-        organize_skills_at_home, prepare_instructions_at_home, prepare_resources_at_home,
-        prepare_skills_at_home, resolve_local_file_at_home, restore_backup_at_home,
-        scan_files_at_home, scan_shared_skills_at_home, PlatformCommandResolver,
-        MAX_TEXT_FILE_BYTES,
+        apply_new_instruction_at_home, create_user_backup_at_home, initialize_ageneat_data_at_home,
+        is_command_name_safe, operation_accepts_node_type, organize_instructions_at_home,
+        organize_resources_at_home, organize_skills_at_home, prepare_instructions_at_home,
+        prepare_new_instruction_at_home, prepare_resources_at_home, prepare_skills_at_home,
+        resolve_local_file_at_home, restore_backup_at_home, scan_files_at_home,
+        scan_shared_skills_at_home, PlatformCommandResolver, MAX_TEXT_FILE_BYTES,
     };
     use crate::models::backup::{
         AgentBackupPlan, BackupEntryType, BackupModule, BackupPlanEntry, BackupPlannedOperation,
@@ -3576,6 +3701,10 @@ mod tests {
         NativePrepareInstructionOrganizeRequest,
     };
     use crate::models::local_file_action::{LocalFileBoundary, LocalFileReference};
+    use crate::models::new_instruction::{
+        NativeApplyNewInstructionRequest, NativeApplyNewInstructionTarget,
+        NativePrepareNewInstructionRequest, NewInstructionTarget,
+    };
     use crate::models::resource_organize::{
         NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
         NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest,
@@ -3587,6 +3716,57 @@ mod tests {
     };
     use std::ffi::OsString;
     use std::fs;
+
+    #[test]
+    fn writes_only_the_selected_claude_main_instruction() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-new-instruction-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        let claude_root = temporary_home.join(".claude");
+        fs::create_dir_all(claude_root.join("rules")).expect("应创建 Claude 目录");
+        fs::write(claude_root.join("CLAUDE.md"), "原始主提示词").expect("应写入主提示词");
+        fs::write(claude_root.join("rules/keep.md"), "保留规则").expect("应写入规则");
+        let target = NewInstructionTarget {
+            agent_id: "claudeCli".to_owned(),
+            file_name: "CLAUDE.md".to_owned(),
+            original_path: ".claude/CLAUDE.md".to_owned(),
+        };
+        let prepared = prepare_new_instruction_at_home(
+            &temporary_home,
+            &NativePrepareNewInstructionRequest {
+                targets: vec![target],
+            },
+        )
+        .expect("应预检新提示词");
+        assert_eq!(prepared.targets[0].current_estimated_tokens, 5);
+        apply_new_instruction_at_home(
+            &temporary_home,
+            &NativeApplyNewInstructionRequest {
+                content: "新的最小提示词".to_owned(),
+                targets: vec![NativeApplyNewInstructionTarget {
+                    agent_id: "claudeCli".to_owned(),
+                    expected_checksum: prepared.targets[0].current_checksum.clone(),
+                    file_name: "CLAUDE.md".to_owned(),
+                    original_path: ".claude/CLAUDE.md".to_owned(),
+                }],
+            },
+        )
+        .expect("应写入新提示词");
+        assert_eq!(
+            fs::read_to_string(claude_root.join("CLAUDE.md")).expect("应读取主提示词"),
+            "新的最小提示词"
+        );
+        assert_eq!(
+            fs::read_to_string(claude_root.join("rules/keep.md")).expect("应读取规则"),
+            "保留规则"
+        );
+        fs::remove_dir_all(temporary_home).expect("应清理临时目录");
+    }
 
     #[test]
     fn registers_resources_then_disables_only_their_native_entries() {

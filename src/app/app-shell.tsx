@@ -11,6 +11,7 @@ import { organizeInstructions, prepareInstructions } from '../application/organi
 import { organizePreparedSkills, prepareSkillCandidates } from '../application/organize-skills'
 import { organizeResources, prepareResources } from '../application/organize-resources'
 import { restoreBackup } from '../application/restore-backup'
+import { prepareNewInstruction } from '../application/new-instruction-prepare'
 import type { AppError } from '../contracts/app-error'
 import type { ScanReport } from '../contracts/scan-result'
 import type { ScanResourceKind } from '../contracts/scan-result'
@@ -21,6 +22,7 @@ import { TauriNativeGateway } from './tauri-client'
 import { agentDefinitions } from '../domain/agent'
 import { ScanReportView } from '../ui/features/resource-scan/scan-report'
 import { BackupStep } from '../ui/features/organize/backup-step'
+import { NewInstructionStep } from '../ui/features/new-instruction/new-instruction-step'
 
 type DiscoveryState =
   | { kind: 'finding' }
@@ -34,7 +36,7 @@ type ScanState =
   | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'ready'; report: ScanReport; sharedSkillReport?: SharedSkillScanReport }
 
-const defaultWindowSize = { height: 800, width: 1024 }
+const defaultWindowSize = { height: 800, width: 1080 }
 
 function isTauriWindow(): boolean {
   return '__TAURI_INTERNALS__' in window
@@ -56,6 +58,7 @@ export function AppShell() {
   const [scanError, setScanError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
   const [isOrganizing, setOrganizing] = useState(false)
+  const [newInstructionState, setNewInstructionState] = useState<'inactive' | 'active' | 'done'>('inactive')
   const [organizeSelection, setOrganizeSelection] = useState<ScanResourceKind[]>([])
   // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
   const [sharedSkillsSelected, setSharedSkillsSelected] = useState(false)
@@ -103,6 +106,7 @@ export function AppShell() {
 
   const startScan = async () => {
     setOrganizing(false)
+    setNewInstructionState('inactive')
     setOrganizeSelection([])
     setSharedSkillsSelected(false)
     setLastBackupId(null)
@@ -200,6 +204,7 @@ export function AppShell() {
     }
     scanRunId.current += 1
     setOrganizing(false)
+    setNewInstructionState('inactive')
     setOrganizeSelection([])
     setSharedSkillsSelected(false)
     setScanError(null)
@@ -244,15 +249,15 @@ export function AppShell() {
           <div className="initialization-step-list">
             <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? t('initialization.finding') : t('initialization.done')} />
             <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'scanning' || scanState.kind === 'revealing' ? t('initialization.finding') : scanState.kind === 'ready' ? t('initialization.done') : undefined} />
-            <Step active={isOrganizing} label={t('initialization.steps.organize')} number={3} />
-            <Step label={t('initialization.steps.newInstruction')} number={4} />
-            <Step label={t('initialization.steps.done')} number={5} />
+            <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} />
+            <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} />
+            <Step active={newInstructionState === 'done'} label={t('initialization.steps.done')} number={5} />
           </div>
           {isScopeTipsVisible && <ScopeTips onClose={() => setScopeTipsVisible(false)} />}
         </aside>
 
-        <section aria-live="polite" className="agent-discovery-panel">
-          {isOrganizing && scanState.kind === 'ready' ? <BackupStep
+        <section aria-live="polite" className={`agent-discovery-panel${isOrganizing && newInstructionState === 'active' ? ' is-new-instruction' : ''}`}>
+          {isOrganizing && newInstructionState === 'inactive' && scanState.kind === 'ready' ? <BackupStep
             agentIds={backupAgentIds}
             // 明文仅复用本次扫描的内存结果，供用户主动查看；不会进入整理请求或持久化。 / Plaintext stays in this scan's memory only for user-initiated viewing; it is neither persisted nor sent in organize requests.
             apiKeyValues={Object.fromEntries(scanState.report.resources
@@ -289,7 +294,13 @@ export function AppShell() {
               ? (backup, prepared, decisions) => organizeResources(scanState.report, organizeSelection, backup, prepared, decisions, adapterRegistry, nativeGateway)
               : undefined}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
-          /> : scanReportState && (
+            onContinueToNewInstruction={() => setNewInstructionState('active')}
+          /> : isOrganizing && newInstructionState === 'active' && scanState.kind === 'ready' ? <NewInstructionStep
+            nativeGateway={nativeGateway}
+            onComplete={() => setNewInstructionState('done')}
+            onPrepare={() => prepareNewInstruction(scanState.report, adapterRegistry, nativeGateway)}
+            onSkip={() => setNewInstructionState('done')}
+          /> : isOrganizing && newInstructionState === 'done' ? <section className="new-instruction-done"><h1>{t('initialization.steps.done')}</h1></section> : scanReportState && (
             <ScanReportView
               activeKind={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing' ? scanReportState.activeKind : undefined}
               report={scanReportState.kind === 'preparing' ? undefined : scanReportState.report}
@@ -300,6 +311,7 @@ export function AppShell() {
                 setOrganizeSelection(selectedKinds)
                 setSharedSkillsSelected(selectedSharedSkills)
                 setLastBackupId(null)
+                setNewInstructionState('inactive')
                 setOrganizing(true)
               }}
               sharedSkillReport={scanReportState.kind === 'preparing' ? undefined : scanReportState.sharedSkillReport}
@@ -459,10 +471,10 @@ function InstalledAgents({ agents, canStartScan, onStartScan }: { agents: Discov
           {agents.map((agent) => {
             const translation = agentTranslationKeys[agent.agentId]
             return (
-              <article className="agent-card" key={agent.agentId}>
+              <article className={`agent-card${agent.supported ? '' : ' is-unsupported'}`} data-tooltip={agent.supported ? undefined : t('initialization.comingSoon')} key={agent.agentId}>
                 <div className="agent-icon-wrap">
                   <img alt="" className="agent-icon" src={translation.icon} />
-                  <span aria-label={t('initialization.installed')} className="installed-check">✓</span>
+                  {agent.supported && <span aria-label={t('initialization.installed')} className="installed-check">✓</span>}
                 </div>
                 <h2>{t(translation.name)}</h2>
               </article>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
 import { LocalFileActions } from '../../components/local-file-actions'
+import { formatFileSize } from '../../formatters/file-size'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 
@@ -198,7 +199,7 @@ export function ScanReportView({
                 )}
                 type="button"
               >
-                <span aria-hidden="true">✦</span>{t('scanReport.organize')}&nbsp;&gt;
+                <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('scanReport.organize')}&nbsp;&gt;
               </button>
               {!organizeMode && <span className="organize-mode-required-tip" role="tooltip">{t('scanReport.selectOrganizeModeFirst')}</span>}
             </span>
@@ -354,9 +355,9 @@ function DetailRow({ onRevealLocalFile, resource }: {
     return (
       <div className="scan-detail-row">
         <span>{resource.name}</span>
-        <span>{t('scanReport.sizeTokens', { size: formatSize(resource.preloadBytes), tokens: resource.preloadTokens })}</span>
-        <span>{t('scanReport.sizeTokens', { size: formatSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
-        <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatSize(resource.extraFileBytes) })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: resource.preloadTokens })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
+        <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatFileSize(resource.extraFileBytes) })}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
     )
@@ -367,7 +368,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
       <div className="scan-detail-row">
         <span>{resource.name}</span>
         <span>{t(`scanReport.instructionTypes.${resource.type}`)}</span>
-        <span>{t('scanReport.sizeTokens', { size: formatSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
     )
@@ -465,12 +466,6 @@ function PathValue({ onRevealLocalFile, resource }: {
   const isLinked = resource.sourcePath !== resource.resolvedPath
   const path = isLinked ? resource.resolvedPath : resource.sourcePath
   return <LocalFileActions displayPath={path} onReveal={() => onRevealLocalFile(resource.resolvedPath)} title={resource.resolvedPath} />
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function maskApiKey(apiKey: string | null): string {

@@ -7,6 +7,7 @@ import type { NativeBackupRequest, NativeBackupResult, NativeRestoreBackupReques
 import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../../contracts/resource-organize'
+import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -21,6 +22,8 @@ export interface NativeGateway {
   organizeSkills?(request: NativeOrganizeSkillsRequest): Promise<GatewayResult<NativeOrganizeSkillsResult>>
   prepareResources?(request: NativePrepareResourceOrganizeRequest): Promise<GatewayResult<NativePrepareResourceOrganizeResult>>
   organizeResources?(request: NativeResourceOrganizeRequest): Promise<GatewayResult<NativeResourceOrganizeResult>>
+  prepareNewInstruction?(request: NativePrepareNewInstructionRequest): Promise<GatewayResult<NativePrepareNewInstructionResult>>
+  applyNewInstruction?(request: NativeApplyNewInstructionRequest): Promise<GatewayResult<NativeApplyNewInstructionResult>>
   /**
    * 在用户确认整理后初始化 Ageneat 数据空间。
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。

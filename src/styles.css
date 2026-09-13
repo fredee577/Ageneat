@@ -165,6 +165,7 @@ button:focus-visible, a:focus-visible {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+.agent-discovery-panel.is-new-instruction { overflow: hidden; }
 
 .discovery-content {
   align-items: center;
@@ -195,6 +196,9 @@ button:focus-visible, a:focus-visible {
 }
 
 .agent-card { min-width: 130px; }
+.agent-card.is-unsupported { position: relative; }
+.agent-card.is-unsupported::after { background: var(--primary); border-radius: 4px; color: var(--primary-foreground); content: attr(data-tooltip); font-size: 11px; left: 50%; line-height: 1.25; min-width: 110px; opacity: 0; padding: 6px 9px; pointer-events: none; position: absolute; text-align: center; top: calc(100% + 7px); transform: translateX(-50%); transition: opacity .16s ease; white-space: pre-line; z-index: 1; }
+.agent-card.is-unsupported:hover::after { opacity: 1; }
 .agent-icon-wrap { height: 56px; margin: 0 auto 10px; position: relative; width: 56px; }
 .agent-icon { background: #f5f5f5; border-radius: 8px; display: block; height: 100%; object-fit: contain; padding: 9px; width: 100%; }
 .installed-check { align-items: center; background: var(--accent); border: 2px solid var(--background); border-radius: 50%; bottom: -6px; color: var(--primary-foreground); display: flex; font-size: 14px; font-weight: 500; height: 22px; justify-content: center; line-height: 1; position: absolute; right: -7px; width: 22px; }
@@ -387,7 +391,7 @@ button:focus-visible, a:focus-visible {
   width: 21px;
 }
 .organize-next-step { align-items: center; display: flex; flex-direction: column; gap: 6px; }
-.organize-complete-footer { display: flex; justify-content: flex-end; padding: 38px 30px 10px; }
+.organize-complete-footer { display: flex; justify-content: flex-end; padding: 20px 30px 25px 10px; }
 .organize-next-button-wrap { display: inline-flex; position: relative; }
 .organize-next-button {
   align-items: center;
@@ -399,7 +403,7 @@ button:focus-visible, a:focus-visible {
   font: inherit;
   font-size: 19px;
   font-weight: 300;
-  gap: 11px;
+  gap: 7px;
   padding: 10px 22px;
 }
 .organize-next-button:not(:disabled) { cursor: pointer; }
@@ -433,6 +437,7 @@ button:focus-visible, a:focus-visible {
 .organize-stage-row .backup-spinner { height: 18px; width: 18px; }
 .organize-stage-complete { font-size: 25px; }
 .organize-stage-pending { color: var(--foreground-muted); font-size: 10px; font-weight: 300; }
+.organize-stage-empty { color: var(--foreground-secondary); font-size: 18px; font-weight: 500; line-height: 1;padding-right:5px; }
 .organize-stage-failed { color: #ec4c43; font-size: 10px; font-weight: 300; }
 .organize-stage-error { color: #ec4c43; flex-basis: 100%; font-size: 11px; margin-top: 10px; }
 .organize-stage-error p { margin: 0 0 10px; }
@@ -455,6 +460,67 @@ button:focus-visible, a:focus-visible {
 .execution-result-status.is-skipped { color: var(--foreground-muted); }
 .execution-result-status.is-failed { color: #ec4c43; }
 @keyframes backup-spin { to { transform: rotate(360deg); } }
+
+.new-instruction-step { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 16px 25px 16px; }
+.new-instruction-heading h1 { font-size: 27px; font-weight: 300; margin: 0; }
+.new-instruction-heading p { font-size: 12px; font-weight: 200; margin: 2px 0 17px; }
+.new-instruction-layout { display: grid; flex: 1; gap: 38px; grid-template-columns: minmax(290px, 1fr) minmax(290px, .86fr); min-height: 0; }
+.new-instruction-preview { border: 1px solid var(--border); border-radius: 7px; display: flex; flex-direction: column; min-height: 320px; overflow: hidden; }
+/* 进入编辑态时仅提示一次可输入状态，不持续干扰阅读。 / A single border pulse signals that editing is ready without persistent distraction. */
+.new-instruction-preview.is-editing { animation: new-instruction-editor-pulse 620ms ease-out 1; }
+.new-instruction-preview-content, .new-instruction-preview textarea { box-sizing: border-box; color: var(--foreground); flex: 1; font-family: inherit; font-size: 10px; font-weight: 300; line-height: 1.75; min-height: 0; padding: 10px 14px; white-space: pre-wrap; }
+/* 预览与编辑共用排版基线，切换状态时不改变文字位置。 / Preview and editor share one text baseline so mode changes do not shift content. */
+.new-instruction-preview-content p { border-radius: 4px; margin: 0; padding: 0; transition: background .16s ease; }
+/* 最新新增项持续高亮，帮助用户追踪本轮预设变化。 / Keep the newest preset highlighted for change visibility. */
+.new-instruction-preview-content p.is-last-added { background: #d9fff1; }
+.new-instruction-preview textarea { background: transparent; border: 0; outline: 0; resize: none; width: 100%; }
+@keyframes new-instruction-editor-pulse { 0% { box-shadow: 0 0 0 0 rgb(20 223 174 / 0%); } 35% { box-shadow: 0 0 0 4px rgb(20 223 174 / 38%); } 100% { box-shadow: 0 0 0 0 rgb(20 223 174 / 0%); } }
+.new-instruction-preview footer { align-items: center; border-top: 1px solid var(--border-subtle); display: flex; justify-content: space-between; min-height: 35px; padding: 0 6px 0 12px; }
+.new-instruction-meter { font-size: 9px; font-weight: 300; }
+.new-instruction-meter i { border-left: 1px solid currentcolor; display: inline-block; height: 13px; margin: 0 9px -2px; }
+.new-instruction-meter.is-safe { color: #18bb72; }
+.new-instruction-meter.is-warning { color: #d09e19; }
+.new-instruction-meter.is-danger { color: var(--danger); }
+.new-instruction-edit, .new-instruction-apply, .new-instruction-skip, .new-instruction-cancel { border: 0; border-radius: 11px; cursor: pointer; font: inherit; font-size: 16px; font-weight: 300; }
+.new-instruction-edit { background: var(--foreground); color: var(--background); font-size: 11px; padding: 5px 9px; border-radius: 6px;}
+/* 选项区独占滚动，避免整页滚动破坏底部操作区。 / Keep scrolling inside options so page actions stay fixed. */
+.new-instruction-options { align-content: start; display: grid; gap: 17px; min-height: 0; overflow-y: auto; padding: 0 8px 12px 0; scrollbar-gutter: stable; }
+.new-instruction-options.is-disabled { opacity: .32; pointer-events: none; }
+.new-instruction-option-group h2 { font-size: 17px; font-weight: 300; margin: 0 0 8px; }
+.new-instruction-option-group h2 > span { color: var(--danger); font-size: 14px; margin-left: 3px; }
+.new-instruction-option-group > div { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.new-instruction-option-group.is-multiple > div { align-items: flex-start; flex-direction: column; gap: 7px; }
+/* 前两组保留按钮式单选，后三组以勾选控件表达可多选。 / First groups use pill radios; latter groups expose multi-select checkboxes. */
+.new-instruction-option { align-items: center; color: var(--foreground); cursor: pointer; display: inline-flex; font-size: 12px; font-weight: 300; gap: 6px; line-height: 1.2; }
+.new-instruction-option.is-single { border: 1.5px solid var(--foreground); border-radius: 7px; padding: 5px 10px; }
+.new-instruction-option.is-single.is-active { background: var(--foreground); color: var(--background); }
+.new-instruction-option.is-single input { height: 1px; margin: -1px; opacity: 0; position: absolute; width: 1px; }
+.new-instruction-option.is-single:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.new-instruction-option.is-multiple input { accent-color: var(--foreground); height: 14px; margin: 0; width: 14px; }
+.new-instruction-option.is-multiple:hover span { color: var(--accent-deep); }
+.new-instruction-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 17px; }
+.new-instruction-apply, .new-instruction-skip { align-items: center; display: inline-flex; font-size: 18px; justify-content: center; min-width: 145px; padding: 10px 19px; }
+.new-instruction-apply { background: var(--foreground); color: var(--background); gap: 9px; }
+.new-instruction-apply img { height: 24px; width: 24px; }
+.new-instruction-skip, .new-instruction-cancel { background: #a4a4a4; color: #fff; }
+.new-instruction-apply:disabled, .new-instruction-skip:disabled { cursor: not-allowed; opacity: .45; }
+.new-instruction-error { color: var(--danger); font-size: 12px; margin: 12px 0 -10px; text-align: right; }
+.new-instruction-modal-backdrop { align-items: center; background: rgb(0 0 0 / 42%); display: flex; inset: 0; justify-content: center; padding: 24px; position: fixed; z-index: 20; }
+.new-instruction-confirm { background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); max-width: 720px; padding: 34px 40px 30px; position: relative; width: 100%; }
+.new-instruction-reset-confirm { background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); max-width: 420px; padding: 30px 34px; width: 100%; }
+.new-instruction-reset-confirm h2 { font-size: 16px; font-weight: 300; line-height: 1.45; margin: 0; }
+.new-instruction-reset-confirm footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 26px; }
+.new-instruction-reset-confirm footer button { min-width: 120px; padding: 9px 16px; }
+.new-instruction-confirm h2 { font-size: 20px; font-weight: 300; margin: 0 0 28px; }
+.new-instruction-confirm-row { align-items: center; border-bottom: 1px solid var(--border-subtle); display: grid; gap: 10px; grid-template-columns: 1.15fr .85fr .8fr .85fr .9fr; min-height: 37px; padding: 6px 8px; }
+.new-instruction-confirm-row.is-header { color: var(--foreground-muted); font-size: 10px; }
+.new-instruction-confirm-row span { font-size: 12px; font-weight: 300; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-instruction-confirm-row input { accent-color: var(--foreground); margin: 0 7px 0 0; vertical-align: -1px; }
+.new-instruction-confirm footer { display: flex; gap: 14px; justify-content: flex-end; margin-top: 30px; }
+.new-instruction-confirm footer button { min-width: 156px; }
+.new-instruction-done { align-items: center; display: flex; height: 100%; justify-content: center; }
+.new-instruction-done h1 { font-size: 32px; font-weight: 300; }
+@media (max-width: 780px) { .new-instruction-step { padding: 24px; } .new-instruction-layout { gap: 28px; grid-template-columns: 1fr; } .new-instruction-preview { min-height: 280px; } .new-instruction-confirm { overflow-x: auto; } .new-instruction-confirm-row { min-width: 620px; } }
 
 .scan-detail-backdrop {
   align-items: center;

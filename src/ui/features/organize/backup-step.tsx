@@ -35,6 +35,7 @@ export function BackupStep({
   onPrepareResources,
   onOrganizeResources,
   onRevealBackup,
+  onContinueToNewInstruction,
 }: {
   agentIds: readonly AgentId[]
   apiKeyValues: Readonly<Record<string, string | null>>
@@ -47,6 +48,7 @@ export function BackupStep({
   onPrepareResources?: () => Promise<GatewayResult<NativePrepareResourceOrganizeResult>>
   onOrganizeResources?: (backup: NativeBackupResult, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]) => Promise<GatewayResult<NativeResourceOrganizeResult>>
   onRevealBackup: (path: string) => Promise<GatewayResult<void>>
+  onContinueToNewInstruction: () => void
 }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<BackupStatus>('pending')
@@ -71,6 +73,8 @@ export function BackupStep({
   const [resourceDecisions, setResourceDecisions] = useState<Record<string, ResourceConflictDecision>>({})
   const [resourceResult, setResourceResult] = useState<NativeResourceOrganizeResult | null>(null)
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
+  // 预检结束后才判断空阶段，避免加载时误显示为无内容。 / Mark empty stages only after preflight finishes.
+  const [preparationComplete, setPreparationComplete] = useState(false)
   const started = useRef(false)
 
   const createBackupSnapshot = async (
@@ -182,6 +186,7 @@ export function BackupStep({
     if (started.current) return
     started.current = true
     if (!onPrepareInstructions && !onPrepareSkills && !onPrepareResources) {
+      setPreparationComplete(true)
       void startPreparedWorkflow(null, null, null)
       return
     }
@@ -207,6 +212,7 @@ export function BackupStep({
       setPreparedInstructions(preparedInstructionResult)
       setPreparedSkills(preparedSkillResult)
       setPreparedResources(preparedResourceResult)
+      setPreparationComplete(true)
       void startPreparedWorkflow(preparedInstructionResult, preparedSkillResult, preparedResourceResult)
     })()
   }, [])
@@ -232,6 +238,14 @@ export function BackupStep({
   const pluginRows = buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceDecisions, resourceResult, stageStatuses.plugin)
   const mcpRows = buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp)
   const apiKeyRows = buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey)
+  const stageHasSecondaryContent: Record<OrganizeStageKey, boolean> = {
+    conflictCheck: (preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0,
+    instruction: instructionRows.length > 0,
+    skill: skillRows.length > 0,
+    plugin: pluginRows.length > 0,
+    mcp: mcpRows.length > 0,
+    apiKey: apiKeyRows.length > 0,
+  }
 
   return <div className="organize-flow" aria-busy={status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
     <section className={`backup-step organize-stage-row is-${status}`}>
@@ -296,7 +310,7 @@ export function BackupStep({
                 <h2>{t(`organizeStages.${stage}`)}</h2>
               </button>
             : <h2>{t(`organizeStages.${stage}`)}</h2>}
-          <StageIndicator status={stageStatuses[stage]} />
+          <StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage]} status={stageStatuses[stage]} />
         </div>
         {isExecutionStage && rows.length > 0 && isExpanded && <ExecutionResultTable kind={stage} rows={rows} />}
         {stage === 'instruction' && stageStatuses.instruction === 'failed' && <div className="organize-stage-error" role="alert">
@@ -341,7 +355,7 @@ export function BackupStep({
     </div>
     {status === 'done' && organizeStageKeys.every((stage) => stageStatuses[stage] === 'done') && <div className="organize-complete-footer">
       <div className="organize-next-step">
-      <button className="organize-next-button" type="button">
+      <button className="organize-next-button" onClick={onContinueToNewInstruction} type="button">
         <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('organizeStages.nextInstruction')}
       </button>
       </div>
@@ -554,8 +568,9 @@ function formatDiagnostic(error: AppError): string {
   return error.diagnostic ? `[${error.code}] ${error.diagnostic}` : `[${error.code}]`
 }
 
-function StageIndicator({ status }: { status: OrganizeStageStatus }) {
+function StageIndicator({ isEmpty = false, status }: { isEmpty?: boolean, status: OrganizeStageStatus }) {
   const { t } = useTranslation()
+  if (isEmpty && status !== 'failed') return <span aria-label="No content" className="organize-stage-empty">—</span>
   if (status === 'running') return <span aria-label={t('organizeStages.status.running')} className="backup-spinner" />
   if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete">✓</span>
   if (status === 'failed') return <span className="organize-stage-failed" role="alert">{t('organizeStages.status.failed')}</span>

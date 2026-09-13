@@ -10,6 +10,7 @@ import type { NativeBackupRequest, NativeBackupResult, NativeRestoreBackupReques
 import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../contracts/resource-organize'
+import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../contracts/new-instruction'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -97,6 +98,24 @@ export class TauriNativeGateway implements NativeGateway {
   async organizeResources(request: NativeResourceOrganizeRequest): Promise<GatewayResult<NativeResourceOrganizeResult>> {
     try {
       const value = await invoke<NativeResourceOrganizeResult>('organize_resources', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async prepareNewInstruction(request: NativePrepareNewInstructionRequest): Promise<GatewayResult<NativePrepareNewInstructionResult>> {
+    try {
+      const value = await invoke<NativePrepareNewInstructionResult>('prepare_new_instruction', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async applyNewInstruction(request: NativeApplyNewInstructionRequest): Promise<GatewayResult<NativeApplyNewInstructionResult>> {
+    try {
+      const value = await invoke<NativeApplyNewInstructionResult>('apply_new_instruction', { request })
       return { ok: true, value }
     } catch (reason) {
       return { ok: false, error: toAppError(reason) }

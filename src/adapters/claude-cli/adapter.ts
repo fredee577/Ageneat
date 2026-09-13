@@ -6,6 +6,7 @@ import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
 import type { InstructionConflictDecision, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
+import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 const textEncoder = new TextEncoder()
 const pathsByKind: Record<ScanResourceKind, string[]> = {
@@ -23,6 +24,11 @@ export class ClaudeCliAdapter implements AgentAdapter {
     return {
       relativePaths: pathsByKind[kind],
     }
+  }
+
+  createNewInstructionTargets(): NewInstructionTarget[] {
+    // 新提示词只写入 Claude 的唯一用户级主文件，不触及 rules 与引用文件。 / New prompts only write Claude's single user main file, never rules or included files.
+    return [{ agentId: this.agentId, fileName: 'CLAUDE.md', originalPath: '.claude/CLAUDE.md' }]
   }
 
   createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan {
