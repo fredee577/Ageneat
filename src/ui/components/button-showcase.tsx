@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Button } from './button'
 
 const feedbackKeys = {
   idle: 'buttons.feedback.idle',
@@ -17,22 +18,22 @@ export function ButtonShowcase() {
   return (
     <div className="button-showcase">
       <div className="button-row">
-        <button className="button button-primary" onClick={() => setNotice('created')} type="button">
+        <Button onClick={() => setNotice('created')}>
           <span aria-hidden="true">✦</span> {t('buttons.createResource')}
-        </button>
-        <button className="button button-secondary" onClick={() => setNotice('saved')} type="button">
+        </Button>
+        <Button onClick={() => setNotice('saved')} variant="secondary">
           {t('buttons.saveDraft')}
-        </button>
-        <button className="button button-ghost" onClick={() => setNotice('cancelled')} type="button">
+        </Button>
+        <Button onClick={() => setNotice('cancelled')} variant="text">
           {t('buttons.cancel')}
-        </button>
-        <button className="button button-icon" aria-label={t('buttons.addResource')} onClick={() => setNotice('added')} type="button">
+        </Button>
+        <Button aria-label={t('buttons.addResource')} className="button-icon" onClick={() => setNotice('added')} variant="text">
           +
-        </button>
+        </Button>
       </div>
       <div className="button-row">
-        <button className="button button-primary" disabled type="button">{t('buttons.createResource')}</button>
-        <button className="button button-danger" onClick={() => setNotice('removeExample')} type="button">{t('buttons.remove')}</button>
+        <Button disabled>{t('buttons.createResource')}</Button>
+        <Button onClick={() => setNotice('removeExample')} variant="secondary">{t('buttons.remove')}</Button>
         <span className="button-feedback" role="status">{t(feedbackKeys[notice])}</span>
       </div>
     </div>

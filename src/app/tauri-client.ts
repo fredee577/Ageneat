@@ -11,6 +11,7 @@ import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult,
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../contracts/new-instruction'
+import type { NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../contracts/initialization'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -125,6 +126,42 @@ export class TauriNativeGateway implements NativeGateway {
   async initializeAgeneatData(): Promise<GatewayResult<void>> {
     try {
       await invoke('initialize_ageneat_data')
+      return { ok: true, value: undefined }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async getInitializationStatus(): Promise<GatewayResult<NativeInitializationStatus>> {
+    try {
+      const value = await invoke<NativeInitializationStatus>('get_initialization_status')
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async setInitializationStatus(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>> {
+    try {
+      const value = await invoke<NativeInitializationStatus>('set_initialization_status', { request })
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async recoverInterruptedInitialization(): Promise<GatewayResult<NativeInitializationStatus>> {
+    try {
+      const value = await invoke<NativeInitializationStatus>('recover_interrupted_initialization')
+      return { ok: true, value }
+    } catch (reason) {
+      return { ok: false, error: toAppError(reason) }
+    }
+  }
+
+  async completeInitialization(): Promise<GatewayResult<void>> {
+    try {
+      await invoke('complete_initialization')
       return { ok: true, value: undefined }
     } catch (reason) {
       return { ok: false, error: toAppError(reason) }

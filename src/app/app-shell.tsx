@@ -12,7 +12,9 @@ import { organizePreparedSkills, prepareSkillCandidates } from '../application/o
 import { organizeResources, prepareResources } from '../application/organize-resources'
 import { restoreBackup } from '../application/restore-backup'
 import { prepareNewInstruction } from '../application/new-instruction-prepare'
+import { applyNewInstructionToSessionLoad, createSessionLoadSummaries, type SessionLoadSummary } from '../application/session-load-summary'
 import type { AppError } from '../contracts/app-error'
+import type { InitializationStatus } from '../contracts/initialization'
 import type { ScanReport } from '../contracts/scan-result'
 import type { ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
@@ -23,6 +25,13 @@ import { agentDefinitions } from '../domain/agent'
 import { ScanReportView } from '../ui/features/resource-scan/scan-report'
 import { BackupStep } from '../ui/features/organize/backup-step'
 import { NewInstructionStep } from '../ui/features/new-instruction/new-instruction-step'
+import { DoneStep } from '../ui/features/done/done-step'
+import { DailyShell } from '../ui/features/daily/daily-shell'
+import { DevelopmentTools } from '../ui/features/debug/development-tools'
+import { AppTopBar } from '../ui/components/app-top-bar'
+import { Button } from '../ui/components/button'
+import { Modal } from '../ui/components/modal'
+import { isDevelopmentDiagnostics } from './development-diagnostics'
 
 type DiscoveryState =
   | { kind: 'finding' }
@@ -35,6 +44,9 @@ type ScanState =
   | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; report?: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'ready'; report: ScanReport; sharedSkillReport?: SharedSkillScanReport }
+
+type ApplicationMode = 'checking' | 'initialization' | 'daily'
+type InterruptedOrganizeBackup = { backupId: string, backupPath: string }
 
 const defaultWindowSize = { height: 800, width: 1080 }
 
@@ -53,6 +65,7 @@ const supportedAgents = agentDefinitions.filter((agent) => agent.supportStatus =
 
 export function AppShell() {
   const { t } = useTranslation()
+  const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
   const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
   const [scanError, setScanError] = useState<AppError | null>(null)
@@ -63,9 +76,17 @@ export function AppShell() {
   // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
   const [sharedSkillsSelected, setSharedSkillsSelected] = useState(false)
   const [lastBackupId, setLastBackupId] = useState<string | null>(null)
+  const [sessionLoadSummaries, setSessionLoadSummaries] = useState<SessionLoadSummary[]>([])
   const [restoreError, setRestoreError] = useState<AppError | null>(null)
+  const [initializationRecoveryError, setInitializationRecoveryError] = useState<AppError | null>(null)
+  const [isRecoveryBlocked, setRecoveryBlocked] = useState(false)
+  const [interruptedOrganizeBackup, setInterruptedOrganizeBackup] = useState<InterruptedOrganizeBackup | null>(null)
+  const [isConfirmingOrganizeRecovery, setConfirmingOrganizeRecovery] = useState(false)
   const [isRestoring, setRestoring] = useState(false)
+  // Done 页持久化成功后才完成 Step 5 / Step 5 completes only after Done persistence succeeds.
+  const [initializationCompletionState, setInitializationCompletionState] = useState<'idle' | 'finishing' | 'done'>('idle')
   const scanRunId = useRef(0)
+  const completionWriteStarted = useRef(false)
   const windowSize = useWindowSize()
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
@@ -74,15 +95,98 @@ export function AppShell() {
   useEffect(() => {
     let active = true
 
-    void findInstalledAgents(nativeGateway, adapterRegistry).then((result) => {
+    void (async () => {
+      const result = nativeGateway.getInitializationStatus
+        ? await nativeGateway.getInitializationStatus()
+        : { ok: true as const, value: { status: 'findAgent' as const } }
       if (!active) return
-      setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
-    })
+      if (!result.ok) {
+        setInitializationRecoveryError(result.error)
+        setRecoveryBlocked(true)
+        setApplicationMode('initialization')
+        return
+      }
+      if (result.value.status === 'done') {
+        setApplicationMode('daily')
+        return
+      }
+      if (result.value.status === 'organize') {
+        // 整理中断会改动原生资源，必须由用户确认后才执行回滚。 / Organize interruption mutates native resources, so recovery requires user confirmation.
+        const backupId = result.value.backupId ?? 'unknown'
+        setInterruptedOrganizeBackup({
+          backupId,
+          backupPath: result.value.backupPath ?? `~/.ageneat/backups/${backupId}`,
+        })
+        setRecoveryBlocked(true)
+        setApplicationMode('initialization')
+        return
+      }
+      const recovered = nativeGateway.recoverInterruptedInitialization
+        ? await nativeGateway.recoverInterruptedInitialization()
+        : result
+      if (!active) return
+      if (!recovered.ok) {
+        setInitializationRecoveryError(recovered.error)
+        setRecoveryBlocked(true)
+        setApplicationMode('initialization')
+        return
+      }
+      if (recovered.value.status === 'newInstruction') {
+        // 已跨过查找阶段，恢复页面时仅标记完成，避免重新扫描 Agent。 / Agent discovery already finished, so mark it complete without scanning again.
+        setDiscoveryState({ kind: 'ready', agents: [] })
+        setScanState({ kind: 'ready', report: emptyScanReport(true) })
+        setOrganizing(true)
+        setNewInstructionState('active')
+      }
+      setApplicationMode('initialization')
+    })()
 
     return () => {
       active = false
     }
-  }, [adapterRegistry, nativeGateway])
+  }, [nativeGateway])
+
+  useEffect(() => {
+    if (applicationMode !== 'initialization' || newInstructionState === 'active' || isRecoveryBlocked) return
+    let active = true
+
+    void (async () => {
+      const stage = await setInitializationStage('findAgent')
+      if (!active) return
+      if (!stage.ok) {
+        setInitializationRecoveryError(stage.error)
+        return
+      }
+      const result = await findInstalledAgents(nativeGateway, adapterRegistry)
+      if (!active) return
+      setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
+    })()
+
+    return () => {
+      active = false
+    }
+  }, [adapterRegistry, applicationMode, isRecoveryBlocked, nativeGateway, newInstructionState])
+
+  const setInitializationStage = async (status: InitializationStatus, backupId?: string) => {
+    if (!nativeGateway.setInitializationStatus) return { ok: true as const, value: { status, backupId } }
+    return nativeGateway.setInitializationStatus({ status, backupId })
+  }
+
+  const confirmOrganizeRecovery = async () => {
+    if (isConfirmingOrganizeRecovery || !nativeGateway.recoverInterruptedInitialization) return
+    setConfirmingOrganizeRecovery(true)
+    const recovered = await nativeGateway.recoverInterruptedInitialization()
+    setConfirmingOrganizeRecovery(false)
+    if (!recovered.ok) {
+      setInitializationRecoveryError(recovered.error)
+      return
+    }
+    setInterruptedOrganizeBackup(null)
+    setInitializationRecoveryError(null)
+    setDiscoveryState({ kind: 'finding' })
+    setScanState({ kind: 'idle' })
+    setRecoveryBlocked(false)
+  }
 
   const installedAgents = discoveryState.kind === 'ready'
     ? discoveryState.agents.filter((agent) => agent.installed)
@@ -105,12 +209,22 @@ export function AppShell() {
     : []
 
   const startScan = async () => {
+    const stage = await setInitializationStage('scan')
+    if (!stage.ok) {
+      setInitializationRecoveryError(stage.error)
+      return
+    }
     setOrganizing(false)
     setNewInstructionState('inactive')
+    setInitializationCompletionState('idle')
     setOrganizeSelection([])
     setSharedSkillsSelected(false)
     setLastBackupId(null)
+    setSessionLoadSummaries([])
+    completionWriteStarted.current = false
     setRestoreError(null)
+    setInitializationRecoveryError(null)
+    setRecoveryBlocked(false)
     const currentScanRunId = scanRunId.current + 1
     scanRunId.current = currentScanRunId
     setScanError(null)
@@ -189,26 +303,35 @@ export function AppShell() {
     }
   }
 
-  // 开发期临时入口：Logo 恢复本轮备份后返回第一步，后续正式设置页接管恢复能力。
-  const returnToAgents = async () => {
+  const restoreCurrentBackup = async () => {
     if (isRestoring) return
-    if (lastBackupId) {
-      setRestoring(true)
-      const restoreResult = await restoreBackup(lastBackupId, nativeGateway)
-      setRestoring(false)
-      if (!restoreResult.ok) {
-        setRestoreError(restoreResult.error)
-        return
-      }
-      setLastBackupId(null)
+    if (!lastBackupId) return
+    setRestoring(true)
+    const restoreResult = await restoreBackup(lastBackupId, nativeGateway)
+    setRestoring(false)
+    if (!restoreResult.ok) {
+      setRestoreError(restoreResult.error)
+      return
     }
+    setLastBackupId(null)
+    setRestoreError(null)
+  }
+
+  const returnToInitializationStep = () => {
+    setSessionLoadSummaries([])
     scanRunId.current += 1
+    completionWriteStarted.current = false
+    setApplicationMode('initialization')
     setOrganizing(false)
     setNewInstructionState('inactive')
+    setInitializationCompletionState('idle')
     setOrganizeSelection([])
     setSharedSkillsSelected(false)
     setScanError(null)
     setRestoreError(null)
+    setInitializationRecoveryError(null)
+    setInterruptedOrganizeBackup(null)
+    setRecoveryBlocked(false)
     setScanState({ kind: 'idle' })
   }
 
@@ -217,90 +340,144 @@ export function AppShell() {
     await getCurrentWindow().setSize(new LogicalSize(defaultWindowSize.width, defaultWindowSize.height))
   }
 
+  const markInitializationCompleted = async () => {
+    if (!nativeGateway.completeInitialization || completionWriteStarted.current) return
+    completionWriteStarted.current = true
+    setInitializationCompletionState('finishing')
+    const result = await nativeGateway.completeInitialization()
+    if (!result.ok) {
+      completionWriteStarted.current = false
+      setInitializationCompletionState('idle')
+      return
+    }
+    setInitializationCompletionState('done')
+  }
+
+  const beginNewInstruction = () => {
+    setNewInstructionState('active')
+  }
+
+  const beginOrganizeStage = async (backupId: string) => setInitializationStage('organize', backupId)
+
+  const developmentTools = isDevelopmentDiagnostics ? <DevelopmentTools
+    errorMessage={restoreError ? t('backup.restoreFailed') : null}
+    hasBackup={lastBackupId !== null}
+    isRestoring={isRestoring}
+    onEnterDaily={() => setApplicationMode('daily')}
+    onResetWindowSize={() => void resetWindowSize()}
+    onRestoreBackup={restoreCurrentBackup}
+    onReturnToInitialization={returnToInitializationStep}
+    windowSize={windowSize}
+  /> : null
+
+  if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell />{developmentTools}</>
+
   return (
     <div className="initialization-shell">
-      <button
-        aria-label={t('debug.resetWindowSize')}
-        className="window-size-debug"
-        onClick={() => void resetWindowSize()}
-        type="button"
-      >
-        {t('debug.windowSize', { height: windowSize.height, width: windowSize.width })}
-      </button>
-      <header className="initialization-header">
-        <a
-          aria-label={t('app.brandLabel')}
-          className="initialization-brand"
-          href="#agents"
-          onClick={(event) => {
-            event.preventDefault()
-            void returnToAgents()
-          }}
-        >
-          <img alt={t('app.brandAlt')} src="/asset/logo.png" />
-        </a>
+      {developmentTools}
+      {interruptedOrganizeBackup && <InterruptedOrganizeRecoveryDialog
+        backupPath={interruptedOrganizeBackup.backupPath}
+        isConfirming={isConfirmingOrganizeRecovery}
+        onConfirm={() => void confirmOrganizeRecovery()}
+        onReveal={() => void revealLocalFile({ boundary: 'ageneatBackup', path: interruptedOrganizeBackup.backupPath }, nativeGateway)}
+      />}
+      <AppTopBar>
         <div className="initialization-status" role="status">{t('initialization.headerStatus')}</div>
-      </header>
-
-      {restoreError && <p className="restore-debug-error" role="alert">{t('backup.restoreFailed')}</p>}
+      </AppTopBar>
 
       <main className="initialization-layout" id="agents">
         <aside aria-label={t('initialization.stepsLabel')} className="initialization-steps">
           <div className="initialization-step-list">
             <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? t('initialization.finding') : t('initialization.done')} />
-            <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'scanning' || scanState.kind === 'revealing' ? t('initialization.finding') : scanState.kind === 'ready' ? t('initialization.done') : undefined} />
-            <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} />
-            <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} />
-            <Step active={newInstructionState === 'done'} label={t('initialization.steps.done')} number={5} />
+            <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'ready' ? t('initialization.done') : scanState.kind === 'idle' ? undefined : t('initialization.scanning')} />
+            <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} status={newInstructionState !== 'inactive' ? t('initialization.done') : isOrganizing ? t('initialization.organizing') : undefined} />
+            <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} status={newInstructionState === 'done' ? t('initialization.done') : newInstructionState === 'active' ? t('initialization.setting') : undefined} />
+            <Step active={newInstructionState === 'done' && initializationCompletionState !== 'done'} completed={initializationCompletionState === 'done'} label={t('initialization.steps.done')} number={5} status={newInstructionState === 'done' ? initializationCompletionState === 'done' ? t('initialization.done') : t('initialization.finishing') : undefined} />
           </div>
           {isScopeTipsVisible && <ScopeTips onClose={() => setScopeTipsVisible(false)} />}
         </aside>
 
         <section aria-live="polite" className={`agent-discovery-panel${isOrganizing && newInstructionState === 'active' ? ' is-new-instruction' : ''}`}>
+          {initializationRecoveryError && <InitializationRecoveryError code={initializationRecoveryError.code} />}
           {isOrganizing && newInstructionState === 'inactive' && scanState.kind === 'ready' ? <BackupStep
             agentIds={backupAgentIds}
             // 明文仅复用本次扫描的内存结果，供用户主动查看；不会进入整理请求或持久化。 / Plaintext stays in this scan's memory only for user-initiated viewing; it is neither persisted nor sent in organize requests.
             apiKeyValues={Object.fromEntries(scanState.report.resources
               .filter((resource) => resource.kind === 'apiKey')
               .map((resource) => [resource.name, resource.apiKey]))}
-            onCreateBackup={(skillOriginalPaths, instructionOriginalPaths) => createOrganizeBackup(
-              scanState.report,
-              organizeSelection,
-              adapterRegistry,
-              resourceSourceRegistry,
-              nativeGateway,
-              sharedSkillSourceMode,
-              skillOriginalPaths,
-              instructionOriginalPaths,
-              scanState.sharedSkillReport,
-            )}
+            onCreateBackup={async (skillOriginalPaths, instructionOriginalPaths) => {
+              const stage = await setInitializationStage('backup')
+              if (!stage.ok) return stage
+              const backup = await createOrganizeBackup(
+                scanState.report,
+                organizeSelection,
+                adapterRegistry,
+                resourceSourceRegistry,
+                nativeGateway,
+                sharedSkillSourceMode,
+                skillOriginalPaths,
+                instructionOriginalPaths,
+                scanState.sharedSkillReport,
+              )
+              if (!backup.ok) return backup
+              const conflictStage = await setInitializationStage('conflictCheck', backup.value.backupId)
+              if (!conflictStage.ok) return { ok: false as const, error: conflictStage.error }
+              return backup
+            }}
             onBackupCreated={(backup) => setLastBackupId(backup.backupId)}
             onPrepareInstructions={organizeSelection.includes('instruction')
               ? () => prepareInstructions(scanState.report, adapterRegistry, nativeGateway)
               : undefined}
             onOrganizeInstructions={organizeSelection.includes('instruction')
-              ? (backup, prepared, decisions) => organizeInstructions(scanState.report, backup, prepared, decisions, adapterRegistry, nativeGateway)
+              ? async (backup, prepared, decisions) => {
+                  const stage = await beginOrganizeStage(backup.backupId)
+                  return stage.ok
+                    ? organizeInstructions(scanState.report, backup, prepared, decisions, adapterRegistry, nativeGateway)
+                    : { ok: false as const, error: stage.error }
+                }
               : undefined}
             onPrepareSkills={organizeSkillCandidates.length > 0
               ? () => prepareSkillCandidates(organizeSkillCandidates, nativeGateway)
               : undefined}
             onOrganizeSkills={organizeSkillCandidates.length > 0
-              ? (backup, prepared, decisions) => organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, nativeGateway)
+              ? async (backup, prepared, decisions) => {
+                  const stage = await beginOrganizeStage(backup.backupId)
+                  return stage.ok
+                    ? organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, nativeGateway)
+                    : { ok: false as const, error: stage.error }
+                }
               : undefined}
             onPrepareResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
               ? () => prepareResources(scanState.report, organizeSelection, adapterRegistry, nativeGateway)
               : undefined}
             onOrganizeResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
-              ? (backup, prepared, decisions) => organizeResources(scanState.report, organizeSelection, backup, prepared, decisions, adapterRegistry, nativeGateway)
+              ? async (backup, prepared, decisions) => {
+                  const stage = await beginOrganizeStage(backup.backupId)
+                  return stage.ok
+                    ? organizeResources(scanState.report, organizeSelection, backup, prepared, decisions, adapterRegistry, nativeGateway)
+                    : { ok: false as const, error: stage.error }
+                }
               : undefined}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
-            onContinueToNewInstruction={() => setNewInstructionState('active')}
+            onOrganizationComplete={async (execution) => {
+              const stage = await setInitializationStage('newInstruction')
+              if (!stage.ok) {
+                setInitializationRecoveryError(stage.error)
+                return
+              }
+              setSessionLoadSummaries(createSessionLoadSummaries(scanState.report, execution))
+            }}
+            onContinueToNewInstruction={beginNewInstruction}
           /> : isOrganizing && newInstructionState === 'active' && scanState.kind === 'ready' ? <NewInstructionStep
             nativeGateway={nativeGateway}
-            onComplete={() => setNewInstructionState('done')}
+            onComplete={({ estimatedTokens }) => {
+              setSessionLoadSummaries((current) => applyNewInstructionToSessionLoad(current, scanState.report.agentId, estimatedTokens))
+              setNewInstructionState('done')
+            }}
             onPrepare={() => prepareNewInstruction(scanState.report, adapterRegistry, nativeGateway)}
             onSkip={() => setNewInstructionState('done')}
-          /> : isOrganizing && newInstructionState === 'done' ? <section className="new-instruction-done"><h1>{t('initialization.steps.done')}</h1></section> : scanReportState && (
+          /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanReportState && (
             <ScanReportView
               activeKind={scanReportState.kind === 'scanning' || scanReportState.kind === 'revealing' ? scanReportState.activeKind : undefined}
               report={scanReportState.kind === 'preparing' ? undefined : scanReportState.report}
@@ -311,6 +488,7 @@ export function AppShell() {
                 setOrganizeSelection(selectedKinds)
                 setSharedSkillsSelected(selectedSharedSkills)
                 setLastBackupId(null)
+                setSessionLoadSummaries([])
                 setNewInstructionState('inactive')
                 setOrganizing(true)
               }}
@@ -381,6 +559,29 @@ function ScopeTips({ onClose }: { onClose: () => void }) {
       </div>
     </section>
   )
+}
+
+function InitializationRecoveryError({ code }: { code: string }) {
+  return <section className="scan-interrupted-notice" role="alert">
+    <p>Initialization recovery failed.</p>
+    <p className="error-code">Diagnostic code: {code}</p>
+  </section>
+}
+
+function InterruptedOrganizeRecoveryDialog({ backupPath, isConfirming, onConfirm, onReveal }: { backupPath: string, isConfirming: boolean, onConfirm: () => void, onReveal: () => void }) {
+  const { t } = useTranslation()
+
+  return <Modal
+    className="initialization-recovery-confirm"
+    footer={<Button disabled={isConfirming} onClick={onConfirm}>
+      {t(isConfirming ? 'initialization.interruptedOrganize.restoring' : 'initialization.interruptedOrganize.confirm')}
+    </Button>}
+    title={<><img alt="" src="/asset/icon/circle-alert.svg" />{t('initialization.interruptedOrganize.title')}</>}
+    titleId="interrupted-organize-title"
+  >
+      <p>{t('initialization.interruptedOrganize.description')}</p>
+      <p>{t('initialization.interruptedOrganize.backupPath')} <Button aria-label={t('localFileActions.reveal')} className="initialization-recovery-path" onClick={onReveal} title={t('localFileActions.reveal')} variant="text">{backupPath}</Button></p>
+  </Modal>
 }
 
 function useWindowSize() {
@@ -484,7 +685,7 @@ function InstalledAgents({ agents, canStartScan, onStartScan }: { agents: Discov
       ) : (
         <p className="empty-agent-state">{t('initialization.noAgents')}</p>
       )}
-      <button className="start-scan-button" disabled={!canStartScan} onClick={onStartScan} type="button">{t('initialization.startScan')}</button>
+      <Button className="start-scan-button" disabled={!canStartScan} onClick={onStartScan}>{t('initialization.startScan')}</Button>
       <FooterMark />
     </div>
   )

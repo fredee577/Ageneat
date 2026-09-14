@@ -1,0 +1,28 @@
+/* 全局按钮只定义交互边界；页面类仅补充尺寸与布局。 / Global button variants own interaction states; page classes only add size and layout. */
+.button { align-items: center; border: 0; cursor: pointer; display: inline-flex; font: inherit; justify-content: center; transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
+.button:disabled { cursor: not-allowed; opacity: .38; }
+.button--primary { background: var(--primary); color: var(--primary-foreground); }
+.button--primary:hover:not(:disabled) { background: #303030; transform: translateY(-1px); }
+.button--secondary { background: #a4a4a4; color: var(--primary-foreground); }
+.button--secondary:hover:not(:disabled) { background: #888888; transform: translateY(-1px); }
+.button--text { background: transparent; color: var(--foreground-secondary); padding: 0; }
+.button--text:hover:not(:disabled) { color: var(--accent-dark); }
+
+/* 弹窗提供一致的遮罩、语义与操作区；业务类仅覆盖尺寸。 / Modal owns overlay semantics and actions; feature classes only override sizing. */
+.modal-backdrop { align-items: center; background: rgb(0 0 0 / 42%); display: flex; inset: 0; justify-content: center; padding: 24px; position: fixed; z-index: 20; }
+.modal { background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); position: relative; width: 100%; }
+.modal__title { margin: 0; }
+.modal__footer { display: flex; justify-content: flex-end; }
+
+/* 阶段容器统一处理标题、状态和展开内容，内部数据表保持业务独立。 / Stage unifies heading, status, and expansion while inner tables remain feature-specific. */
+.collapsible-stage { border-bottom: 1px solid #777; min-height: 58px; padding: 12px 4px; }
+.collapsible-stage__header { align-items: center; display: flex; justify-content: space-between; width: 100%; }
+.collapsible-stage__identity { align-items: center; display: flex; min-width: 0; }
+.collapsible-stage__toggle { align-items: center; background: transparent; border: 0; color: inherit; cursor: pointer; display: inline-flex; margin-right: 10px; padding: 0; }
+.collapsible-stage__toggle > span { font-size: 25px; font-weight: 300; line-height: 1; width: 15px; }
+.collapsible-stage__title { font-size: 21px; font-weight: 500; margin: 0; }
+.collapsible-stage__description { color: #d3d3d3; font-size: 11px; margin: 0 0 0 12px; }
+.collapsible-stage__status { align-items: center; display: flex; flex: 0 0 auto; margin-left: 16px; }
+.collapsible-stage__content { width: 100%; }
+
+

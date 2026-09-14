@@ -16,6 +16,9 @@ use crate::models::backup::{
     BackupPlannedOperation, LinkTargetScope, NativeBackupRequest, NativeBackupResult,
     NativeRestoreBackupRequest, NativeRestoreBackupResult,
 };
+use crate::models::initialization::{
+    InitializationStage, NativeInitializationStatus, NativeSetInitializationStatusRequest,
+};
 use crate::models::instruction_organize::{
     InstructionConflictDecision, InstructionConflictResolution, InstructionOrganizeSource,
     InstructionSourceType, NativeInstructionConflict, NativeInstructionOrganizeRequest,
@@ -232,6 +235,33 @@ pub fn initialize_ageneat_data() -> Result<(), AppError> {
     initialize_ageneat_data_at_home(&user_home)
 }
 
+pub fn get_initialization_status() -> Result<NativeInitializationStatus, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    get_initialization_status_at_home(&user_home)
+}
+
+pub fn set_initialization_status(
+    request: &NativeSetInitializationStatusRequest,
+) -> Result<NativeInitializationStatus, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    set_initialization_status_at_home(&user_home, request)
+}
+
+pub fn recover_interrupted_initialization() -> Result<NativeInitializationStatus, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    recover_interrupted_initialization_at_home(&user_home)
+}
+
+pub fn complete_initialization() -> Result<(), AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    initialize_ageneat_data_at_home(&user_home)?;
+    complete_initialization_at_home(&user_home)
+}
+
 pub fn prepare_new_instruction(
     request: &NativePrepareNewInstructionRequest,
 ) -> Result<NativePrepareNewInstructionResult, AppError> {
@@ -416,9 +446,247 @@ fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), AppError> {
     Ok(())
 }
 
+fn get_initialization_status_at_home(
+    user_home: &Path,
+) -> Result<NativeInitializationStatus, AppError> {
+    let setting_path = user_home.join(".ageneat/setting.json");
+    let contents = match fs::read(&setting_path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(NativeInitializationStatus {
+                status: InitializationStage::FindAgent,
+                backup_id: None,
+                backup_path: None,
+            });
+        }
+        Err(error) => {
+            return Err(AppError::operation_failed().with_diagnostic(|| {
+                format!(
+                    "读取初始化状态失败: path={}, osError={error}",
+                    setting_path.display()
+                )
+            }));
+        }
+    };
+    let initialization = serde_json::from_slice::<serde_json::Value>(&contents)
+        .ok()
+        .and_then(|setting| setting.get("initialization").cloned());
+    let status = initialization
+        .as_ref()
+        .and_then(|setting| setting.get("status"))
+        .and_then(serde_json::Value::as_str)
+        .and_then(initialization_stage_from_setting);
+    let backup_id = initialization
+        .as_ref()
+        .and_then(|setting| setting.get("backupId"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| is_safe_backup_id(value))
+        .map(str::to_owned);
+    // 配置缺失或损坏一律视为未完成，避免错误跳过首次整理。 / Missing or malformed state never skips first-run organization.
+    Ok(NativeInitializationStatus {
+        status: status.unwrap_or(InitializationStage::FindAgent),
+        backup_path: backup_id.as_ref().map(|backup_id| {
+            user_home
+                .join(".ageneat/backups")
+                .join(backup_id)
+                .to_string_lossy()
+                .into_owned()
+        }),
+        backup_id,
+    })
+}
+
+fn complete_initialization_at_home(user_home: &Path) -> Result<(), AppError> {
+    set_initialization_status_at_home(
+        user_home,
+        &NativeSetInitializationStatusRequest {
+            status: InitializationStage::Done,
+            backup_id: None,
+        },
+    )?;
+    Ok(())
+}
+
+fn set_initialization_status_at_home(
+    user_home: &Path,
+    request: &NativeSetInitializationStatusRequest,
+) -> Result<NativeInitializationStatus, AppError> {
+    if request
+        .backup_id
+        .as_deref()
+        .is_some_and(|backup_id| !is_safe_backup_id(backup_id))
+    {
+        return Err(AppError::invalid_request());
+    }
+    if matches!(
+        request.status,
+        InitializationStage::ConflictCheck | InitializationStage::Organize
+    ) && request.backup_id.is_none()
+    {
+        return Err(AppError::invalid_request());
+    }
+    let setting_path = user_home.join(".ageneat/setting.json");
+    if let Some(parent) = setting_path.parent() {
+        fs::create_dir_all(parent).map_err(|error| {
+            AppError::operation_failed().with_diagnostic(|| {
+                format!(
+                    "创建初始化设置目录失败: path={}, osError={error}",
+                    parent.display()
+                )
+            })
+        })?;
+    }
+    let mut setting = match fs::read(&setting_path) {
+        Ok(contents) => {
+            serde_json::from_slice::<serde_json::Value>(&contents).map_err(|error| {
+                AppError::operation_failed().with_diagnostic(|| {
+                    format!(
+                        "解析初始化设置失败: path={}, jsonError={error}",
+                        setting_path.display()
+                    )
+                })
+            })?
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            serde_json::from_str(&setting_json()).map_err(|_| AppError::operation_failed())?
+        }
+        Err(error) => {
+            return Err(AppError::operation_failed().with_diagnostic(|| {
+                format!(
+                    "读取初始化设置失败: path={}, osError={error}",
+                    setting_path.display()
+                )
+            }))
+        }
+    };
+    let object = setting
+        .as_object_mut()
+        .ok_or_else(AppError::operation_failed)?;
+    let completed_at = matches!(request.status, InitializationStage::Done)
+        .then(|| Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+    // 初始化状态在执行前提交，启动时据此决定重置、恢复或直达下一页面。 / Persist before work so startup can reset, restore, or resume the correct page.
+    object.insert(
+        "initialization".to_owned(),
+        serde_json::json!({
+            "status": request.status,
+            "backupId": request.backup_id,
+            "updatedAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
+            "completedAt": completed_at,
+        }),
+    );
+    replace_file_atomically(
+        &setting_path,
+        &serde_json::to_vec_pretty(&setting).map_err(|_| AppError::operation_failed())?,
+    )?;
+    Ok(NativeInitializationStatus {
+        status: request.status,
+        backup_path: request.backup_id.as_ref().map(|backup_id| {
+            user_home
+                .join(".ageneat/backups")
+                .join(backup_id)
+                .to_string_lossy()
+                .into_owned()
+        }),
+        backup_id: request.backup_id.clone(),
+    })
+}
+
+fn recover_interrupted_initialization_at_home(
+    user_home: &Path,
+) -> Result<NativeInitializationStatus, AppError> {
+    let status = get_initialization_status_at_home(user_home)?;
+    cleanup_interrupted_backup_staging(user_home)?;
+    match status.status {
+        InitializationStage::Done | InitializationStage::NewInstruction => Ok(status),
+        InitializationStage::FindAgent | InitializationStage::Scan => {
+            set_initialization_status_at_home(
+                user_home,
+                &NativeSetInitializationStatusRequest {
+                    status: InitializationStage::FindAgent,
+                    backup_id: None,
+                },
+            )
+        }
+        InitializationStage::Backup | InitializationStage::ConflictCheck => {
+            if let Some(backup_id) = status.backup_id {
+                remove_initialization_backup(user_home, &backup_id)?;
+            }
+            set_initialization_status_at_home(
+                user_home,
+                &NativeSetInitializationStatusRequest {
+                    status: InitializationStage::FindAgent,
+                    backup_id: None,
+                },
+            )
+        }
+        InitializationStage::Organize => {
+            let backup_id = status.backup_id.ok_or_else(AppError::restore_failed)?;
+            restore_initialization_backup_at_home(user_home, &backup_id)?;
+            clear_initialization_generated_data(user_home)?;
+            remove_initialization_backup(user_home, &backup_id)?;
+            set_initialization_status_at_home(
+                user_home,
+                &NativeSetInitializationStatusRequest {
+                    status: InitializationStage::FindAgent,
+                    backup_id: None,
+                },
+            )
+        }
+    }
+}
+
+fn initialization_stage_from_setting(value: &str) -> Option<InitializationStage> {
+    match value {
+        "findAgent" | "uncompleted" => Some(InitializationStage::FindAgent),
+        "scan" => Some(InitializationStage::Scan),
+        "backup" => Some(InitializationStage::Backup),
+        "conflictCheck" => Some(InitializationStage::ConflictCheck),
+        "organize" => Some(InitializationStage::Organize),
+        "newInstruction" => Some(InitializationStage::NewInstruction),
+        "done" | "completed" => Some(InitializationStage::Done),
+        _ => None,
+    }
+}
+
+fn cleanup_interrupted_backup_staging(user_home: &Path) -> Result<(), AppError> {
+    let backups_root = user_home.join(".ageneat/backups");
+    if !backups_root.exists() {
+        return Ok(());
+    }
+    for entry in fs::read_dir(&backups_root).map_err(|_| AppError::operation_failed())? {
+        let entry = entry.map_err(|_| AppError::operation_failed())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') && name.contains(".tmp-") {
+            fs::remove_dir_all(entry.path()).map_err(|_| AppError::operation_failed())?;
+        }
+    }
+    Ok(())
+}
+
+fn remove_initialization_backup(user_home: &Path, backup_id: &str) -> Result<(), AppError> {
+    let path = user_home.join(".ageneat/backups").join(backup_id);
+    if path.exists() {
+        fs::remove_dir_all(&path).map_err(|_| AppError::operation_failed())?;
+    }
+    Ok(())
+}
+
+fn clear_initialization_generated_data(user_home: &Path) -> Result<(), AppError> {
+    let ageneat_root = user_home.join(".ageneat");
+    let library_root = ageneat_root.join("library");
+    if library_root.exists() {
+        fs::remove_dir_all(&library_root).map_err(|_| AppError::operation_failed())?;
+    }
+    let api_registry = ageneat_root.join("secrets/api-registry.json");
+    if api_registry.exists() {
+        fs::remove_file(&api_registry).map_err(|_| AppError::operation_failed())?;
+    }
+    Ok(())
+}
+
 fn setting_json() -> String {
     format!(
-        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\"\n}}\n"
+        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
     )
 }
 
@@ -2095,6 +2363,32 @@ fn restore_backup_at_home(
     })
 }
 
+fn restore_initialization_backup_at_home(
+    user_home: &Path,
+    backup_id: &str,
+) -> Result<(), AppError> {
+    let backup_root = user_home.join(".ageneat/backups").join(backup_id);
+    let manifest =
+        read_backup_manifest(&backup_root, backup_id).map_err(|_| AppError::restore_failed())?;
+    // 首次初始化回滚恢复备份快照本身，不能复用整理后指向 Library 的 Skill 链接。 / First-run rollback restores snapshot links, never post-organize Library links.
+    let mut entries = manifest
+        .entries
+        .iter()
+        .map(|entry| prepare_restore_entry(user_home, &backup_root, entry))
+        .collect::<Result<Vec<_>, _>>()?;
+    entries.sort_by(|left, right| {
+        left.original_path
+            .components()
+            .count()
+            .cmp(&right.original_path.components().count())
+            .then_with(|| left.original_path.cmp(&right.original_path))
+    });
+    for entry in &entries {
+        restore_node(entry)?;
+    }
+    Ok(())
+}
+
 fn prepare_restore_entry(
     user_home: &Path,
     backup_root: &Path,
@@ -3685,16 +3979,21 @@ fn current_user_home() -> Result<PathBuf, AppError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_new_instruction_at_home, create_user_backup_at_home, initialize_ageneat_data_at_home,
-        is_command_name_safe, operation_accepts_node_type, organize_instructions_at_home,
-        organize_resources_at_home, organize_skills_at_home, prepare_instructions_at_home,
-        prepare_new_instruction_at_home, prepare_resources_at_home, prepare_skills_at_home,
-        resolve_local_file_at_home, restore_backup_at_home, scan_files_at_home,
-        scan_shared_skills_at_home, PlatformCommandResolver, MAX_TEXT_FILE_BYTES,
+        apply_new_instruction_at_home, complete_initialization_at_home, create_user_backup_at_home,
+        get_initialization_status_at_home, initialize_ageneat_data_at_home, is_command_name_safe,
+        operation_accepts_node_type, organize_instructions_at_home, organize_resources_at_home,
+        organize_skills_at_home, prepare_instructions_at_home, prepare_new_instruction_at_home,
+        prepare_resources_at_home, prepare_skills_at_home,
+        recover_interrupted_initialization_at_home, resolve_local_file_at_home,
+        restore_backup_at_home, scan_files_at_home, scan_shared_skills_at_home,
+        set_initialization_status_at_home, PlatformCommandResolver, MAX_TEXT_FILE_BYTES,
     };
     use crate::models::backup::{
         AgentBackupPlan, BackupEntryType, BackupModule, BackupPlanEntry, BackupPlannedOperation,
         NativeBackupRequest, NativeRestoreBackupRequest,
+    };
+    use crate::models::initialization::{
+        InitializationStage, NativeSetInitializationStatusRequest,
     };
     use crate::models::instruction_organize::{
         InstructionOrganizeSource, InstructionSourceType, NativeInstructionOrganizeRequest,
@@ -4303,6 +4602,149 @@ mod tests {
             "# 用户自定义内容\n"
         );
         assert!(!project_module.exists(), "已删除的预设不应自动恢复");
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
+    fn tracks_completion_separately_from_ageneat_directory_creation() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-completion-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        fs::create_dir_all(&temporary_home).expect("应创建临时用户目录");
+
+        assert_eq!(
+            get_initialization_status_at_home(&temporary_home)
+                .expect("应读取缺失目录状态")
+                .status,
+            InitializationStage::FindAgent
+        );
+        initialize_ageneat_data_at_home(&temporary_home).expect("应创建 Ageneat 数据目录");
+        assert_eq!(
+            get_initialization_status_at_home(&temporary_home)
+                .expect("创建目录后仍应读取状态")
+                .status,
+            InitializationStage::FindAgent
+        );
+        complete_initialization_at_home(&temporary_home).expect("应提交初始化完成状态");
+        assert_eq!(
+            get_initialization_status_at_home(&temporary_home)
+                .expect("应读取完成状态")
+                .status,
+            InitializationStage::Done
+        );
+
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
+    fn restores_backup_and_resets_first_run_data_after_organize_interruption() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-interrupted-initialization-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        let source = temporary_home.join(".claude/CLAUDE.md");
+        fs::create_dir_all(source.parent().expect("应有父目录")).expect("应创建 Claude 目录");
+        fs::write(&source, "整理前内容").expect("应写入原始提示词");
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+        let backup = create_user_backup_at_home(
+            &temporary_home,
+            &NativeBackupRequest {
+                plans: vec![AgentBackupPlan {
+                    agent_id: "claudeCli".to_owned(),
+                    entries: vec![BackupPlanEntry {
+                        expected_entry_type: Some(BackupEntryType::File),
+                        modules: vec![BackupModule::Instruction],
+                        original_path: ".claude/CLAUDE.md".to_owned(),
+                        planned_operation: BackupPlannedOperation::Remove,
+                    }],
+                }],
+            },
+        )
+        .expect("应创建初始化备份");
+        fs::write(&source, "整理中改写内容").expect("应模拟整理改写");
+        fs::write(
+            temporary_home.join(".ageneat/library/interrupted-resource.txt"),
+            "本次整理数据",
+        )
+        .expect("应模拟 Library 写入");
+        set_initialization_status_at_home(
+            &temporary_home,
+            &NativeSetInitializationStatusRequest {
+                status: InitializationStage::Organize,
+                backup_id: Some(backup.backup_id.clone()),
+            },
+        )
+        .expect("应写入整理中状态");
+
+        let recovered = recover_interrupted_initialization_at_home(&temporary_home)
+            .expect("应恢复中断的初始化");
+
+        assert_eq!(recovered.status, InitializationStage::FindAgent);
+        assert_eq!(
+            fs::read_to_string(&source).expect("应恢复原始提示词"),
+            "整理前内容"
+        );
+        assert!(!temporary_home.join(".ageneat/library").exists());
+        assert!(!temporary_home
+            .join(".ageneat/backups")
+            .join(backup.backup_id)
+            .exists());
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
+    fn restarts_non_mutating_stages_and_preserves_new_instruction_page() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-initialization-stage-recovery-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+        set_initialization_status_at_home(
+            &temporary_home,
+            &NativeSetInitializationStatusRequest {
+                status: InitializationStage::ConflictCheck,
+                backup_id: Some("20260914-041505Z".to_owned()),
+            },
+        )
+        .expect("应写入冲突检查状态");
+        let interrupted_backup = temporary_home.join(".ageneat/backups/20260914-041505Z");
+        fs::create_dir_all(&interrupted_backup).expect("应创建待清理备份");
+
+        assert_eq!(
+            recover_interrupted_initialization_at_home(&temporary_home)
+                .expect("应重置无改动阶段")
+                .status,
+            InitializationStage::FindAgent
+        );
+        assert!(!interrupted_backup.exists(), "冲突检查中断应删除本次备份");
+
+        set_initialization_status_at_home(
+            &temporary_home,
+            &NativeSetInitializationStatusRequest {
+                status: InitializationStage::NewInstruction,
+                backup_id: None,
+            },
+        )
+        .expect("应写入新提示词状态");
+        assert_eq!(
+            recover_interrupted_initialization_at_home(&temporary_home)
+                .expect("应保留新提示词页面")
+                .status,
+            InitializationStage::NewInstruction
+        );
         fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
     }
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
 import { LocalFileActions } from '../../components/local-file-actions'
+import { Button } from '../../components/button'
 import { formatFileSize } from '../../formatters/file-size'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
@@ -190,17 +191,16 @@ export function ScanReportView({
           </div>
           <div className="organize-next-step">
             <span className={`organize-next-button-wrap${!organizeMode ? ' is-awaiting-mode' : ''}`}>
-              <button
+              <Button
                 className="organize-next-button"
                 disabled={!organizeMode || (organizeMode === 'custom' && customSelectedKinds.length === 0 && !customSharedSkillsSelected)}
                 onClick={() => onOrganize(
                   organizeMode === 'neat' ? resourceKinds : customSelectedKinds,
                   organizeMode === 'neat' ? (sharedSkillReport?.resources.length ?? 0) > 0 : customSharedSkillsSelected,
                 )}
-                type="button"
               >
                 <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('scanReport.organize')}&nbsp;&gt;
-              </button>
+              </Button>
               {!organizeMode && <span className="organize-mode-required-tip" role="tooltip">{t('scanReport.selectOrganizeModeFirst')}</span>}
             </span>
             <small>{t('scanReport.organizeBackup')}</small>

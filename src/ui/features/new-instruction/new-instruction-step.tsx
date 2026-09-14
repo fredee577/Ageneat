@@ -9,6 +9,8 @@ import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeApplyNewInstructionResult, NativePrepareNewInstructionResult } from '../../../contracts/new-instruction'
 import type { AppError } from '../../../contracts/app-error'
 import type { NativeGateway } from '../../../application/ports/native-gateway'
+import { Button } from '../../components/button'
+import { Modal } from '../../components/modal'
 
 const groupIds: readonly NewInstructionGroupId[] = ['communication', 'constraints', 'additional']
 type EditorMode = 'preset' | 'customEditing' | 'customAwaitingReset'
@@ -19,7 +21,7 @@ export function NewInstructionStep({
   onSkip,
   nativeGateway,
 }: {
-  onComplete: () => void
+  onComplete: (result: { estimatedTokens: number }) => void
   onPrepare: () => Promise<GatewayResult<NativePrepareNewInstructionResult>>
   onSkip: () => void
   nativeGateway: NativeGateway
@@ -112,7 +114,7 @@ export function NewInstructionStep({
       return
     }
     setShowConfirm(false)
-    onComplete()
+    onComplete({ estimatedTokens })
   }
 
   return <section className="new-instruction-step">
@@ -131,9 +133,9 @@ export function NewInstructionStep({
             </div>}
         <footer>
           <span className={`new-instruction-meter is-${meterState}`}>{formatFileSize(bytes)} <i /> {t('newInstruction.estimatedTokens', { count: estimatedTokens })}</span>
-          {editorMode === 'preset' && <button className="new-instruction-edit" onClick={startCustomEdit} type="button">{t('newInstruction.customEdit')}</button>}
-          {editorMode === 'customEditing' && <button className="new-instruction-edit" onClick={() => setEditorMode('customAwaitingReset')} type="button">{t('newInstruction.exitCustomEdit')}</button>}
-          {editorMode === 'customAwaitingReset' && <button className="new-instruction-edit" onClick={() => setEditorMode('customEditing')} type="button">{t('newInstruction.customEdit')}</button>}
+          {editorMode === 'preset' && <Button className="new-instruction-edit" onClick={startCustomEdit}>{t('newInstruction.customEdit')}</Button>}
+          {editorMode === 'customEditing' && <Button className="new-instruction-edit" onClick={() => setEditorMode('customAwaitingReset')}>{t('newInstruction.exitCustomEdit')}</Button>}
+          {editorMode === 'customAwaitingReset' && <Button className="new-instruction-edit" onClick={() => setEditorMode('customEditing')}>{t('newInstruction.customEdit')}</Button>}
         </footer>
       </section>
       <section aria-disabled={editorMode === 'customEditing'} className={`new-instruction-options${editorMode === 'customEditing' ? ' is-disabled' : ''}`}>
@@ -150,8 +152,8 @@ export function NewInstructionStep({
     </div>
     {error && <p className="new-instruction-error" role="alert">{t('newInstruction.failed')} <small>[{error.code}]</small></p>}
     <footer className="new-instruction-actions">
-      <button className="new-instruction-skip" disabled={isApplying} onClick={onSkip} type="button">{t('newInstruction.skip')}</button>
-      <button className="new-instruction-apply" disabled={isPreparing || isApplying || !content.trim()} onClick={() => setShowConfirm(true)} type="button"><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</button>
+      <Button className="new-instruction-skip" disabled={isApplying} onClick={onSkip} variant="secondary">{t('newInstruction.skip')}</Button>
+      <Button className="new-instruction-apply" disabled={isPreparing || isApplying || !content.trim()} onClick={() => setShowConfirm(true)}><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</Button>
     </footer>
     {showConfirm && <ConfirmDialog
       applying={isApplying}
@@ -211,9 +213,12 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
   targets: readonly PreparedNewInstructionTarget[]
 }) {
   const { t } = useTranslation()
-  return <div className="new-instruction-modal-backdrop" role="presentation">
-    <section aria-labelledby="new-instruction-confirm-title" aria-modal="true" className="new-instruction-confirm" role="dialog">
-      <h2 id="new-instruction-confirm-title">{t('newInstruction.confirm.title')}</h2>
+  return <Modal
+    className="new-instruction-confirm"
+    footer={<><Button className="new-instruction-cancel" disabled={applying} onClick={onCancel} variant="secondary">{t('newInstruction.cancel')}</Button><Button className="new-instruction-apply" disabled={applying || selectedPaths.length === 0} onClick={onSubmit}><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</Button></>}
+    title={t('newInstruction.confirm.title')}
+    titleId="new-instruction-confirm-title"
+  >
       <div className="new-instruction-confirm-row is-header"><span>{t('newInstruction.confirm.fileName')}</span><span>{t('newInstruction.confirm.from')}</span><span>{t('newInstruction.confirm.action')}</span><span>{t('newInstruction.confirm.current')}</span><span>{t('newInstruction.confirm.updated')}</span></div>
       {targets.map((target) => {
         const selected = selectedPaths.includes(target.originalPath)
@@ -230,9 +235,7 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
           <span>{formatSizeAndTokens(contentBytes, contentTokens)}</span>
         </label>
       })}
-      <footer><button className="new-instruction-cancel" disabled={applying} onClick={onCancel} type="button">{t('newInstruction.cancel')}</button><button className="new-instruction-apply" disabled={applying || selectedPaths.length === 0} onClick={onSubmit} type="button"><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</button></footer>
-    </section>
-  </div>
+  </Modal>
 }
 
 function formatSizeAndTokens(bytes: number, tokens: number): string {
@@ -241,10 +244,10 @@ function formatSizeAndTokens(bytes: number, tokens: number): string {
 
 function ResetCustomContentDialog({ onCancel, onContinue }: { onCancel: () => void, onContinue: () => void }) {
   const { t } = useTranslation()
-  return <div className="new-instruction-modal-backdrop" role="presentation">
-    <section aria-labelledby="new-instruction-reset-title" aria-modal="true" className="new-instruction-reset-confirm" role="dialog">
-      <h2 id="new-instruction-reset-title">{t('newInstruction.resetCustomContent')}</h2>
-      <footer><button className="new-instruction-cancel" onClick={onCancel} type="button">{t('newInstruction.cancel')}</button><button className="new-instruction-apply" onClick={onContinue} type="button">{t('newInstruction.continue')}</button></footer>
-    </section>
-  </div>
+  return <Modal
+    className="new-instruction-reset-confirm"
+    footer={<><Button className="new-instruction-cancel" onClick={onCancel} variant="secondary">{t('newInstruction.cancel')}</Button><Button className="new-instruction-apply" onClick={onContinue}>{t('newInstruction.continue')}</Button></>}
+    title={t('newInstruction.resetCustomContent')}
+    titleId="new-instruction-reset-title"
+  />
 }

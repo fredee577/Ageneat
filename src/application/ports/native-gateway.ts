@@ -8,6 +8,7 @@ import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult,
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
+import type { NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -29,6 +30,10 @@ export interface NativeGateway {
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
+  getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
+  setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
+  recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>
+  completeInitialization?(): Promise<GatewayResult<void>>
   discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
   scanSharedSkills?(request: NativeScanRequest): Promise<GatewayResult<NativeSharedSkillScanResult>>

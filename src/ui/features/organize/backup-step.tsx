@@ -8,6 +8,9 @@ import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult, PreparedSkillCandidate, SkillConflictDecision } from '../../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult, ResourceConflictDecision } from '../../../contracts/resource-organize'
 import type { AppError } from '../../../contracts/app-error'
+import type { OrganizeExecutionSummaryInput } from '../../../application/session-load-summary'
+import { Button } from '../../components/button'
+import { CollapsibleStage } from '../../components/collapsible-stage'
 
 type BackupStatus = 'pending' | 'running' | 'done' | 'failed'
 type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed'
@@ -36,6 +39,7 @@ export function BackupStep({
   onOrganizeResources,
   onRevealBackup,
   onContinueToNewInstruction,
+  onOrganizationComplete,
 }: {
   agentIds: readonly AgentId[]
   apiKeyValues: Readonly<Record<string, string | null>>
@@ -49,6 +53,7 @@ export function BackupStep({
   onOrganizeResources?: (backup: NativeBackupResult, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]) => Promise<GatewayResult<NativeResourceOrganizeResult>>
   onRevealBackup: (path: string) => Promise<GatewayResult<void>>
   onContinueToNewInstruction: () => void
+  onOrganizationComplete?: (execution: OrganizeExecutionSummaryInput) => Promise<void> | void
 }) {
   const { t } = useTranslation()
   const [status, setStatus] = useState<BackupStatus>('pending')
@@ -121,10 +126,16 @@ export function BackupStep({
     preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
     resourceDecisionsForRun: Record<string, ResourceConflictDecision>,
   ) => {
+    let completedInstructionResult: NativeInstructionOrganizeResult | null = null
+    let completedSkillResult: NativeOrganizeSkillsResult | null = null
+    let completedResourceResult: NativeResourceOrganizeResult | null = null
     if (onOrganizeInstructions && preparedInstructionsForRun) {
       setStageStatuses((current) => ({ ...current, instruction: 'running' }))
       const organizeResult = await onOrganizeInstructions(backup, preparedInstructionsForRun, Object.values(instructionDecisionsForRun))
-      if (organizeResult.ok) setInstructionResult(organizeResult.value)
+      if (organizeResult.ok) {
+        completedInstructionResult = organizeResult.value
+        setInstructionResult(organizeResult.value)
+      }
       setStageStatuses((current) => ({
         ...current,
         instruction: organizeResult.ok ? 'done' : 'failed',
@@ -134,7 +145,10 @@ export function BackupStep({
     if (onOrganizeSkills && preparedSkillsForRun) {
       setStageStatuses((current) => ({ ...current, skill: 'running' }))
       const skillResult = await onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun))
-      if (skillResult.ok) setSkillResult(skillResult.value)
+      if (skillResult.ok) {
+        completedSkillResult = skillResult.value
+        setSkillResult(skillResult.value)
+      }
       setStageStatuses((current) => ({ ...current, skill: skillResult.ok ? 'done' : 'failed' }))
       if (!skillResult.ok) return
     }
@@ -144,9 +158,21 @@ export function BackupStep({
       const hasApiKeys = preparedResourcesForRun.apiKeys.length > 0
       setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? 'running' : current.plugin, mcp: hasMcps ? 'running' : current.mcp, apiKey: hasApiKeys ? 'running' : current.apiKey }))
       const organizeResult = await onOrganizeResources(backup, preparedResourcesForRun, Object.values(resourceDecisionsForRun))
-      if (organizeResult.ok) setResourceResult(organizeResult.value)
+      if (organizeResult.ok) {
+        completedResourceResult = organizeResult.value
+        setResourceResult(organizeResult.value)
+      }
       setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? (organizeResult.ok ? 'done' : 'failed') : current.plugin, mcp: hasMcps ? (organizeResult.ok ? 'done' : 'failed') : current.mcp, apiKey: hasApiKeys ? (organizeResult.ok ? 'done' : 'failed') : current.apiKey }))
+      if (!organizeResult.ok) return
     }
+    // Done 页仅接收已成功执行的结果，避免将预检候选误显示为用户级变化。 / Done receives successful execution only, never preflight intent.
+    await onOrganizationComplete?.({
+      instructionResult: completedInstructionResult,
+      preparedInstructions: preparedInstructionsForRun,
+      preparedSkills: preparedSkillsForRun,
+      resourceResult: completedResourceResult,
+      skillResult: completedSkillResult,
+    })
   }
 
   const startPreparedWorkflow = async (
@@ -248,24 +274,18 @@ export function BackupStep({
   }
 
   return <div className="organize-flow" aria-busy={status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
-    <section className={`backup-step organize-stage-row is-${status}`}>
-      <header className="backup-heading organize-stage-heading">
-        <div className="backup-title">
-          <button
-            aria-expanded={expanded}
-            aria-label={expanded ? t('backup.collapse') : t('backup.expand')}
-            className="organize-stage-toggle"
-            onClick={() => setExpanded((current) => !current)}
-            type="button"
-          >
-            <span aria-hidden="true">{expanded ? '−' : '+'}</span>
-          </button>
-          <h1>{t('backup.title')}</h1>
-          <p>{t('backup.description')}</p>
-        </div>
-        <StageIndicator status={status} />
-      </header>
-      {expanded && <div className="execution-result-table is-backup" role="status">
+    <CollapsibleStage
+      className={`backup-step is-${status}`}
+      collapseLabel={t('backup.collapse')}
+      description={t('backup.description')}
+      expandLabel={t('backup.expand')}
+      expanded={expanded}
+      onExpandedChange={setExpanded}
+      status={<StageIndicator status={status} />}
+      title={t('backup.title')}
+      titleLevel="h1"
+    >
+      <div className="execution-result-table is-backup" role="status">
         <div className="execution-result-row is-header">
           <span>{t('backup.columns.agent')}</span>
           <span>{t('backup.columns.path')}</span>
@@ -276,7 +296,7 @@ export function BackupStep({
           return <div className="execution-result-row" key={agentId}>
             <span>{t(`backup.agents.${agentId}`)}</span>
             {agentResult
-              ? <button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} type="button">{agentResult.backupPath}</button>
+              ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{agentResult.backupPath}</Button>
               : <span className="backup-path">—</span>}
             <span className={`execution-result-status is-${status}`}>
               {status === 'running' && <span aria-hidden="true" className="backup-spinner" />}
@@ -285,39 +305,38 @@ export function BackupStep({
             </span>
           </div>
         })}
-      </div>}
-      {expanded && status === 'failed' && <div className="backup-retry">
+      </div>
+      {status === 'failed' && <div className="backup-retry">
         <p className="backup-error" role="alert">{t('backup.failed')}</p>
         {isDevelopmentDiagnostics && error && <pre className="backup-diagnostic">{formatDiagnostic(error)}</pre>}
-        <button className="backup-confirm-button" onClick={() => void startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)} type="button">{t('backup.retry')}</button>
+        <Button className="backup-confirm-button" onClick={() => void startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)}>{t('backup.retry')}</Button>
       </div>}
-    </section>
+    </CollapsibleStage>
     <div className="organize-stage-list">
       {organizeStageKeys.map((stage) => {
         const rows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : stage === 'apiKey' ? apiKeyRows : []
         const isExecutionStage = stage === 'instruction' || stage === 'skill' || stage === 'plugin' || stage === 'mcp' || stage === 'apiKey'
         const isExpanded = isExecutionStage ? expandedExecutionStages[stage] : false
-        return <section className={`organize-stage-row is-${stageStatuses[stage]}`} key={stage}>
-        <div className="organize-stage-heading">
-          {isExecutionStage && rows.length > 0
-            ? <button
-                aria-expanded={isExpanded}
-                className="organize-stage-toggle"
-                onClick={() => setExpandedExecutionStages((current) => ({ ...current, [stage]: !current[stage] }))}
-                type="button"
-              >
-                <span aria-hidden="true">{isExpanded ? '−' : '+'}</span>
-                <h2>{t(`organizeStages.${stage}`)}</h2>
-              </button>
-            : <h2>{t(`organizeStages.${stage}`)}</h2>}
-          <StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage]} status={stageStatuses[stage]} />
-        </div>
-        {isExecutionStage && rows.length > 0 && isExpanded && <ExecutionResultTable kind={stage} rows={rows} />}
-        {stage === 'instruction' && stageStatuses.instruction === 'failed' && <div className="organize-stage-error" role="alert">
+        const hasConflicts = stage === 'conflictCheck' && ((preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending'
+        const hasFailure = stage === 'instruction' && stageStatuses.instruction === 'failed'
+        const hasContent = (isExecutionStage && rows.length > 0) || hasFailure || hasConflicts
+        return <CollapsibleStage
+          className={`is-${stageStatuses[stage]}`}
+          collapseLabel={t('backup.collapse')}
+          expandLabel={t('backup.expand')}
+          expanded={isExecutionStage && rows.length > 0 ? isExpanded : undefined}
+          key={stage}
+          onExpandedChange={isExecutionStage && rows.length > 0 ? (nextExpanded) => setExpandedExecutionStages((current) => ({ ...current, [stage]: nextExpanded })) : undefined}
+          status={<StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage]} status={stageStatuses[stage]} />}
+          title={t(`organizeStages.${stage}`)}
+        >
+        {hasContent && <>
+        {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} />}
+        {hasFailure && <div className="organize-stage-error" role="alert">
           <p>{t('organizeStages.failed')}</p>
-          <button className="organize-stage-retry" disabled={!result} onClick={() => result && void organizePreparedResources(result, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)} type="button">{t('backup.retry')}</button>
+          <Button className="organize-stage-retry" disabled={!result} onClick={() => result && void organizePreparedResources(result, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)}>{t('backup.retry')}</Button>
         </div>}
-        {stage === 'conflictCheck' && ((preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending' && <div className="skill-conflict-list">
+        {hasConflicts && <div className="skill-conflict-list">
           {preparedInstructions?.conflicts.map((conflict) => {
             const decision = instructionDecisions[conflict.candidate.originalPath]
             return <div className="skill-conflict" key={conflict.candidate.originalPath}>
@@ -348,16 +367,17 @@ export function BackupStep({
               </div>
             </div>
           })}
-          <button className="backup-confirm-button" onClick={continueAfterConflicts} type="button">{t('backup.retry')}</button>
+          <Button className="backup-confirm-button" onClick={continueAfterConflicts}>{t('backup.retry')}</Button>
         </div>}
-      </section>
+        </>}
+      </CollapsibleStage>
       })}
     </div>
     {status === 'done' && organizeStageKeys.every((stage) => stageStatuses[stage] === 'done') && <div className="organize-complete-footer">
       <div className="organize-next-step">
-      <button className="organize-next-button" onClick={onContinueToNewInstruction} type="button">
+      <Button className="organize-next-button" onClick={onContinueToNewInstruction}>
         <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('organizeStages.nextInstruction')}
-      </button>
+      </Button>
       </div>
     </div>}
   </div>

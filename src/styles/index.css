@@ -1,0 +1,98 @@
+@import './components.css';
+@import './initialization.css';
+@import './projects.css';
+@import './library.css';
+@import './agents.css';
+@import './settings.css';
+
+:root {
+  --background: #ffffff;
+  --foreground: #202020;
+  --foreground-secondary: #505050;
+  --foreground-muted: #767676;
+  --foreground-placeholder: #a1a1a1;
+  --surface-subtle: #f3f3f1;
+  --surface-muted: #e5e6e3;
+  --surface-hover: #eeefed;
+  --border: #c9cbc7;
+  --border-soft: #e3e4e1;
+  /* 内部子数据行分割线。 / Divider for nested data rows. */
+  --border-subtle: #f2f2f2;
+  --border-hover: #888888;
+  --primary: #1b1b1b;
+  --primary-foreground: #ffffff;
+  --accent: #14dfae;
+  --accent-dark: #159e7c;
+  --accent-soft: #e7fdf6;
+  --danger: #af3d37;
+  --danger-border: #d8aaa7;
+  --danger-surface: #fff2f1;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--background);
+  cursor: default;
+  margin: 0;
+  min-width: 1024px;
+  overscroll-behavior: none;
+  user-select: none;
+}
+
+body, body * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button { font: inherit; }
+
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.app-top-bar {
+  align-items: center;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 50px;
+}
+
+.app-top-bar-brand { display: block; width: 220px; }
+.app-top-bar-brand img { display: block; height: auto; width: 180px; }
+
+.app-top-bar-capsule {
+  background: var(--primary);
+  border-radius: 999px;
+  height: 44px;
+  overflow: hidden;
+  padding: 0 24px;
+}
+
+.application-loading { min-height: 100vh; }
+.daily-shell { box-sizing: border-box; min-height: 100vh; padding: 0 16px 16px; }
+.app-navigation { align-items: center; display: grid; grid-template-columns: 64px repeat(4, minmax(96px, 1fr)); height: 100%; }
+.nav-home, .nav-item { align-items: center; align-self: stretch; background: transparent; border: 0; color: #7f7f7f; cursor: pointer; display: flex; font: inherit; justify-content: center; position: relative; }
+.nav-home-icon { background: #7f7f7f; height: 22px; mask: url('/asset/home.svg') center / contain no-repeat; transition: background-color 140ms ease, transform 140ms ease; width: 22px; -webkit-mask: url('/asset/home.svg') center / contain no-repeat; }
+.nav-home:hover .nav-home-icon { transform: scale(1.2); }
+.nav-item { font-size: 16px; font-weight: 200; transition: font-size 140ms ease; }
+.nav-item:hover { font-size: 18px; }
+.nav-home.is-active, .nav-item.is-active { color: var(--accent); }
+/* Mask 直接按状态着色，避免 filter 与缩放合成时闪烁 / Color the mask directly to avoid filter-transform flicker. */
+.nav-home.is-active .nav-home-icon { background: var(--accent); }
+.nav-item-label { display: inline-block; position: relative; }
+.nav-item.is-active .nav-item-label::after { border-bottom: 1px dotted var(--accent); bottom: -3px; content: ''; left: 0; position: absolute; width: 100%; }
+.daily-page { align-items: center; display: flex; justify-content: center; min-height: calc(100vh - 110px); }
+.daily-page-content { text-align: center; }
+.daily-page-content h1 { font-size: 32px; font-weight: 300; margin: 0; }
+.daily-page-content p { color: var(--foreground-secondary); font-size: 14px; font-weight: 200; margin: 8px 0 0; }
+
+

@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
 
-type NavigationItem = 'Projects' | 'Library' | 'Agents' | 'Setting'
+export type NavigationItem = 'home' | 'projects' | 'library' | 'agents' | 'setting'
 
 const navigationItems: Array<{ id: NavigationItem; labelKey: string }> = [
-  { id: 'Projects', labelKey: 'navigation.projects' },
-  { id: 'Library', labelKey: 'navigation.library' },
-  { id: 'Agents', labelKey: 'navigation.agents' },
-  { id: 'Setting', labelKey: 'navigation.settings' },
+  { id: 'projects', labelKey: 'navigation.projects' },
+  { id: 'library', labelKey: 'navigation.library' },
+  { id: 'agents', labelKey: 'navigation.agents' },
+  { id: 'setting', labelKey: 'navigation.settings' },
 ]
 
 interface AppNavigationProps {
@@ -19,17 +19,17 @@ export function AppNavigation({ activeItem, onChange }: AppNavigationProps) {
 
   return (
     <nav className="app-navigation" aria-label={t('navigation.home')}>
-      <button className="nav-home" type="button" aria-label={t('navigation.home')}>
-        <span aria-hidden="true">⌂</span>
+      <button className={`nav-home${activeItem === 'home' ? ' is-active' : ''}`} onClick={() => onChange('home')} type="button" aria-label={t('navigation.home')}>
+        <span aria-hidden="true" className="nav-home-icon" />
       </button>
       {navigationItems.map((item) => (
         <button
           className={`nav-item ${activeItem === item.id ? 'is-active' : ''}`}
           key={item.id}
-          onClick={() => onChange(item.id)}
-          type="button"
-        >
-          {t(item.labelKey)}
+        onClick={() => onChange(item.id)}
+        type="button"
+      >
+          <span className="nav-item-label">{t(item.labelKey)}</span>
         </button>
       ))}
     </nav>
