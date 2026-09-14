@@ -11,6 +11,7 @@ import type { AppError } from '../../../contracts/app-error'
 import type { NativeGateway } from '../../../application/ports/native-gateway'
 import { Button } from '../../components/button'
 import { Modal } from '../../components/modal'
+import { OperationErrorModal } from '../../components/operation-error-modal'
 
 const groupIds: readonly NewInstructionGroupId[] = ['communication', 'constraints', 'additional']
 type EditorMode = 'preset' | 'customEditing' | 'customAwaitingReset'
@@ -150,7 +151,7 @@ export function NewInstructionStep({
         })}
       </section>
     </div>
-    {error && <p className="new-instruction-error" role="alert">{t('newInstruction.failed')} <small>[{error.code}]</small></p>}
+    {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <footer className="new-instruction-actions">
       <Button className="new-instruction-skip" disabled={isApplying} onClick={onSkip} variant="secondary">{t('newInstruction.skip')}</Button>
       <Button className="new-instruction-apply" disabled={isPreparing || isApplying || !content.trim()} onClick={() => setShowConfirm(true)}><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</Button>
@@ -191,7 +192,7 @@ function OptionControl({ allowEmpty = false, checked, label, name, onChange, sel
     <input
       checked={checked}
       name={name}
-      onChange={selectionMode === 'multiple' || !checked ? onChange : undefined}
+      onChange={onChange}
       onClick={allowEmpty && checked && selectionMode === 'single' ? (event) => {
         event.preventDefault()
         onChange()

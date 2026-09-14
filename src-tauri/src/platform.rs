@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use chrono::{SecondsFormat, Utc};
 use sha2::{Digest, Sha256};
 
-use crate::error::AppError;
+use crate::errors::{AppError, FilesystemOperation};
 use crate::models::backup::{
     AgentBackupResult, BackupEntryType, BackupManifest, BackupManifestEntry, BackupModule,
     BackupPlannedOperation, LinkTargetScope, NativeBackupRequest, NativeBackupResult,
@@ -333,9 +333,9 @@ fn apply_new_instruction_at_home(
         }
         let path = user_home.join(&target.original_path);
         let current_checksum = if path.exists() {
-            Some(sha256(
-                &fs::read(&path).map_err(|_| AppError::operation_failed())?,
-            ))
+            Some(sha256(&fs::read(&path).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Read, &path, &error)
+            })?))
         } else {
             None
         };
@@ -349,7 +349,9 @@ fn apply_new_instruction_at_home(
     for target in &request.targets {
         let path = user_home.join(&target.original_path);
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|_| AppError::operation_failed())?;
+            fs::create_dir_all(parent).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Write, parent, &error)
+            })?;
         }
         replace_file_atomically(&path, request.content.as_bytes())?;
         written_paths.push(target.original_path.clone());
@@ -749,46 +751,29 @@ fn write_file_if_absent(path: &Path, contents: &[u8]) -> Result<(), AppError> {
             .write(true)
             .open(&temporary_path)
             .map_err(|error| {
-                AppError::operation_failed().with_diagnostic(|| {
-                    format!(
-                        "创建初始化临时文件失败: path={}, osError={error}",
-                        temporary_path.display()
-                    )
-                })
+                AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
             })?;
         temporary_file
             .write_all(contents)
             .and_then(|_| temporary_file.sync_all())
             .map_err(|error| {
-                AppError::operation_failed().with_diagnostic(|| {
-                    format!(
-                        "写入初始化临时文件失败: path={}, osError={error}",
-                        temporary_path.display()
-                    )
-                })
+                AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
             })?;
         match fs::hard_link(&temporary_path, path) {
             Ok(()) => Ok(true),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-            Err(error) => Err(AppError::operation_failed().with_diagnostic(|| {
-                format!(
-                    "提交初始化文件失败: source={}, destination={}, osError={error}",
-                    temporary_path.display(),
-                    path.display()
-                )
-            })),
+            Err(error) => Err(AppError::filesystem(
+                FilesystemOperation::Move,
+                path,
+                &error,
+            )),
         }
     })();
     let cleanup_result = fs::remove_file(&temporary_path);
 
     match write_result {
         Ok(_) => cleanup_result.map_err(|error| {
-            AppError::operation_failed().with_diagnostic(|| {
-                format!(
-                    "清理初始化临时文件失败: path={}, osError={error}",
-                    temporary_path.display()
-                )
-            })
+            AppError::filesystem(FilesystemOperation::Remove, &temporary_path, &error)
         }),
         Err(error) => Err(error),
     }
@@ -917,7 +902,9 @@ fn organize_instructions_at_home(
     let registry_path = library_root.join("registry.json");
     let migrated_directory = library_root.join("instructions/user/migrated");
     let mut registry = read_registry(&registry_path)?;
-    fs::create_dir_all(&migrated_directory).map_err(|_| AppError::operation_failed())?;
+    fs::create_dir_all(&migrated_directory).map_err(|error| {
+        AppError::filesystem(FilesystemOperation::Write, &migrated_directory, &error)
+    })?;
     let decision_by_path = instruction_decisions_by_path(&request.decisions, &prepared)?;
     let mut modules_to_write = Vec::<(PreparedInstruction, bool)>::new();
     let mut organized = Vec::new();
@@ -1325,12 +1312,17 @@ fn replace_file_atomically(path: &Path, contents: &[u8]) -> Result<(), AppError>
             .create_new(true)
             .write(true)
             .open(&temporary_path)
-            .map_err(|_| AppError::operation_failed())?;
+            .map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
+            })?;
         temporary_file
             .write_all(contents)
             .and_then(|_| temporary_file.sync_all())
-            .map_err(|_| AppError::operation_failed())?;
-        fs::rename(&temporary_path, path).map_err(|_| AppError::operation_failed())
+            .map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
+            })?;
+        fs::rename(&temporary_path, path)
+            .map_err(|error| AppError::filesystem(FilesystemOperation::Move, path, &error))
     })();
     if write_result.is_err() {
         let _ = fs::remove_file(&temporary_path);
@@ -1339,7 +1331,8 @@ fn replace_file_atomically(path: &Path, contents: &[u8]) -> Result<(), AppError>
 }
 
 fn remove_instruction_file(path: &Path) -> Result<(), AppError> {
-    fs::remove_file(path).map_err(|_| AppError::operation_failed())
+    fs::remove_file(path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Remove, path, &error))
 }
 
 /// 在创建备份前统一解析 Skill 的实际实体，并计算与 Library 的同名冲突。
@@ -1882,7 +1875,8 @@ fn resolved_skill_entity_path(
 }
 
 fn replace_skill_name(path: &Path, new_name: &str) -> Result<(), AppError> {
-    let contents = fs::read_to_string(path).map_err(|_| AppError::operation_failed())?;
+    let contents = fs::read_to_string(path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?;
     let mut replaced = false;
     let rewritten = contents
         .lines()
@@ -1899,7 +1893,8 @@ fn replace_skill_name(path: &Path, new_name: &str) -> Result<(), AppError> {
     if !replaced {
         return Err(AppError::precondition_failed());
     }
-    fs::write(path, format!("{rewritten}\n")).map_err(|_| AppError::operation_failed())
+    fs::write(path, format!("{rewritten}\n"))
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, path, &error))
 }
 
 fn write_skill_metadata(
@@ -1922,7 +1917,13 @@ fn write_skill_metadata(
         path.join("resource-meta.json"),
         serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
     )
-    .map_err(|_| AppError::operation_failed())
+    .map_err(|error| {
+        AppError::filesystem(
+            FilesystemOperation::Write,
+            &path.join("resource-meta.json"),
+            &error,
+        )
+    })
 }
 
 fn update_skill_registry(
@@ -1952,15 +1953,20 @@ fn update_skill_registry(
 
 fn skill_package_size(path: &Path) -> Result<u64, AppError> {
     let mut total = 0;
-    for child in fs::read_dir(path).map_err(|_| AppError::operation_failed())? {
-        let child = child.map_err(|_| AppError::operation_failed())?;
+    for child in fs::read_dir(path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?
+    {
+        let child =
+            child.map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?;
         if child.file_name() == "resource-meta.json" {
             continue;
         }
         match node_type(&child.path())? {
             BackupEntryType::File => {
                 total += fs::metadata(child.path())
-                    .map_err(|_| AppError::operation_failed())?
+                    .map_err(|error| {
+                        AppError::filesystem(FilesystemOperation::Read, &child.path(), &error)
+                    })?
                     .len()
             }
             BackupEntryType::Directory => total += skill_package_size(&child.path())?,
@@ -1981,14 +1987,20 @@ fn remove_skill_source(
         None
     };
     if candidate.expected_entry_type == BackupEntryType::Symlink {
-        fs::remove_file(&consumer_path).map_err(|_| AppError::operation_failed())?;
+        fs::remove_file(&consumer_path).map_err(|error| {
+            AppError::filesystem(FilesystemOperation::Remove, &consumer_path, &error)
+        })?;
     }
     if candidate.source_mode == SkillSourceMode::Move {
         let entity = entity_path.ok_or_else(AppError::operation_failed)?;
         if entity != consumer_path {
-            fs::remove_dir_all(entity).map_err(|_| AppError::operation_failed())?;
+            fs::remove_dir_all(&entity).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Remove, &entity, &error)
+            })?;
         } else {
-            fs::remove_dir_all(consumer_path).map_err(|_| AppError::operation_failed())?;
+            fs::remove_dir_all(&consumer_path).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Remove, &consumer_path, &error)
+            })?;
         }
     }
     Ok(())
@@ -2065,27 +2077,15 @@ fn create_user_backup_at_home(
     }
 
     let backups_root = user_home.join(".ageneat/backups");
-    fs::create_dir_all(&backups_root).map_err(|error| {
-        AppError::backup_failed().with_diagnostic(|| {
-            format!(
-                "创建备份根目录失败: path={}, osError={error}",
-                backups_root.display()
-            )
-        })
-    })?;
+    fs::create_dir_all(&backups_root)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &backups_root, &error))?;
     set_private_directory_permissions(&backups_root)?;
 
     let backup_id = next_backup_id(&backups_root)?;
     let staging_root = backups_root.join(format!(".{}.tmp-{}", backup_id, std::process::id()));
     let final_root = backups_root.join(&backup_id);
-    fs::create_dir(&staging_root).map_err(|error| {
-        AppError::backup_failed().with_diagnostic(|| {
-            format!(
-                "创建备份暂存目录失败: path={}, osError={error}",
-                staging_root.display()
-            )
-        })
-    })?;
+    fs::create_dir(&staging_root)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &staging_root, &error))?;
     set_private_directory_permissions(&staging_root)?;
 
     let build_result = (|| {
@@ -2096,12 +2096,7 @@ fn create_user_backup_at_home(
         for plan in &request.plans {
             let backup_agent_root = staging_root.join(agent_backup_directory(&plan.agent_id)?);
             fs::create_dir_all(&backup_agent_root).map_err(|error| {
-                AppError::backup_failed().with_diagnostic(|| {
-                    format!(
-                        "创建 Agent 备份目录失败: path={}, osError={error}",
-                        backup_agent_root.display()
-                    )
-                })
+                AppError::filesystem(FilesystemOperation::Write, &backup_agent_root, &error)
             })?;
             set_private_directory_permissions(&backup_agent_root)?;
 
@@ -2182,12 +2177,7 @@ fn create_user_backup_at_home(
 
                 let (link_target, link_target_scope) = if source_type == BackupEntryType::Symlink {
                     let target = fs::read_link(&source_path).map_err(|error| {
-                        AppError::backup_failed().with_diagnostic(|| {
-                            format!(
-                                "读取软链接目标失败: path={}, osError={error}",
-                                source_path.display()
-                            )
-                        })
+                        AppError::filesystem(FilesystemOperation::Read, &source_path, &error)
                     })?;
                     (
                         Some(target.to_string_lossy().into_owned()),
@@ -2230,23 +2220,12 @@ fn create_user_backup_at_home(
             })?,
         )
         .map_err(|error| {
-            AppError::backup_failed().with_diagnostic(|| {
-                format!(
-                    "写入备份清单失败: path={}, osError={error}",
-                    manifest_path.display()
-                )
-            })
+            AppError::filesystem(FilesystemOperation::Write, &manifest_path, &error)
         })?;
         set_private_file_permissions(&manifest_path)?;
 
         fs::rename(&staging_root, &final_root).map_err(|error| {
-            AppError::backup_failed().with_diagnostic(|| {
-                format!(
-                    "提交备份目录失败: source={}, destination={}, osError={error}",
-                    staging_root.display(),
-                    final_root.display()
-                )
-            })
+            AppError::filesystem(FilesystemOperation::Move, &final_root, &error)
         })?;
         let agent_backups = agent_backup_counts
             .into_iter()
@@ -2639,7 +2618,13 @@ fn operation_accepts_node_type(
 }
 
 fn node_type(path: &Path) -> Result<BackupEntryType, AppError> {
-    let metadata = fs::symlink_metadata(path).map_err(|_| AppError::precondition_failed())?;
+    let metadata = fs::symlink_metadata(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            AppError::precondition_failed()
+        } else {
+            AppError::filesystem(FilesystemOperation::Read, path, &error)
+        }
+    })?;
     let file_type = metadata.file_type();
     if file_type.is_file() {
         Ok(BackupEntryType::File)
@@ -2656,7 +2641,8 @@ fn node_checksum(path: &Path) -> Result<String, AppError> {
     match node_type(path)? {
         BackupEntryType::File => file_checksum(path),
         BackupEntryType::Symlink => {
-            let target = fs::read_link(path).map_err(|_| AppError::backup_failed())?;
+            let target = fs::read_link(path)
+                .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?;
             Ok(sha256(target.as_os_str().as_encoded_bytes()))
         }
         BackupEntryType::Directory => directory_checksum(path),
@@ -2664,7 +2650,8 @@ fn node_checksum(path: &Path) -> Result<String, AppError> {
 }
 
 fn file_checksum(path: &Path) -> Result<String, AppError> {
-    let bytes = fs::read(path).map_err(|_| AppError::backup_failed())?;
+    let bytes = fs::read(path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?;
     Ok(sha256(&bytes))
 }
 
@@ -2680,9 +2667,9 @@ fn append_directory_checksum_records(
     records: &mut Vec<String>,
 ) -> Result<(), AppError> {
     let mut children = fs::read_dir(directory)
-        .map_err(|_| AppError::backup_failed())?
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, directory, &error))?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| AppError::backup_failed())?;
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, directory, &error))?;
     children.sort_by_key(|entry| entry.file_name());
 
     for child in children {
@@ -2713,17 +2700,27 @@ fn sha256(bytes: &[u8]) -> String {
 
 fn copy_node(source: &Path, destination: &Path) -> Result<(), AppError> {
     let destination_parent = destination.parent().ok_or_else(AppError::backup_failed)?;
-    fs::create_dir_all(destination_parent).map_err(|_| AppError::backup_failed())?;
+    fs::create_dir_all(destination_parent).map_err(|error| {
+        AppError::filesystem(FilesystemOperation::Write, destination_parent, &error)
+    })?;
     set_private_directory_permissions(destination_parent)?;
     match node_type(source)? {
         BackupEntryType::File => {
-            fs::copy(source, destination).map_err(|_| AppError::backup_failed())?;
+            fs::copy(source, destination).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Copy, destination, &error)
+            })?;
             Ok(())
         }
         BackupEntryType::Directory => {
-            fs::create_dir(destination).map_err(|_| AppError::backup_failed())?;
-            for child in fs::read_dir(source).map_err(|_| AppError::backup_failed())? {
-                let child = child.map_err(|_| AppError::backup_failed())?;
+            fs::create_dir(destination).map_err(|error| {
+                AppError::filesystem(FilesystemOperation::Write, destination, &error)
+            })?;
+            for child in fs::read_dir(source)
+                .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?
+            {
+                let child = child.map_err(|error| {
+                    AppError::filesystem(FilesystemOperation::Read, source, &error)
+                })?;
                 copy_node(&child.path(), &destination.join(child.file_name()))?;
             }
             Ok(())
@@ -2733,10 +2730,12 @@ fn copy_node(source: &Path, destination: &Path) -> Result<(), AppError> {
 }
 
 fn copy_symlink(source: &Path, destination: &Path) -> Result<(), AppError> {
-    let target = fs::read_link(source).map_err(|_| AppError::backup_failed())?;
+    let target = fs::read_link(source)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?;
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(target, destination).map_err(|_| AppError::backup_failed())
+        std::os::unix::fs::symlink(target, destination)
+            .map_err(|error| AppError::filesystem(FilesystemOperation::Copy, destination, &error))
     }
     #[cfg(windows)]
     {
@@ -2748,7 +2747,7 @@ fn copy_symlink(source: &Path, destination: &Path) -> Result<(), AppError> {
         } else {
             std::os::windows::fs::symlink_file(target, destination)
         }
-        .map_err(|_| AppError::backup_failed())
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Copy, destination, &error))
     }
 }
 
@@ -2756,8 +2755,16 @@ fn protect_backup_node(path: &Path) -> Result<(), AppError> {
     match node_type(path)? {
         BackupEntryType::Directory => {
             set_private_directory_permissions(path)?;
-            for child in fs::read_dir(path).map_err(|_| AppError::backup_failed())? {
-                protect_backup_node(&child.map_err(|_| AppError::backup_failed())?.path())?;
+            for child in fs::read_dir(path)
+                .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?
+            {
+                protect_backup_node(
+                    &child
+                        .map_err(|error| {
+                            AppError::filesystem(FilesystemOperation::Read, path, &error)
+                        })?
+                        .path(),
+                )?;
             }
             Ok(())
         }
@@ -2770,14 +2777,8 @@ fn protect_backup_node(path: &Path) -> Result<(), AppError> {
 fn set_private_directory_permissions(path: &Path) -> Result<(), AppError> {
     use std::os::unix::fs::PermissionsExt;
 
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).map_err(|error| {
-        AppError::backup_failed().with_diagnostic(|| {
-            format!(
-                "设置备份目录权限失败: path={}, osError={error}",
-                path.display()
-            )
-        })
-    })
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, path, &error))
 }
 
 #[cfg(not(unix))]
@@ -2789,14 +2790,8 @@ fn set_private_directory_permissions(_path: &Path) -> Result<(), AppError> {
 fn set_private_file_permissions(path: &Path) -> Result<(), AppError> {
     use std::os::unix::fs::PermissionsExt;
 
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|error| {
-        AppError::backup_failed().with_diagnostic(|| {
-            format!(
-                "设置备份文件权限失败: path={}, osError={error}",
-                path.display()
-            )
-        })
-    })
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, path, &error))
 }
 
 #[cfg(not(unix))]
@@ -3562,7 +3557,8 @@ fn write_mcp_resource(
     candidate: &PreparedMcpCandidate,
 ) -> Result<(), AppError> {
     let path = library_root.join(mcp_library_path(resource_id));
-    fs::create_dir_all(&path).map_err(|_| AppError::operation_failed())?;
+    fs::create_dir_all(&path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &path, &error))?;
     let source = read_json_object(
         &library_root
             .parent()
@@ -3594,7 +3590,8 @@ fn write_plugin_resource(
     candidate: &PreparedPluginCandidate,
 ) -> Result<(), AppError> {
     let path = library_root.join(plugin_library_path(resource_id));
-    fs::create_dir_all(&path).map_err(|_| AppError::operation_failed())?;
+    fs::create_dir_all(&path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &path, &error))?;
     let user_home = library_root
         .parent()
         .ok_or_else(AppError::operation_failed)?
@@ -3686,8 +3683,9 @@ fn collect_api_keys(
         return Ok(Vec::new());
     }
     let path = user_home.join(".ageneat/secrets/api-registry.json");
-    fs::create_dir_all(path.parent().ok_or_else(AppError::operation_failed)?)
-        .map_err(|_| AppError::operation_failed())?;
+    let parent = path.parent().ok_or_else(AppError::operation_failed)?;
+    fs::create_dir_all(parent)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, parent, &error))?;
     let mut registry = if path.exists() {
         read_json_object(&path)?
     } else {
@@ -3839,9 +3837,14 @@ fn collect_catalog_files(
 }
 
 fn read_json_object(path: &Path) -> Result<serde_json::Value, AppError> {
-    let value: serde_json::Value =
-        serde_json::from_slice(&fs::read(path).map_err(|_| AppError::precondition_failed())?)
-            .map_err(|_| AppError::precondition_failed())?;
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(path).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            AppError::precondition_failed()
+        } else {
+            AppError::filesystem(FilesystemOperation::Read, path, &error)
+        }
+    })?)
+    .map_err(|_| AppError::precondition_failed())?;
     value
         .is_object()
         .then_some(value)

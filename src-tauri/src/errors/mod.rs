@@ -1,5 +1,12 @@
-use serde::Serialize;
+mod filesystem;
+
+pub use filesystem::FilesystemOperation;
+
 use std::collections::BTreeMap;
+use std::io;
+use std::path::Path;
+
+use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +43,20 @@ impl AppError {
             let _ = build;
             self
         }
+    }
+
+    // 文件系统失败统一在 Native 边界分类，Adapter 不直接判断系统错误。 / Classify filesystem failures at the Native boundary; adapters never inspect OS errors.
+    pub fn filesystem(operation: FilesystemOperation, path: &Path, source: &io::Error) -> Self {
+        let mut error = Self::new(filesystem::classify(source));
+        error.params.insert(
+            "path".to_owned(),
+            serde_json::Value::String(path.to_string_lossy().into_owned()),
+        );
+        error.params.insert(
+            "operation".to_owned(),
+            serde_json::Value::String(operation.as_str().to_owned()),
+        );
+        error.with_diagnostic(|| filesystem::diagnostic(operation, path, source))
     }
 
     pub fn scan_failed() -> Self {

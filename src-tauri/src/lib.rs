@@ -1,5 +1,5 @@
 mod commands;
-mod error;
+mod errors;
 mod models;
 mod platform;
 

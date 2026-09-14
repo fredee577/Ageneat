@@ -146,11 +146,9 @@ export const enUs = {
   backup: {
     title: 'BACKUP',
     description: 'you can restore backups in [agents management]',
-    failed: 'The backup could not be completed. Please try again.',
     restoreFailed: 'The backup could not be restored. Your current workflow remains open.',
     collapse: 'Collapse backup details',
     expand: 'Expand backup details',
-    retry: 'TRY AGAIN',
     columns: { agent: 'AGENT', path: 'BACKUP PATH', status: 'STATUS' },
     agents: { claudeCli: 'CLAUDE', codexCli: 'CODEX', piAgent: 'PI', hermesAgent: 'HERMES', agentsSharedSkills: '/.agents' },
     status: { pending: 'Waiting', running: 'Backing up', done: 'Done', failed: 'Failed' },
@@ -163,7 +161,7 @@ export const enUs = {
     plugin: 'PLUGIN',
     apiKey: 'APIkey',
     nextInstruction: 'new instruction >',
-    failed: 'Organization could not be completed. Please try again.',
+    confirm: 'Confirm',
     status: {
       pending: 'Waiting',
       running: 'Working',
@@ -207,7 +205,6 @@ export const enUs = {
     skip: 'skip',
     apply: 'apply',
     cancel: 'cancel',
-    failed: 'The new instruction could not be applied. Please try again.',
     confirm: {
       title: 'The following files will receive the new instruction',
       fileName: 'FILE NAME',
@@ -237,6 +234,10 @@ export const enUs = {
   localFileActions: {
     open: 'Open',
     reveal: 'Reveal in file explorer',
+  },
+  operationError: {
+    title: 'File operation failed',
+    close: 'Close',
   },
   sections: {
     typography: {
@@ -332,9 +333,12 @@ export const enUs = {
     unsupported: 'This operation is not supported.',
     scanFailed: 'The resource scan could not be completed.',
     pathOutOfBounds: 'The target path is outside the allowed boundary.',
-    preconditionFailed: 'The target changed. Review the latest state and try again.',
+    preconditionFailed: 'The target changed. Review the latest state and restart initialization.',
     operationFailed: 'The operation could not be completed.',
     restoreFailed: 'The backup could not be restored.',
+    filePermissionDenied: 'Ageneat cannot access this file or folder. Check file permissions, then restart initialization.',
+    filesystemReadOnly: 'This location is read-only. Choose a writable disk or folder, then restart initialization.',
+    filesystemIoFailed: 'A local file operation failed. Check the disk and the affected file, then restart initialization.',
     unknown: 'An unexpected error occurred.',
   },
 } as const

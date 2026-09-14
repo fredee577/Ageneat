@@ -1,4 +1,4 @@
-use crate::error::AppError;
+use crate::errors::AppError;
 use crate::models::scan_result::{
     AgentDiscoveryRequest, AgentDiscoveryResult, AgentInstallation, NativeScanRequest,
     NativeScanResult, NativeSharedSkillScanResult,

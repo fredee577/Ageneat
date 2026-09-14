@@ -329,10 +329,7 @@
 .backup-spinner { animation: backup-spin 740ms linear infinite; border: 2px solid #d6d6d6; border-radius: 50%; border-top-color: var(--accent); display: inline-block; height: 17px; width: 17px; }
 .backup-path { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; font: inherit; font-size: 10px; font-weight: 300; min-width: 0; overflow: hidden; padding: 0; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-overflow: ellipsis; white-space: nowrap; }
 .backup-path:hover { color: var(--accent-dark); text-decoration-color: currentcolor; }
-.backup-retry { text-align: center; }
 .backup-confirm-button { border-radius: 9px; display: block; font-size: 17px; margin: 15px auto 4px; padding: 7px 18px; }
-.backup-error { color: #ec4c43; text-align: center; }
-.backup-diagnostic { background: #fff4f2; border: 1px solid #ec4c43; color: #9f2019; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 16px auto 0; max-width: 760px; overflow-wrap: anywhere; padding: 10px 12px; text-align: left; white-space: pre-wrap; }
 .organize-stage-list { margin: 0 auto; padding: 0 30px 34px; width: 100%; }
 .organize-stage-list > .collapsible-stage:last-child { border-bottom: 0; }
 .collapsible-stage .backup-spinner { height: 18px; width: 18px; }
@@ -340,9 +337,6 @@
 .organize-stage-pending { color: var(--foreground-muted); font-size: 10px; font-weight: 300; }
 .organize-stage-empty { color: var(--foreground-secondary); font-size: 18px; font-weight: 500; line-height: 1;padding-right:5px; }
 .organize-stage-failed { color: #ec4c43; font-size: 10px; font-weight: 300; }
-.organize-stage-error { color: #ec4c43; font-size: 11px; margin-top: 10px; }
-.organize-stage-error p { margin: 0 0 10px; }
-.organize-stage-retry { background: #1e1e1e; border: 0; border-radius: 12px; color: #fff; cursor: pointer; font-size: 12px; padding: 8px 16px; }
 .execution-result-table { border-top: 1px solid var(--border-subtle); margin: 12px 0 2px; overflow-x: auto; }
 .execution-result-row { align-items: center; border-bottom: 1px solid var(--border-subtle); display: grid; gap: 12px; min-height: 40px; padding: 8px 10px; }
 /* Status 固定在最右侧，三类清单保持同宽。 / Keep Status fixed at the far right across all lists. */
@@ -502,4 +496,3 @@
 .api-key-toggle svg { fill: none; height: 15px; stroke: currentcolor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; width: 15px; }
 .api-key-toggle:hover { color: var(--foreground-muted); }
 .scan-resource-path { color: var(--foreground-muted); }
-

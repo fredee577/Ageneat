@@ -1,6 +1,6 @@
 use tauri_plugin_opener::{open_path, reveal_item_in_dir};
 
-use crate::error::AppError;
+use crate::errors::AppError;
 use crate::models::local_file_action::LocalFileReference;
 use crate::platform::resolve_local_file;
 

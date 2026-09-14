@@ -25,4 +25,8 @@
 .collapsible-stage__status { align-items: center; display: flex; flex: 0 0 auto; margin-left: 16px; }
 .collapsible-stage__content { width: 100%; }
 
+.operation-error-modal { max-width: 560px; }
+.operation-error-modal p { margin: 0; }
+.operation-error-modal__path { display: block; margin-top: 14px; overflow-wrap: anywhere; }
+.operation-error-modal__diagnostic { background: #fff4f2; border: 1px solid var(--danger-border); color: #9f2019; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 14px 0 0; overflow-wrap: anywhere; padding: 10px 12px; white-space: pre-wrap; }
 
