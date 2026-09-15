@@ -16,7 +16,8 @@ export class SharedSkillSourceAdapter implements ResourceSourceAdapter {
   }
 
   createUserBackupPlan(report: SharedSkillScanReport, sourceMode: SkillSourceMode, skillOriginalPaths?: readonly string[]): AgentBackupPlan {
-    if (sourceMode === 'copy') return { agentId: this.agentId, entries: [] }
+    // 冲突删除可能作用于原本 copy 的来源，传入路径时也必须创建可恢复副本。 / Conflict removal can affect a copy source, so explicit paths still require a recoverable backup.
+    if (sourceMode === 'copy' && !skillOriginalPaths) return { agentId: this.agentId, entries: [] }
     const selectedPaths = skillOriginalPaths ? new Set(skillOriginalPaths) : null
     const symlinkPaths = new Set(report.symlinkPaths.map(normalizePath))
     const entries: BackupPlanEntry[] = report.resources.flatMap((resource) => {

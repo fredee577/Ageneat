@@ -49,8 +49,7 @@ describe('organizeInstructions', () => {
         resourceId: 'instruction/claude-cli-main-CLAUDE',
         sourceType: 'main',
       }],
-      conflicts: [],
-    }, [], createAdapterRegistry(), gateway)).resolves.toEqual({ ok: true, value: { modules: [] } })
+    }, createAdapterRegistry(), gateway)).resolves.toEqual({ ok: true, value: { modules: [] } })
 
     expect(requestPath).toBe('.claude/CLAUDE.md')
   })

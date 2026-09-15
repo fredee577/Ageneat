@@ -1,7 +1,7 @@
 import type { AgentId } from '../domain/agent'
 
 export type SkillSourceMode = 'move' | 'copy'
-export type SkillConflictResolution = 'skip' | 'replace' | 'new'
+export type SkillConflictResolution = 'remove' | 'replace' | 'new'
 /** source 为扫描到的实体；scannedTarget 属于本批实体；externalTarget 仅由软链接发现。 / Source is scanned directly; scannedTarget belongs to this batch; externalTarget is discovered only by a link. */
 export type SkillEntityScope = 'source' | 'scannedTarget' | 'externalTarget'
 
@@ -25,6 +25,7 @@ export interface PreparedSkillCandidate extends NativeSkillOrganizeCandidate {
   description: string
   entityScope: SkillEntityScope
   importOrigin: 'native' | 'shared'
+  libraryStatus: 'new' | 'existing'
   /** 真实实体相对用户目录的路径；软链接恢复与入库均不跟随原链接节点。 / The real entity path relative to user home; imports never follow the original link node. */
   resolvedEntityPath: string
   resourceId: string
@@ -34,8 +35,13 @@ export interface PreparedSkillCandidate extends NativeSkillOrganizeCandidate {
 
 export interface NativeSkillConflict {
   candidate: PreparedSkillCandidate
+  existingName: string
+  existingPath: string
+  existingRevealPath: string
   existingChecksum: string
   existingResourceId: string
+  existingSource: string
+  candidateRevealPath: string
 }
 
 export interface NativePrepareSkillOrganizeResult {

@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentId } from '../../../domain/agent'
 import type { NativeBackupResult } from '../../../contracts/backup'
-import type { InstructionConflictDecision, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult, PreparedInstructionCandidate } from '../../../contracts/instruction-organize'
+import type { NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult, PreparedInstructionCandidate } from '../../../contracts/instruction-organize'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult, PreparedSkillCandidate, SkillConflictDecision } from '../../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult, ResourceConflictDecision } from '../../../contracts/resource-organize'
 import type { AppError } from '../../../contracts/app-error'
+import type { LocalFileReference } from '../../../contracts/local-file-action'
 import type { OrganizeExecutionSummaryInput } from '../../../application/session-load-summary'
 import { Button } from '../../components/button'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { CollapsibleStage } from '../../components/collapsible-stage'
+import { ConflictCheck, type ConflictCheckItem, type ConflictResolution } from '../../components/conflict-check'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
 type BackupStatus = 'pending' | 'running' | 'done' | 'failed'
@@ -22,6 +25,138 @@ interface ExecutionRow {
   cells: string[]
   id: string
   status: ExecutionRowStatus
+}
+
+function buildConflictCheckItems(
+  preparedSkills: NativePrepareSkillOrganizeResult | null,
+  skillDecisions: Readonly<Record<string, SkillConflictDecision>>,
+  preparedResources: NativePrepareResourceOrganizeResult | null,
+  resourceDecisions: Readonly<Record<string, ResourceConflictDecision>>,
+): ConflictCheckItem[] {
+  const skills = (preparedSkills?.conflicts ?? []).map((conflict) => ({
+    candidate: {
+      name: conflict.candidate.skillName,
+      path: conflict.candidate.originalPath,
+      revealReference: conflictRevealReference(skillSourceName(conflict.candidate.agentId), conflict.candidateRevealPath),
+      source: skillSourceName(conflict.candidate.agentId),
+    },
+    id: `skill:${conflict.candidate.originalPath}`,
+    kind: 'skill' as const,
+    newName: skillDecisions[conflict.candidate.originalPath]?.newSkillName ?? `${conflict.candidate.skillName}-01`,
+    reason: 'same skill name but different content',
+    reference: {
+      name: conflict.existingName,
+      path: conflict.existingPath,
+      revealReference: conflictRevealReference(conflict.existingSource, conflict.existingRevealPath),
+      source: conflict.existingSource,
+    },
+    resolution: skillDecisions[conflict.candidate.originalPath]?.resolution,
+  }))
+  const mcps = (preparedResources?.conflicts ?? []).flatMap((conflict) => {
+    if (conflict.kind !== 'mcp') return []
+    const candidate = preparedResources?.mcps.find((item) => mcpCandidateKey(item.originalPath, item.name) === conflict.candidateKey)
+    if (!candidate) return []
+    return [{
+      candidate: {
+        name: candidate.name,
+        path: candidate.originalPath,
+        revealReference: conflictRevealReference(skillSourceName(candidate.agentId), conflict.candidateRevealPath),
+        source: skillSourceName(candidate.agentId),
+      },
+      id: `resource:${conflict.candidateKey}`,
+      kind: 'mcp' as const,
+      newName: resourceDecisions[conflict.candidateKey]?.newName ?? `${candidate.name}-01`,
+      reason: 'same MCP name but different configuration',
+      reference: {
+        name: conflict.existingName,
+        path: conflict.existingPath,
+        revealReference: conflictRevealReference(conflict.existingSource, conflict.existingRevealPath),
+        source: conflict.existingSource,
+      },
+      resolution: resourceDecisions[conflict.candidateKey]?.resolution,
+    }]
+  })
+  return [...skills, ...mcps]
+}
+
+function updateConflictResolution(
+  id: string,
+  resolution: ConflictResolution,
+  preparedSkills: NativePrepareSkillOrganizeResult | null,
+  setSkillDecisions: Dispatch<SetStateAction<Record<string, SkillConflictDecision>>>,
+  preparedResources: NativePrepareResourceOrganizeResult | null,
+  setResourceDecisions: Dispatch<SetStateAction<Record<string, ResourceConflictDecision>>>,
+) {
+  if (id.startsWith('skill:')) {
+    const originalPath = id.slice('skill:'.length)
+    const candidate = preparedSkills?.conflicts.find((item) => item.candidate.originalPath === originalPath)?.candidate
+    if (!candidate) return
+    setSkillDecisions((current) => ({
+      ...current,
+      [originalPath]: {
+        newSkillName: current[originalPath]?.newSkillName ?? `${candidate.skillName}-01`,
+        originalPath,
+        resolution,
+      },
+    }))
+    return
+  }
+  const candidateKey = id.slice('resource:'.length)
+  if (!preparedResources?.conflicts.some((item) => item.candidateKey === candidateKey)) return
+  const candidate = preparedResources.mcps.find((item) => mcpCandidateKey(item.originalPath, item.name) === candidateKey)
+  if (!candidate) return
+  setResourceDecisions((current) => ({
+    ...current,
+    [candidateKey]: {
+      candidateKey,
+      newName: current[candidateKey]?.newName ?? `${candidate.name}-01`,
+      resolution,
+    },
+  }))
+}
+
+function updateConflictNewName(
+  id: string,
+  name: string,
+  setSkillDecisions: Dispatch<SetStateAction<Record<string, SkillConflictDecision>>>,
+  setResourceDecisions: Dispatch<SetStateAction<Record<string, ResourceConflictDecision>>>,
+) {
+  if (id.startsWith('skill:')) {
+    const originalPath = id.slice('skill:'.length)
+    setSkillDecisions((current) => current[originalPath] ? { ...current, [originalPath]: { ...current[originalPath], newSkillName: name } } : current)
+    return
+  }
+  const candidateKey = id.slice('resource:'.length)
+  setResourceDecisions((current) => current[candidateKey] ? { ...current, [candidateKey]: { ...current[candidateKey], newName: name } } : current)
+}
+
+function hasCompleteConflictDecisions(
+  preparedSkills: NativePrepareSkillOrganizeResult | null,
+  skillDecisions: Readonly<Record<string, SkillConflictDecision>>,
+  preparedResources: NativePrepareResourceOrganizeResult | null,
+  resourceDecisions: Readonly<Record<string, ResourceConflictDecision>>,
+) {
+  const skillsComplete = (preparedSkills?.conflicts ?? []).every((conflict) => {
+    const decision = skillDecisions[conflict.candidate.originalPath]
+    return decision && (decision.resolution !== 'new' || Boolean(decision.newSkillName?.trim()))
+  })
+  const resourcesComplete = (preparedResources?.conflicts ?? []).every((conflict) => {
+    const decision = resourceDecisions[conflict.candidateKey]
+    return decision && (decision.resolution !== 'new' || Boolean(decision.newName?.trim()))
+  })
+  return skillsComplete && resourcesComplete
+}
+
+function mcpCandidateKey(originalPath: string, name: string): string {
+  return `mcp:${originalPath}:${name}`
+}
+
+function conflictRevealReference(source: string, path: string): LocalFileReference {
+  // 冲突来源决定可定位边界，避免前端以任意路径请求本地访问。 / Conflict source selects the reveal boundary to prevent arbitrary local-path access from the UI.
+  return {
+    boundary: source === 'Ageneat library' ? 'ageneatLibrary' : source === '/.agents' ? 'sharedSkillSource' : 'userScan',
+    path,
+  }
 }
 
 const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
@@ -39,6 +174,7 @@ export function BackupStep({
   onPrepareResources,
   onOrganizeResources,
   onRevealBackup,
+  onRevealConflictPath,
   onContinueToNewInstruction,
   onOrganizationComplete,
 }: {
@@ -47,12 +183,13 @@ export function BackupStep({
   onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]) => Promise<GatewayResult<NativeBackupResult>>
   onBackupCreated?: (backup: NativeBackupResult) => void
   onPrepareInstructions?: () => Promise<GatewayResult<NativePrepareInstructionOrganizeResult>>
-  onOrganizeInstructions?: (backup: NativeBackupResult, prepared: NativePrepareInstructionOrganizeResult, decisions: readonly InstructionConflictDecision[]) => Promise<GatewayResult<NativeInstructionOrganizeResult>>
+  onOrganizeInstructions?: (backup: NativeBackupResult, prepared: NativePrepareInstructionOrganizeResult) => Promise<GatewayResult<NativeInstructionOrganizeResult>>
   onPrepareSkills?: () => Promise<GatewayResult<NativePrepareSkillOrganizeResult>>
   onOrganizeSkills?: (backup: NativeBackupResult, prepared: NativePrepareSkillOrganizeResult, decisions: readonly SkillConflictDecision[]) => Promise<GatewayResult<NativeOrganizeSkillsResult>>
   onPrepareResources?: () => Promise<GatewayResult<NativePrepareResourceOrganizeResult>>
   onOrganizeResources?: (backup: NativeBackupResult, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]) => Promise<GatewayResult<NativeResourceOrganizeResult>>
   onRevealBackup: (path: string) => Promise<GatewayResult<void>>
+  onRevealConflictPath: (reference: LocalFileReference) => Promise<GatewayResult<void>>
   onContinueToNewInstruction: () => void
   onOrganizationComplete?: (execution: OrganizeExecutionSummaryInput) => Promise<void> | void
 }) {
@@ -70,7 +207,6 @@ export function BackupStep({
   })
   const [expanded, setExpanded] = useState(true)
   const [preparedInstructions, setPreparedInstructions] = useState<NativePrepareInstructionOrganizeResult | null>(null)
-  const [instructionDecisions, setInstructionDecisions] = useState<Record<string, InstructionConflictDecision>>({})
   const [preparedSkills, setPreparedSkills] = useState<NativePrepareSkillOrganizeResult | null>(null)
   const [skillDecisions, setSkillDecisions] = useState<Record<string, SkillConflictDecision>>({})
   const [instructionResult, setInstructionResult] = useState<NativeInstructionOrganizeResult | null>(null)
@@ -104,7 +240,8 @@ export function BackupStep({
       apiKey: preparedResourcesForRun?.apiKeys.length ? 'pending' : 'done',
     })
     const nextResult = await onCreateBackup(
-      preparedSkillsForRun?.candidates.filter((candidate) => candidate.removeSource).map((candidate) => candidate.originalPath),
+      // 冲突的 remove 可覆盖原复制策略，因此所有待整理节点都先备份。 / Conflict removal may override copy behavior, so every candidate is backed up first.
+      preparedSkillsForRun?.candidates.map((candidate) => candidate.originalPath),
       preparedInstructionsForRun?.candidates.map((candidate) => candidate.originalPath),
     )
     if (!nextResult.ok) {
@@ -122,7 +259,6 @@ export function BackupStep({
     backup: NativeBackupResult,
     preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null,
     preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
-    instructionDecisionsForRun: Record<string, InstructionConflictDecision>,
     skillDecisionsForRun: Record<string, SkillConflictDecision>,
     preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
     resourceDecisionsForRun: Record<string, ResourceConflictDecision>,
@@ -132,7 +268,7 @@ export function BackupStep({
     let completedResourceResult: NativeResourceOrganizeResult | null = null
     if (onOrganizeInstructions && preparedInstructionsForRun) {
       setStageStatuses((current) => ({ ...current, instruction: 'running' }))
-      const organizeResult = await onOrganizeInstructions(backup, preparedInstructionsForRun, Object.values(instructionDecisionsForRun))
+      const organizeResult = await onOrganizeInstructions(backup, preparedInstructionsForRun)
       if (organizeResult.ok) {
         completedInstructionResult = organizeResult.value
         setInstructionResult(organizeResult.value)
@@ -187,23 +323,12 @@ export function BackupStep({
     preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
     preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
   ) => {
-    const instructionConflicts = preparedInstructionsForRun?.conflicts ?? []
     const skillConflicts = preparedSkillsForRun?.conflicts ?? []
     const resourceConflicts = preparedResourcesForRun?.conflicts ?? []
-    const hasConflicts = instructionConflicts.length > 0 || skillConflicts.length > 0 || resourceConflicts.length > 0
-    const nextInstructionDecisions = Object.fromEntries(instructionConflicts.map((conflict) => [conflict.candidate.originalPath, {
-      originalPath: conflict.candidate.originalPath,
-      resolution: 'skip' as const,
-    }]))
-    const nextSkillDecisions = Object.fromEntries(skillConflicts.map((conflict) => [conflict.candidate.originalPath, {
-      originalPath: conflict.candidate.originalPath,
-      resolution: 'skip' as const,
-    }]))
-    const nextResourceDecisions = Object.fromEntries(resourceConflicts.map((conflict) => [conflict.candidateKey, {
-      candidateKey: conflict.candidateKey,
-      resolution: 'skip' as const,
-    }]))
-    setInstructionDecisions(nextInstructionDecisions)
+    const hasConflicts = skillConflicts.length > 0 || resourceConflicts.length > 0
+    // 每个冲突必须由用户明确决定，避免默认丢弃其中一方。 / Every conflict requires an explicit user decision; neither side is discarded by default.
+    const nextSkillDecisions: Record<string, SkillConflictDecision> = {}
+    const nextResourceDecisions: Record<string, ResourceConflictDecision> = {}
     setSkillDecisions(nextSkillDecisions)
     setResourceDecisions(nextResourceDecisions)
 
@@ -212,7 +337,7 @@ export function BackupStep({
     if (!backup) return
     if (hasConflicts) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
-    await organizePreparedResources(backup, preparedInstructionsForRun, preparedSkillsForRun, nextInstructionDecisions, nextSkillDecisions, preparedResourcesForRun, nextResourceDecisions)
+    await organizePreparedResources(backup, preparedInstructionsForRun, preparedSkillsForRun, nextSkillDecisions, preparedResourcesForRun, nextResourceDecisions)
   }
 
   useEffect(() => {
@@ -255,27 +380,29 @@ export function BackupStep({
 
   const continueAfterConflicts = () => {
     if (!result || (!preparedInstructions && !preparedSkills && !preparedResources)) return
+    if (!hasCompleteConflictDecisions(preparedSkills, skillDecisions, preparedResources, resourceDecisions)) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
-    void organizePreparedResources(result, preparedInstructions, preparedSkills, instructionDecisions, skillDecisions, preparedResources, resourceDecisions)
+    void organizePreparedResources(result, preparedInstructions, preparedSkills, skillDecisions, preparedResources, resourceDecisions)
   }
 
   const instructionRows = buildInstructionExecutionRows(
     preparedInstructions?.candidates ?? [],
-    instructionDecisions,
     instructionResult,
     stageStatuses.instruction,
   )
   const skillRows = buildSkillExecutionRows(
     preparedSkills?.candidates ?? [],
     skillDecisions,
+    preparedSkills?.conflicts ?? [],
     skillResult,
     stageStatuses.skill,
   )
-  const pluginRows = buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceDecisions, resourceResult, stageStatuses.plugin)
+  const pluginRows = buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceResult, stageStatuses.plugin)
   const mcpRows = buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp)
   const apiKeyRows = buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey)
+  const conflictItems = buildConflictCheckItems(preparedSkills, skillDecisions, preparedResources, resourceDecisions)
   const stageHasSecondaryContent: Record<OrganizeStageKey, boolean> = {
-    conflictCheck: (preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0,
+    conflictCheck: (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0,
     instruction: instructionRows.length > 0,
     skill: skillRows.length > 0,
     plugin: pluginRows.length > 0,
@@ -322,7 +449,7 @@ export function BackupStep({
         const rows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : stage === 'apiKey' ? apiKeyRows : []
         const isExecutionStage = stage === 'instruction' || stage === 'skill' || stage === 'plugin' || stage === 'mcp' || stage === 'apiKey'
         const isExpanded = isExecutionStage ? expandedExecutionStages[stage] : false
-        const hasConflicts = stage === 'conflictCheck' && ((preparedInstructions?.conflicts.length ?? 0) > 0 || (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending'
+        const hasConflicts = stage === 'conflictCheck' && ((preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending'
         const hasContent = (isExecutionStage && rows.length > 0) || hasConflicts
         return <CollapsibleStage
           className={`is-${stageStatuses[stage]}`}
@@ -336,39 +463,13 @@ export function BackupStep({
         >
         {hasContent && <>
         {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} />}
-        {hasConflicts && <div className="skill-conflict-list">
-          {preparedInstructions?.conflicts.map((conflict) => {
-            const decision = instructionDecisions[conflict.candidate.originalPath]
-            return <div className="skill-conflict" key={conflict.candidate.originalPath}>
-              <p>Instruction · {conflict.candidate.originalPath}</p>
-              <div>
-                {(['skip', 'replace', 'new'] as const).map((resolution) => <button key={resolution} onClick={() => setInstructionDecisions((current) => ({ ...current, [conflict.candidate.originalPath]: { ...current[conflict.candidate.originalPath], resolution } }))} type="button">{resolution}</button>)}
-                {decision?.resolution === 'new' && <input aria-label="New Instruction name" onChange={(event) => setInstructionDecisions((current) => ({ ...current, [conflict.candidate.originalPath]: { ...current[conflict.candidate.originalPath], newModuleName: event.target.value } }))} placeholder="new-instruction-name" value={decision.newModuleName ?? ''} />}
-              </div>
-            </div>
-          })}
-          {preparedSkills?.conflicts.map((conflict) => {
-            const decision = skillDecisions[conflict.candidate.originalPath]
-            return <div className="skill-conflict" key={conflict.candidate.originalPath}>
-              <p>{conflict.candidate.skillName} · {conflict.candidate.originalPath}</p>
-              <div>
-                {(['skip', 'replace', 'new'] as const).map((resolution) => <button key={resolution} onClick={() => setSkillDecisions((current) => ({ ...current, [conflict.candidate.originalPath]: { ...current[conflict.candidate.originalPath], resolution } }))} type="button">{resolution}</button>)}
-                {decision?.resolution === 'new' && <input aria-label="New Skill name" onChange={(event) => setSkillDecisions((current) => ({ ...current, [conflict.candidate.originalPath]: { ...current[conflict.candidate.originalPath], newSkillName: event.target.value } }))} placeholder="new-skill-name" value={decision.newSkillName ?? ''} />}
-              </div>
-            </div>
-          })}
-          {preparedResources?.conflicts.map((conflict) => {
-            const decision = resourceDecisions[conflict.candidateKey]
-            return <div className="skill-conflict" key={conflict.candidateKey}>
-              <p>{conflict.kind.toUpperCase()} · {conflict.name}</p>
-              <div>
-                {(['skip', 'replace', 'new'] as const).map((resolution) => <button key={resolution} onClick={() => setResourceDecisions((current) => ({ ...current, [conflict.candidateKey]: { ...current[conflict.candidateKey], candidateKey: conflict.candidateKey, resolution } }))} type="button">{resolution}</button>)}
-                {decision?.resolution === 'new' && <input aria-label={`New ${conflict.kind} name`} onChange={(event) => setResourceDecisions((current) => ({ ...current, [conflict.candidateKey]: { ...current[conflict.candidateKey], newName: event.target.value } }))} placeholder={`new-${conflict.kind}-name`} value={decision.newName ?? ''} />}
-              </div>
-            </div>
-          })}
-          <Button className="backup-confirm-button" onClick={continueAfterConflicts}>{t('organizeStages.confirm')}</Button>
-        </div>}
+        {hasConflicts && <ConflictCheck
+          items={conflictItems}
+          onConfirm={continueAfterConflicts}
+          onNewNameChange={(id, name) => updateConflictNewName(id, name, setSkillDecisions, setResourceDecisions)}
+          onReveal={(reference) => void onRevealConflictPath(reference)}
+          onResolutionChange={(id, resolution) => updateConflictResolution(id, resolution, preparedSkills, setSkillDecisions, preparedResources, setResourceDecisions)}
+        />}
         </>}
       </CollapsibleStage>
       })}
@@ -390,9 +491,9 @@ function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 
     ? [t('organizeStages.execution.fileName'), t('organizeStages.execution.from'), t('organizeStages.execution.moduleTransform'), t('organizeStages.execution.action')]
     : kind === 'skill'
       ? [t('organizeStages.execution.name'), t('organizeStages.execution.scope'), t('organizeStages.execution.type'), t('organizeStages.execution.from'), t('organizeStages.execution.action')]
-      : kind === 'apiKey'
-        ? [t('organizeStages.execution.apiKey'), t('organizeStages.execution.url')]
-        : [t('organizeStages.execution.name'), t('organizeStages.execution.from'), t('organizeStages.execution.userState')]
+        : kind === 'apiKey'
+          ? [t('organizeStages.execution.apiKey'), t('organizeStages.execution.url')]
+        : [t('organizeStages.execution.name'), t('organizeStages.execution.from'), t('organizeStages.execution.action')]
   return <div className={`execution-result-table is-${kind}`} role="status">
     <div className="execution-result-row is-header">
       {headers.map((header) => <span key={header}>{header}</span>)}
@@ -417,19 +518,18 @@ function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {
 
 function buildInstructionExecutionRows(
   candidates: readonly PreparedInstructionCandidate[],
-  decisions: Readonly<Record<string, InstructionConflictDecision>>,
   result: NativeInstructionOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
   const completedModules = new Map(result?.modules.map((module) => [module.originalPath, module]) ?? [])
   return candidates.map((candidate) => {
-    const resolution = decisions[candidate.originalPath]?.resolution
     const completedModule = completedModules.get(candidate.originalPath)
-    const action = resolution ?? (candidate.sourceType === 'included' ? 'copy' : 'remove')
+    const action = completedModule?.sourceAction ?? (candidate.sourceType === 'included' ? 'copy' : 'remove')
+    const moduleFileName = completedModule?.moduleFileName ?? candidate.moduleFileName
     return {
       id: candidate.originalPath,
-      cells: [fileName(candidate.originalPath), 'claude-cli', completedModule?.moduleFileName ?? candidate.moduleFileName, action],
-      status: executionStatus(stageStatus, Boolean(completedModule), action === 'skip'),
+      cells: [fileName(candidate.originalPath), 'claude-cli', moduleFileName, action],
+      status: executionStatus(stageStatus, Boolean(completedModule) || action === 'remove', false),
     }
   })
 }
@@ -437,6 +537,7 @@ function buildInstructionExecutionRows(
 function buildSkillExecutionRows(
   candidates: readonly PreparedSkillCandidate[],
   decisions: Readonly<Record<string, SkillConflictDecision>>,
+  conflicts: readonly NativePrepareSkillOrganizeResult['conflicts'][number][],
   result: NativeOrganizeSkillsResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
@@ -444,18 +545,24 @@ function buildSkillExecutionRows(
   const entityRows: ExecutionRow[] = []
   const symlinkRows: ExecutionRow[] = []
   const targetRows: ExecutionRow[] = []
+  const replacedPeerKeys = new Set(conflicts.flatMap((conflict) => {
+    if (decisions[conflict.candidate.originalPath]?.resolution !== 'replace' || conflict.existingSource === 'Ageneat library') return []
+    return [`${conflict.existingSource}:${conflict.existingPath}`]
+  }))
 
   for (const candidate of candidates) {
-    const resolution = decisions[candidate.originalPath]?.resolution
+    const resolution = (decisions[candidate.originalPath] as SkillConflictDecision | undefined)?.resolution
     const key = `${candidate.agentId}:${candidate.originalPath}`
     const completed = completedSkills.has(key)
-    const sourceAction = resolution ?? (candidate.expectedEntryType === 'symlink'
-      ? candidate.removeSource ? 'remove' : 'skip'
-      : candidate.sourceMode)
+    const sourceAction = replacedPeerKeys.has(`${skillSourceName(candidate.agentId)}:${candidate.originalPath}`)
+      ? 'remove'
+      : resolution ?? (candidate.expectedEntryType === 'symlink'
+        ? candidate.removeSource ? 'remove' : 'skip'
+        : candidate.sourceMode)
     const sourceRow: ExecutionRow = {
       id: candidate.originalPath,
-      cells: [candidate.skillName, 'user', candidate.expectedEntryType, skillSourceName(candidate.agentId), sourceAction],
-      status: executionStatus(stageStatus, completed, sourceAction === 'skip'),
+      cells: [resolution === 'new' ? decisions[candidate.originalPath]?.newSkillName ?? candidate.skillName : candidate.skillName, 'user', candidate.expectedEntryType, skillSourceName(candidate.agentId), sourceAction],
+      status: executionStatus(stageStatus, completed || sourceAction === 'remove', sourceAction === 'skip'),
     }
 
     if (candidate.expectedEntryType === 'directory') {
@@ -479,18 +586,20 @@ function buildSkillExecutionRows(
 
 function buildPluginExecutionRows(
   candidates: readonly NativePrepareResourceOrganizeResult['plugins'][number][],
-  decisions: Readonly<Record<string, ResourceConflictDecision>>,
   result: NativeResourceOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
   const completed = new Set(result?.plugins.map((plugin) => plugin.name) ?? [])
-  return candidates.map((candidate) => {
-    const key = `plugin:${candidate.originalPath}`
-    const skipped = decisions[key]?.resolution === 'skip'
+  const completedActions = new Map(result?.plugins.map((plugin) => [plugin.name, plugin.action]) ?? [])
+  return candidates.flatMap((candidate) => {
+    const hasNoOperation = candidate.libraryAction === 'upToDate' && !candidate.userEnabled
+    if (hasNoOperation) return []
+    const completedAction = completedActions.get(candidate.name)
+    const action = completedAction ? pluginActionLabel(completedAction) : plannedPluginAction(candidate)
     return {
-      id: key,
-      cells: [candidate.name, 'claude-cli', skipped ? '—' : 'Disabled'],
-      status: executionStatus(stageStatus, completed.has(candidate.name), skipped),
+      id: `plugin:${candidate.originalPath}`,
+      cells: [candidate.name, 'claude-cli', action],
+      status: executionStatus(stageStatus, completed.has(candidate.name), false),
     }
   })
 }
@@ -504,11 +613,11 @@ function buildMcpExecutionRows(
   const completed = new Set(result?.mcps.map((mcp) => mcp.name) ?? [])
   return candidates.map((candidate) => {
     const key = `mcp:${candidate.originalPath}:${candidate.name}`
-    const skipped = decisions[key]?.resolution === 'skip'
+    const removed = decisions[key]?.resolution === 'remove'
     return {
       id: key,
-      cells: [candidate.name, 'claude-cli', skipped ? '—' : 'Disabled'],
-      status: executionStatus(stageStatus, completed.has(candidate.name), skipped),
+      cells: [decisions[key]?.resolution === 'new' ? decisions[key]?.newName ?? candidate.name : candidate.name, 'claude-cli', removed ? 'remove' : 'user scope disable'],
+      status: executionStatus(stageStatus, completed.has(candidate.name), false),
     }
   })
 }
@@ -520,7 +629,7 @@ function buildApiKeyExecutionRows(
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
   const completed = new Map(result?.apiKeys.map((apiKey) => [apiKey.keyName, apiKey]) ?? [])
-  return candidates.map((candidate) => {
+  return candidates.filter((candidate) => candidate.libraryStatus === 'new').map((candidate) => {
     const organized = completed.get(candidate.keyName)
     return {
       apiKey: apiKeyValues[candidate.keyName] ?? null,
@@ -529,6 +638,18 @@ function buildApiKeyExecutionRows(
       status: executionStatus(stageStatus, Boolean(organized), false),
     }
   })
+}
+
+function plannedPluginAction(candidate: NativePrepareResourceOrganizeResult['plugins'][number]): string {
+  if (candidate.libraryAction === 'update' && candidate.userEnabled) return 'update + user scope disable'
+  if (candidate.libraryAction === 'update') return 'update'
+  return 'user scope disable'
+}
+
+function pluginActionLabel(action: NonNullable<NativeResourceOrganizeResult['plugins'][number]['action']>): string {
+  if (action === 'updateAndDisable') return 'update + user scope disable'
+  if (action === 'userScopeDisable') return 'user scope disable'
+  return action
 }
 
 function executionStatus(stageStatus: OrganizeStageStatus, completed: boolean, skipped: boolean): ExecutionRowStatus {

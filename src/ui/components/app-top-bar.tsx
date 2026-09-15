@@ -12,7 +12,7 @@ export function AppTopBar({ children }: AppTopBarProps) {
   return (
     <header className="app-top-bar">
       <div aria-label={t('app.brandLabel')} className="app-top-bar-brand">
-        <img alt={t('app.brandAlt')} src="/asset/logo.png" />
+        <img alt={t('app.brandAlt')} src="/asset/white-bg.svg" />
       </div>
       <div className="app-top-bar-capsule">{children}</div>
     </header>

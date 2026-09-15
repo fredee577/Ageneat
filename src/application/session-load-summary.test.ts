@@ -6,14 +6,14 @@ describe('session load summary', () => {
   it('全部整理主文件与规则时，以扫描到的 Instruction 总 tokens 作为新提示词对比基线', () => {
     const summaries = createSessionLoadSummaries(report(), {
       instructionResult: { modules: [
-        { moduleFileName: 'claude-cli-main-CLAUDE.md', originalPath: '.claude/CLAUDE.md', resourceId: 'instruction/claude-cli-main-claude', sourceType: 'main' },
-        { moduleFileName: 'claude-cli-rule-style.md', originalPath: '.claude/rules/style.md', resourceId: 'instruction/claude-cli-rule-style', sourceType: 'rule' },
+        { moduleFileName: 'claude-cli-main-CLAUDE.md', originalPath: '.claude/CLAUDE.md', resourceId: 'instruction/claude-cli-main-claude', sourceAction: 'remove', sourceType: 'main' },
+        { moduleFileName: 'claude-cli-rule-style.md', originalPath: '.claude/rules/style.md', resourceId: 'instruction/claude-cli-rule-style', sourceAction: 'remove', sourceType: 'rule' },
       ] },
       preparedInstructions: { candidates: [
         candidate('.claude/CLAUDE.md', 'main'),
         candidate('.claude/rules/style.md', 'rule'),
         candidate('.claude/additional.md', 'included'),
-      ], conflicts: [] },
+      ] },
       preparedSkills: null,
       resourceResult: null,
       skillResult: null,
@@ -27,9 +27,9 @@ describe('session load summary', () => {
       instructionResult: null,
       preparedInstructions: null,
       preparedSkills: { candidates: [
-        { agentId: 'claudeCli', checksum: 'sha256:a', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'native', originalPath: '.claude/skills/moved', removeSource: true, resolvedEntityPath: '.claude/skills/moved', resourceId: 'skill/moved', skillName: 'moved', sourceMode: 'move' },
-        { agentId: 'agentsSharedSkills', checksum: 'sha256:b', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'shared', originalPath: '.agents/skills/shared', removeSource: true, resolvedEntityPath: '.agents/skills/shared', resourceId: 'skill/shared', skillName: 'shared', sourceMode: 'move' },
-        { agentId: 'claudeCli', checksum: 'sha256:c', description: '', entityScope: 'externalTarget', expectedEntryType: 'symlink', importOrigin: 'native', originalPath: '.claude/skills/link', removeSource: false, resolvedEntityPath: '.other/skill', resourceId: 'skill/link', skillName: 'link', sourceMode: 'copy' },
+        { agentId: 'claudeCli', checksum: 'sha256:a', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/moved', removeSource: true, resolvedEntityPath: '.claude/skills/moved', resourceId: 'skill/moved', skillName: 'moved', sourceMode: 'move' },
+        { agentId: 'agentsSharedSkills', checksum: 'sha256:b', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'shared', libraryStatus: 'new', originalPath: '.agents/skills/shared', removeSource: true, resolvedEntityPath: '.agents/skills/shared', resourceId: 'skill/shared', skillName: 'shared', sourceMode: 'move' },
+        { agentId: 'claudeCli', checksum: 'sha256:c', description: '', entityScope: 'externalTarget', expectedEntryType: 'symlink', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/link', removeSource: false, resolvedEntityPath: '.other/skill', resourceId: 'skill/link', skillName: 'link', sourceMode: 'copy' },
       ], conflicts: [] },
       skillResult: { skills: [
         { agentId: 'claudeCli', libraryPath: 'skills/moved', originalPath: '.claude/skills/moved', resourceId: 'skill/moved', sourceMode: 'move' },
@@ -38,10 +38,10 @@ describe('session load summary', () => {
       ] },
       resourceResult: {
         apiKeys: [],
-        mcps: [{ agentId: 'claudeCli', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
+        mcps: [{ action: 'userScopeDisable', agentId: 'claudeCli', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
         plugins: [
-          { agentId: 'claudeCli', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },
-          { agentId: 'claudeCli', name: 'already-disabled', resourceId: 'plugin/already-disabled', userState: 'disabled' },
+          { action: 'userScopeDisable', agentId: 'claudeCli', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },
+          { action: 'update', agentId: 'claudeCli', name: 'already-disabled', resourceId: 'plugin/already-disabled', userState: 'disabled' },
         ],
       },
     })

@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { findInstalledAgents, type DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
 import { scanUserResourceStage } from '../application/resource-scan'
+import { enrichScanLibraryStatus, enrichSharedSkillLibraryStatus } from '../application/scan-library-status'
 import { scanSharedSkills } from '../application/shared-skill-scan'
 import { createOrganizeBackup } from '../application/create-user-backup'
 import { organizeInstructions, prepareInstructions } from '../application/organize-instructions'
@@ -301,7 +302,14 @@ export function AppShell() {
         await waitFor(500)
       }
       if (scanRunId.current !== currentScanRunId) return
-      setScanState({ kind: 'ready', report: report ?? emptyScanReport(true), sharedSkillReport })
+      const completedReport = report
+        ? await enrichScanLibraryStatus(report, adapterRegistry, nativeGateway)
+        : emptyScanReport(true)
+      const completedSharedSkillReport = sharedSkillReport?.agentsRootAvailable
+        ? await enrichSharedSkillLibraryStatus(sharedSkillReport, resourceSourceRegistry, nativeGateway)
+        : sharedSkillReport
+      if (scanRunId.current !== currentScanRunId) return
+      setScanState({ kind: 'ready', report: completedReport, sharedSkillReport: completedSharedSkillReport })
     } catch {
       if (scanRunId.current !== currentScanRunId) return
       setScanState({ kind: 'idle' })
@@ -436,10 +444,10 @@ export function AppShell() {
               ? () => prepareInstructions(scanState.report, adapterRegistry, nativeGateway)
               : undefined}
             onOrganizeInstructions={organizeSelection.includes('instruction')
-              ? async (backup, prepared, decisions) => {
-                  const stage = await beginOrganizeStage(backup.backupId)
-                  return stage.ok
-                    ? organizeInstructions(scanState.report, backup, prepared, decisions, adapterRegistry, nativeGateway)
+              ? async (backup, prepared) => {
+                const stage = await beginOrganizeStage(backup.backupId)
+                return stage.ok
+                    ? organizeInstructions(scanState.report, backup, prepared, adapterRegistry, nativeGateway)
                     : { ok: false as const, error: stage.error }
                 }
               : undefined}
@@ -466,6 +474,7 @@ export function AppShell() {
                 }
               : undefined}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
+            onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
             onOrganizationComplete={async (execution) => {
               const stage = await setInitializationStage('newInstruction')
               if (!stage.ok) {

@@ -329,7 +329,7 @@ function DetailHeader({ kind }: { kind: ScanResourceKind }) {
     : kind === 'mcp'
       ? ['name', 'description', 'transport', 'path']
       : kind === 'plugin'
-        ? ['name', 'description', 'components', 'path']
+        ? ['name', 'description', 'components', 'userStatus', 'path']
         : ['apiKey', 'baseUrl', 'path']
 
   return <div className="scan-detail-row scan-detail-header">{keys.map((key) => <span key={key}>{t(`scanReport.columns.${key}`)}</span>)}</div>
@@ -344,7 +344,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'skill') {
     return (
       <div className="scan-detail-row">
-        <span>{resource.name}</span>
+        <ResourceName resource={resource} />
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: resource.preloadTokens })}</span>
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
         <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatFileSize(resource.extraFileBytes) })}</span>
@@ -367,7 +367,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'mcp') {
     return (
       <div className="scan-detail-row">
-        <span>{resource.name}</span>
+        <ResourceName resource={resource} />
         <span>{resource.description ?? '—'}</span>
         <span>{resource.transport}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
@@ -378,7 +378,8 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'apiKey') {
     return (
       <div className="scan-detail-row">
-        <ApiKeyValue value={resource.apiKey} />
+        <NewResourceTag resource={resource} />
+        <span className="scan-resource-name"><ApiKeyValue value={resource.apiKey} /></span>
         <span>{resource.baseUrl ?? '—'}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
@@ -387,12 +388,24 @@ function DetailRow({ onRevealLocalFile, resource }: {
 
   return (
     <div className="scan-detail-row">
-      <span>{resource.name}</span>
+      <ResourceName resource={resource} />
       <span>{resource.description ?? '—'}</span>
       <PluginComponents resource={resource} />
+      <span>{resource.enabled ? t('scanReport.userStatus.enabled') : t('scanReport.userStatus.disabled')}</span>
       <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
     </div>
   )
+}
+
+function ResourceName({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' | 'apiKey' }> }) {
+  return <><NewResourceTag resource={resource} /><span className="scan-resource-name">{resource.name}</span></>
+}
+
+function NewResourceTag({ resource }: { resource: ScanResource }) {
+  const { t } = useTranslation()
+  return resource.kind !== 'instruction' && resource.libraryStatus === 'new'
+    ? <small className="scan-resource-new">{t('scanReport.new')}</small>
+    : null
 }
 
 function PluginComponents({ resource }: { resource: Extract<ScanResource, { kind: 'plugin' }> }) {

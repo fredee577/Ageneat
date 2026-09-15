@@ -470,12 +470,18 @@
 .skill-detail-guide strong { color: var(--foreground); font-weight: 300; }
 .scan-detail-dialog h2 { border-bottom: 1px solid var(--foreground); font-size: 25px; font-weight: 400; margin: 12px 0 0; padding-bottom: 8px; }
 .scan-detail-table { min-width: 760px; }
-.scan-detail-row { border-bottom: 1px solid var(--border-soft); display: grid; gap: 16px; min-height: 38px; padding: 9px 8px; }
+.scan-detail-row { align-items: center; border-bottom: 1px solid var(--border-soft); display: grid; gap: 16px; min-height: 38px; padding: 9px 8px; position: relative; }
 .scan-detail-row span { font-size: 13px; font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.scan-resource-name { display: block; position: relative; }
+/* NEW 固定在首列外侧，不参与名称列宽计算。 / NEW sits outside the first column without consuming name width. */
+.scan-resource-new { color: #FF0000; font-size: 7px; font-weight: 600; left: -18px; letter-spacing: .04em; position: absolute; top: 48%; transform: translateY(-50%); }
 .plugin-component-list { align-content: center; align-self: center; display: grid; gap: 2px; }
-.local-file-actions { align-items: center; display: flex; gap: 5px; }
+.local-file-actions { align-items: center; display: flex; gap: 5px; overflow: visible; position: relative; width: 100%; }
 .local-file-path, .local-file-action-button { min-width: 0; }
-.local-file-path { overflow: hidden; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-overflow: ellipsis; white-space: nowrap; }
+/* 路径始终从开头显示，仅在末尾省略。 / Paths always retain their beginning and ellipsize only at the end. */
+.local-file-path { flex: 1 1 0; justify-content: flex-start; overflow: hidden; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-overflow: clip; white-space: nowrap; }
+.local-file-actions.is-truncated .local-file-path { padding-right: 18px; }
+.local-file-ellipsis { background: var(--background); color: inherit; font-size: inherit; line-height: inherit; pointer-events: none; position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
 .local-file-path:hover { text-decoration-color: currentcolor; }
 .local-file-action-button { color: var(--foreground); flex: 0 0 auto; height: 20px; width: 20px; }
 .local-file-action-button img { height: 14px; transition: opacity 140ms ease; width: 14px; }
@@ -486,8 +492,8 @@
 .scan-detail-table[data-kind="skill"] .scan-detail-row { grid-template-columns: 1.05fr .95fr .95fr 1fr 1.35fr; }
 .scan-detail-table[data-kind="instruction"] .scan-detail-row { grid-template-columns: 1fr .7fr 1fr 1.35fr; }
 .scan-detail-table[data-kind="mcp"] .scan-detail-row { grid-template-columns: .8fr 1.4fr .8fr 1.35fr; }
-.scan-detail-table[data-kind="plugin"] .scan-detail-row { grid-template-columns: .8fr 1.8fr 1fr 1.35fr; }
+.scan-detail-table[data-kind="plugin"] .scan-detail-row { grid-template-columns: .8fr 1.55fr 1fr .8fr 1.25fr; }
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:first-child { align-self: center; }
-.scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:nth-child(2) { -webkit-box-orient: vertical; -webkit-line-clamp: 5; align-self: start; display: -webkit-box; line-height: 1.45; overflow: hidden; }
+.scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:nth-child(2) { -webkit-box-orient: vertical; -webkit-line-clamp: 5; display: -webkit-box; line-height: 1.45; overflow: hidden; }
 .scan-detail-table[data-kind="apiKey"] .scan-detail-row { grid-template-columns: 1.4fr 1.35fr 1fr; }
 .scan-resource-path { color: var(--foreground-muted); }

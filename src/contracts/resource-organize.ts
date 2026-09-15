@@ -1,6 +1,6 @@
 import type { AgentId } from '../domain/agent'
 
-export type ResourceConflictResolution = 'skip' | 'replace' | 'new'
+export type ResourceConflictResolution = 'remove' | 'replace' | 'new'
 
 export interface NativeMcpOrganizeCandidate {
   agentId: AgentId
@@ -31,22 +31,33 @@ export interface NativePrepareResourceOrganizeRequest {
 
 export interface PreparedMcpCandidate extends NativeMcpOrganizeCandidate {
   checksum: string
+  libraryStatus: 'new' | 'existing'
   resourceId: string
   transport: 'stdio' | 'streamableHttp' | 'unknown'
 }
 
 export interface PreparedPluginCandidate extends NativePluginOrganizeCandidate {
   checksum: string
+  /** Registry comparison decides automatic registration/update; Plugin changes never enter Conflict Check. / Registry comparison drives automatic registration/update; Plugin changes never enter Conflict Check. */
+  libraryAction: 'register' | 'upToDate' | 'update'
+  libraryStatus: 'new' | 'existing'
   resourceId: string
+  userEnabled: boolean
 }
 
 export interface PreparedApiKeyCandidate extends NativeApiKeyOrganizeCandidate {
+  libraryStatus: 'new' | 'existing'
   maskedValue: string
 }
 
 export interface NativeResourceConflict {
   candidateKey: string
   existingChecksum: string | null
+  existingName: string
+  existingPath: string
+  existingRevealPath: string
+  existingSource: string
+  candidateRevealPath: string
   kind: 'mcp' | 'plugin'
   name: string
 }
@@ -71,6 +82,7 @@ export interface NativeResourceOrganizeRequest extends NativePrepareResourceOrga
 }
 
 export interface OrganizedMcp {
+  action: 'remove' | 'userScopeDisable'
   agentId: AgentId
   name: string
   resourceId: string
@@ -78,6 +90,7 @@ export interface OrganizedMcp {
 }
 
 export interface OrganizedPlugin {
+  action: 'update' | 'userScopeDisable' | 'updateAndDisable'
   agentId: AgentId
   name: string
   resourceId: string

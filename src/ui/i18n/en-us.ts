@@ -106,7 +106,9 @@ export const enUs = {
     preparing: 'preparing',
     scanning: 'scanning',
     done: 'done',
+    new: 'NEW',
     userScope: 'User scope',
+    userStatus: { enabled: 'Enabled', disabled: 'Disabled' },
     detailTitle: '{{kind}} details',
     close: 'Close details',
     revealApiKey: 'Show API key',
@@ -141,6 +143,7 @@ export const enUs = {
       apiKey: 'API key',
       baseUrl: 'base URL',
       path: 'path',
+      userStatus: 'user status',
     },
   },
   backup: {

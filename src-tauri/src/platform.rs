@@ -20,8 +20,7 @@ use crate::models::initialization::{
     InitializationStage, NativeInitializationStatus, NativeSetInitializationStatusRequest,
 };
 use crate::models::instruction_organize::{
-    InstructionConflictDecision, InstructionConflictResolution, InstructionOrganizeSource,
-    InstructionSourceType, NativeInstructionConflict, NativeInstructionOrganizeRequest,
+    InstructionOrganizeSource, InstructionSourceType, NativeInstructionOrganizeRequest,
     NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeRequest,
     NativePrepareInstructionOrganizeResult, OrganizedInstructionModule,
     PreparedInstructionCandidate,
@@ -799,13 +798,7 @@ struct PreparedInstruction {
     source_type: InstructionSourceType,
 }
 
-enum InstructionTargetState {
-    Absent,
-    Same,
-    Conflict(Option<String>),
-}
-
-/// 整理前只读取源文件和 Library 元数据，先让用户决定冲突处理方式。 / Before backup, only read sources and Library metadata so the user can decide conflicts.
+/// 整理前只读取并规范化原生 Instruction；迁移不提供版本冲突决策。 / Before backup, only read and normalize native Instructions; migration has no version-conflict decisions.
 pub fn prepare_instructions(
     request: &NativePrepareInstructionOrganizeRequest,
 ) -> Result<NativePrepareInstructionOrganizeResult, AppError> {
@@ -822,7 +815,7 @@ fn prepare_instructions_at_home(
         return Err(AppError::invalid_request());
     }
     validate_instruction_sources(&request.sources)?;
-    let prepared = request
+    let mut prepared = request
         .sources
         .iter()
         .map(|source| {
@@ -830,27 +823,10 @@ fn prepare_instructions_at_home(
                 .map(|body| prepare_instruction_module(source, body))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let registry = read_registry(&user_home.join(".ageneat/library/registry.json"))?;
-    let migrated_directory = user_home.join(".ageneat/library/instructions/user/migrated");
-    let conflicts = prepared
-        .iter()
-        .filter_map(|module| {
-            match instruction_target_state(&registry, &migrated_directory, module) {
-                Ok(InstructionTargetState::Conflict(existing_checksum)) => {
-                    Some(Ok(NativeInstructionConflict {
-                        candidate: instruction_candidate(module),
-                        existing_checksum,
-                    }))
-                }
-                Ok(_) => None,
-                Err(error) => Some(Err(error)),
-            }
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    disambiguate_instruction_module_names(&mut prepared)?;
 
     Ok(NativePrepareInstructionOrganizeResult {
         candidates: prepared.iter().map(instruction_candidate).collect(),
-        conflicts,
     })
 }
 
@@ -861,7 +837,7 @@ fn organize_instructions_at_home(
     if request.agent_id != "claudeCli" || !is_safe_backup_id(&request.backup_id) {
         return Err(AppError::invalid_request());
     }
-    if request.sources.is_empty() && request.candidates.is_empty() && request.decisions.is_empty() {
+    if request.sources.is_empty() && request.candidates.is_empty() {
         return Ok(NativeInstructionOrganizeResult {
             modules: Vec::new(),
         });
@@ -894,6 +870,7 @@ fn organize_instructions_at_home(
         };
         prepared.push(prepare_instruction_module(source, body));
     }
+    disambiguate_instruction_module_names(&mut prepared)?;
     if !instruction_candidates_match(&prepared, &request.candidates) {
         return Err(AppError::precondition_failed());
     }
@@ -905,69 +882,27 @@ fn organize_instructions_at_home(
     fs::create_dir_all(&migrated_directory).map_err(|error| {
         AppError::filesystem(FilesystemOperation::Write, &migrated_directory, &error)
     })?;
-    let decision_by_path = instruction_decisions_by_path(&request.decisions, &prepared)?;
-    let mut modules_to_write = Vec::<(PreparedInstruction, bool)>::new();
+    let mut modules_to_write = Vec::<PreparedInstruction>::new();
     let mut organized = Vec::new();
+    let mut removed_source_paths = BTreeSet::new();
     for module in &prepared {
-        let target_state = instruction_target_state(&registry, &migrated_directory, module)?;
-        let decision = decision_by_path.get(module.original_path.as_str()).copied();
-        let selected = match target_state {
-            InstructionTargetState::Absent => {
-                if decision.is_some() {
-                    return Err(AppError::invalid_request());
-                }
-                modules_to_write.push((module.clone(), false));
-                Some(module.clone())
-            }
-            InstructionTargetState::Same => {
-                if decision.is_some() {
-                    return Err(AppError::invalid_request());
-                }
-                Some(module.clone())
-            }
-            InstructionTargetState::Conflict(_) => match decision.map(|value| value.resolution) {
-                Some(InstructionConflictResolution::Skip) => None,
-                Some(InstructionConflictResolution::Replace) => {
-                    modules_to_write.push((module.clone(), true));
-                    Some(module.clone())
-                }
-                Some(InstructionConflictResolution::New) => {
-                    let name = decision
-                        .and_then(|value| value.new_module_name.as_deref())
-                        .ok_or_else(AppError::invalid_request)?;
-                    let new_module = instruction_module_with_name(module, name)?;
-                    if !matches!(
-                        instruction_target_state(&registry, &migrated_directory, &new_module)?,
-                        InstructionTargetState::Absent
-                    ) {
-                        return Err(AppError::precondition_failed());
-                    }
-                    modules_to_write.push((new_module.clone(), false));
-                    Some(new_module)
-                }
-                None => return Err(AppError::precondition_failed()),
-            },
-        };
-        if let Some(module) = selected {
-            organized.push(module);
+        if instruction_module_exists(&registry, &migrated_directory, module) {
+            // 已有 migrate module 保留首次版本；本次选中的原生文件只在备份后移除。 / Keep the first migrated module; remove this selected native file only after backup.
+            removed_source_paths.insert(module.original_path.clone());
+        } else {
+            modules_to_write.push(module.clone());
         }
+        organized.push(module.clone());
     }
 
-    for (module, replace) in &modules_to_write {
+    for module in &modules_to_write {
         let module_path = migrated_directory.join(&module.module_file_name);
-        if *replace {
-            replace_file_atomically(&module_path, instruction_module_contents(module).as_bytes())?;
-        } else {
-            write_file_if_absent(&module_path, instruction_module_contents(module).as_bytes())?;
-        }
+        write_file_if_absent(&module_path, instruction_module_contents(module).as_bytes())?;
     }
     if !modules_to_write.is_empty() {
         update_instruction_registry(
             &mut registry,
-            &modules_to_write
-                .iter()
-                .map(|(module, _)| module.clone())
-                .collect::<Vec<_>>(),
+            &modules_to_write.iter().cloned().collect::<Vec<_>>(),
         )?;
         replace_file_atomically(
             &registry_path,
@@ -976,16 +911,19 @@ fn organize_instructions_at_home(
     }
 
     for source in &request.sources {
-        if !organized
+        let is_organized = organized
             .iter()
-            .any(|module| module.original_path == source.original_path)
-        {
+            .any(|module| module.original_path == source.original_path);
+        let is_removed = removed_source_paths.contains(&source.original_path);
+        if !is_organized && !is_removed {
             continue;
         }
-        if matches!(
-            source.source_type,
-            InstructionSourceType::Main | InstructionSourceType::Rule
-        ) {
+        if is_removed
+            || matches!(
+                source.source_type,
+                InstructionSourceType::Main | InstructionSourceType::Rule
+            )
+        {
             // 写入 Library 期间用户可能改动了原文件；再次校验后才允许删除。
             read_backed_up_instruction(user_home, &backup_root, &manifest, source)?;
             remove_instruction_file(&user_home.join(&source.original_path))?;
@@ -996,6 +934,15 @@ fn organize_instructions_at_home(
         modules: organized
             .into_iter()
             .map(|module| OrganizedInstructionModule {
+                source_action: if removed_source_paths.contains(&module.original_path)
+                    || matches!(
+                        module.source_type,
+                        InstructionSourceType::Main | InstructionSourceType::Rule
+                    ) {
+                    "remove".to_owned()
+                } else {
+                    "copy".to_owned()
+                },
                 module_file_name: module.module_file_name,
                 original_path: module.original_path,
                 resource_id: module.resource_id,
@@ -1066,26 +1013,6 @@ fn instruction_candidates_match(
         })
 }
 
-fn instruction_decisions_by_path<'a>(
-    decisions: &'a [InstructionConflictDecision],
-    modules: &[PreparedInstruction],
-) -> Result<BTreeMap<&'a str, &'a InstructionConflictDecision>, AppError> {
-    let by_path = decisions
-        .iter()
-        .map(|decision| (decision.original_path.as_str(), decision))
-        .collect::<BTreeMap<_, _>>();
-    if by_path.len() != decisions.len()
-        || decisions.iter().any(|decision| {
-            !modules
-                .iter()
-                .any(|module| module.original_path == decision.original_path)
-        })
-    {
-        return Err(AppError::invalid_request());
-    }
-    Ok(by_path)
-}
-
 fn read_backup_manifest(backup_root: &Path, backup_id: &str) -> Result<BackupManifest, AppError> {
     let manifest: BackupManifest = serde_json::from_slice(
         &fs::read(backup_root.join("manifest.json"))
@@ -1144,6 +1071,54 @@ fn prepare_instruction_module(
     source: &InstructionOrganizeSource,
     body: String,
 ) -> PreparedInstruction {
+    // Library 名称保留来源、类型与原文件名，便于用户直接识别模块。 / Library names retain source, type, and original filename for direct recognition.
+    let module_name = instruction_module_file_name(source, false);
+
+    PreparedInstruction {
+        source_checksum: sha256(body.as_bytes()),
+        body,
+        resource_id: instruction_resource_id(&module_name),
+        module_file_name: module_name,
+        original_path: source.original_path.clone(),
+        source_type: source.source_type,
+    }
+}
+
+fn disambiguate_instruction_module_names(
+    modules: &mut [PreparedInstruction],
+) -> Result<(), AppError> {
+    let mut name_counts = BTreeMap::<String, usize>::new();
+    for module in modules.iter() {
+        *name_counts
+            .entry(module.module_file_name.clone())
+            .or_default() += 1;
+    }
+    for module in modules.iter_mut() {
+        if name_counts[&module.module_file_name] < 2 {
+            continue;
+        }
+        let source = InstructionOrganizeSource {
+            original_path: module.original_path.clone(),
+            source_type: module.source_type,
+        };
+        let module_file_name = instruction_module_file_name(&source, true);
+        module.resource_id = instruction_resource_id(&module_file_name);
+        module.module_file_name = module_file_name;
+    }
+    let mut names = BTreeSet::new();
+    if modules
+        .iter()
+        .any(|module| !names.insert(module.module_file_name.as_str()))
+    {
+        return Err(AppError::invalid_request());
+    }
+    Ok(())
+}
+
+fn instruction_module_file_name(
+    source: &InstructionOrganizeSource,
+    include_parent: bool,
+) -> String {
     let source_name = match source.source_type {
         InstructionSourceType::Main => "main",
         InstructionSourceType::Rule => "rule",
@@ -1153,44 +1128,40 @@ fn prepare_instruction_module(
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("instruction.md");
-    // Library 名称保留来源、类型与原文件名，便于用户直接识别模块。 / Library names retain source, type, and original filename for direct recognition.
-    let module_name = format!("claude-cli-{source_name}-{original_file_name}");
-    let resource_name = module_name
-        .strip_suffix(".md")
-        .unwrap_or(&module_name)
-        .to_owned();
-
-    PreparedInstruction {
-        source_checksum: sha256(body.as_bytes()),
-        body,
-        module_file_name: module_name,
-        original_path: source.original_path.clone(),
-        resource_id: format!("instruction/{resource_name}"),
-        source_type: source.source_type,
+    let parent = include_parent
+        .then(|| instruction_parent_qualifier(source))
+        .filter(|parent| !parent.is_empty());
+    match parent {
+        Some(parent) => format!("claude-cli-{source_name}-{parent}-{original_file_name}"),
+        None => format!("claude-cli-{source_name}-{original_file_name}"),
     }
 }
 
-fn instruction_module_with_name(
-    source: &PreparedInstruction,
-    module_name: &str,
-) -> Result<PreparedInstruction, AppError> {
-    if !is_safe_instruction_module_name(module_name) {
-        return Err(AppError::invalid_request());
+fn instruction_parent_qualifier(source: &InstructionOrganizeSource) -> String {
+    let relative_path = match source.source_type {
+        InstructionSourceType::Rule => source.original_path.strip_prefix(".claude/rules/"),
+        InstructionSourceType::Main | InstructionSourceType::Included => {
+            source.original_path.strip_prefix(".claude/")
+        }
     }
-    let mut module = source.clone();
-    module.module_file_name = format!("{module_name}.md");
-    module.resource_id = format!("instruction/{module_name}");
-    Ok(module)
+    .unwrap_or(&source.original_path);
+    Path::new(relative_path)
+        .parent()
+        .into_iter()
+        .flat_map(Path::components)
+        .filter_map(|component| component.as_os_str().to_str())
+        .filter(|component| !component.is_empty() && *component != ".")
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
-fn is_safe_instruction_module_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 128
-        && name.bytes().all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, b'-' | b'_' | b'.')
-        })
-        && !name.starts_with('.')
-        && !name.ends_with('.')
+fn instruction_resource_id(module_file_name: &str) -> String {
+    format!(
+        "instruction/{}",
+        module_file_name
+            .strip_suffix(".md")
+            .unwrap_or(module_file_name)
+    )
 }
 
 fn instruction_module_contents(module: &PreparedInstruction) -> String {
@@ -1220,58 +1191,25 @@ fn read_registry(registry_path: &Path) -> Result<serde_json::Value, AppError> {
     Ok(registry)
 }
 
-fn instruction_target_state(
+fn read_registry_or_empty(registry_path: &Path) -> Result<serde_json::Value, AppError> {
+    if !registry_path.exists() {
+        return Ok(serde_json::json!({ "entries": {} }));
+    }
+    read_registry(registry_path)
+}
+
+fn instruction_module_exists(
     registry: &serde_json::Value,
     migrated_directory: &Path,
     module: &PreparedInstruction,
-) -> Result<InstructionTargetState, AppError> {
+) -> bool {
     let entries = registry
         .get("entries")
         .and_then(serde_json::Value::as_object)
-        .ok_or_else(AppError::precondition_failed)?;
-    let registry_has_entry = entries.contains_key(&module.resource_id);
+        .map(|entries| entries.contains_key(&module.resource_id))
+        .unwrap_or(false);
     let module_path = migrated_directory.join(&module.module_file_name);
-    if !registry_has_entry && !module_path.exists() {
-        return Ok(InstructionTargetState::Absent);
-    }
-    if !registry_has_entry || !module_path.is_file() {
-        return Ok(InstructionTargetState::Conflict(None));
-    }
-    let expected_registry_path = format!("instructions/user/migrated/{}", module.module_file_name);
-    if entries
-        .get(&module.resource_id)
-        .and_then(|entry| entry.get("path"))
-        .and_then(serde_json::Value::as_str)
-        != Some(expected_registry_path.as_str())
-    {
-        return Ok(InstructionTargetState::Conflict(None));
-    }
-    let existing_checksum = read_instruction_source_checksum(&module_path)?;
-    if existing_checksum.as_deref() == Some(module.source_checksum.as_str()) {
-        Ok(InstructionTargetState::Same)
-    } else {
-        Ok(InstructionTargetState::Conflict(existing_checksum))
-    }
-}
-
-fn read_instruction_source_checksum(path: &Path) -> Result<Option<String>, AppError> {
-    let contents = fs::read_to_string(path).map_err(|_| AppError::precondition_failed())?;
-    let mut delimiters = 0;
-    for line in contents.lines() {
-        if line == "---" {
-            delimiters += 1;
-            if delimiters == 2 {
-                break;
-            }
-            continue;
-        }
-        if delimiters == 1 {
-            if let Some(checksum) = line.strip_prefix("sourceChecksum:") {
-                return Ok(Some(checksum.trim().to_owned()));
-            }
-        }
-    }
-    Ok(None)
+    entries || module_path.exists()
 }
 
 fn update_instruction_registry(
@@ -1382,32 +1320,72 @@ fn prepare_skills_at_home(
         };
     }
 
-    let registry = read_registry(&user_home.join(".ageneat/library/registry.json"))?;
+    let registry = read_registry_or_empty(&user_home.join(".ageneat/library/registry.json"))?;
+    for candidate in &mut candidates {
+        candidate.library_status =
+            if library_skill_checksum(user_home, &registry, &candidate.resource_id)?.is_some() {
+                "existing".to_owned()
+            } else {
+                "new".to_owned()
+            };
+    }
     let mut conflicts = Vec::new();
     let mut first_by_resource = BTreeMap::<String, PreparedSkillCandidate>::new();
     for candidate in &candidates {
+        if let Some(existing_checksum) =
+            library_skill_checksum(user_home, &registry, &candidate.resource_id)?
+        {
+            if existing_checksum != candidate.checksum {
+                // 同名组存在 Library 差异时，每个候选都直接与 Library 对标。 / When a same-name group differs from Library, every candidate compares directly with Library.
+                conflicts.push(NativeSkillConflict {
+                    candidate: candidate.clone(),
+                    existing_name: candidate.skill_name.clone(),
+                    existing_path: library_resource_path(&registry, &candidate.resource_id)
+                        .map(|path| format!(".ageneat/library/{path}"))
+                        .unwrap_or_else(|| {
+                            format!(".ageneat/library/skills/{}", candidate.skill_name)
+                        }),
+                    existing_reveal_path: user_home
+                        .join(".ageneat/library")
+                        .join(
+                            library_resource_path(&registry, &candidate.resource_id)
+                                .unwrap_or_else(|| format!("skills/{}", candidate.skill_name)),
+                        )
+                        .to_string_lossy()
+                        .into_owned(),
+                    existing_checksum,
+                    existing_resource_id: candidate.resource_id.clone(),
+                    existing_source: "Ageneat library".to_owned(),
+                    candidate_reveal_path: user_home
+                        .join(&candidate.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
+                });
+                continue;
+            }
+        }
         if let Some(first) = first_by_resource.get(&candidate.resource_id) {
             if first.checksum != candidate.checksum {
                 conflicts.push(NativeSkillConflict {
                     candidate: candidate.clone(),
+                    existing_name: first.skill_name.clone(),
+                    existing_path: first.original_path.clone(),
+                    existing_reveal_path: user_home
+                        .join(&first.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
                     existing_checksum: first.checksum.clone(),
                     existing_resource_id: first.resource_id.clone(),
+                    existing_source: conflict_source_name(&first.agent_id),
+                    candidate_reveal_path: user_home
+                        .join(&candidate.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
                 });
             }
             continue;
         }
         first_by_resource.insert(candidate.resource_id.clone(), candidate.clone());
-        if let Some(existing_checksum) =
-            library_skill_checksum(user_home, &registry, &candidate.resource_id)?
-        {
-            if existing_checksum != candidate.checksum {
-                conflicts.push(NativeSkillConflict {
-                    candidate: candidate.clone(),
-                    existing_checksum,
-                    existing_resource_id: candidate.resource_id.clone(),
-                });
-            }
-        }
     }
     Ok(NativePrepareSkillOrganizeResult {
         candidates,
@@ -1484,6 +1462,7 @@ fn prepare_skill_candidate(
         description,
         entity_scope: "source".to_owned(),
         import_origin: import_origin.to_owned(),
+        library_status: "new".to_owned(),
         resolved_entity_path: path_to_manifest_string(relative_entity),
         resource_id: format!("skill/{skill_name}"),
         skill_name,
@@ -1571,6 +1550,27 @@ fn library_skill_checksum(
         return Err(AppError::precondition_failed());
     }
     Ok(Some(skill_package_checksum(&root)?))
+}
+
+fn library_resource_path(registry: &serde_json::Value, resource_id: &str) -> Option<String> {
+    registry
+        .get("entries")
+        .and_then(serde_json::Value::as_object)
+        .and_then(|entries| entries.get(resource_id))
+        .and_then(|entry| entry.get("path"))
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}
+
+fn conflict_source_name(agent_id: &str) -> String {
+    match agent_id {
+        "agentsSharedSkills" => "/.agents".to_owned(),
+        "claudeCli" => "claude-cli".to_owned(),
+        "codexCli" => "codex-cli".to_owned(),
+        "piAgent" => "pi".to_owned(),
+        "hermesAgent" => "hermes".to_owned(),
+        _ => agent_id.to_owned(),
+    }
 }
 
 fn skill_package_checksum(path: &Path) -> Result<String, AppError> {
@@ -1697,8 +1697,52 @@ fn organize_skills_at_home(
     let result = (|| {
         let mut imports = Vec::<(PreparedSkillCandidate, String, PathBuf)>::new();
         let mut organized = Vec::<OrganizedSkill>::new();
+        let mut removed_candidates = Vec::<PreparedSkillCandidate>::new();
+        let mut replaced_source_keys = BTreeSet::new();
         let mut staged_resource_checksums = BTreeMap::<String, String>::new();
         let mut execution_candidates = prepared.candidates.iter().collect::<Vec<_>>();
+        let same_batch_conflict_paths = prepared
+            .conflicts
+            .iter()
+            .filter(|conflict| conflict.existing_source != "Ageneat library")
+            .map(|conflict| conflict.candidate.original_path.as_str())
+            .collect::<BTreeSet<_>>();
+        let mut first_by_resource = BTreeMap::<String, &PreparedSkillCandidate>::new();
+        for candidate in &prepared.candidates {
+            if let Some(first) = first_by_resource.get(&candidate.resource_id) {
+                let decision = decision_by_path
+                    .get(candidate.original_path.as_str())
+                    .copied();
+                if first.checksum != candidate.checksum
+                    && same_batch_conflict_paths.contains(candidate.original_path.as_str())
+                    && matches!(
+                        decision.map(|value| value.resolution),
+                        Some(SkillConflictResolution::Replace)
+                    )
+                {
+                    replaced_source_keys
+                        .insert(format!("{}:{}", first.agent_id, first.original_path));
+                }
+                continue;
+            }
+            first_by_resource.insert(candidate.resource_id.clone(), candidate);
+        }
+        // 同批冲突的 replace 先排除 A，确保 B 是唯一入库实体。 / For same-batch replace, exclude A before importing so B is the sole Library entity.
+        for candidate in &prepared.candidates {
+            let decision = decision_by_path
+                .get(candidate.original_path.as_str())
+                .copied();
+            let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+            if candidate.remove_source
+                || replaced_source_keys.contains(&key)
+                || matches!(
+                    decision.map(|value| value.resolution),
+                    Some(SkillConflictResolution::Remove)
+                )
+            {
+                ensure_skill_backup_entry(user_home, &backup_root, &manifest, candidate)?;
+            }
+        }
         // 扫描实体优先入库，扫描外 Target 最后复制；所有来源删除均延后到 Library 提交后。 / Import scanned entities first and external targets last; defer every source removal until Library commit.
         execution_candidates.sort_by(|left, right| {
             skill_execution_rank(left)
@@ -1707,20 +1751,24 @@ fn organize_skills_at_home(
                 .then_with(|| left.original_path.cmp(&right.original_path))
         });
         for candidate in execution_candidates {
-            if candidate.remove_source {
-                ensure_skill_backup_entry(user_home, &backup_root, &manifest, candidate)?;
+            let candidate_key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+            if replaced_source_keys.contains(&candidate_key) {
+                continue;
             }
-            let existing_checksum =
-                library_skill_checksum(user_home, &registry, &candidate.resource_id)?;
             let decision = decision_by_path
                 .get(candidate.original_path.as_str())
                 .copied();
+            let existing_checksum =
+                library_skill_checksum(user_home, &registry, &candidate.resource_id)?;
             let (skill_name, mut import_required) = match existing_checksum {
                 Some(checksum) if checksum == candidate.checksum => {
                     (candidate.skill_name.clone(), false)
                 }
                 Some(_) => match decision.map(|value| value.resolution) {
-                    Some(SkillConflictResolution::Skip) => continue,
+                    Some(SkillConflictResolution::Remove) => {
+                        removed_candidates.push(candidate.clone());
+                        continue;
+                    }
                     Some(SkillConflictResolution::Replace) => (candidate.skill_name.clone(), true),
                     Some(SkillConflictResolution::New) => {
                         let name = decision
@@ -1812,6 +1860,21 @@ fn organize_skills_at_home(
                 if candidate.expected_entry_type == expected_entry_type
                     && candidate.remove_source
                     && organized_keys.contains(&key)
+                {
+                    remove_skill_source(user_home, candidate)?;
+                }
+            }
+        }
+        for expected_entry_type in [BackupEntryType::Symlink, BackupEntryType::Directory] {
+            for candidate in &removed_candidates {
+                if candidate.expected_entry_type == expected_entry_type {
+                    remove_skill_source(user_home, candidate)?;
+                }
+            }
+            for candidate in &prepared.candidates {
+                let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+                if candidate.expected_entry_type == expected_entry_type
+                    && replaced_source_keys.contains(&key)
                 {
                     remove_skill_source(user_home, candidate)?;
                 }
@@ -3136,7 +3199,8 @@ fn prepare_resources_at_home(
     request: &NativePrepareResourceOrganizeRequest,
 ) -> Result<NativePrepareResourceOrganizeResult, AppError> {
     let library_root = user_home.join(".ageneat/library");
-    let registry = read_registry(&library_root.join("registry.json"))?;
+    // 扫描预检可在首次初始化前运行，缺少注册表时全部视为新资源。 / Scan preflight may run before initialization; a missing registry means every resource is new.
+    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
     let mcps = request
         .mcps
         .iter()
@@ -3161,21 +3225,29 @@ fn prepare_resources_at_home(
                 conflicts.push(NativeResourceConflict {
                     candidate_key: mcp_candidate_key(&candidate.candidate),
                     existing_checksum: Some(checksum),
+                    existing_name: candidate.candidate.name.clone(),
+                    existing_path: library_resource_path(&registry, &candidate.resource_id)
+                        .map(|path| format!(".ageneat/library/{path}"))
+                        .unwrap_or_else(|| {
+                            format!(
+                                ".ageneat/library/{}",
+                                mcp_library_path(&candidate.resource_id)
+                            )
+                        }),
+                    existing_reveal_path: user_home
+                        .join(".ageneat/library")
+                        .join(
+                            library_resource_path(&registry, &candidate.resource_id)
+                                .unwrap_or_else(|| mcp_library_path(&candidate.resource_id)),
+                        )
+                        .to_string_lossy()
+                        .into_owned(),
+                    existing_source: "Ageneat library".to_owned(),
+                    candidate_reveal_path: user_home
+                        .join(&candidate.candidate.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
                     kind: "mcp".to_owned(),
-                    name: candidate.candidate.name.clone(),
-                });
-            }
-        }
-    }
-    for candidate in &plugins {
-        if let Some(checksum) =
-            existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?
-        {
-            if checksum != candidate.checksum {
-                conflicts.push(NativeResourceConflict {
-                    candidate_key: plugin_candidate_key(&candidate.candidate),
-                    existing_checksum: Some(checksum),
-                    kind: "plugin".to_owned(),
                     name: candidate.candidate.name.clone(),
                 });
             }
@@ -3240,6 +3312,21 @@ fn organize_resources_at_home(
 
     for candidate in &recomputed.mcps {
         let key = mcp_candidate_key(&candidate.candidate);
+        let decision = decisions.get(key.as_str());
+        if matches!(
+            decision.map(|value| value.resolution),
+            Some(ResourceConflictResolution::Remove)
+        ) {
+            mcp_names_to_disable.push(candidate.candidate.name.clone());
+            organized_mcps.push(OrganizedMcp {
+                action: "remove".to_owned(),
+                agent_id: candidate.candidate.agent_id.clone(),
+                name: candidate.candidate.name.clone(),
+                resource_id: candidate.resource_id.clone(),
+                user_state: "disabled".to_owned(),
+            });
+            continue;
+        }
         let resource_id = resolved_mcp_resource_id(candidate, decisions.get(key.as_str()))?;
         if should_write_resource(
             &library_root,
@@ -3258,29 +3345,24 @@ fn organize_resources_at_home(
                 serde_json::json!({ "transport": candidate.transport }),
             )?;
         }
-        if !matches!(
-            decisions.get(key.as_str()).map(|value| value.resolution),
-            Some(ResourceConflictResolution::Skip)
-        ) {
-            mcp_names_to_disable.push(candidate.candidate.name.clone());
-            organized_mcps.push(OrganizedMcp {
-                agent_id: candidate.candidate.agent_id.clone(),
-                name: candidate.candidate.name.clone(),
-                resource_id,
-                user_state: "disabled".to_owned(),
-            });
-        }
+        mcp_names_to_disable.push(candidate.candidate.name.clone());
+        organized_mcps.push(OrganizedMcp {
+            action: "userScopeDisable".to_owned(),
+            agent_id: candidate.candidate.agent_id.clone(),
+            name: candidate.candidate.name.clone(),
+            resource_id,
+            user_state: "disabled".to_owned(),
+        });
     }
     for candidate in &recomputed.plugins {
-        let key = plugin_candidate_key(&candidate.candidate);
-        let resource_id = resolved_plugin_resource_id(candidate, decisions.get(key.as_str()))?;
-        if should_write_resource(
-            &library_root,
-            &registry,
-            &resource_id,
-            &candidate.checksum,
-            decisions.get(key.as_str()),
-        )? {
+        // Plugin 定义变化自动以 Agent 最新版本更新，不进入用户冲突选择。 / Plugin definition changes automatically update from the latest Agent version without user conflict selection.
+        let resource_id = candidate.resource_id.clone();
+        let existing_checksum =
+            existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?;
+        let needs_update =
+            matches!(&existing_checksum, Some(checksum) if checksum != &candidate.checksum);
+        let needs_register = existing_checksum.is_none();
+        if needs_register || needs_update {
             write_plugin_resource(&library_root, &resource_id, candidate)?;
             update_resource_registry(
                 &mut registry,
@@ -3291,12 +3373,20 @@ fn organize_resources_at_home(
                 serde_json::json!({}),
             )?;
         }
-        if !matches!(
-            decisions.get(key.as_str()).map(|value| value.resolution),
-            Some(ResourceConflictResolution::Skip)
-        ) {
+        // 新 Plugin 即使原先为空禁用，也写入 false 以统一用户级禁用状态。 / New plugins write false even when absent so user-scope disabling has one canonical form.
+        if candidate.user_enabled || needs_register {
             plugin_ids_to_disable.push(candidate.candidate.identifier.clone());
+        }
+        if needs_register || needs_update || candidate.user_enabled {
+            let action = if needs_update && candidate.user_enabled {
+                "updateAndDisable"
+            } else if needs_update {
+                "update"
+            } else {
+                "userScopeDisable"
+            };
             organized_plugins.push(OrganizedPlugin {
+                action: action.to_owned(),
                 agent_id: candidate.candidate.agent_id.clone(),
                 name: candidate.candidate.name.clone(),
                 resource_id,
@@ -3339,10 +3429,20 @@ fn prepare_mcp_candidate(
         .ok_or_else(AppError::precondition_failed)?;
     let transport = mcp_transport(&definition)?;
     let checksum = json_checksum(&definition)?;
+    let library_root = user_home.join(".ageneat/library");
+    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
+    let resource_id = mcp_resource_id(&candidate.name, &transport);
+    let library_status =
+        if existing_resource_checksum(&library_root, &registry, &resource_id)?.is_some() {
+            "existing"
+        } else {
+            "new"
+        };
     Ok(PreparedMcpCandidate {
         candidate: candidate.clone(),
         checksum,
-        resource_id: mcp_resource_id(&candidate.name, &transport),
+        library_status: library_status.to_owned(),
+        resource_id,
         transport,
     })
 }
@@ -3369,10 +3469,34 @@ fn prepare_plugin_candidate(
     let checksum = json_checksum(
         &serde_json::json!({ "identifier": candidate.identifier, "manifest": manifest, "catalog": catalog }),
     )?;
+    let settings = read_json_object(&user_home.join(&candidate.settings_path))?;
+    let user_enabled = settings
+        .get("enabledPlugins")
+        .and_then(serde_json::Value::as_object)
+        .and_then(|enabled| enabled.get(&candidate.identifier))
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let library_root = user_home.join(".ageneat/library");
+    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
+    let resource_id = plugin_resource_id(&candidate.name);
+    let existing_checksum = existing_resource_checksum(&library_root, &registry, &resource_id)?;
+    let library_status = if existing_checksum.is_some() {
+        "existing"
+    } else {
+        "new"
+    };
+    let library_action = match existing_checksum {
+        None => "register",
+        Some(existing) if existing == checksum => "upToDate",
+        Some(_) => "update",
+    };
     Ok(PreparedPluginCandidate {
         candidate: candidate.clone(),
         checksum,
-        resource_id: plugin_resource_id(&candidate.name),
+        library_action: library_action.to_owned(),
+        library_status: library_status.to_owned(),
+        resource_id,
+        user_enabled,
     })
 }
 
@@ -3393,9 +3517,12 @@ fn prepare_api_key_candidate(
         .and_then(|env| env.get(&candidate.key_name))
         .and_then(serde_json::Value::as_str)
         .ok_or_else(AppError::precondition_failed)?;
+    let api_registry_path = user_home.join(".ageneat/secrets/api-registry.json");
+    let library_status = api_key_registered(&api_registry_path, value)?;
     Ok(PreparedApiKeyCandidate {
         candidate: candidate.clone(),
         masked_value: mask_api_key(value),
+        library_status,
     })
 }
 
@@ -3512,7 +3639,7 @@ fn should_write_resource(
             Some(ResourceConflictResolution::Replace) | Some(ResourceConflictResolution::New) => {
                 Ok(true)
             }
-            Some(ResourceConflictResolution::Skip) => Ok(false),
+            Some(ResourceConflictResolution::Remove) => Ok(false),
             None => Err(AppError::precondition_failed()),
         },
     }
@@ -3532,20 +3659,6 @@ fn resolved_mcp_resource_id(
                     &candidate.transport,
                 )
             })
-            .ok_or_else(AppError::invalid_request),
-        _ => Ok(candidate.resource_id.clone()),
-    }
-}
-
-fn resolved_plugin_resource_id(
-    candidate: &PreparedPluginCandidate,
-    decision: Option<&&ResourceConflictDecision>,
-) -> Result<String, AppError> {
-    match decision.map(|item| item.resolution) {
-        Some(ResourceConflictResolution::New) => decision
-            .and_then(|item| item.new_name.as_deref())
-            .filter(|name| is_safe_resource_name(name))
-            .map(plugin_resource_id)
             .ok_or_else(AppError::invalid_request),
         _ => Ok(candidate.resource_id.clone()),
     }
@@ -3663,11 +3776,14 @@ fn disable_plugin_entries(user_home: &Path, identifiers: &[String]) -> Result<()
     let path = user_home.join(".claude/settings.json");
     let mut config = read_json_object(&path)?;
     let enabled = config
-        .get_mut("enabledPlugins")
-        .and_then(serde_json::Value::as_object_mut)
+        .as_object_mut()
+        .ok_or_else(AppError::precondition_failed)?
+        .entry("enabledPlugins")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
         .ok_or_else(AppError::precondition_failed)?;
     for identifier in identifiers {
-        enabled.remove(identifier);
+        enabled.insert(identifier.clone(), serde_json::Value::Bool(false));
     }
     replace_file_atomically(
         &path,
@@ -3696,7 +3812,11 @@ fn collect_api_keys(
         .and_then(serde_json::Value::as_array_mut)
         .ok_or_else(AppError::precondition_failed)?;
     let mut organized = Vec::new();
-    for candidate in candidates {
+    // 已登记密钥不在整理阶段重复收录或同步使用记录。 / Existing keys are neither re-collected nor usage-synced during organization.
+    for candidate in candidates
+        .iter()
+        .filter(|candidate| candidate.library_status == "new")
+    {
         let config = read_json_object(&user_home.join(&candidate.candidate.original_path))?;
         let environment = config
             .get("env")
@@ -3752,6 +3872,22 @@ fn collect_api_keys(
         &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
     )?;
     Ok(organized)
+}
+
+fn api_key_registered(path: &Path, value: &str) -> Result<String, AppError> {
+    if !path.exists() {
+        return Ok("new".to_owned());
+    }
+    let registry = read_json_object(path)?;
+    let exists = registry
+        .get("entries")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|entries| {
+            entries
+                .iter()
+                .any(|entry| entry.get("value").and_then(serde_json::Value::as_str) == Some(value))
+        });
+    Ok(if exists { "existing" } else { "new" }.to_owned())
 }
 
 fn plugin_catalog(root: &Path) -> Result<serde_json::Value, AppError> {
@@ -3945,9 +4081,6 @@ fn plugin_library_path(resource_id: &str) -> String {
 fn mcp_candidate_key(candidate: &NativeMcpOrganizeCandidate) -> String {
     format!("mcp:{}:{}", candidate.original_path, candidate.name)
 }
-fn plugin_candidate_key(candidate: &NativePluginOrganizeCandidate) -> String {
-    format!("plugin:{}", candidate.original_path)
-}
 fn mask_api_key(value: &str) -> String {
     let characters = value.chars().collect::<Vec<_>>();
     if characters.len() <= 4 {
@@ -4016,6 +4149,7 @@ mod tests {
         NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest,
         NativeSkillOrganizeCandidate,
     };
+    use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::fs;
 
@@ -4110,7 +4244,7 @@ mod tests {
         .expect("应写入 MCP 配置");
         fs::write(
             temporary_home.join(".claude/settings.json"),
-            r#"{"enabledPlugins":{"example@market":true,"session-report@official":true},"env":{"ANTHROPIC_AUTH_TOKEN":"sk-test-secret","ANTHROPIC_BASE_URL":"https://api.example.test"}}"#,
+            r#"{"enabledPlugins":{"example@market":true,"session-report@official":false},"env":{"ANTHROPIC_AUTH_TOKEN":"sk-test-secret","ANTHROPIC_BASE_URL":"https://api.example.test"}}"#,
         )
         .expect("应写入设置");
         initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
@@ -4186,6 +4320,10 @@ mod tests {
 
         assert_eq!(result.mcps.len(), 1);
         assert_eq!(result.plugins.len(), 2);
+        assert!(result
+            .plugins
+            .iter()
+            .all(|plugin| plugin.action == "userScopeDisable"));
         assert_eq!(result.api_keys[0].masked_value, "sk-t••••••cret");
         let mcp_config: serde_json::Value = serde_json::from_slice(
             &fs::read(temporary_home.join(".claude.json")).expect("应读取更新后的 MCP 配置"),
@@ -4196,9 +4334,67 @@ mod tests {
             &fs::read(temporary_home.join(".claude/settings.json")).expect("应读取更新后的设置"),
         )
         .expect("设置应为 JSON");
-        assert!(settings["enabledPlugins"]["example@market"].is_null());
-        assert!(settings["enabledPlugins"]["session-report@official"].is_null());
+        assert_eq!(settings["enabledPlugins"]["example@market"], false);
+        assert_eq!(settings["enabledPlugins"]["session-report@official"], false);
         assert_eq!(settings["env"]["ANTHROPIC_AUTH_TOKEN"], "sk-test-secret");
+        let unchanged_plugin = prepare_resources_at_home(
+            &temporary_home,
+            &NativePrepareResourceOrganizeRequest {
+                api_keys: vec![],
+                mcps: vec![],
+                plugins: vec![NativePluginOrganizeCandidate {
+                    agent_id: "claudeCli".to_owned(),
+                    identifier: "example@market".to_owned(),
+                    name: "example".to_owned(),
+                    original_path: ".claude/plugins/cache/market/example".to_owned(),
+                    settings_path: ".claude/settings.json".to_owned(),
+                }],
+            },
+        )
+        .expect("已禁用的既有 Plugin 应可预检");
+        assert!(unchanged_plugin.conflicts.is_empty());
+        assert_eq!(unchanged_plugin.plugins[0].library_action, "upToDate");
+        assert!(!unchanged_plugin.plugins[0].user_enabled);
+        fs::write(
+            plugin_root.join("skills/example/SKILL.md"),
+            "# Changed plugin skill\n",
+        )
+        .expect("应修改 Plugin 定义");
+        let updated_plugin = prepare_resources_at_home(
+            &temporary_home,
+            &NativePrepareResourceOrganizeRequest {
+                api_keys: vec![],
+                mcps: vec![],
+                plugins: vec![NativePluginOrganizeCandidate {
+                    agent_id: "claudeCli".to_owned(),
+                    identifier: "example@market".to_owned(),
+                    name: "example".to_owned(),
+                    original_path: ".claude/plugins/cache/market/example".to_owned(),
+                    settings_path: ".claude/settings.json".to_owned(),
+                }],
+            },
+        )
+        .expect("变化后的 Plugin 应可预检");
+        assert!(
+            updated_plugin.conflicts.is_empty(),
+            "Plugin 变化应自动更新而非冲突"
+        );
+        assert_eq!(updated_plugin.plugins[0].library_action, "update");
+        let existing_key = prepare_resources_at_home(
+            &temporary_home,
+            &NativePrepareResourceOrganizeRequest {
+                api_keys: vec![NativeApiKeyOrganizeCandidate {
+                    agent_id: "claudeCli".to_owned(),
+                    base_url_key: Some("ANTHROPIC_BASE_URL".to_owned()),
+                    key_name: "ANTHROPIC_AUTH_TOKEN".to_owned(),
+                    original_path: ".claude/settings.json".to_owned(),
+                }],
+                mcps: vec![],
+                plugins: vec![],
+            },
+        )
+        .expect("既有 API Key 应可预检");
+        assert_eq!(existing_key.api_keys[0].library_status, "existing");
         assert!(temporary_home
             .join(".ageneat/library/mcp/github/resource-meta.json")
             .is_file());
@@ -4553,6 +4749,176 @@ mod tests {
     }
 
     #[test]
+    fn compares_every_same_name_skill_with_library_when_all_differ() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-library-skill-conflicts-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        let library_skill = temporary_home.join(".ageneat/library/skills/shared-name");
+        let claude_skill = temporary_home.join(".claude/skills/shared-name");
+        let shared_skill = temporary_home.join(".agents/skills/shared-name");
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+        fs::create_dir_all(&library_skill).expect("应创建 Library Skill");
+        fs::write(
+            library_skill.join("SKILL.md"),
+            "---\nname: shared-name\ndescription: Shared skill\n---\n# Library\n",
+        )
+        .expect("应写入 Library Skill");
+        let registry_path = temporary_home.join(".ageneat/library/registry.json");
+        let mut registry: serde_json::Value =
+            serde_json::from_slice(&fs::read(&registry_path).expect("应读取 Registry"))
+                .expect("Registry 应为 JSON");
+        registry["entries"]["skill/shared-name"] = serde_json::json!({
+            "path": "skills/shared-name",
+            "type": "skill",
+        });
+        fs::write(
+            &registry_path,
+            serde_json::to_vec(&registry).expect("应序列化 Registry"),
+        )
+        .expect("应写入 Registry");
+        for (path, body) in [(&claude_skill, "# Claude\n"), (&shared_skill, "# Shared\n")] {
+            fs::create_dir_all(path).expect("应创建 Agent Skill");
+            fs::write(
+                path.join("SKILL.md"),
+                format!("---\nname: shared-name\ndescription: Shared skill\n---\n{body}"),
+            )
+            .expect("应写入 Agent Skill");
+        }
+
+        let preparation = prepare_skills_at_home(
+            &temporary_home,
+            &NativePrepareSkillOrganizeRequest {
+                candidates: vec![
+                    NativeSkillOrganizeCandidate {
+                        agent_id: "claudeCli".to_owned(),
+                        original_path: ".claude/skills/shared-name".to_owned(),
+                        expected_entry_type: BackupEntryType::Directory,
+                        source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                        remove_source: true,
+                    },
+                    NativeSkillOrganizeCandidate {
+                        agent_id: "agentsSharedSkills".to_owned(),
+                        original_path: ".agents/skills/shared-name".to_owned(),
+                        expected_entry_type: BackupEntryType::Directory,
+                        source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                        remove_source: true,
+                    },
+                ],
+            },
+        )
+        .expect("应预检与 Library 的同名 Skill 冲突");
+
+        assert_eq!(preparation.conflicts.len(), 2);
+        assert!(preparation
+            .conflicts
+            .iter()
+            .all(|conflict| conflict.existing_source == "Ageneat library"));
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
+    fn replaces_the_first_same_batch_skill_with_the_later_conflict_peer() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-skill-conflict-replace-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        let claude_skill = temporary_home.join(".claude/skills/shared-name");
+        let shared_skill = temporary_home.join(".agents/skills/shared-name");
+        for (path, body) in [(&claude_skill, "# Claude\n"), (&shared_skill, "# Shared\n")] {
+            fs::create_dir_all(path).expect("应创建 Skill 目录");
+            fs::write(
+                path.join("SKILL.md"),
+                format!("---\nname: shared-name\ndescription: Shared skill\n---\n{body}"),
+            )
+            .expect("应写入 Skill");
+        }
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+        let preparation = prepare_skills_at_home(
+            &temporary_home,
+            &NativePrepareSkillOrganizeRequest {
+                candidates: vec![
+                    NativeSkillOrganizeCandidate {
+                        agent_id: "claudeCli".to_owned(),
+                        original_path: ".claude/skills/shared-name".to_owned(),
+                        expected_entry_type: BackupEntryType::Directory,
+                        source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                        remove_source: true,
+                    },
+                    NativeSkillOrganizeCandidate {
+                        agent_id: "agentsSharedSkills".to_owned(),
+                        original_path: ".agents/skills/shared-name".to_owned(),
+                        expected_entry_type: BackupEntryType::Directory,
+                        source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                        remove_source: true,
+                    },
+                ],
+            },
+        )
+        .expect("应预检同批 Skill 冲突");
+        assert_eq!(preparation.conflicts.len(), 1);
+        assert_eq!(preparation.conflicts[0].existing_source, "/.agents");
+
+        let backup = create_user_backup_at_home(
+            &temporary_home,
+            &NativeBackupRequest {
+                plans: vec![
+                    AgentBackupPlan {
+                        agent_id: "claudeCli".to_owned(),
+                        entries: vec![BackupPlanEntry {
+                            expected_entry_type: Some(BackupEntryType::Directory),
+                            modules: vec![BackupModule::Skill],
+                            original_path: ".claude/skills/shared-name".to_owned(),
+                            planned_operation: BackupPlannedOperation::Move,
+                        }],
+                    },
+                    AgentBackupPlan {
+                        agent_id: "agentsSharedSkills".to_owned(),
+                        entries: vec![BackupPlanEntry {
+                            expected_entry_type: Some(BackupEntryType::Directory),
+                            modules: vec![BackupModule::Skill],
+                            original_path: ".agents/skills/shared-name".to_owned(),
+                            planned_operation: BackupPlannedOperation::Move,
+                        }],
+                    },
+                ],
+            },
+        )
+        .expect("应备份同批 Skill");
+        let result = organize_skills_at_home(
+            &temporary_home,
+            &NativeOrganizeSkillsRequest {
+                backup_id: backup.backup_id,
+                candidates: preparation.candidates,
+                decisions: vec![crate::models::skill_organize::SkillConflictDecision {
+                    original_path: ".claude/skills/shared-name".to_owned(),
+                    resolution: crate::models::skill_organize::SkillConflictResolution::Replace,
+                    new_skill_name: None,
+                }],
+            },
+        )
+        .expect("replace 应以 B 写入 Library");
+        assert_eq!(result.skills.len(), 1);
+        assert!(!shared_skill.exists(), "A 应在替换后清理");
+        assert!(!claude_skill.exists(), "B 完成迁移后应清理");
+        assert!(
+            fs::read_to_string(temporary_home.join(".ageneat/library/skills/shared-name/SKILL.md"))
+                .expect("应读取入库 Skill")
+                .contains("# Claude"),
+            "Library 应保留 B 的内容"
+        );
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
     fn initializes_core_data_and_preserves_user_changed_presets() {
         let temporary_home = std::env::temp_dir().join(format!(
             "ageneat-initialization-{}-{}",
@@ -4752,6 +5118,57 @@ mod tests {
     }
 
     #[test]
+    fn disambiguates_same_name_instruction_modules_with_parent_paths() {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-instruction-name-disambiguation-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        for path in [
+            temporary_home.join(".claude/rules/frontend/style.md"),
+            temporary_home.join(".claude/rules/backend/style.md"),
+        ] {
+            fs::create_dir_all(path.parent().expect("应创建规则目录")).expect("应创建规则目录");
+            fs::write(path, "# Style\n").expect("应写入规则文件");
+        }
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+
+        let preparation = prepare_instructions_at_home(
+            &temporary_home,
+            &NativePrepareInstructionOrganizeRequest {
+                agent_id: "claudeCli".to_owned(),
+                sources: vec![
+                    InstructionOrganizeSource {
+                        original_path: ".claude/rules/frontend/style.md".to_owned(),
+                        source_type: InstructionSourceType::Rule,
+                    },
+                    InstructionOrganizeSource {
+                        original_path: ".claude/rules/backend/style.md".to_owned(),
+                        source_type: InstructionSourceType::Rule,
+                    },
+                ],
+            },
+        )
+        .expect("应预检同名规则");
+        let names = preparation
+            .candidates
+            .iter()
+            .map(|candidate| candidate.module_file_name.as_str())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            names,
+            BTreeSet::from([
+                "claude-cli-rule-backend-style.md",
+                "claude-cli-rule-frontend-style.md",
+            ])
+        );
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
+
+    #[test]
     fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         let temporary_home = std::env::temp_dir().join(format!(
             "ageneat-instruction-organize-{}-{}",
@@ -4822,7 +5239,6 @@ mod tests {
                 agent_id: "claudeCli".to_owned(),
                 backup_id: backup.backup_id.clone(),
                 candidates: preparation.candidates,
-                decisions: vec![],
                 sources: vec![
                     InstructionOrganizeSource {
                         original_path: ".claude/CLAUDE.md".to_owned(),
@@ -4906,7 +5322,7 @@ mod tests {
             },
         )
         .expect("相同 Instruction 应可重复预检");
-        assert!(repeated_preparation.conflicts.is_empty());
+        assert_eq!(repeated_preparation.candidates.len(), 1);
         fs::write(&main_path, "# Updated Main\n").expect("应改写主 Instruction");
         let changed_preparation = prepare_instructions_at_home(
             &temporary_home,
@@ -4919,7 +5335,43 @@ mod tests {
             },
         )
         .expect("变化 Instruction 应可预检");
-        assert_eq!(changed_preparation.conflicts.len(), 1);
+        assert_eq!(changed_preparation.candidates.len(), 1);
+        let second_backup = create_user_backup_at_home(
+            &temporary_home,
+            &NativeBackupRequest {
+                plans: vec![AgentBackupPlan {
+                    agent_id: "claudeCli".to_owned(),
+                    entries: vec![BackupPlanEntry {
+                        expected_entry_type: Some(BackupEntryType::File),
+                        modules: vec![BackupModule::Instruction],
+                        original_path: ".claude/CLAUDE.md".to_owned(),
+                        planned_operation: BackupPlannedOperation::Remove,
+                    }],
+                }],
+            },
+        )
+        .expect("应备份再次选中的主 Instruction");
+        let repeated_result = organize_instructions_at_home(
+            &temporary_home,
+            &NativeInstructionOrganizeRequest {
+                agent_id: "claudeCli".to_owned(),
+                backup_id: second_backup.backup_id,
+                candidates: changed_preparation.candidates,
+                sources: vec![InstructionOrganizeSource {
+                    original_path: ".claude/CLAUDE.md".to_owned(),
+                    source_type: InstructionSourceType::Main,
+                }],
+            },
+        )
+        .expect("已有 migrate module 时应直接清理再次选中的主文件");
+        assert!(!main_path.exists());
+        assert_eq!(repeated_result.modules[0].source_action, "remove");
+        assert!(
+            fs::read_to_string(migrated_directory.join("claude-cli-main-CLAUDE.md"))
+                .expect("应读取首次迁移 module")
+                .ends_with("# Main\n@additional.md\n"),
+            "首次迁移版本不应被后续原生内容覆盖"
+        );
         fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
     }
 

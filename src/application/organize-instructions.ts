@@ -1,6 +1,6 @@
 import type { AdapterRegistry } from '../app/adapter-registry'
 import type { NativeBackupResult } from '../contracts/backup'
-import type { InstructionConflictDecision, NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
+import type { NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
 import type { ScanReport } from '../contracts/scan-result'
 import type { GatewayResult, NativeGateway } from './ports/native-gateway'
 
@@ -9,14 +9,13 @@ export async function organizeInstructions(
   report: ScanReport,
   backup: NativeBackupResult,
   prepared: NativePrepareInstructionOrganizeResult,
-  decisions: readonly InstructionConflictDecision[],
   adapterRegistry: AdapterRegistry,
   nativeGateway: NativeGateway,
 ): Promise<GatewayResult<NativeInstructionOrganizeResult>> {
   const adapter = adapterRegistry.get(report.agentId)
   if (!adapter) return { ok: false, error: { code: 'unsupported', params: {} } }
 
-  return nativeGateway.organizeInstructions(adapter.createInstructionOrganizeRequest(report, backup.backupId, prepared, decisions))
+  return nativeGateway.organizeInstructions(adapter.createInstructionOrganizeRequest(report, backup.backupId, prepared))
 }
 
 export async function prepareInstructions(

@@ -8,14 +8,6 @@ pub enum InstructionSourceType {
     Included,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum InstructionConflictResolution {
-    Skip,
-    Replace,
-    New,
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstructionOrganizeSource {
@@ -30,7 +22,6 @@ pub struct NativeInstructionOrganizeRequest {
     pub backup_id: String,
     pub sources: Vec<InstructionOrganizeSource>,
     pub candidates: Vec<PreparedInstructionCandidate>,
-    pub decisions: Vec<InstructionConflictDecision>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -52,29 +43,14 @@ pub struct PreparedInstructionCandidate {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct NativeInstructionConflict {
-    pub candidate: PreparedInstructionCandidate,
-    pub existing_checksum: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct NativePrepareInstructionOrganizeResult {
     pub candidates: Vec<PreparedInstructionCandidate>,
-    pub conflicts: Vec<NativeInstructionConflict>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstructionConflictDecision {
-    pub original_path: String,
-    pub resolution: InstructionConflictResolution,
-    pub new_module_name: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizedInstructionModule {
+    pub source_action: String,
     pub module_file_name: String,
     pub original_path: String,
     pub resource_id: String,

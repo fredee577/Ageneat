@@ -30,6 +30,32 @@
 .operation-error-modal__path { display: block; margin-top: 14px; overflow-wrap: anywhere; }
 .operation-error-modal__diagnostic { background: #fff4f2; border: 1px solid var(--danger-border); color: #9f2019; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 14px 0 0; overflow-wrap: anywhere; padding: 10px 12px; white-space: pre-wrap; }
 
+/* 冲突卡片只表达双方与唯一处理决策，不预设 Library 为固定一方。 / Conflict cards present both peers and one decision without assuming Library is always the first side. */
+.conflict-check { padding: 16px 0 4px; }
+.conflict-check__group + .conflict-check__group { margin-top: 28px; }
+.conflict-check__group h3 { align-items: baseline; display: flex; font-size: 16px; font-weight: 500; gap: 7px; margin: 0 0 10px; }
+.conflict-check__marker { color: var(--foreground-muted); font-size: 1.25em; font-weight: 200; line-height: 0; }
+.conflict-check__count { color: var(--foreground-muted); font-size: 0.88em; font-weight: 200; letter-spacing: 0.04em; }
+.conflict-check__cards { display: grid; gap: 12px; }
+.conflict-card { border: 1px solid var(--border); border-radius: 11px; padding: 16px 18px 12px; }
+.conflict-card__reason { align-items: baseline; display: flex; font-size: 14px; gap: 16px; margin: 0 0 13px; }
+.conflict-card__reason strong { font-size: 11px; font-weight: 800; white-space: nowrap; }
+.conflict-card__reason > span { color: var(--danger); font-weight: 200; }
+.conflict-card__participant { align-items: center; display: grid; font-size: 12px; gap: 4px; grid-template-columns: 43px minmax(80px, 1fr) 31px minmax(72px, 1fr) 27px minmax(130px, 1.6fr); min-height: 29px; }
+.conflict-card__participant + .conflict-card__participant { border-top: 1px solid var(--border-subtle); }
+.conflict-card__participant strong { font-weight: 500; white-space: nowrap; }
+.conflict-card__participant > span { font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conflict-card__path { align-items: center; font-size: 12px; font-weight: 200; gap: 5px; justify-content: flex-start; min-width: 0; overflow: hidden; }
+.conflict-card__path img { height: 14px; width: 14px; }
+.conflict-card__path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conflict-card__actions { align-items: center; display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.conflict-card__actions input { border: 1px solid var(--border); border-radius: 5px; color: var(--foreground); font: inherit; font-size: 12px; height: 29px; margin-right: 4px; min-width: 280px; padding: 0 8px; }
+.conflict-card__actions input:disabled { background: var(--surface-subtle); color: var(--foreground-muted); }
+.conflict-card__action { border-radius: 8px; font-size: 12px; min-width: 59px; padding: 6px 10px; }
+.conflict-card__action.is-selected { box-shadow: 0 0 0 2px var(--accent); }
+.conflict-check__footer { display: flex; justify-content: flex-end; margin-top: 18px; }
+.conflict-check__confirm { border-radius: 8px; font-size: 15px; padding: 8px 21px; }
+
 .api-key-value { align-items: center; display: flex; gap: 6px; min-width: 0; width: 100%; }
 .api-key-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .api-key-toggle { align-items: center; background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: inline-flex; flex: 0 0 auto; height: 20px; justify-content: center; padding: 0; width: 20px; }

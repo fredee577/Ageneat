@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum ResourceConflictResolution {
-    Skip,
+    Remove,
     Replace,
     New,
 }
@@ -49,6 +49,7 @@ pub struct PreparedMcpCandidate {
     #[serde(flatten)]
     pub candidate: NativeMcpOrganizeCandidate,
     pub checksum: String,
+    pub library_status: String,
     pub resource_id: String,
     pub transport: String,
 }
@@ -59,7 +60,10 @@ pub struct PreparedPluginCandidate {
     #[serde(flatten)]
     pub candidate: NativePluginOrganizeCandidate,
     pub checksum: String,
+    pub library_action: String,
+    pub library_status: String,
     pub resource_id: String,
+    pub user_enabled: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -68,6 +72,7 @@ pub struct PreparedApiKeyCandidate {
     #[serde(flatten)]
     pub candidate: NativeApiKeyOrganizeCandidate,
     pub masked_value: String,
+    pub library_status: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -75,6 +80,11 @@ pub struct PreparedApiKeyCandidate {
 pub struct NativeResourceConflict {
     pub candidate_key: String,
     pub existing_checksum: Option<String>,
+    pub existing_name: String,
+    pub existing_path: String,
+    pub existing_reveal_path: String,
+    pub existing_source: String,
+    pub candidate_reveal_path: String,
     pub kind: String,
     pub name: String,
 }
@@ -110,6 +120,7 @@ pub struct NativeResourceOrganizeRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizedMcp {
+    pub action: String,
     pub agent_id: String,
     pub name: String,
     pub resource_id: String,
@@ -119,6 +130,7 @@ pub struct OrganizedMcp {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrganizedPlugin {
+    pub action: String,
     pub agent_id: String,
     pub name: String,
     pub resource_id: String,

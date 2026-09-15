@@ -12,7 +12,7 @@ pub enum SkillSourceMode {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum SkillConflictResolution {
-    Skip,
+    Remove,
     Replace,
     New,
 }
@@ -43,6 +43,7 @@ pub struct PreparedSkillCandidate {
     pub description: String,
     pub entity_scope: String,
     pub import_origin: String,
+    pub library_status: String,
     pub resolved_entity_path: String,
     pub resource_id: String,
     pub skill_name: String,
@@ -54,8 +55,13 @@ pub struct PreparedSkillCandidate {
 #[serde(rename_all = "camelCase")]
 pub struct NativeSkillConflict {
     pub candidate: PreparedSkillCandidate,
+    pub existing_name: String,
+    pub existing_path: String,
+    pub existing_reveal_path: String,
     pub existing_checksum: String,
     pub existing_resource_id: String,
+    pub existing_source: String,
+    pub candidate_reveal_path: String,
 }
 
 #[derive(Debug, Serialize)]

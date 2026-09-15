@@ -3,7 +3,7 @@ import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../
 import type { ScanApiKey, ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
 import type { ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
-import type { InstructionConflictDecision, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
+import type { NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
@@ -36,10 +36,10 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const entries: BackupPlanEntry[] = []
     const resources = report.resources
 
-    if (selected.has('instruction')) {
+    if (selected.has('instruction') || instructionOriginalPaths) {
       const selectedInstructionPaths = instructionOriginalPaths ? new Set(instructionOriginalPaths) : null
       for (const resource of resources) {
-        if (resource.kind !== 'instruction' || resource.type === 'included') continue
+        if (resource.kind !== 'instruction') continue
         if (isEmptyMainInstruction(resource)) continue
         const originalPath = userClaudeInstructionPath(resource)
         if (originalPath && selectedInstructionPaths && !selectedInstructionPaths.has(originalPath)) continue
@@ -47,7 +47,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
       }
     }
 
-    if (selected.has('skill')) {
+    if (selected.has('skill') || skillOriginalPaths) {
       const selectedSkillPaths = skillOriginalPaths ? new Set(skillOriginalPaths) : null
       const symlinkPaths = new Set((report.symlinkPaths ?? []).map(normalizeAbsolutePath))
       for (const resource of resources) {
@@ -95,13 +95,11 @@ export class ClaudeCliAdapter implements AgentAdapter {
     report: ScanReport,
     backupId: string,
     prepared: NativePrepareInstructionOrganizeResult,
-    decisions: readonly InstructionConflictDecision[],
   ): NativeInstructionOrganizeRequest {
     return {
       ...this.createInstructionOrganizePreparationRequest(report),
       backupId,
       candidates: prepared.candidates,
-      decisions: [...decisions],
     }
   }
 
@@ -692,7 +690,6 @@ function getObject(value: unknown): Record<string, unknown> | null {
     : null
 }
 
-function enabledValue(identifier: string, enabledPlugins: Record<string, unknown>): boolean | null {
-  const value = enabledPlugins[identifier]
-  return typeof value === 'boolean' ? value : null
+function enabledValue(identifier: string, enabledPlugins: Record<string, unknown>): boolean {
+  return enabledPlugins[identifier] === true
 }
