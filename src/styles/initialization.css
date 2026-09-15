@@ -490,9 +490,4 @@
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:first-child { align-self: center; }
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:nth-child(2) { -webkit-box-orient: vertical; -webkit-line-clamp: 5; align-self: start; display: -webkit-box; line-height: 1.45; overflow: hidden; }
 .scan-detail-table[data-kind="apiKey"] .scan-detail-row { grid-template-columns: 1.4fr 1.35fr 1fr; }
-.api-key-value { align-items: center; display: flex; gap: 6px; min-width: 0; width: 100%; }
-.api-key-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.api-key-toggle { align-items: center; background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: inline-flex; flex: 0 0 auto; height: 20px; justify-content: center; padding: 0; width: 20px; }
-.api-key-toggle svg { fill: none; height: 15px; stroke: currentcolor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; width: 15px; }
-.api-key-toggle:hover { color: var(--foreground-muted); }
 .scan-resource-path { color: var(--foreground-muted); }

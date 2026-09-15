@@ -30,3 +30,16 @@
 .operation-error-modal__path { display: block; margin-top: 14px; overflow-wrap: anywhere; }
 .operation-error-modal__diagnostic { background: #fff4f2; border: 1px solid var(--danger-border); color: #9f2019; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; margin: 14px 0 0; overflow-wrap: anywhere; padding: 10px 12px; white-space: pre-wrap; }
 
+.api-key-value { align-items: center; display: flex; gap: 6px; min-width: 0; width: 100%; }
+.api-key-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.api-key-toggle { align-items: center; background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: inline-flex; flex: 0 0 auto; height: 20px; justify-content: center; padding: 0; width: 20px; }
+.api-key-toggle svg { fill: none; height: 15px; stroke: currentcolor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; width: 15px; }
+.api-key-toggle:hover { color: var(--foreground-muted); }
+
+/* 点位始终占位，避免状态文字随动画抖动。 / Reserve dot width to prevent status-label jitter. */
+.loading-dots { display: inline-flex; width: 1em; }
+.loading-dots > span { animation: loading-dot 960ms infinite both; opacity: 0; }
+.loading-dots > span:nth-child(2) { animation-delay: 160ms; }
+.loading-dots > span:nth-child(3) { animation-delay: 320ms; }
+@keyframes loading-dot { 0%, 22% { opacity: 0; } 36%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .loading-dots > span { animation: none; opacity: 1; } }

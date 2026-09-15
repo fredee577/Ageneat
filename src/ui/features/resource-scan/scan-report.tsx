@@ -4,6 +4,8 @@ import type { ScanReport, ScanResource, ScanResourceKind } from '../../../contra
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
 import { LocalFileActions } from '../../components/local-file-actions'
 import { Button } from '../../components/button'
+import { ApiKeyValue } from '../../components/api-key-value'
+import { LoadingDots } from '../../components/loading-dots'
 import { formatFileSize } from '../../formatters/file-size'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
@@ -222,22 +224,10 @@ export function ScanReportView({
 
 function ScanStatusIndicator({ status }: { status: ScanStatus }) {
   const { t } = useTranslation()
-  const [dotCount, setDotCount] = useState(0)
-
-  useEffect(() => {
-    if (status === 'done') {
-      setDotCount(0)
-      return
-    }
-
-    setDotCount(1)
-    const timer = window.setInterval(() => setDotCount((current) => current % 3 + 1), 320)
-    return () => window.clearInterval(timer)
-  }, [status])
 
   return (
     <div className="scan-report-status" role="status">
-      {t(`scanReport.${status}`)}{'.'.repeat(dotCount)}
+      {t(`scanReport.${status}`)}{status !== 'done' && <LoadingDots />}
     </div>
   )
 }
@@ -388,7 +378,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'apiKey') {
     return (
       <div className="scan-detail-row">
-        <ApiKeyValue apiKey={resource.apiKey} />
+        <ApiKeyValue value={resource.apiKey} />
         <span>{resource.baseUrl ?? '—'}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
@@ -402,44 +392,6 @@ function DetailRow({ onRevealLocalFile, resource }: {
       <PluginComponents resource={resource} />
       <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
     </div>
-  )
-}
-
-function ApiKeyValue({ apiKey }: { apiKey: string | null }) {
-  const { t } = useTranslation()
-  const [revealed, setRevealed] = useState(false)
-
-  return (
-    <span className="api-key-value">
-      {apiKey && (
-        <button
-          aria-label={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
-          className="api-key-toggle"
-          onClick={() => setRevealed((current) => !current)}
-          title={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
-          type="button"
-        >
-          <ApiKeyVisibilityIcon hidden={revealed} />
-        </button>
-      )}
-      <span className="api-key-text">{revealed ? apiKey ?? '—' : maskApiKey(apiKey)}</span>
-    </span>
-  )
-}
-
-function ApiKeyVisibilityIcon({ hidden }: { hidden: boolean }) {
-  return hidden ? (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="m3 3 18 18" />
-      <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-      <path d="M9.9 5.2A10.9 10.9 0 0 1 12 5c5.2 0 8.7 4.2 10 7-0.5 1.1-1.3 2.3-2.4 3.4" />
-      <path d="M6.6 6.6C4.5 8 3.2 10.2 2 12c1.3 2.8 4.8 7 10 7 1.6 0 3.1-.4 4.3-1" />
-    </svg>
-  ) : (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
   )
 }
 
@@ -466,13 +418,4 @@ function PathValue({ onRevealLocalFile, resource }: {
   const isLinked = resource.sourcePath !== resource.resolvedPath
   const path = isLinked ? resource.resolvedPath : resource.sourcePath
   return <LocalFileActions displayPath={path} onReveal={() => onRevealLocalFile(resource.resolvedPath)} title={resource.resolvedPath} />
-}
-
-function maskApiKey(apiKey: string | null): string {
-  if (!apiKey) return '—'
-  if (apiKey.length <= 4) return '•'.repeat(apiKey.length)
-
-  const visibleLength = Math.min(4, Math.floor((apiKey.length - 1) / 2))
-  const hiddenLength = apiKey.length - visibleLength * 2
-  return `${apiKey.slice(0, visibleLength)}${'•'.repeat(hiddenLength)}${apiKey.slice(-visibleLength)}`
 }

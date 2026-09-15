@@ -9,6 +9,7 @@ import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult,
 import type { AppError } from '../../../contracts/app-error'
 import type { OrganizeExecutionSummaryInput } from '../../../application/session-load-summary'
 import { Button } from '../../components/button'
+import { ApiKeyValue } from '../../components/api-key-value'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
@@ -399,45 +400,11 @@ function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 
     </div>
     {rows.map((row) => <div className="execution-result-row" key={row.id}>
       {row.cells.map((cell, index) => kind === 'apiKey' && index === 0
-        ? <ApiKeyValue apiKey={row.apiKey ?? null} key={`${row.id}-${index}`} maskedValue={cell} />
+        ? <ApiKeyValue key={`${row.id}-${index}`} maskedValue={cell} value={row.apiKey ?? null} />
         : <span key={`${row.id}-${index}`} title={cell}>{cell}</span>)}
       <ExecutionRowStatus status={row.status} />
     </div>)}
   </div>
-}
-
-function ApiKeyValue({ apiKey, maskedValue }: { apiKey: string | null, maskedValue: string }) {
-  const { t } = useTranslation()
-  const [revealed, setRevealed] = useState(false)
-
-  return <span className="api-key-value">
-    {apiKey && <button
-      aria-label={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
-      className="api-key-toggle"
-      onClick={() => setRevealed((current) => !current)}
-      title={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
-      type="button"
-    >
-      <ApiKeyVisibilityIcon hidden={revealed} />
-    </button>}
-    <span className="api-key-text">{revealed ? apiKey ?? maskedValue : maskedValue}</span>
-  </span>
-}
-
-function ApiKeyVisibilityIcon({ hidden }: { hidden: boolean }) {
-  return hidden ? (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="m3 3 18 18" />
-      <path d="M10.6 10.7a2 2 0 0 0 2.7 2.7" />
-      <path d="M9.9 5.2A10.9 10.9 0 0 1 12 5c5.2 0 8.7 4.2 10 7-0.5 1.1-1.3 2.3-2.4 3.4" />
-      <path d="M6.6 6.6C4.5 8 3.2 10.2 2 12c1.3 2.8 4.8 7 10 7 1.6 0 3.1-.4 4.3-1" />
-    </svg>
-  ) : (
-    <svg aria-hidden="true" viewBox="0 0 24 24">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  )
 }
 
 function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {

@@ -30,9 +30,9 @@ export const enUs = {
     windowSize: '{{width}} × {{height}}',
   },
   initialization: {
-    headerStatus: 'initializing...',
+    headerStatus: 'initializing',
     stepsLabel: 'Initialization steps',
-    finding: 'finding...',
+    finding: 'finding',
     scanning: 'scanning',
     organizing: 'organizing',
     setting: 'setting',

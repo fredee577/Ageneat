@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -28,6 +29,7 @@ import { NewInstructionStep } from '../ui/features/new-instruction/new-instructi
 import { DoneStep } from '../ui/features/done/done-step'
 import { DailyShell } from '../ui/features/daily/daily-shell'
 import { DevelopmentTools } from '../ui/features/debug/development-tools'
+import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
 import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
@@ -157,7 +159,11 @@ export function AppShell() {
         setInitializationRecoveryError(stage.error)
         return
       }
-      const result = await findInstalledAgents(nativeGateway, adapterRegistry)
+      // 查找与动画并行，确保首次结果不会跳过 finding 状态。 / Run discovery alongside the animation so first results never skip finding.
+      const [result] = await Promise.all([
+        findInstalledAgents(nativeGateway, adapterRegistry),
+        waitFor(3_000),
+      ])
       if (!active) return
       setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
     })()
@@ -383,17 +389,17 @@ export function AppShell() {
         onReveal={() => void revealLocalFile({ boundary: 'ageneatBackup', path: interruptedOrganizeBackup.backupPath }, nativeGateway)}
       />}
       <AppTopBar>
-        <div className="initialization-status" role="status">{t('initialization.headerStatus')}</div>
+        <div className="initialization-status" role="status">{t('initialization.headerStatus')}<LoadingDots /></div>
       </AppTopBar>
 
       <main className="initialization-layout" id="agents">
         <aside aria-label={t('initialization.stepsLabel')} className="initialization-steps">
           <div className="initialization-step-list">
-            <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? t('initialization.finding') : t('initialization.done')} />
-            <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'ready' ? t('initialization.done') : scanState.kind === 'idle' ? undefined : t('initialization.scanning')} />
-            <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} status={newInstructionState !== 'inactive' ? t('initialization.done') : isOrganizing ? t('initialization.organizing') : undefined} />
-            <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} status={newInstructionState === 'done' ? t('initialization.done') : newInstructionState === 'active' ? t('initialization.setting') : undefined} />
-            <Step active={newInstructionState === 'done' && initializationCompletionState !== 'done'} completed={initializationCompletionState === 'done'} label={t('initialization.steps.done')} number={5} status={newInstructionState === 'done' ? initializationCompletionState === 'done' ? t('initialization.done') : t('initialization.finishing') : undefined} />
+            <Step active={scanState.kind === 'idle'} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? <>{t('initialization.finding')}<LoadingDots /></> : t('initialization.done')} />
+            <Step active={scanState.kind !== 'idle'} completed={scanState.kind === 'ready'} label={t('initialization.steps.scan')} number={2} status={scanState.kind === 'ready' ? t('initialization.done') : scanState.kind === 'idle' ? undefined : <>{t('initialization.scanning')}<LoadingDots /></>} />
+            <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} status={newInstructionState !== 'inactive' ? t('initialization.done') : isOrganizing ? <>{t('initialization.organizing')}<LoadingDots /></> : undefined} />
+            <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} status={newInstructionState === 'done' ? t('initialization.done') : newInstructionState === 'active' ? <>{t('initialization.setting')}<LoadingDots /></> : undefined} />
+            <Step active={newInstructionState === 'done' && initializationCompletionState !== 'done'} completed={initializationCompletionState === 'done'} label={t('initialization.steps.done')} number={5} status={newInstructionState === 'done' ? initializationCompletionState === 'done' ? t('initialization.done') : <>{t('initialization.finishing')}<LoadingDots /></> : undefined} />
           </div>
           {isScopeTipsVisible && <ScopeTips onClose={() => setScopeTipsVisible(false)} />}
         </aside>
@@ -621,7 +627,7 @@ function useWindowSize() {
   return windowSize
 }
 
-function Step({ active = false, completed = false, label, number, status }: { active?: boolean; completed?: boolean; label: string; number: number; status?: string }) {
+function Step({ active = false, completed = false, label, number, status }: { active?: boolean; completed?: boolean; label: string; number: number; status?: ReactNode }) {
   const { t } = useTranslation()
 
   return (
@@ -637,7 +643,7 @@ function FindingState() {
   const { t } = useTranslation()
   return (
     <div className="discovery-content finding-content">
-      <h1>{t('initialization.finding')}</h1>
+      <h1>{t('initialization.finding')}<LoadingDots /></h1>
       <div className="agent-card-list is-placeholder" aria-hidden="true">
         {[0, 1, 2, 3].map((index) => <div className="agent-card placeholder-card" key={index} />)}
       </div>
