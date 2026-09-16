@@ -19,7 +19,7 @@ describe('scanUserResourceStage', () => {
         return {
           ok: true,
           value: {
-            claudeRootAvailable: true,
+            rootAvailable: true,
             files: [
               ...request.relativePaths.flatMap((path) => (
                 path === '.claude/CLAUDE.md'
@@ -43,8 +43,8 @@ describe('scanUserResourceStage', () => {
     expect(result).toEqual(expect.objectContaining({ ok: true }))
     if (!result.ok) return
     expect(requests).toEqual([
-      { relativePaths: ['.claude/CLAUDE.md', '.claude/rules'] },
-      { exactFilePaths: ['/Users/example/.claude/additional.md'], relativePaths: [] },
+      { agentId: 'claudeCli', relativePaths: ['.claude/CLAUDE.md', '.claude/rules'] },
+      { agentId: 'claudeCli', exactFilePaths: ['/Users/example/.claude/additional.md'], relativePaths: [] },
     ])
     expect(result.value.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'additional.md'])
   })
@@ -60,7 +60,7 @@ describe('scanUserResourceStage', () => {
       revealLocalFile: async () => ({ ok: true, value: undefined }),
       scanUserResources: async () => ({
         ok: true,
-        value: { claudeRootAvailable: false, files: [], skippedPaths: [] },
+        value: { rootAvailable: false, files: [], skippedPaths: [] },
       }),
     }
 
@@ -70,7 +70,7 @@ describe('scanUserResourceStage', () => {
       ok: true,
       value: {
         agentId: 'claudeCli',
-        claudeRootAvailable: false,
+        rootAvailable: false,
         resources: [],
         skippedPaths: [],
         symlinkPaths: [],
@@ -89,7 +89,7 @@ describe('scanUserResourceStage', () => {
       revealLocalFile: async () => ({ ok: true, value: undefined }),
       scanUserResources: async () => ({
         ok: true,
-        value: { claudeRootAvailable: true, files: [], skippedPaths: [] },
+        value: { rootAvailable: true, files: [], skippedPaths: [] },
       }),
     }
 
@@ -99,7 +99,7 @@ describe('scanUserResourceStage', () => {
       ok: true,
       value: {
         agentId: 'claudeCli',
-        claudeRootAvailable: true,
+        rootAvailable: true,
         resources: [],
         skippedPaths: [],
         symlinkPaths: [],

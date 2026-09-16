@@ -52,7 +52,7 @@
 .conflict-card__actions input { border: 1px solid var(--border); border-radius: 5px; color: var(--foreground); font: inherit; font-size: 12px; height: 29px; margin-right: 4px; min-width: 280px; padding: 0 8px; }
 .conflict-card__actions input:disabled { background: var(--surface-subtle); color: var(--foreground-muted); }
 .conflict-card__action { border-radius: 8px; font-size: 12px; min-width: 59px; padding: 6px 10px; }
-.conflict-card__action.is-selected { box-shadow: 0 0 0 2px var(--accent); }
+.conflict-card__action.is-selected { box-shadow: 0 0 0 2px var(--accent); color: var(--accent); }
 .conflict-check__footer { display: flex; justify-content: flex-end; margin-top: 18px; }
 .conflict-check__confirm { border-radius: 8px; font-size: 15px; padding: 8px 21px; }
 

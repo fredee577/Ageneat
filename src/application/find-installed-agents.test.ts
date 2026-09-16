@@ -22,7 +22,7 @@ describe('findInstalledAgents', () => {
       }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
-      scanUserResources: async () => ({ ok: true, value: { claudeRootAvailable: true, files: [], skippedPaths: [] } }),
+      scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
     const result = await findInstalledAgents(gateway, createAdapterRegistry())
@@ -47,7 +47,7 @@ describe('findInstalledAgents', () => {
       discoverAgents: async () => ({ ok: false, error: { code: 'scanFailed', params: {} } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
-      scanUserResources: async () => ({ ok: true, value: { claudeRootAvailable: true, files: [], skippedPaths: [] } }),
+      scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
     await expect(findInstalledAgents(gateway, createAdapterRegistry())).resolves.toEqual({

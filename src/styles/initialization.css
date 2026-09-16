@@ -167,7 +167,10 @@
 .support-agent-logo:hover::after { opacity: 1; }
 .support-mark > span { display: block; font-size: 12px; margin-top: 7px; }
 
-.finding-content { justify-content: center; padding-top: 16px; }
+.finding-content { padding-top: 16px; position: relative; }
+.finding-group { align-items: center; display: flex; flex-direction: column; left: 50%; position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.finding-group h1 { margin: 0; }
+.finding-group .agent-card-list { margin-top: 42px; }
 .is-placeholder { margin-top: 42px; }
 .placeholder-card { background: var(--surface-muted); border-radius: 8px; height: 56px; min-width: 56px; opacity: .8; }
 .error-content { justify-content: center; }
@@ -383,7 +386,7 @@
 .new-instruction-options.is-disabled { opacity: .32; pointer-events: none; }
 .new-instruction-option-group h2 { font-size: 17px; font-weight: 300; margin: 0 0 8px; }
 .new-instruction-option-group h2 > span { color: var(--danger); font-size: 14px; margin-left: 3px; }
-.new-instruction-option-group > div { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+.new-instruction-option-group > div { display: flex; flex-wrap: wrap; gap: 7px 8px; }
 .new-instruction-option-group.is-multiple > div { align-items: flex-start; flex-direction: column; gap: 7px; }
 /* 前两组保留按钮式单选，后三组以勾选控件表达可多选。 / First groups use pill radios; latter groups expose multi-select checkboxes. */
 .new-instruction-option { align-items: center; color: var(--foreground); cursor: pointer; display: inline-flex; font-size: 12px; font-weight: 300; gap: 6px; line-height: 1.2; }
@@ -422,10 +425,8 @@
 .done-step { box-sizing: border-box; display: flex; height: 100%; min-height: 0; padding: 22px; }
 .done-card { align-items: center; border: 1px solid var(--border); border-radius: 13px; display: flex; flex: 1; flex-direction: column; justify-content: center; min-height: 0; padding: clamp(30px, 7vh, 74px) clamp(32px, 8vw, 110px); }
 .done-heading { text-align: center; }
-.done-heading h1 { align-items: center; display: flex; font-size: 38px; font-weight: 300; gap: 12px; justify-content: center; margin: 0; }
-.done-heading h1 span { font-size: 31px; }
-.done-heading p { box-decoration-break: clone; font-size: clamp(21px, 2.5vw, 30px); font-weight: 200; margin: clamp(42px, 8vh, 78px) 0 clamp(36px, 7vh, 64px); position: relative; z-index: 0; }
-.done-heading p::after { background: var(--accent); content: ''; height: .55em; inset: auto -18px .06em; position: absolute; z-index: -1; }
+.done-heading p { box-decoration-break: clone; font-size: clamp(21px, 2.5vw, 30px); font-weight: 200; margin: 0 0 clamp(36px, 7vh, 64px); position: relative; z-index: 0; }
+.done-heading p::after { background: #88ffd5; content: ''; height: .4em; inset: auto -5px .06em; position: absolute; z-index: -1; }
 .done-summary-table { width: min(100%, 880px); }
 .done-summary-row { align-items: center; border-bottom: 1px solid var(--border-subtle); display: grid; grid-template-columns: 1.2fr repeat(4, minmax(82px, 1fr)); min-height: 45px; padding: 0 12px; text-align: center; }
 .done-summary-row:first-child { border-bottom-color: var(--foreground); }

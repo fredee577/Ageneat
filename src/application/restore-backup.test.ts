@@ -16,7 +16,7 @@ describe('restoreBackup', () => {
       discoverAgents: async () => ({ ok: true, value: { agents: [], platform: 'macos' } }),
       openLocalFile: async () => ({ ok: true, value: undefined }),
       revealLocalFile: async () => ({ ok: true, value: undefined }),
-      scanUserResources: async () => ({ ok: true, value: { claudeRootAvailable: true, files: [], skippedPaths: [] } }),
+      scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
     await expect(restoreBackup('20260909-120000Z', gateway)).resolves.toEqual({

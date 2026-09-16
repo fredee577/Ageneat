@@ -38,6 +38,7 @@ export const enUs = {
     setting: 'setting',
     finishing: 'finishing',
     done: 'done',
+    completed: '🎉 Completed',
     stepNumber: 'step {{number}}',
     installed: 'Installed',
     comingSoon: 'Fredee is devloping\ncoming soon！',
@@ -222,7 +223,6 @@ export const enUs = {
     },
   },
   done: {
-    title: 'Done',
     headline: 'Now, every new session will start lighter!',
     userScope: 'USER-SCOPE:',
     instruction: 'INSTRUCTION',

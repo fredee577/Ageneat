@@ -2,7 +2,7 @@ use tauri_plugin_opener::{open_path, reveal_item_in_dir};
 
 use crate::errors::AppError;
 use crate::models::local_file_action::LocalFileReference;
-use crate::platform::resolve_local_file;
+use crate::runtime::local_file::resolve_local_file;
 
 #[tauri::command]
 pub fn reveal_local_file(reference: LocalFileReference) -> Result<(), AppError> {

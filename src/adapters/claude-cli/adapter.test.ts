@@ -56,7 +56,7 @@ describe('ClaudeCliAdapter', () => {
           name: 'catalog-only', description: 'Must not be scanned', version: '1.0',
         })),
       ],
-      claudeRootAvailable: true,
+      rootAvailable: true,
       skippedPaths: [],
     }
     const report = {
@@ -68,9 +68,9 @@ describe('ClaudeCliAdapter', () => {
     expect(adapter.createUserScanRequest('skill').relativePaths).toEqual(['.claude/skills'])
     expect(adapter.createFollowUpUserScanRequest('plugin', {
       files: scanResult.files.filter((item) => item.sourcePath.endsWith('settings.json') || item.sourcePath.endsWith('installed_plugins.json')),
-      claudeRootAvailable: true,
+      rootAvailable: true,
       skippedPaths: [],
-    })).toEqual({ relativePaths: ['.claude/plugins/cache/marketplace/superpowers/1.0'] })
+    })).toEqual({ agentId: 'claudeCli', relativePaths: ['.claude/plugins/cache/marketplace/superpowers/1.0'] })
 
     expect(report.resources).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'instruction', name: 'CLAUDE.md', type: 'main', fullLoadTokens: expect.any(Number) }),
@@ -94,12 +94,13 @@ describe('ClaudeCliAdapter', () => {
       file('/Users/example/.claude/nested.md', '# Nested instruction'),
     ]
 
-    expect(adapter.createFollowUpUserScanRequest('instruction', { claudeRootAvailable: true, files: [files[0]], skippedPaths: [] })).toEqual({
+    expect(adapter.createFollowUpUserScanRequest('instruction', { rootAvailable: true, files: [files[0]], skippedPaths: [] })).toEqual({
+      agentId: 'claudeCli',
       exactFilePaths: ['/Users/example/.claude/additional.md', '/tmp/outside.md'],
       relativePaths: [],
     })
 
-    const report = adapter.interpretUserScan('instruction', { claudeRootAvailable: true, files, skippedPaths: [] })
+    const report = adapter.interpretUserScan('instruction', { rootAvailable: true, files, skippedPaths: [] })
     expect(report.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'style.md', 'additional.md', 'outside.md'])
     expect(report.resources
       .filter((resource) => resource.kind === 'instruction')
@@ -114,7 +115,7 @@ describe('ClaudeCliAdapter', () => {
   it('将无 manifest 但含合法组件的安装登记识别为 Plugin，并跳过无实体登记', () => {
     const adapter = new ClaudeCliAdapter()
     const report = adapter.interpretUserScan('plugin', {
-      claudeRootAvailable: true,
+      rootAvailable: true,
       files: [
         file('/Users/example/.claude/settings.json', JSON.stringify({ enabledPlugins: { 'session-report@official': true } })),
         file('/Users/example/.claude/plugins/installed_plugins.json', JSON.stringify({
@@ -154,11 +155,12 @@ describe('ClaudeCliAdapter', () => {
       })),
     ]
 
-    expect(adapter.createFollowUpUserScanRequest('instruction', { claudeRootAvailable: true, files: [instruction], skippedPaths: [] })).toEqual({
+    expect(adapter.createFollowUpUserScanRequest('instruction', { rootAvailable: true, files: [instruction], skippedPaths: [] })).toEqual({
+      agentId: 'claudeCli',
       exactFilePaths: ['/Users/example/Documents'],
       relativePaths: [],
     })
-    expect(adapter.createFollowUpUserScanRequest('plugin', { claudeRootAvailable: true, files: pluginConfigFiles, skippedPaths: [] })).toBeNull()
+    expect(adapter.createFollowUpUserScanRequest('plugin', { rootAvailable: true, files: pluginConfigFiles, skippedPaths: [] })).toBeNull()
   })
 
   it('不递归解析被引用文件中的 @', () => {
@@ -171,7 +173,7 @@ describe('ClaudeCliAdapter', () => {
       ))
     }
 
-    const report = adapter.interpretUserScan('instruction', { claudeRootAvailable: true, files, skippedPaths: [] })
+    const report = adapter.interpretUserScan('instruction', { rootAvailable: true, files, skippedPaths: [] })
     expect(report.resources.map((resource) => resource.name)).toEqual([
       'CLAUDE.md',
       'import-1.md',
@@ -182,7 +184,7 @@ describe('ClaudeCliAdapter', () => {
     const adapter = new ClaudeCliAdapter()
     const plan = adapter.createUserBackupPlan({
       agentId: 'claudeCli',
-      claudeRootAvailable: true,
+      rootAvailable: true,
       skippedPaths: [],
       symlinkPaths: ['/Users/example/.claude/skills/external-skill'],
       resources: [
@@ -212,7 +214,7 @@ describe('ClaudeCliAdapter', () => {
     const adapter = new ClaudeCliAdapter()
     const request = adapter.createInstructionOrganizePreparationRequest({
       agentId: 'claudeCli',
-      claudeRootAvailable: true,
+      rootAvailable: true,
       skippedPaths: [],
       resources: [
         instruction('/Users/example/.claude/CLAUDE.md', 'main'),
@@ -225,9 +227,9 @@ describe('ClaudeCliAdapter', () => {
     expect(request).toEqual({
       agentId: 'claudeCli',
       sources: [
-        { originalPath: '.claude/additional.md', sourceType: 'included' },
-        { originalPath: '.claude/CLAUDE.md', sourceType: 'main' },
-        { originalPath: '.claude/rules/style.md', sourceType: 'rule' },
+        { originalPath: '.claude/additional.md', sourceType: 'included', moduleFileName: 'claude-cli-included-additional.md', removeSource: false, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/CLAUDE.md', sourceType: 'main', moduleFileName: 'claude-cli-main-CLAUDE.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/rules/style.md', sourceType: 'rule', moduleFileName: 'claude-cli-rule-style.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
       ],
     })
   })
@@ -236,7 +238,7 @@ describe('ClaudeCliAdapter', () => {
     const adapter = new ClaudeCliAdapter()
     const report = {
       agentId: 'claudeCli' as const,
-      claudeRootAvailable: true,
+      rootAvailable: true,
       skippedPaths: [],
       resources: [{
         ...instruction('/Users/example/.claude/CLAUDE.md', 'main'),

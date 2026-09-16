@@ -1,26 +1,37 @@
+import type { SourceSnapshot, NativeFileWrite } from './source-snapshot'
 import type { AgentId } from '../domain/agent'
 
 export type ResourceConflictResolution = 'remove' | 'replace' | 'new'
 
-export interface NativeMcpOrganizeCandidate {
-  agentId: AgentId
-  name: string
-  originalPath: string
+export interface McpSource { agentId: AgentId; name: string; originalPath: string }
+export interface PluginSource { agentId: AgentId; identifier: string; name: string; originalPath: string; settingsPath: string }
+export interface ApiKeySource { agentId: AgentId; baseUrlKey?: string; keyName: string; originalPath: string }
+
+export interface ResourcePreparationIntent {
+  mcps: McpSource[]
+  plugins: PluginSource[]
+  apiKeys: ApiKeySource[]
 }
 
-export interface NativePluginOrganizeCandidate {
-  agentId: AgentId
-  identifier: string
-  name: string
-  originalPath: string
-  settingsPath: string
+export interface NativeMcpOrganizeCandidate extends McpSource {
+  source: SourceSnapshot
+  definition: Record<string, unknown>
+  definitionTransport: string
 }
 
-export interface NativeApiKeyOrganizeCandidate {
-  agentId: AgentId
-  baseUrlKey?: string
-  keyName: string
-  originalPath: string
+export interface NativePluginOrganizeCandidate extends PluginSource {
+  source: SourceSnapshot
+  settings: SourceSnapshot
+  manifest: Record<string, unknown> | null
+  catalog: Record<string, unknown[]>
+  libraryResourceId: string
+  nativeEnabled: boolean
+}
+
+export interface NativeApiKeyOrganizeCandidate extends ApiKeySource {
+  source: SourceSnapshot
+  value: string
+  baseUrl: string | null
 }
 
 export interface NativePrepareResourceOrganizeRequest {
@@ -76,6 +87,7 @@ export interface ResourceConflictDecision {
 }
 
 export interface NativeResourceOrganizeRequest extends NativePrepareResourceOrganizeRequest {
+  nativeWrites: NativeFileWrite[]
   backupId: string
   decisions: ResourceConflictDecision[]
   prepared: NativePrepareResourceOrganizeResult

@@ -1,5 +1,5 @@
-import type { AdapterRegistry } from '../app/adapter-registry'
-import type { ResourceSourceRegistry } from '../app/resource-source-registry'
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { ResourceSourceRegistry } from './ports/adapter-registry'
 import type { AgentId } from '../domain/agent'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'

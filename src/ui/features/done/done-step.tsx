@@ -13,7 +13,6 @@ export function DoneStep({ onEnter, onStartAgeneat, summaries }: { onEnter: () =
   return <section className="done-step">
     <div className="done-card">
       <header className="done-heading">
-        <h1><span aria-hidden="true">🎉</span>{t('done.title')}</h1>
         <p>{t('done.headline')}</p>
       </header>
       <div className="done-summary-table">

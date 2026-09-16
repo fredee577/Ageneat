@@ -2,9 +2,15 @@ import type { AgentId } from '../domain/agent'
 
 export type InstructionSourceType = 'main' | 'rule' | 'included'
 
-export interface InstructionOrganizeSource {
+export interface InstructionSourceIntent {
   originalPath: string
   sourceType: InstructionSourceType
+}
+
+export interface InstructionOrganizeSource extends InstructionSourceIntent {
+  moduleFileName: string
+  removeSource: boolean
+  description: string
 }
 
 export interface NativeInstructionOrganizeRequest {
@@ -19,7 +25,7 @@ export interface NativePrepareInstructionOrganizeRequest {
   sources: InstructionOrganizeSource[]
 }
 
-export interface PreparedInstructionCandidate extends InstructionOrganizeSource {
+export interface PreparedInstructionCandidate extends InstructionSourceIntent {
   checksum: string
   moduleFileName: string
   resourceId: string

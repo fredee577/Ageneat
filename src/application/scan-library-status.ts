@@ -1,5 +1,6 @@
-import type { AdapterRegistry } from '../app/adapter-registry'
-import type { ResourceSourceRegistry } from '../app/resource-source-registry'
+import { prepareResourceCandidates } from './organize-resources'
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { ResourceSourceRegistry } from './ports/adapter-registry'
 import type { ScanReport, ScanResource, ScanSkill } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { NativeGateway } from './ports/native-gateway'
@@ -14,7 +15,7 @@ export async function enrichScanLibraryStatus(
   if (!adapter || !nativeGateway.prepareResources || !nativeGateway.prepareSkills) return report
 
   const [resources, skills] = await Promise.all([
-    nativeGateway.prepareResources(adapter.createResourceOrganizePreparationRequest(report, ['mcp', 'plugin', 'apiKey'])),
+    prepareResourceCandidates(report, ['mcp', 'plugin', 'apiKey'], adapterRegistry, nativeGateway),
     nativeGateway.prepareSkills(adapter.createSkillOrganizeCandidates(report, 'copy')),
   ])
   if (!resources.ok && !skills.ok) return report

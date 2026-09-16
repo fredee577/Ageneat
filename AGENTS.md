@@ -55,3 +55,16 @@
 
 - 工具原生文件（`Cargo.toml`、`SKILL.md`、`CLAUDE.md`、`.claude/`）及环境变量（如 `CODEX_HOME`）保留原名，不强制改造。
 - `Cargo.toml` 中的包名使用 `kebab-case`，例如 `ageneat-core`；未显式指定库 crate 名时，Cargo 会自动将其转换为 `snake_case` 供 Rust 代码引用，例如 `ageneat_core`。
+
+
+## 架构约束
+- React 只负责展示、交互与界面状态；扫描、备份、整理、恢复等业务流程放在 `application`，并能脱离 React 测试。
+- `application` 依赖接口，不引用具体 Adapter 或 Tauri 实现；具体实现仅在 `app` 层组装。
+- Agent 原生目录布局、路径识别规则、配置字段解释、命名和启用/禁用规则由 TS Adapter 负责。新增 Agent 不在 UI、通用应用流程或 Rust 中增加 Agent 业务分支。
+- Rust 负责受限读取、独立安全校验、存储、文件执行与恢复；不得因前端已校验而省略路径、符号链接、哈希及备份校验。`platform.rs` 只处理平台差异。
+- 优先复用现有模块与有限执行请求；按实际职责拆分，不为未来需求提前引入框架、通用引擎或无实际用途的抽象层。
+- 涉及流程、Adapter 或执行契约的修改，运行相关测试；行为或契约发生变化时，补充必要的回归测试。架构边界发生变化时同步文档。
+
+## 视觉参考
+- 开发或调整 UI 前，阅读 docs/design/README.md 和 component-library.html，优先复用现有组件、视觉 Token 和尺寸规范。
+- 不重复创建已有基础组件，不自行引入第二套组件体系；调整公共视觉规范时，同步设计参考与实际实现。

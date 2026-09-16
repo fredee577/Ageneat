@@ -1,5 +1,5 @@
 import type { NativeGateway } from './ports/native-gateway'
-import type { AdapterRegistry } from '../app/adapter-registry'
+import type { AdapterRegistry } from './ports/adapter-registry'
 import { agentDefinitions, type ExecutableAgentId } from '../domain/agent'
 
 export interface DiscoveredAgent {

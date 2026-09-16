@@ -1,25 +1,18 @@
+import { loadInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { findInstalledAgents, type DiscoveredAgent } from '../application/find-installed-agents'
+import type { DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
-import { scanUserResourceStage } from '../application/resource-scan'
-import { enrichScanLibraryStatus, enrichSharedSkillLibraryStatus } from '../application/scan-library-status'
-import { scanSharedSkills } from '../application/shared-skill-scan'
-import { createOrganizeBackup } from '../application/create-user-backup'
-import { organizeInstructions, prepareInstructions } from '../application/organize-instructions'
-import { organizePreparedSkills, prepareSkillCandidates } from '../application/organize-skills'
-import { organizeResources, prepareResources } from '../application/organize-resources'
+import { runResourceScan, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { restoreBackup } from '../application/restore-backup'
 import { prepareNewInstruction } from '../application/new-instruction-prepare'
-import { applyNewInstructionToSessionLoad, createSessionLoadSummaries, type SessionLoadSummary } from '../application/session-load-summary'
+import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
 import type { AppError } from '../contracts/app-error'
 import type { InitializationStatus } from '../contracts/initialization'
-import type { ScanReport } from '../contracts/scan-result'
 import type { ScanResourceKind } from '../contracts/scan-result'
-import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import { createAdapterRegistry } from './adapter-registry'
 import { createResourceSourceRegistry } from './resource-source-registry'
 import { TauriNativeGateway } from './tauri-client'
@@ -40,13 +33,6 @@ type DiscoveryState =
   | { kind: 'finding' }
   | { kind: 'ready'; agents: DiscoveredAgent[] }
   | { kind: 'error'; error: AppError }
-
-type ScanState =
-  | { kind: 'idle' }
-  | { kind: 'preparing' }
-  | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; report?: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'ready'; report: ScanReport; sharedSkillReport?: SharedSkillScanReport }
 
 type ApplicationMode = 'checking' | 'initialization' | 'daily'
 type InterruptedOrganizeBackup = { backupId: string, backupPath: string }
@@ -70,6 +56,7 @@ export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
+  const [discoveryRunVersion, setDiscoveryRunVersion] = useState(0)
   const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
   const [scanError, setScanError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
@@ -99,9 +86,7 @@ export function AppShell() {
     let active = true
 
     void (async () => {
-      const result = nativeGateway.getInitializationStatus
-        ? await nativeGateway.getInitializationStatus()
-        : { ok: true as const, value: { status: 'findAgent' as const } }
+      const result = await loadInitialization(nativeGateway)
       if (!active) return
       if (!result.ok) {
         setInitializationRecoveryError(result.error)
@@ -124,20 +109,10 @@ export function AppShell() {
         setApplicationMode('initialization')
         return
       }
-      const recovered = nativeGateway.recoverInterruptedInitialization
-        ? await nativeGateway.recoverInterruptedInitialization()
-        : result
-      if (!active) return
-      if (!recovered.ok) {
-        setInitializationRecoveryError(recovered.error)
-        setRecoveryBlocked(true)
-        setApplicationMode('initialization')
-        return
-      }
-      if (recovered.value.status === 'newInstruction') {
+      if (result.value.status === 'newInstruction') {
         // 已跨过查找阶段，恢复页面时仅标记完成，避免重新扫描 Agent。 / Agent discovery already finished, so mark it complete without scanning again.
         setDiscoveryState({ kind: 'ready', agents: [] })
-        setScanState({ kind: 'ready', report: emptyScanReport(true) })
+        setScanState({ kind: 'ready', report: emptyScanReport(true, supportedAgents[0].id) })
         setOrganizing(true)
         setNewInstructionState('active')
       }
@@ -154,30 +129,25 @@ export function AppShell() {
     let active = true
 
     void (async () => {
-      const stage = await setInitializationStage('findAgent')
-      if (!active) return
-      if (!stage.ok) {
-        setInitializationRecoveryError(stage.error)
-        return
-      }
-      // 查找与动画并行，确保首次结果不会跳过 finding 状态。 / Run discovery alongside the animation so first results never skip finding.
-      const [result] = await Promise.all([
-        findInstalledAgents(nativeGateway, adapterRegistry),
+      const [discovery] = await Promise.all([
+        discoverInitializationAgents(nativeGateway, adapterRegistry),
         waitFor(3_000),
       ])
       if (!active) return
+      if (discovery.kind === 'stageError') {
+        setInitializationRecoveryError(discovery.error)
+        return
+      }
+      const result = discovery.result
       setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
     })()
 
     return () => {
       active = false
     }
-  }, [adapterRegistry, applicationMode, isRecoveryBlocked, nativeGateway, newInstructionState])
+  }, [adapterRegistry, applicationMode, discoveryRunVersion, isRecoveryBlocked, nativeGateway, newInstructionState])
 
-  const setInitializationStage = async (status: InitializationStatus, backupId?: string) => {
-    if (!nativeGateway.setInitializationStatus) return { ok: true as const, value: { status, backupId } }
-    return nativeGateway.setInitializationStatus({ status, backupId })
-  }
+  const setInitializationStage = (status: InitializationStatus, backupId?: string) => persistInitializationStage(nativeGateway, status, backupId)
 
   const confirmOrganizeRecovery = async () => {
     if (isConfirmingOrganizeRecovery || !nativeGateway.recoverInterruptedInitialization) return
@@ -199,23 +169,15 @@ export function AppShell() {
     ? discoveryState.agents.filter((agent) => agent.installed)
     : []
   const isFinding = discoveryState.kind === 'finding'
-  const canStartScan = discoveryState.kind === 'ready' && discoveryState.agents.some((agent) => agent.agentId === 'claudeCli' && agent.installed)
+  const scanAgentId = installedAgents.find((agent) => agent.supported)?.agentId
+  const canStartScan = scanAgentId !== undefined
   const scanReportState = scanState.kind === 'idle' ? null : scanState
-  const claudeSkillSourceMode = organizeSelection.includes('skill') ? 'move' as const : 'copy' as const
-  const sharedSkillSourceMode = sharedSkillsSelected ? 'move' as const : 'copy' as const
-  const organizeSkillCandidates = scanState.kind === 'ready'
-    ? [
-        ...(adapterRegistry.get(scanState.report.agentId)?.createSkillOrganizeCandidates(scanState.report, claudeSkillSourceMode).candidates ?? []),
-        ...(scanState.sharedSkillReport?.agentsRootAvailable
-          ? resourceSourceRegistry.get(scanState.sharedSkillReport.sourceId)?.createSkillOrganizeCandidates(scanState.sharedSkillReport, sharedSkillSourceMode).candidates ?? []
-          : []),
-      ]
-    : []
   const backupAgentIds = scanState.kind === 'ready'
     ? [scanState.report.agentId, ...(scanState.sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
     : []
 
   const startScan = async () => {
+    if (!scanAgentId) return
     const stage = await setInitializationStage('scan')
     if (!stage.ok) {
       setInitializationRecoveryError(stage.error)
@@ -239,77 +201,18 @@ export function AppShell() {
     try {
       await waitForNextPaint()
 
-      const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
-      let report: ScanReport | undefined
-      let sharedSkillReport: SharedSkillScanReport | undefined
-      const visibleKinds: ScanResourceKind[] = []
-
-      const sharedSkillResult = await scanSharedSkills(resourceSourceRegistry, nativeGateway)
-      if (scanRunId.current !== currentScanRunId) return
-      if (!sharedSkillResult.ok) {
+      await runResourceScan(scanAgentId, adapterRegistry, resourceSourceRegistry, nativeGateway, async (state) => {
+        if (scanRunId.current !== currentScanRunId) return
+        setScanState(state)
+        if (state.kind === 'scanning') {
+          await waitForNextPaint()
+          if (state.activeSharedSkillSource || (state.activeKind === 'instruction' && !state.sharedSkillReport?.agentsRootAvailable)) await waitFor(3_000)
+        } else if (state.kind === 'revealing') await waitFor(500)
+      }, () => scanRunId.current !== currentScanRunId).then((result) => {
+        if (scanRunId.current !== currentScanRunId || result.ok) return
         setScanState({ kind: 'idle' })
-        setScanError(sharedSkillResult.error)
-        return
-      }
-      sharedSkillReport = sharedSkillResult.value
-
-      if (sharedSkillReport.agentsRootAvailable) {
-        setScanState({
-          activeKind: 'skill',
-          activeSharedSkillSource: true,
-          kind: 'scanning',
-          sharedSkillReport,
-          visibleKinds: [],
-        })
-        await waitForNextPaint()
-        await waitFor(3_000)
-        if (scanRunId.current !== currentScanRunId) return
-      }
-
-      for (let index = 0; index < kinds.length; index += 1) {
-        if (scanRunId.current !== currentScanRunId) return
-        const activeKind = kinds[index]
-        setScanState({ activeKind, kind: 'scanning', report, sharedSkillReport, visibleKinds: [...visibleKinds] })
-        await waitForNextPaint()
-        if (scanRunId.current !== currentScanRunId) return
-        if (index === 0 && !sharedSkillReport.agentsRootAvailable) {
-          await waitFor(3_000)
-          if (scanRunId.current !== currentScanRunId) return
-        }
-
-        const result = await scanUserResourceStage('claudeCli', activeKind, adapterRegistry, nativeGateway)
-        if (scanRunId.current !== currentScanRunId) return
-        if (!result.ok) {
-          setScanState({ kind: 'idle' })
-          setScanError(result.error)
-          return
-        }
-
-        if (!result.value.claudeRootAvailable) {
-          setScanState({ kind: 'ready', report: emptyScanReport(false), sharedSkillReport })
-          return
-        }
-
-        report = mergeScanReports(report, result.value)
-        visibleKinds.push(activeKind)
-        setScanState({
-          activeKind,
-          kind: 'revealing',
-          report,
-          sharedSkillReport,
-          visibleKinds: [...visibleKinds],
-        })
-        await waitFor(500)
-      }
-      if (scanRunId.current !== currentScanRunId) return
-      const completedReport = report
-        ? await enrichScanLibraryStatus(report, adapterRegistry, nativeGateway)
-        : emptyScanReport(true)
-      const completedSharedSkillReport = sharedSkillReport?.agentsRootAvailable
-        ? await enrichSharedSkillLibraryStatus(sharedSkillReport, resourceSourceRegistry, nativeGateway)
-        : sharedSkillReport
-      if (scanRunId.current !== currentScanRunId) return
-      setScanState({ kind: 'ready', report: completedReport, sharedSkillReport: completedSharedSkillReport })
+        setScanError(result.error)
+      })
     } catch {
       if (scanRunId.current !== currentScanRunId) return
       setScanState({ kind: 'idle' })
@@ -335,6 +238,9 @@ export function AppShell() {
     setSessionLoadSummaries([])
     scanRunId.current += 1
     completionWriteStarted.current = false
+    // 调试入口需重新触发发现流程，模拟应用首次打开。 / The debug entry restarts discovery to simulate a first app launch.
+    setDiscoveryState({ kind: 'finding' })
+    setDiscoveryRunVersion((current) => current + 1)
     setApplicationMode('initialization')
     setOrganizing(false)
     setNewInstructionState('inactive')
@@ -371,7 +277,6 @@ export function AppShell() {
     setNewInstructionState('active')
   }
 
-  const beginOrganizeStage = async (backupId: string) => setInitializationStage('organize', backupId)
 
   const developmentTools = isDevelopmentDiagnostics ? <DevelopmentTools
     errorMessage={restoreError ? t('backup.restoreFailed') : null}
@@ -397,7 +302,11 @@ export function AppShell() {
         onReveal={() => void revealLocalFile({ boundary: 'ageneatBackup', path: interruptedOrganizeBackup.backupPath }, nativeGateway)}
       />}
       <AppTopBar>
-        <div className="initialization-status" role="status">{t('initialization.headerStatus')}<LoadingDots /></div>
+        <div className="initialization-status" role="status">
+          {initializationCompletionState === 'done'
+            ? t('initialization.completed')
+            : <>{t('initialization.headerStatus')}<LoadingDots /></>}
+        </div>
       </AppTopBar>
 
       <main className="initialization-layout" id="agents">
@@ -416,73 +325,23 @@ export function AppShell() {
           {initializationRecoveryError && <InitializationRecoveryError code={initializationRecoveryError.code} />}
           {isOrganizing && newInstructionState === 'inactive' && scanState.kind === 'ready' ? <BackupStep
             agentIds={backupAgentIds}
-            // 明文仅复用本次扫描的内存结果，供用户主动查看；不会进入整理请求或持久化。 / Plaintext stays in this scan's memory only for user-initiated viewing; it is neither persisted nor sent in organize requests.
+            // 详情展示复用扫描结果，不写入日志。 / Details reuse scan results without logging plaintext.
             apiKeyValues={Object.fromEntries(scanState.report.resources
               .filter((resource) => resource.kind === 'apiKey')
               .map((resource) => [resource.name, resource.apiKey]))}
-            onCreateBackup={async (skillOriginalPaths, instructionOriginalPaths) => {
-              const stage = await setInitializationStage('backup')
-              if (!stage.ok) return stage
-              const backup = await createOrganizeBackup(
-                scanState.report,
-                organizeSelection,
-                adapterRegistry,
-                resourceSourceRegistry,
-                nativeGateway,
-                sharedSkillSourceMode,
-                skillOriginalPaths,
-                instructionOriginalPaths,
-                scanState.sharedSkillReport,
-              )
-              if (!backup.ok) return backup
-              const conflictStage = await setInitializationStage('conflictCheck', backup.value.backupId)
-              if (!conflictStage.ok) return { ok: false as const, error: conflictStage.error }
-              return backup
-            }}
-            onBackupCreated={(backup) => setLastBackupId(backup.backupId)}
-            onPrepareInstructions={organizeSelection.includes('instruction')
-              ? () => prepareInstructions(scanState.report, adapterRegistry, nativeGateway)
-              : undefined}
-            onOrganizeInstructions={organizeSelection.includes('instruction')
-              ? async (backup, prepared) => {
-                const stage = await beginOrganizeStage(backup.backupId)
-                return stage.ok
-                    ? organizeInstructions(scanState.report, backup, prepared, adapterRegistry, nativeGateway)
-                    : { ok: false as const, error: stage.error }
-                }
-              : undefined}
-            onPrepareSkills={organizeSkillCandidates.length > 0
-              ? () => prepareSkillCandidates(organizeSkillCandidates, nativeGateway)
-              : undefined}
-            onOrganizeSkills={organizeSkillCandidates.length > 0
-              ? async (backup, prepared, decisions) => {
-                  const stage = await beginOrganizeStage(backup.backupId)
-                  return stage.ok
-                    ? organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, nativeGateway)
-                    : { ok: false as const, error: stage.error }
-                }
-              : undefined}
-            onPrepareResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
-              ? () => prepareResources(scanState.report, organizeSelection, adapterRegistry, nativeGateway)
-              : undefined}
-            onOrganizeResources={organizeSelection.some((kind) => kind === 'mcp' || kind === 'plugin' || kind === 'apiKey')
-              ? async (backup, prepared, decisions) => {
-                  const stage = await beginOrganizeStage(backup.backupId)
-                  return stage.ok
-                    ? organizeResources(scanState.report, organizeSelection, backup, prepared, decisions, adapterRegistry, nativeGateway)
-                    : { ok: false as const, error: stage.error }
-                }
-              : undefined}
+            {...initializationOrganizeOptions({
+              report: scanState.report,
+              sharedSkillReport: scanState.sharedSkillReport,
+              selectedKinds: organizeSelection,
+              sharedSkillsSelected,
+              adapters: adapterRegistry,
+              sources: resourceSourceRegistry,
+              gateway: nativeGateway,
+              onBackupCreated: (backup) => setLastBackupId(backup.backupId),
+              onCompleted: setSessionLoadSummaries,
+            })}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
-            onOrganizationComplete={async (execution) => {
-              const stage = await setInitializationStage('newInstruction')
-              if (!stage.ok) {
-                setInitializationRecoveryError(stage.error)
-                return
-              }
-              setSessionLoadSummaries(createSessionLoadSummaries(scanState.report, execution))
-            }}
             onContinueToNewInstruction={beginNewInstruction}
           /> : isOrganizing && newInstructionState === 'active' && scanState.kind === 'ready' ? <NewInstructionStep
             nativeGateway={nativeGateway}
@@ -525,20 +384,6 @@ export function AppShell() {
       </main>
     </div>
   )
-}
-
-function mergeScanReports(current: ScanReport | undefined, next: ScanReport): ScanReport {
-  return {
-    agentId: next.agentId,
-    claudeRootAvailable: (current?.claudeRootAvailable ?? true) && next.claudeRootAvailable,
-    resources: [...(current?.resources ?? []), ...next.resources],
-    skippedPaths: [...new Set([...(current?.skippedPaths ?? []), ...next.skippedPaths])],
-    symlinkPaths: [...new Set([...(current?.symlinkPaths ?? []), ...(next.symlinkPaths ?? [])])],
-  }
-}
-
-function emptyScanReport(claudeRootAvailable: boolean): ScanReport {
-  return { agentId: 'claudeCli', claudeRootAvailable, resources: [], skippedPaths: [], symlinkPaths: [] }
 }
 
 function waitFor(milliseconds: number) {
@@ -652,9 +497,11 @@ function FindingState() {
   const { t } = useTranslation()
   return (
     <div className="discovery-content finding-content">
-      <h1>{t('initialization.finding')}<LoadingDots /></h1>
-      <div className="agent-card-list is-placeholder" aria-hidden="true">
-        {[0, 1, 2, 3].map((index) => <div className="agent-card placeholder-card" key={index} />)}
+      <div className="finding-group">
+        <h1>{t('initialization.finding')}<LoadingDots /></h1>
+        <div className="agent-card-list is-placeholder" aria-hidden="true">
+          {[0, 1, 2, 3].map((index) => <div className="agent-card placeholder-card" key={index} />)}
+        </div>
       </div>
       <FooterMark />
     </div>

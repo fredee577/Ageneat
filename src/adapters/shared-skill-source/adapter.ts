@@ -12,7 +12,7 @@ export class SharedSkillSourceAdapter implements ResourceSourceAdapter {
   readonly agentId = 'agentsSharedSkills' as const
 
   createScanRequest(): NativeScanRequest {
-    return { relativePaths: ['.agents/skills'] }
+    return { agentId: this.agentId, relativePaths: ['.agents/skills'] }
   }
 
   createUserBackupPlan(report: SharedSkillScanReport, sourceMode: SkillSourceMode, skillOriginalPaths?: readonly string[]): AgentBackupPlan {

@@ -1,4 +1,4 @@
-import type { AdapterRegistry } from '../app/adapter-registry'
+import type { AdapterRegistry } from './ports/adapter-registry'
 import type { AppError } from '../contracts/app-error'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { NativeScanResult } from '../contracts/native-scan'
@@ -36,7 +36,7 @@ export async function scanUserResourceStage(
     relativePaths.forEach((path) => requestedPaths.add(path))
     exactFilePaths.forEach((path) => requestedExactFilePaths.add(path))
 
-    const followUpResult = await nativeGateway.scanUserResources({ exactFilePaths, relativePaths })
+    const followUpResult = await nativeGateway.scanUserResources({ agentId, exactFilePaths, relativePaths })
     if (!followUpResult.ok) return followUpResult
     scannedFiles = mergeNativeScanResults(scannedFiles, followUpResult.value)
   }
@@ -49,7 +49,7 @@ function mergeNativeScanResults(left: NativeScanResult, right: NativeScanResult)
   right.files.forEach((file) => files.set(file.sourcePath, file))
 
   return {
-    claudeRootAvailable: left.claudeRootAvailable && right.claudeRootAvailable,
+    rootAvailable: left.rootAvailable && right.rootAvailable,
     files: [...files.values()].sort((first, second) => first.sourcePath.localeCompare(second.sourcePath)),
     skippedPaths: [...new Set([...left.skippedPaths, ...right.skippedPaths])].sort(),
     symlinkPaths: [...new Set([...(left.symlinkPaths ?? []), ...(right.symlinkPaths ?? [])])].sort(),

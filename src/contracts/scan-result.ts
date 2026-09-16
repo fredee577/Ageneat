@@ -73,7 +73,7 @@ export type ScanResource = ScanInstruction | ScanSkill | ScanMcp | ScanPlugin | 
 export interface ScanReport {
   agentId: AgentId
   /** `false` 表示本机尚未创建 Claude 用户配置根目录。 */
-  claudeRootAvailable: boolean
+  rootAvailable: boolean
   resources: ScanResource[]
   skippedPaths: string[]
   /** 原始节点为软链接的资源入口路径，由 Adapter 用于生成安全的整理计划。 */

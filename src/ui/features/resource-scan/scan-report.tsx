@@ -47,7 +47,7 @@ export function ScanReportView({
     kind,
     report?.resources.filter((resource) => resource.kind === kind) ?? [],
   ])), [report])
-  const claudeRootAvailable = report?.claudeRootAvailable ?? true
+  const rootAvailable = report?.rootAvailable ?? true
 
   useEffect(() => {
     if (!selectedDetail) return
@@ -143,12 +143,12 @@ export function ScanReportView({
           return (
             <div className="scan-summary-cell" key={kind}>
               <button
-                className={`scan-summary-card${!claudeRootAvailable ? ' is-unavailable' : ''}${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
+                className={`scan-summary-card${!rootAvailable ? ' is-unavailable' : ''}${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
                 disabled={resources.length === 0}
                 onClick={() => setSelectedDetail({ kind, source: 'agent' })}
                 type="button"
               >
-                {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} rootAvailable={claudeRootAvailable} tokenTotal={tokenTotal} />}
+                {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} rootAvailable={rootAvailable} tokenTotal={tokenTotal} />}
               </button>
               {isCustomSelectable && (
                 <button

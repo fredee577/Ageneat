@@ -1,11 +1,13 @@
+import { planInstructionSources } from './instruction-plan'
+import { resourceSourceReferences, resolveResourceSources, createResourceWrites } from './resource-plan'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanApiKey, ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
 import type { ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
-import type { NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
+import type { InstructionSourceIntent, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
-import type { NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
+import type { ResourcePreparationIntent, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 const textEncoder = new TextEncoder()
@@ -17,11 +19,14 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   apiKey: ['.claude/settings.json'],
 }
 export class ClaudeCliAdapter implements AgentAdapter {
+  resourceSourceReferences = resourceSourceReferences
+  resolveResourceSources = resolveResourceSources
   readonly agentId = 'claudeCli' as const
   readonly supportStatus = 'supported' as const
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     return {
+      agentId: this.agentId,
       relativePaths: pathsByKind[kind],
     }
   }
@@ -82,12 +87,12 @@ export class ClaudeCliAdapter implements AgentAdapter {
         return originalPath ? [{ originalPath, sourceType: resource.type }] : []
       })
 
-    const sourceByPath = new Map<string, NativeInstructionOrganizeRequest['sources'][number]>()
+    const sourceByPath = new Map<string, InstructionSourceIntent>()
     for (const source of sources) sourceByPath.set(source.originalPath, source)
 
     return {
       agentId: this.agentId,
-      sources: [...sourceByPath.values()].sort((left, right) => left.originalPath.localeCompare(right.originalPath)),
+      sources: planInstructionSources([...sourceByPath.values()].sort((left, right) => left.originalPath.localeCompare(right.originalPath))),
     }
   }
 
@@ -135,7 +140,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
     }
   }
 
-  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): NativePrepareResourceOrganizeRequest {
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent {
     const selected = new Set(selectedKinds)
     return {
       mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp'
@@ -157,13 +162,13 @@ export class ClaudeCliAdapter implements AgentAdapter {
   }
 
   createResourceOrganizeRequest(
-    report: ScanReport,
-    selectedKinds: readonly ScanResourceKind[],
+    _report: ScanReport,
+    _selectedKinds: readonly ScanResourceKind[],
     backupId: string,
     prepared: NativePrepareResourceOrganizeResult,
     decisions: readonly ResourceConflictDecision[],
   ): NativeResourceOrganizeRequest {
-    return { ...this.createResourceOrganizePreparationRequest(report, selectedKinds), backupId, decisions: [...decisions], prepared }
+    return { mcps: prepared.mcps, plugins: prepared.plugins, apiKeys: prepared.apiKeys, nativeWrites: createResourceWrites(prepared), backupId, decisions: [...decisions], prepared }
   }
 
   createFollowUpUserScanRequest(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null {
@@ -175,7 +180,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
       const relativePaths = installedUserPlugins(files)
         .map((plugin) => relativePathFromClaudeCache(plugin.installPath, userHome))
         .filter((path): path is string => path !== null)
-      return relativePaths.length > 0 ? { relativePaths } : null
+      return relativePaths.length > 0 ? { agentId: this.agentId, relativePaths } : null
     }
 
     if (kind !== 'instruction') return null
@@ -185,7 +190,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
 
     const exactFilePaths = collectClaudeMdImportPaths(files, userHome)
 
-    return exactFilePaths.length > 0 ? { exactFilePaths, relativePaths: [] } : null
+    return exactFilePaths.length > 0 ? { agentId: this.agentId, exactFilePaths, relativePaths: [] } : null
   }
 
   interpretUserScan(kind: ScanResourceKind, result: NativeScanResult): ScanReport {
@@ -202,7 +207,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
 
     return {
       agentId: this.agentId,
-      claudeRootAvailable: result.claudeRootAvailable,
+      rootAvailable: result.rootAvailable,
       resources: resources.sort(compareScanResources),
       skippedPaths: result.skippedPaths,
       symlinkPaths: result.symlinkPaths ?? [],

@@ -1,3 +1,4 @@
+import type { SourceReference, SourceSnapshot } from '../contracts/source-snapshot'
 import { invoke } from '@tauri-apps/api/core'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import type { NativeGateway, GatewayResult } from '../application/ports/native-gateway'
@@ -33,6 +34,11 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async readSourceSnapshots(request: SourceReference[]): Promise<GatewayResult<SourceSnapshot[]>> {
+    try { return { ok: true, value: await invoke<SourceSnapshot[]>('read_source_snapshots', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>> {
     try {
       const value = await invoke<NativeBackupResult>('create_user_backup', { request })

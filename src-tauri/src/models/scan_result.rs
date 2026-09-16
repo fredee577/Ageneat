@@ -38,6 +38,7 @@ pub struct AgentDiscoveryResult {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeScanRequest {
+    pub agent_id: String,
     #[serde(default)]
     pub exact_file_paths: Vec<String>,
     pub relative_paths: Vec<String>,
@@ -55,7 +56,7 @@ pub struct NativeScannedFile {
 #[derive(Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeScanResult {
-    pub claude_root_available: bool,
+    pub root_available: bool,
     pub files: Vec<NativeScannedFile>,
     pub skipped_paths: Vec<String>,
     pub symlink_paths: Vec<String>,

@@ -11,6 +11,9 @@ pub enum InstructionSourceType {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstructionOrganizeSource {
+    pub module_file_name: String,
+    pub remove_source: bool,
+    pub description: String,
     pub original_path: String,
     pub source_type: InstructionSourceType,
 }

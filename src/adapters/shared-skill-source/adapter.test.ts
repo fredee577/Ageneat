@@ -13,7 +13,7 @@ describe('SharedSkillSourceAdapter', () => {
       skippedPaths: [],
     })
 
-    expect(adapter.createScanRequest()).toEqual({ relativePaths: ['.agents/skills'] })
+    expect(adapter.createScanRequest()).toEqual({ agentId: 'agentsSharedSkills', relativePaths: ['.agents/skills'] })
     expect(report).toEqual(expect.objectContaining({
       agentsRootAvailable: true,
       sourceId: 'agentsSharedSkills',

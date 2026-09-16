@@ -1,0 +1,31 @@
+{
+  "claudeCli": {
+    "directory": "claude-cli",
+    "label": "Claude Code",
+    "roots": [
+      ".claude",
+      ".claude.json"
+    ],
+    "scanRoot": ".claude",
+    "skillRoot": ".claude/skills",
+    "instructionFiles": [
+      ".claude/CLAUDE.md"
+    ],
+    "instructionRoots": [
+      ".claude/rules"
+    ],
+    "nativeAgent": true
+  },
+  "agentsSharedSkills": {
+    "directory": "agents-shared-skills",
+    "label": "/.agents",
+    "roots": [
+      ".agents/skills"
+    ],
+    "scanRoot": ".agents/skills",
+    "skillRoot": ".agents/skills",
+    "instructionFiles": [],
+    "instructionRoots": [],
+    "nativeAgent": false
+  }
+}

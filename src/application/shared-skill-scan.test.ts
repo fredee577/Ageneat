@@ -25,12 +25,12 @@ describe('scanSharedSkills', () => {
           },
         }
       },
-      scanUserResources: async () => ({ ok: true, value: { claudeRootAvailable: true, files: [], skippedPaths: [] } }),
+      scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
     const result = await scanSharedSkills(createResourceSourceRegistry(), gateway)
 
-    expect(requests).toEqual([{ relativePaths: ['.agents/skills'] }])
+    expect(requests).toEqual([{ agentId: 'agentsSharedSkills', relativePaths: ['.agents/skills'] }])
     expect(result).toEqual(expect.objectContaining({ ok: true }))
     if (result.ok) expect(result.value.resources.map((resource) => resource.name)).toEqual(['review'])
   })

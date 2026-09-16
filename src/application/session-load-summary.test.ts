@@ -56,7 +56,7 @@ describe('session load summary', () => {
 function report(): ScanReport {
   return {
     agentId: 'claudeCli',
-    claudeRootAvailable: true,
+    rootAvailable: true,
     resources: [
       { fullLoadBytes: 400, fullLoadTokens: 100, id: 'main', importOrigin: null, kind: 'instruction', name: 'CLAUDE.md', resolvedPath: '/Users/example/.claude/CLAUDE.md', sourcePath: '/Users/example/.claude/CLAUDE.md', type: 'main' },
       { fullLoadBytes: 300, fullLoadTokens: 70, id: 'rule', importOrigin: null, kind: 'instruction', name: 'style.md', resolvedPath: '/Users/example/.claude/rules/style.md', sourcePath: '/Users/example/.claude/rules/style.md', type: 'rule' },

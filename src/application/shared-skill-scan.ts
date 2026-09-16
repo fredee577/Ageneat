@@ -1,4 +1,4 @@
-import type { ResourceSourceRegistry } from '../app/resource-source-registry'
+import type { ResourceSourceRegistry } from './ports/adapter-registry'
 import type { AppError } from '../contracts/app-error'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { GatewayResult, NativeGateway } from './ports/native-gateway'

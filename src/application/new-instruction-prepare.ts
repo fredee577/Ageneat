@@ -1,4 +1,4 @@
-import type { AdapterRegistry } from '../app/adapter-registry'
+import type { AdapterRegistry } from './ports/adapter-registry'
 import type { NativePrepareNewInstructionResult } from '../contracts/new-instruction'
 import type { ScanReport } from '../contracts/scan-result'
 import type { GatewayResult, NativeGateway } from './ports/native-gateway'

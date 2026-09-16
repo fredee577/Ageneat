@@ -1,0 +1,87 @@
+use crate::errors::AppError;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AgentBoundary {
+    pub native_agent: bool,
+    pub directory: String,
+    pub label: String,
+    pub roots: Vec<String>,
+    pub scan_root: String,
+    pub skill_root: String,
+    pub instruction_files: Vec<String>,
+    pub instruction_roots: Vec<String>,
+}
+
+pub(crate) fn boundaries() -> &'static BTreeMap<String, AgentBoundary> {
+    static VALUE: OnceLock<BTreeMap<String, AgentBoundary>> = OnceLock::new();
+    VALUE.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../src/adapters/agent-boundaries.json"))
+            .expect("受信任的 Adapter 边界声明必须有效 / Trusted Adapter boundaries must be valid")
+    })
+}
+
+pub(crate) fn boundary(agent_id: &str) -> Result<&'static AgentBoundary, AppError> {
+    boundaries().get(agent_id).ok_or_else(AppError::unsupported)
+}
+
+pub(crate) fn is_safe_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\\')
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+pub(crate) fn is_within(path: &str, root: &str) -> bool {
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|tail| tail.starts_with('/'))
+}
+
+pub(crate) fn is_allowed_user_scan_path(path: &str) -> bool {
+    is_safe_relative_path(path)
+        && boundaries()
+            .values()
+            .filter(|scope| scope.native_agent)
+            .any(|scope| scope.roots.iter().any(|root| is_within(path, root)))
+}
+
+pub(crate) fn is_allowed_backup_path(agent_id: &str, path: &str) -> bool {
+    is_safe_relative_path(path)
+        && boundary(agent_id)
+            .is_ok_and(|scope| scope.roots.iter().any(|root| is_within(path, root)))
+}
+
+pub(crate) fn is_safe_backup_id(backup_id: &str) -> bool {
+    !backup_id.is_empty()
+        && backup_id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
+// 原生写入不得沿父级链接越界；末级链接只能由节点操作处理。 / Native writes cannot follow ancestor links; node operations handle leaf links.
+pub(crate) fn guarded_source(
+    user_home: &Path,
+    agent_id: &str,
+    path: &str,
+) -> Result<PathBuf, AppError> {
+    if !is_allowed_backup_path(agent_id, path) {
+        return Err(AppError::path_out_of_bounds());
+    }
+    let mut current = user_home.to_path_buf();
+    for part in Path::new(path).components() {
+        current.push(part);
+        if std::fs::symlink_metadata(&current)
+            .is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err(AppError::path_out_of_bounds());
+        }
+    }
+    Ok(current)
+}

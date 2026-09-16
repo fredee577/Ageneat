@@ -1,3 +1,4 @@
+import type { SourceReference, SourceSnapshot } from '../../contracts/source-snapshot'
 import type { AgentDiscoveryRequest, AgentDiscoveryResult } from '../../contracts/agent-discovery'
 import type { AppError } from '../../contracts/app-error'
 import type { NativeScanRequest, NativeScanResult } from '../../contracts/native-scan'
@@ -15,6 +16,7 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  readSourceSnapshots?(request: SourceReference[]): Promise<GatewayResult<SourceSnapshot[]>>
   createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>>
   restoreBackup(request: NativeRestoreBackupRequest): Promise<GatewayResult<NativeRestoreBackupResult>>
   organizeInstructions(request: NativeInstructionOrganizeRequest): Promise<GatewayResult<NativeInstructionOrganizeResult>>

@@ -1,0 +1,29 @@
+pub(crate) mod backup;
+pub(crate) mod constants;
+pub(crate) mod filesystem;
+pub(crate) mod initialization;
+pub(crate) mod instruction;
+pub(crate) mod local_file;
+pub(crate) mod new_instruction;
+pub(crate) mod path_guard;
+pub(crate) mod resource;
+pub(crate) mod scanner;
+pub(crate) mod skill;
+pub(crate) mod storage;
+
+pub(crate) mod source_snapshot;
+#[cfg(test)]
+mod tests;
+
+pub(crate) fn with_write_lock<T>(
+    operation: impl FnOnce() -> Result<T, crate::errors::AppError>,
+) -> Result<T, crate::errors::AppError> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = LOCK
+        .lock()
+        .map_err(|_| crate::errors::AppError::operation_failed())?;
+    operation()
+}
+
+#[cfg(test)]
+mod plan_tests;

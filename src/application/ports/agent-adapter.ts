@@ -1,13 +1,16 @@
+import type { SourceReference, SourceSnapshot } from '../../contracts/source-snapshot'
 import type { AgentId, AgentSupportStatus } from '../../domain/agent'
 import type { NativeScanRequest, NativeScanResult } from '../../contracts/native-scan'
 import type { ScanReport, ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan } from '../../contracts/backup'
 import type { NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
-import type { NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
+import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 export interface AgentAdapter {
+  resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[]
+  resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest
   readonly agentId: AgentId
   readonly supportStatus: AgentSupportStatus
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest
@@ -16,7 +19,7 @@ export interface AgentAdapter {
   createInstructionOrganizePreparationRequest(report: ScanReport): NativePrepareInstructionOrganizeRequest
   createSkillOrganizeCandidates(report: ScanReport, sourceMode: SkillSourceMode): NativePrepareSkillOrganizeRequest
   createSkillOrganizeRequest(prepared: NativePrepareSkillOrganizeResult, backupId: string, decisions: readonly SkillConflictDecision[]): NativeOrganizeSkillsRequest
-  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): NativePrepareResourceOrganizeRequest
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent
   createResourceOrganizeRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]): NativeResourceOrganizeRequest
   createNewInstructionTargets(): NewInstructionTarget[]
   createFollowUpUserScanRequest?(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null

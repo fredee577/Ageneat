@@ -1,3 +1,4 @@
+use crate::models::source_snapshot::{NativeFileWrite, SourceSnapshot};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -8,17 +9,26 @@ pub enum ResourceConflictResolution {
     New,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeMcpOrganizeCandidate {
+    pub source: Option<SourceSnapshot>,
+    pub definition: serde_json::Value,
+    pub definition_transport: String,
     pub agent_id: String,
     pub name: String,
     pub original_path: String,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePluginOrganizeCandidate {
+    pub source: Option<SourceSnapshot>,
+    pub settings: Option<SourceSnapshot>,
+    pub manifest: Option<serde_json::Value>,
+    pub catalog: serde_json::Value,
+    pub library_resource_id: String,
+    pub native_enabled: bool,
     pub agent_id: String,
     pub identifier: String,
     pub name: String,
@@ -26,16 +36,19 @@ pub struct NativePluginOrganizeCandidate {
     pub settings_path: String,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeApiKeyOrganizeCandidate {
+    pub source: Option<SourceSnapshot>,
+    pub value: String,
+    pub base_url: Option<String>,
     pub agent_id: String,
     pub base_url_key: Option<String>,
     pub key_name: String,
     pub original_path: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePrepareResourceOrganizeRequest {
     pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
@@ -109,6 +122,7 @@ pub struct ResourceConflictDecision {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeResourceOrganizeRequest {
+    pub native_writes: Vec<NativeFileWrite>,
     pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
     pub backup_id: String,
     pub decisions: Vec<ResourceConflictDecision>,

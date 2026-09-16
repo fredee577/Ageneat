@@ -66,10 +66,11 @@ function ConflictCard({
   onReveal?: (reference: LocalFileReference) => void
   onResolutionChange: (id: string, resolution: ConflictResolution) => void
 }) {
+  const resourceLabel = item.kind === 'mcp' ? 'MCP' : 'skill'
   return <article className="conflict-card">
     <p className="conflict-card__reason"><strong>CONFLICT REASON:</strong><span>{item.reason}</span></p>
-    <ConflictParticipantRow label="file A" onReveal={onReveal} participant={item.reference} />
-    <ConflictParticipantRow label="file B" onReveal={onReveal} participant={item.candidate} />
+    <ConflictParticipantRow label={`${resourceLabel} A`} onReveal={onReveal} participant={item.reference} />
+    <ConflictParticipantRow label={`${resourceLabel} B`} onReveal={onReveal} participant={item.candidate} />
     <div className="conflict-card__actions">
       <input
         aria-label={`New ${item.kind} name`}

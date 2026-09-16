@@ -2,6 +2,7 @@ mod commands;
 mod errors;
 mod models;
 mod platform;
+mod runtime;
 
 pub fn run() {
     let mut context = tauri::generate_context!();
@@ -26,6 +27,7 @@ pub fn run() {
             commands::backup::prepare_new_instruction,
             commands::backup::apply_new_instruction,
             commands::scan::discover_agents,
+            commands::scan::read_source_snapshots,
             commands::scan::scan_user_resources,
             commands::scan::scan_shared_skills,
             commands::local_file::reveal_local_file,

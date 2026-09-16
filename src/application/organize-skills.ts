@@ -1,4 +1,4 @@
-import type { AdapterRegistry } from '../app/adapter-registry'
+import type { AdapterRegistry } from './ports/adapter-registry'
 import type { NativeBackupResult } from '../contracts/backup'
 import type {
   NativeOrganizeSkillsRequest,

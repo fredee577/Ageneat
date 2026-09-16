@@ -6,3 +6,4 @@ pub mod new_instruction;
 pub mod resource_organize;
 pub mod scan_result;
 pub mod skill_organize;
+pub mod source_snapshot;

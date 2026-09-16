@@ -69,7 +69,9 @@ pub struct BackupManifestEntry {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum LinkTargetScope {
-    ClaudeInternal,
+    // 保留旧 manifest 序列化值，避免改变已有备份格式。 / Preserve the legacy manifest value for existing backups.
+    #[serde(rename = "claudeInternal")]
+    AgentInternal,
     External,
 }
 
