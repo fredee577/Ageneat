@@ -1,0 +1,35 @@
+import type { ProjectInput, ProjectPlan, ProjectSnapshot, ProjectWriteResult, PendingProject } from '../contracts/project-write'
+import type { AppError } from '../contracts/app-error'
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { GatewayResult } from './ports/native-gateway'
+
+export interface ProjectWriteGateway {
+  prepareProject(input: ProjectInput): Promise<GatewayResult<ProjectSnapshot>>
+  applyProject(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
+  pendingProject(path: string): Promise<GatewayResult<PendingProject | null>>
+  resumeProject(path: string): Promise<GatewayResult<ProjectWriteResult>>
+}
+export interface ProjectWriteServices {
+  prepareProject(input: ProjectInput): Promise<GatewayResult<ProjectPlan>>
+  applyProject(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
+  pendingProject(path: string): Promise<GatewayResult<PendingProject | null>>
+  resumeProject(path: string): Promise<GatewayResult<ProjectWriteResult>>
+}
+export function createProjectWriteServices(adapters: AdapterRegistry, gateway: ProjectWriteGateway): ProjectWriteServices {
+  return {
+    async prepareProject(input) {
+      const adapter = adapters.get(input.agentId)
+      if (!adapter?.createProjectPlan) return { ok: false, error: { code: 'unsupported', params: {} } }
+      try {
+        const result = await gateway.prepareProject(input)
+        if (!result.ok) return result
+        return { ok: true, value: adapter.createProjectPlan(result.value) }
+      } catch (error) {
+        return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as AppError : { code: 'operationFailed', params: { reason: 'invalidFile' } } }
+      }
+    },
+    applyProject: (plan) => gateway.applyProject(plan),
+    pendingProject: (path) => gateway.pendingProject(path),
+    resumeProject: (path) => gateway.resumeProject(path),
+  }
+}

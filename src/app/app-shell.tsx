@@ -1,8 +1,12 @@
+import { createProjectWriteServices } from '../application/project-write'
+import { preparePreset, savePreset } from '../application/preset-workflow'
+import { loadProjectLibrary } from '../application/project-library'
 import { loadInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
+import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
@@ -23,6 +27,7 @@ import { NewInstructionStep } from '../ui/features/new-instruction/new-instructi
 import { DoneStep } from '../ui/features/done/done-step'
 import { DailyShell } from '../ui/features/daily/daily-shell'
 import { DevelopmentTools } from '../ui/features/debug/development-tools'
+import { ComponentGallery } from '../ui/features/debug/component-gallery'
 import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
 import { Button } from '../ui/components/button'
@@ -44,10 +49,10 @@ function isTauriWindow(): boolean {
 }
 
 const agentTranslationKeys = {
-  claudeCli: { name: 'initialization.agents.claudeCli', icon: '/asset/icon/claude.svg' },
-  codexCli: { name: 'initialization.agents.codexCli', icon: '/asset/icon/openai.svg' },
-  piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/icon/pi.svg' },
-  hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/icon/hermes.png' },
+  claudeCli: { name: 'initialization.agents.claudeCli', icon: '/asset/agentlogo/claude.svg' },
+  codexCli: { name: 'initialization.agents.codexCli', icon: '/asset/agentlogo/openai.svg' },
+  piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/agentlogo/pi.svg' },
+  hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/agentlogo/hermes.png' },
 } as const
 
 const supportedAgents = agentDefinitions.filter((agent) => agent.supportStatus === 'supported')
@@ -55,6 +60,7 @@ const supportedAgents = agentDefinitions.filter((agent) => agent.supportStatus =
 export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
+  const [isComponentGalleryOpen, setComponentGalleryOpen] = useState(false)
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
   const [discoveryRunVersion, setDiscoveryRunVersion] = useState(0)
   const [scanState, setScanState] = useState<ScanState>({ kind: 'idle' })
@@ -80,6 +86,13 @@ export function AppShell() {
   const windowSize = useWindowSize()
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
+  const projectLibrary = useMemo(() => ({
+    instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
+    ...createProjectWriteServices(adapterRegistry, nativeGateway),
+    preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
+    savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
+    loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary()),
+  }), [adapterRegistry, nativeGateway])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 
   useEffect(() => {
@@ -125,7 +138,8 @@ export function AppShell() {
   }, [nativeGateway])
 
   useEffect(() => {
-    if (applicationMode !== 'initialization' || newInstructionState === 'active' || isRecoveryBlocked) return
+    // 新指令及 Done 阶段均已结束发现，禁止覆盖持久化状态。 / Discovery has ended in both new-instruction and Done stages; preserve persisted status.
+    if (applicationMode !== 'initialization' || newInstructionState !== 'inactive' || isRecoveryBlocked) return
     let active = true
 
     void (async () => {
@@ -277,20 +291,31 @@ export function AppShell() {
     setNewInstructionState('active')
   }
 
+  const chooseProjectFolder = async (defaultPath?: string): Promise<string | null> => {
+    try {
+      const selectedPath = await openDialog({ defaultPath, directory: true, multiple: false })
+      return typeof selectedPath === 'string' ? selectedPath : null
+    } catch {
+      return null
+    }
+  }
+
 
   const developmentTools = isDevelopmentDiagnostics ? <DevelopmentTools
     errorMessage={restoreError ? t('backup.restoreFailed') : null}
     hasBackup={lastBackupId !== null}
     isRestoring={isRestoring}
     onEnterDaily={() => setApplicationMode('daily')}
+    onOpenComponentGallery={() => setComponentGalleryOpen(true)}
     onResetWindowSize={() => void resetWindowSize()}
     onRestoreBackup={restoreCurrentBackup}
     onReturnToInitialization={returnToInitializationStep}
     windowSize={windowSize}
   /> : null
 
+  if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">
@@ -436,7 +461,7 @@ function InterruptedOrganizeRecoveryDialog({ backupPath, isConfirming, onConfirm
     footer={<Button disabled={isConfirming} onClick={onConfirm}>
       {t(isConfirming ? 'initialization.interruptedOrganize.restoring' : 'initialization.interruptedOrganize.confirm')}
     </Button>}
-    title={<><img alt="" src="/asset/icon/circle-alert.svg" />{t('initialization.interruptedOrganize.title')}</>}
+    title={<><img alt="" src="/asset/circle-alert.svg" />{t('initialization.interruptedOrganize.title')}</>}
     titleId="interrupted-organize-title"
   >
       <p>{t('initialization.interruptedOrganize.description')}</p>

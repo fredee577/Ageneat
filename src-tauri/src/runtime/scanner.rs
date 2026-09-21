@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::errors::AppError;
 use crate::models::scan_result::{
-    NativeScanResult, NativeScannedFile, NativeSharedSkillScanResult,
+    NativeDanglingLink, NativeScanResult, NativeScannedFile, NativeSharedSkillScanResult,
 };
 
 use crate::platform::{current_platform, current_user_home};
@@ -57,6 +57,7 @@ pub(crate) fn scan_files_at_home(
 
     if !root_available {
         return Ok(NativeScanResult {
+            dangling_links: Vec::new(),
             root_available,
             files: Vec::new(),
             skipped_paths: Vec::new(),
@@ -67,6 +68,7 @@ pub(crate) fn scan_files_at_home(
     let mut files = Vec::new();
     let mut skipped_paths = Vec::new();
     let mut symlink_paths = Vec::new();
+    let mut dangling_links = Vec::new();
     let mut visited_directories = BTreeSet::new();
 
     for relative_path in relative_paths {
@@ -83,6 +85,7 @@ pub(crate) fn scan_files_at_home(
             &mut files,
             &mut skipped_paths,
             &mut symlink_paths,
+            &mut dangling_links,
         )?;
     }
 
@@ -95,8 +98,11 @@ pub(crate) fn scan_files_at_home(
     skipped_paths.dedup();
     symlink_paths.sort();
     symlink_paths.dedup();
+    dangling_links.sort_by(|left, right| left.source_path.cmp(&right.source_path));
+    dangling_links.dedup_by(|left, right| left.source_path == right.source_path);
 
     Ok(NativeScanResult {
+        dangling_links,
         root_available,
         files,
         skipped_paths,
@@ -132,6 +138,7 @@ pub(crate) fn scan_shared_skills_at_home(
     if !agents_root_available {
         return Ok(NativeSharedSkillScanResult {
             agents_root_available,
+            dangling_links: Vec::new(),
             files: Vec::new(),
             skipped_paths: Vec::new(),
             symlink_paths: Vec::new(),
@@ -144,6 +151,7 @@ pub(crate) fn scan_shared_skills_at_home(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             return Ok(NativeSharedSkillScanResult {
                 agents_root_available,
+                dangling_links: Vec::new(),
                 files: Vec::new(),
                 skipped_paths: Vec::new(),
                 symlink_paths: Vec::new(),
@@ -162,6 +170,7 @@ pub(crate) fn scan_shared_skills_at_home(
     let mut files = Vec::new();
     let mut skipped_paths = Vec::new();
     let mut symlink_paths = Vec::new();
+    let mut dangling_links = Vec::new();
     let mut visited_directories = BTreeSet::new();
     collect_path(
         &skills_root,
@@ -171,15 +180,19 @@ pub(crate) fn scan_shared_skills_at_home(
         &mut files,
         &mut skipped_paths,
         &mut symlink_paths,
+        &mut dangling_links,
     )?;
     files.sort_by(|left, right| left.source_path.cmp(&right.source_path));
     skipped_paths.sort();
     skipped_paths.dedup();
     symlink_paths.sort();
     symlink_paths.dedup();
+    dangling_links.sort_by(|left, right| left.source_path.cmp(&right.source_path));
+    dangling_links.dedup_by(|left, right| left.source_path == right.source_path);
 
     Ok(NativeSharedSkillScanResult {
         agents_root_available,
+        dangling_links,
         files,
         skipped_paths,
         symlink_paths,
@@ -221,6 +234,7 @@ pub(crate) fn collect_path(
     files: &mut Vec<NativeScannedFile>,
     skipped_paths: &mut Vec<String>,
     symlink_paths: &mut Vec<String>,
+    dangling_links: &mut Vec<NativeDanglingLink>,
 ) -> Result<(), AppError> {
     if depth > MAX_SCAN_DEPTH || files.len() >= MAX_SCANNED_FILE_COUNT {
         skipped_paths.push(source_path.to_string_lossy().into_owned());
@@ -228,15 +242,26 @@ pub(crate) fn collect_path(
     }
 
     // 原始节点类型不能由解析后的目标推断，软链接身份需单独保留给 Adapter。 / Preserve the original link identity instead of inferring it from the resolved target.
-    if fs::symlink_metadata(source_path)
+    let is_symlink = fs::symlink_metadata(source_path)
         .map_err(|_| AppError::scan_failed())?
         .file_type()
-        .is_symlink()
-    {
+        .is_symlink();
+    if is_symlink {
         symlink_paths.push(source_path.to_string_lossy().into_owned());
     }
 
-    let resolved_path = fs::canonicalize(source_path).map_err(|_| AppError::scan_failed())?;
+    let resolved_path = match fs::canonicalize(source_path) {
+        Ok(path) => path,
+        Err(error) if is_symlink && error.kind() == std::io::ErrorKind::NotFound => {
+            let target_path = fs::read_link(source_path).map_err(|_| AppError::scan_failed())?;
+            dangling_links.push(NativeDanglingLink {
+                source_path: source_path.to_string_lossy().into_owned(),
+                target_path: target_path.to_string_lossy().into_owned(),
+            });
+            return Ok(());
+        }
+        Err(_) => return Err(AppError::scan_failed()),
+    };
     if !resolved_path.starts_with(canonical_home) {
         skipped_paths.push(source_path.to_string_lossy().into_owned());
         return Ok(());
@@ -258,6 +283,7 @@ pub(crate) fn collect_path(
                 files,
                 skipped_paths,
                 symlink_paths,
+                dangling_links,
             )?;
         }
         return Ok(());

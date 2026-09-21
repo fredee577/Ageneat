@@ -96,7 +96,7 @@ function ConflictParticipantRow({ label, onReveal, participant }: { label: strin
     <span title={participant.source}>{participant.source}</span>
     <strong>path:</strong>
     {participant.revealReference && onReveal
-      ? <Button className="conflict-card__path" onClick={() => onReveal(participant.revealReference!)} title={participant.path} variant="text"><img alt="" src="/asset/icon/folder-open.svg" /><span>{participant.path}</span></Button>
+      ? <Button className="conflict-card__path" onClick={() => onReveal(participant.revealReference!)} title={participant.path} variant="text"><img alt="" src="/asset/folder-open.svg" /><span>{participant.path}</span></Button>
       : <span title={participant.path}>{participant.path}</span>}
   </div>
 }

@@ -1,0 +1,40 @@
+import type { ProjectWriteServices } from './project-write'
+import type { LibraryCatalog, LibraryResource } from '../contracts/library'
+import type { AgentId } from '../domain/agent'
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { GatewayResult } from './ports/native-gateway'
+
+export interface ProjectLibraryServices extends ProjectWriteServices {
+  instructionTarget(agentId: AgentId): string | undefined
+  loadResources(agentId: AgentId): Promise<GatewayResult<LibraryCatalog>>
+  preparePreset(id: string): Promise<GatewayResult<import('./preset-workflow').PreparedPreset>>
+  savePreset(input: import('./preset-workflow').PresetSaveInput): Promise<GatewayResult<LibraryResource>>
+}
+
+export async function loadProjectLibrary(
+  agentId: AgentId,
+  adapters: AdapterRegistry,
+  readLibrary: () => Promise<GatewayResult<LibraryCatalog>>,
+): Promise<GatewayResult<LibraryCatalog>> {
+  const adapter = adapters.get(agentId)
+  if (!adapter?.supportsLibraryResource) return { ok: false, error: { code: 'unsupported', params: { agentId } } }
+  try {
+    const result = await readLibrary()
+    if (!result.ok) return result
+    return { ok: true, value: { ...result.value, resources: result.value.resources.filter((resource) => adapter.supportsLibraryResource!(resource)) } }
+  } catch {
+    return { ok: false, error: { code: 'operationFailed', params: {} } }
+  }
+}
+
+export function filterLibraryResources(resources: readonly LibraryResource[], kind: string, query: string, tag: string): LibraryResource[] {
+  const search = query.trim().toLocaleLowerCase()
+  return resources.filter((resource) => resource.kind === kind
+    && (!tag || resource.tags.includes(tag))
+    && (!search || [resource.name, resource.description, ...resource.tags].some((value) => value.toLocaleLowerCase().includes(search))))
+}
+
+export function projectTokenEstimate(resources: readonly LibraryResource[]): number {
+  // 只累计静态 Instruction；Plugin、MCP 与 Skill 的动态负载不计入。 / Count static instructions only, excluding dynamic resource loads.
+  return resources.reduce((total, resource) => total + (resource.kind === 'instruction' ? resource.estimatedTokens : 0), 0)
+}

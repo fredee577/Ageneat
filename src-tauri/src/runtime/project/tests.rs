@@ -1,0 +1,346 @@
+use super::*;
+use crate::models::preset::PresetResourceReference;
+
+struct Fixture {
+    home: PathBuf,
+    root: PathBuf,
+}
+impl Fixture {
+    fn new() -> Self {
+        let home = std::env::temp_dir().join(format!("ageneat-project-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&home).unwrap();
+        let home = fs::canonicalize(home).unwrap();
+        let root = home.join("project");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir_all(home.join(".ageneat/library/instructions/project")).unwrap();
+        fs::write(home.join(".ageneat/library/registry.json"), br#"{"entries":{"instruction/context":{"type":"instruction","status":"active","path":"instructions/project/context.md"}}}"#).unwrap();
+        fs::write(
+            home.join(".ageneat/library/instructions/project/context.md"),
+            "---\nresourceId: instruction/context\ntype: instruction\n---\nContext\n",
+        )
+        .unwrap();
+        Self { home, root }
+    }
+    fn input(&self) -> ProjectInput {
+        ProjectInput {
+            path: self.root.to_string_lossy().into_owned(),
+            agent_id: "claudeCli".into(),
+            resources: vec![PresetResourceReference {
+                resource_id: "instruction/context".into(),
+                order: Some(0),
+                version: None,
+            }],
+        }
+    }
+    fn plan(&self) -> ProjectPlan {
+        ProjectPlan {
+            snapshot: snapshot(&self.home, &self.input()).unwrap(),
+            writes: vec![ProjectWrite {
+                path: ".claude/CLAUDE.md".into(),
+                bytes: Some(b"Context\n".to_vec()),
+                executable: false,
+                owned_keys: vec![],
+            }],
+        }
+    }
+    fn interrupted(&self) -> Operation {
+        let plan = self.plan();
+        let id = &plan.snapshot.project_id;
+        let lock = ProjectLock {
+            schema_version: "1.0".into(),
+            project_id: id.clone(),
+            agent_id: "claudeCli".into(),
+            updated_at: "now".into(),
+            resources: self.input().resources,
+            outputs: vec![ProjectOutput {
+                path: ".claude/CLAUDE.md".into(),
+                hash: sha256(b"Context\n"),
+                executable: false,
+                owned_keys: vec![],
+            }],
+        };
+        let bytes = encode(&lock).unwrap();
+        let op = Operation {
+            schema_version: "1.0".into(),
+            project_id: id.clone(),
+            agent_id: "claudeCli".into(),
+            path: self.root.to_string_lossy().into_owned(),
+            created_at: "now".into(),
+            files: vec![OperationFile {
+                path: ".claude/CLAUDE.md".into(),
+                before_hash: None,
+                before_executable: false,
+                bytes: Some(b"Context\n".to_vec()),
+                after_hash: Some(sha256(b"Context\n")),
+                executable: false,
+            }],
+            lock: OperationFile {
+                path: lock_path("claudeCli").unwrap(),
+                before_hash: None,
+                before_executable: false,
+                after_hash: Some(sha256(&bytes)),
+                bytes: Some(bytes),
+                executable: false,
+            },
+        };
+        store(
+            &self.home,
+            &operation_path(id).unwrap(),
+            &encode(&op).unwrap(),
+        )
+        .unwrap();
+        op
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.home);
+    }
+}
+#[test]
+fn creates_and_updates_without_backup_or_history() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.root.join(".git/info")).unwrap();
+    fs::write(f.root.join(".git/info/exclude"), "keep\n").unwrap();
+    let plan = f.plan();
+    let result = apply(&f.home, &plan).unwrap();
+    assert!(uuid::Uuid::parse_str(&result.project_id).is_ok());
+    assert_eq!(
+        fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(),
+        "Context\n"
+    );
+    assert!(fs::read_to_string(f.root.join(".git/info/exclude"))
+        .unwrap()
+        .contains("keep\n/.claude/CLAUDE.md\n/.ageneat/claude-cli/project-lock.json\n"));
+    assert!(!f
+        .home
+        .join(operation_path(&result.project_id).unwrap())
+        .exists());
+    let mut next = f.plan();
+    next.writes[0].bytes = Some(b"Updated\n".to_vec());
+    assert_eq!(apply(&f.home, &next).unwrap().project_id, result.project_id);
+    let central = f
+        .home
+        .join(format!(".ageneat/projects/{}", result.project_id));
+    assert_eq!(fs::read_dir(central).unwrap().count(), 1);
+    assert!(!f.home.join(".ageneat/backups").exists());
+}
+#[test]
+fn preview_is_invalidated_by_library_or_project_changes() {
+    let f = Fixture::new();
+    let plan = f.plan();
+    fs::write(
+        f.home
+            .join(".ageneat/library/instructions/project/context.md"),
+        "Changed",
+    )
+    .unwrap();
+    assert!(apply(&f.home, &plan).is_err());
+    assert!(!f.root.join(".claude").exists());
+    let plan = f.plan();
+    fs::create_dir(f.root.join(".claude")).unwrap();
+    fs::write(f.root.join(".claude/CLAUDE.md"), "External").unwrap();
+    assert!(apply(&f.home, &plan).is_err());
+    assert_eq!(
+        fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(),
+        "External"
+    );
+}
+#[test]
+fn resumes_before_files_after_files_and_after_lock_commit() {
+    for stage in 0..3 {
+        let f = Fixture::new();
+        let op = f.interrupted();
+        assert!(snapshot(&f.home, &f.input()).is_err());
+        if stage >= 1 {
+            apply_file(&f.root, &op.files[0]).unwrap();
+        }
+        if stage >= 2 {
+            apply_file(&f.root, &op.lock).unwrap();
+        }
+        assert!(pending(&f.home, &f.input().path).unwrap().is_some());
+        resume(&f.home, &f.input().path).unwrap();
+        assert!(pending(&f.home, &f.input().path).unwrap().is_none());
+        assert!(f.root.join(lock_path("claudeCli").unwrap()).exists());
+    }
+}
+#[test]
+fn recovery_stops_on_external_edits_and_keeps_record() {
+    let f = Fixture::new();
+    let op = f.interrupted();
+    apply_file(&f.root, &op.files[0]).unwrap();
+    fs::write(f.root.join(".claude/CLAUDE.md"), "External").unwrap();
+    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(pending(&f.home, &f.input().path).unwrap().is_some());
+    assert!(!f.root.join(lock_path("claudeCli").unwrap()).exists());
+}
+#[test]
+fn rejects_out_of_bounds_writes_and_tampered_recovery_paths() {
+    let f = Fixture::new();
+    let mut plan = f.plan();
+    plan.writes[0].path = "../escape".into();
+    assert!(apply(&f.home, &plan).is_err());
+    let mut op = f.interrupted();
+    op.files[0].path = "../escape".into();
+    store(
+        &f.home,
+        &operation_path(&op.project_id).unwrap(),
+        &encode(&op).unwrap(),
+    )
+    .unwrap();
+    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(!f.home.join("escape").exists());
+}
+#[test]
+fn moving_keeps_identity_and_copying_is_rejected() {
+    let f = Fixture::new();
+    let result = apply(&f.home, &f.plan()).unwrap();
+    let moved = f.home.join("renamed");
+    fs::rename(&f.root, &moved).unwrap();
+    let mut input = f.input();
+    input.path = moved.to_string_lossy().into_owned();
+    assert_eq!(
+        snapshot(&f.home, &input).unwrap().project_id,
+        result.project_id
+    );
+    fs::create_dir_all(f.root.join(".ageneat/claude-cli")).unwrap();
+    fs::copy(
+        moved.join(lock_path("claudeCli").unwrap()),
+        f.root.join(lock_path("claudeCli").unwrap()),
+    )
+    .unwrap();
+    assert!(snapshot(&f.home, &f.input()).is_err());
+}
+#[test]
+#[cfg(unix)]
+fn rejects_symlink_targets_and_library_sources() {
+    use std::os::unix::fs::symlink;
+    let f = Fixture::new();
+    let plan = f.plan();
+    let outside = f.home.join("outside");
+    fs::create_dir(&outside).unwrap();
+    symlink(&outside, f.root.join(".claude")).unwrap();
+    assert!(apply(&f.home, &plan).is_err());
+    assert_eq!(fs::read_dir(outside).unwrap().count(), 0);
+    fs::remove_file(
+        f.home
+            .join(".ageneat/library/instructions/project/context.md"),
+    )
+    .unwrap();
+    symlink(
+        "/etc/hosts",
+        f.home
+            .join(".ageneat/library/instructions/project/context.md"),
+    )
+    .unwrap();
+    assert!(snapshot(&f.home, &f.input()).is_err());
+}
+
+#[test]
+fn preserves_binary_skill_files_and_removes_only_managed_outputs() {
+    let f = Fixture::new();
+    let directory = f.home.join(".ageneat/library/skills/example");
+    fs::create_dir_all(directory.join("bin")).unwrap();
+    fs::write(
+        directory.join("resource-meta.json"),
+        br#"{"resourceId":"skill/example","type":"skill"}"#,
+    )
+    .unwrap();
+    fs::write(directory.join("SKILL.md"), "# Example").unwrap();
+    fs::write(directory.join("bin/tool"), [0, 255, 1, 254]).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            directory.join("bin/tool"),
+            fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    let registry_path = f.home.join(".ageneat/library/registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_slice(&fs::read(&registry_path).unwrap()).unwrap();
+    registry["entries"]["skill/example"] =
+        serde_json::json!({"type":"skill","status":"active","path":"skills/example"});
+    fs::write(registry_path, encode(&registry).unwrap()).unwrap();
+    let mut input = f.input();
+    input.resources.push(PresetResourceReference {
+        resource_id: "skill/example".into(),
+        order: None,
+        version: None,
+    });
+    let snap = snapshot(&f.home, &input).unwrap();
+    let mut writes = f.plan().writes;
+    for file in snap
+        .resources
+        .iter()
+        .find(|r| r.kind == "skill")
+        .unwrap()
+        .files
+        .iter()
+        .filter(|f| f.path != "resource-meta.json")
+    {
+        writes.push(ProjectWrite {
+            path: format!(".claude/skills/example/{}", file.path),
+            bytes: file.bytes.clone(),
+            executable: file.executable,
+            owned_keys: vec![],
+        });
+    }
+    apply(
+        &f.home,
+        &ProjectPlan {
+            snapshot: snap,
+            writes,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::read(f.root.join(".claude/skills/example/bin/tool")).unwrap(),
+        [0, 255, 1, 254]
+    );
+    #[cfg(unix)]
+    assert!(executable(
+        &fs::metadata(f.root.join(".claude/skills/example/bin/tool")).unwrap()
+    ));
+    fs::write(f.root.join(".claude/skills/example/keep.txt"), "User file").unwrap();
+    let mut next = f.plan();
+    for output in &next.snapshot.lock.as_ref().unwrap().outputs {
+        if output.path.contains("/skills/") {
+            next.writes.push(ProjectWrite {
+                path: output.path.clone(),
+                bytes: None,
+                executable: false,
+                owned_keys: vec![],
+            });
+        }
+    }
+    apply(&f.home, &next).unwrap();
+    assert!(!f.root.join(".claude/skills/example/SKILL.md").exists());
+    assert_eq!(
+        fs::read_to_string(f.root.join(".claude/skills/example/keep.txt")).unwrap(),
+        "User file"
+    );
+}
+
+#[test]
+fn rejects_git_indirection_and_inconsistent_recovery_lock() {
+    let f = Fixture::new();
+    fs::write(f.root.join(".git"), "gitdir: /outside").unwrap();
+    assert!(snapshot(&f.home, &f.input()).is_err());
+    fs::remove_file(f.root.join(".git")).unwrap();
+    let mut op = f.interrupted();
+    let mut lock: ProjectLock = serde_json::from_slice(op.lock.bytes.as_ref().unwrap()).unwrap();
+    lock.outputs[0].hash = "incorrect".into();
+    let bytes = encode(&lock).unwrap();
+    op.lock.after_hash = Some(sha256(&bytes));
+    op.lock.bytes = Some(bytes);
+    store(
+        &f.home,
+        &operation_path(&op.project_id).unwrap(),
+        &encode(&op).unwrap(),
+    )
+    .unwrap();
+    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(!f.root.join(".claude").exists());
+}

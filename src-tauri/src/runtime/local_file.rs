@@ -12,6 +12,11 @@ pub(crate) fn resolve_local_file(reference: &LocalFileReference) -> Result<PathB
     resolve_local_file_at_home(&user_home, reference)
 }
 
+pub(crate) fn is_dangling_symlink_node(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        && fs::canonicalize(path).is_err()
+}
+
 pub(crate) fn resolve_local_file_at_home(
     user_home: &Path,
     reference: &LocalFileReference,
@@ -22,7 +27,15 @@ pub(crate) fn resolve_local_file_at_home(
     }
 
     let canonical_home = fs::canonicalize(user_home).map_err(|_| AppError::scan_failed())?;
-    let resolved_path = fs::canonicalize(requested_path).map_err(|_| AppError::not_found())?;
+    let node_metadata = fs::symlink_metadata(requested_path).map_err(|_| AppError::not_found())?;
+    let resolved_path = match fs::canonicalize(requested_path) {
+        Ok(path) => path,
+        // 悬空链接定位其节点本身，避免因目标缺失而无法在 Finder 中选中。 / Reveal a dangling link node itself so a missing target does not prevent Finder selection.
+        Err(_) if node_metadata.file_type().is_symlink() => {
+            canonical_dangling_link_node(requested_path)?
+        }
+        Err(_) => return Err(AppError::not_found()),
+    };
     let allowed = match reference.boundary {
         LocalFileBoundary::UserScan => resolved_path
             .strip_prefix(&canonical_home)
@@ -49,4 +62,15 @@ pub(crate) fn resolve_local_file_at_home(
     }
 
     Ok(resolved_path)
+}
+
+fn canonical_dangling_link_node(requested_path: &Path) -> Result<PathBuf, AppError> {
+    let parent = requested_path
+        .parent()
+        .ok_or_else(AppError::invalid_request)?;
+    let file_name = requested_path
+        .file_name()
+        .ok_or_else(AppError::invalid_request)?;
+    let canonical_parent = fs::canonicalize(parent).map_err(|_| AppError::not_found())?;
+    Ok(canonical_parent.join(file_name))
 }

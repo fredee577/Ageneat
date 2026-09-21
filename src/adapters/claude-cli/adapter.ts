@@ -1,7 +1,8 @@
+import { createProjectPlan, projectInstructionPath } from './project-plan'
 import { planInstructionSources } from './instruction-plan'
 import { resourceSourceReferences, resolveResourceSources, createResourceWrites } from './resource-plan'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
-import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
+import type { NativeDanglingLink, NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanApiKey, ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
 import type { ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
@@ -19,10 +20,17 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   apiKey: ['.claude/settings.json'],
 }
 export class ClaudeCliAdapter implements AgentAdapter {
+  readonly projectInstructionPath = projectInstructionPath
+  createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources
   readonly agentId = 'claudeCli' as const
   readonly supportStatus = 'supported' as const
+
+  supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean {
+    if (resource.kind === 'preset') return resource.preset?.agentId === this.agentId
+    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/claude-cli/')
+  }
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     return {
@@ -198,7 +206,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const resources: ScanResource[] = kind === 'instruction'
       ? this.readInstructions(files)
       : kind === 'skill'
-        ? this.readSkills(files)
+        ? this.readSkills(files, result.danglingLinks ?? [])
         : kind === 'mcp'
           ? this.readMcps(files)
           : kind === 'plugin'
@@ -235,8 +243,8 @@ export class ClaudeCliAdapter implements AgentAdapter {
       }))
   }
 
-  private readSkills(files: NormalizedFile[]): ScanSkill[] {
-    return files
+  private readSkills(files: NormalizedFile[], danglingLinks: NativeDanglingLink[]): ScanSkill[] {
+    const availableSkills = files
       .filter((file) => /\/\.claude\/skills\/[^/]+\/SKILL\.md$/u.test(file.normalizedPath))
       .map((skillFile) => {
         const skillPath = dirname(skillFile.normalizedPath)
@@ -260,6 +268,9 @@ export class ClaudeCliAdapter implements AgentAdapter {
           sourcePath: dirname(skillFile.sourcePath),
         }
       })
+    const unavailableSkills = danglingLinks.flatMap((link) => unavailableClaudeSkill(link))
+
+    return [...availableSkills, ...unavailableSkills]
   }
 
   private readMcps(files: NormalizedFile[]): ScanMcp[] {
@@ -351,6 +362,28 @@ function userSkillPath(sourcePath: string): string | null {
   if (markerIndex < 0) return null
   const skillName = normalizedPath.slice(markerIndex + marker.length)
   return skillName && !skillName.includes('/') ? `.claude/skills/${skillName}` : null
+}
+
+function unavailableClaudeSkill(link: NativeDanglingLink): ScanSkill[] {
+  const sourcePath = normalizeAbsolutePath(link.sourcePath)
+  const match = sourcePath.match(/\/\.claude\/skills\/([^/]+)$/u)
+  if (!match) return []
+  const name = match[1]
+  return [{
+    description: null,
+    extraFileBytes: 0,
+    extraFileCount: 0,
+    fullLoadBytes: 0,
+    fullLoadTokens: 0,
+    id: `skill:${sourcePath}`,
+    kind: 'skill',
+    linkStatus: 'unavailable',
+    name,
+    preloadBytes: 0,
+    preloadTokens: 0,
+    resolvedPath: link.sourcePath,
+    sourcePath: link.sourcePath,
+  }]
 }
 
 function userClaudeInstructionPath(resource: ScanInstruction): string | null {

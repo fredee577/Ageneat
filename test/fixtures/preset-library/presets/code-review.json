@@ -1,0 +1,16 @@
+{
+  "resourceId": "preset/code-review",
+  "type": "preset",
+  "name": "Code Review",
+  "description": "独立测试 Library 中的配置预设",
+  "agentId": "claudeCli",
+  "resources": [
+    {
+      "resourceId": "instruction/review-guidelines",
+      "order": 0
+    },
+    {
+      "resourceId": "skill/code-review"
+    }
+  ]
+}

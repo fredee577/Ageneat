@@ -30,6 +30,7 @@
   background: var(--background);
   color: var(--foreground);
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-weight: 200;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -44,15 +45,9 @@ body {
   margin: 0;
   min-width: 1024px;
   overscroll-behavior: none;
-  user-select: none;
 }
 
-body, body * {
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-button { font: inherit; }
+button, input, select, textarea { font: inherit; }
 
 button:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent);
@@ -61,13 +56,14 @@ button:focus-visible, a:focus-visible {
 
 .app-top-bar {
   align-items: center;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  display: flex;
   min-height: 50px;
+  position: relative;
 }
 
-.app-top-bar-brand { display: block; width: 220px; }
-.app-top-bar-brand img { display: block; height: auto; width: 180px; }
+.app-top-bar-brand { display: block; left: 40px; position: absolute; top: 50%; transform: translateY(-50%); width: 140px; z-index: 1; }
+.app-top-bar-brand img { display: block; height: auto; width: 136px; }
+.app-top-bar-divider { color: #3f3f3f; font-size: 26px; font-weight: 200; left: 205px; line-height: 1; position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
 
 .app-top-bar-capsule {
   background: var(--primary);
@@ -75,11 +71,12 @@ button:focus-visible, a:focus-visible {
   height: 44px;
   overflow: hidden;
   padding: 0 24px;
+  width: 100%;
 }
 
 .application-loading { min-height: 100vh; }
 .daily-shell { box-sizing: border-box; min-height: 100vh; padding: 0 16px 16px; }
-.app-navigation { align-items: center; display: grid; grid-template-columns: 64px repeat(4, minmax(96px, 1fr)); height: 100%; }
+.app-navigation { align-items: center; display: grid; grid-template-columns: 64px repeat(4, minmax(96px, 1fr)); height: 100%; padding-left: 232px; }
 .nav-home, .nav-item { align-items: center; align-self: stretch; background: transparent; border: 0; color: #7f7f7f; cursor: pointer; display: flex; font: inherit; justify-content: center; position: relative; }
 .nav-home-icon { background: #7f7f7f; height: 22px; mask: url('/asset/home.svg') center / contain no-repeat; transition: background-color 140ms ease, transform 140ms ease; width: 22px; -webkit-mask: url('/asset/home.svg') center / contain no-repeat; }
 .nav-home:hover .nav-home-icon { transform: scale(1.2); }
@@ -94,5 +91,3 @@ button:focus-visible, a:focus-visible {
 .daily-page-content { text-align: center; }
 .daily-page-content h1 { font-size: 32px; font-weight: 300; margin: 0; }
 .daily-page-content p { color: var(--foreground-secondary); font-size: 14px; font-weight: 200; margin: 8px 0 0; }
-
-

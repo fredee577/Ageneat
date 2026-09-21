@@ -1,0 +1,88 @@
+use super::preset::PresetResourceReference;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectInput {
+    pub path: String,
+    pub agent_id: String,
+    pub resources: Vec<PresetResourceReference>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectFile {
+    pub path: String,
+    pub bytes: Option<Vec<u8>>,
+    pub hash: Option<String>,
+    pub executable: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectOutput {
+    pub path: String,
+    pub hash: String,
+    pub executable: bool,
+    pub owned_keys: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectLock {
+    pub schema_version: String,
+    pub project_id: String,
+    pub agent_id: String,
+    pub updated_at: String,
+    pub resources: Vec<PresetResourceReference>,
+    pub outputs: Vec<ProjectOutput>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectResource {
+    pub resource_id: String,
+    pub kind: String,
+    pub files: Vec<ProjectFile>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectSnapshot {
+    pub input: ProjectInput,
+    pub project_id: String,
+    pub files: Vec<ProjectFile>,
+    pub lock: Option<ProjectLock>,
+    pub lock_hash: Option<String>,
+    pub resources: Vec<ProjectResource>,
+    pub git_exclude: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectWrite {
+    pub path: String,
+    pub bytes: Option<Vec<u8>>,
+    pub executable: bool,
+    pub owned_keys: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectPlan {
+    pub snapshot: ProjectSnapshot,
+    pub writes: Vec<ProjectWrite>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectInfo {
+    pub project_id: String,
+    pub name: String,
+    pub path: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PendingProject {
+    pub project_id: String,
+    pub agent_id: String,
+    pub paths: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectWriteResult {
+    pub project_id: String,
+    pub path: String,
+}

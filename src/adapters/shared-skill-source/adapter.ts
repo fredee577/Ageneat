@@ -1,5 +1,5 @@
 import type { ResourceSourceAdapter } from '../../application/ports/resource-source-adapter'
-import type { NativeScanRequest, NativeScannedFile } from '../../contracts/native-scan'
+import type { NativeDanglingLink, NativeScanRequest, NativeScannedFile } from '../../contracts/native-scan'
 import type { SharedSkillScanReport, NativeSharedSkillScanResult } from '../../contracts/shared-skill-source'
 import type { ScanSkill } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
@@ -56,6 +56,7 @@ export class SharedSkillSourceAdapter implements ResourceSourceAdapter {
     const resources = files
       .filter((file) => /\/\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(file.normalizedPath))
       .map((skillFile) => toSharedSkill(skillFile, files))
+      .concat((result.danglingLinks ?? []).flatMap((link) => unavailableSharedSkill(link)))
       .sort((left, right) => left.name.localeCompare(right.name))
 
     return {
@@ -106,6 +107,28 @@ function sharedSkillPath(path: string): string | null {
   if (markerIndex < 0) return null
   const skillName = normalizedPath.slice(markerIndex + marker.length)
   return skillName && !skillName.includes('/') ? `.agents/skills/${skillName}` : null
+}
+
+function unavailableSharedSkill(link: NativeDanglingLink): ScanSkill[] {
+  const sourcePath = normalizePath(link.sourcePath)
+  const match = sourcePath.match(/\/\.agents\/skills\/([^/]+)$/u)
+  if (!match) return []
+  const name = match[1]
+  return [{
+    description: null,
+    extraFileBytes: 0,
+    extraFileCount: 0,
+    fullLoadBytes: 0,
+    fullLoadTokens: 0,
+    id: `shared-skill:${sourcePath}`,
+    kind: 'skill',
+    linkStatus: 'unavailable',
+    name,
+    preloadBytes: 0,
+    preloadTokens: 0,
+    resolvedPath: link.sourcePath,
+    sourcePath: link.sourcePath,
+  }]
 }
 
 function dirname(path: string): string {

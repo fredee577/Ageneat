@@ -9,6 +9,7 @@ pub fn run() {
     context.set_default_window_icon(Some(tauri::include_image!("icons/128x128.png")));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::backup::initialize_ageneat_data,
@@ -28,6 +29,12 @@ pub fn run() {
             commands::backup::apply_new_instruction,
             commands::scan::discover_agents,
             commands::scan::read_source_snapshots,
+            commands::scan::read_library,
+            commands::preset::save_preset,
+            commands::project::prepare_project,
+            commands::project::apply_project,
+            commands::project::pending_project,
+            commands::project::resume_project,
             commands::scan::scan_user_resources,
             commands::scan::scan_shared_skills,
             commands::local_file::reveal_local_file,

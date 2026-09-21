@@ -11,7 +11,7 @@ export function OperationErrorModal({ error, onClose }: { error: AppError, onClo
   return <Modal
     className="initialization-recovery-confirm operation-error-modal"
     footer={<Button onClick={onClose}>{t('operationError.close')}</Button>}
-    title={<><img alt="" src="/asset/icon/circle-alert.svg" />{t('operationError.title')}</>}
+    title={<><img alt="" src="/asset/circle-alert.svg" />{t('operationError.title')}</>}
     titleId="operation-error-title"
   >
     <p>{t(`errors.${error.code}`)}</p>

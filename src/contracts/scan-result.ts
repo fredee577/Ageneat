@@ -28,6 +28,8 @@ export interface ScanSkill extends ScanFileLocation {
   kind: 'skill'
   /** 非 Instruction 资源才由 Library 预检回填；Instruction 仅展示负载。 / Only non-Instruction resources receive Library status; Instructions show load only. */
   libraryStatus?: ScanLibraryStatus
+  /** 目标已不存在的软链接仍保留在扫描结果中，供界面标记为不可用。 / A dangling link remains in scan results for unavailable-state display. */
+  linkStatus?: 'unavailable'
   name: string
   preloadBytes: number
   preloadTokens: number

@@ -90,7 +90,7 @@ export function ScanReportView({
         {sharedSkillReport?.agentsRootAvailable && (
           <div className="scan-summary-row scan-shared-source-row">
             <div className="scan-agent-identity">
-              <img alt="" src="/asset/icon/folder-open.svg" />
+              <img alt="" src="/asset/folder-open.svg" />
               <span>{t('scanReport.sharedSkillSource')}</span>
             </div>
             {resourceKinds.map((kind) => {
@@ -125,7 +125,7 @@ export function ScanReportView({
         )}
         {showAgentRow && <div className="scan-summary-row">
           <div className="scan-agent-identity">
-            <img alt="" src="/asset/icon/claude.svg" />
+            <img alt="" src="/asset/agentlogo/claude.svg" />
             <span>{t('scanReport.agentName')}</span>
           </div>
         {resourceKinds.map((kind) => {
@@ -398,12 +398,19 @@ function DetailRow({ onRevealLocalFile, resource }: {
 }
 
 function ResourceName({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' | 'apiKey' }> }) {
-  return <><NewResourceTag resource={resource} /><span className="scan-resource-name">{resource.name}</span></>
+  return <><UnavailableSymlinkTag resource={resource} /><NewResourceTag resource={resource} /><span className="scan-resource-name">{resource.name}</span></>
+}
+
+function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' | 'apiKey' }> }) {
+  return resource.kind === 'skill' && resource.linkStatus === 'unavailable'
+    ? <small className="scan-resource-new scan-resource-unavailable" title="Unavailable symlink">🚫</small>
+    : null
 }
 
 function NewResourceTag({ resource }: { resource: ScanResource }) {
   const { t } = useTranslation()
-  return resource.kind !== 'instruction' && resource.libraryStatus === 'new'
+  const unavailable = resource.kind === 'skill' && resource.linkStatus === 'unavailable'
+  return resource.kind !== 'instruction' && resource.libraryStatus === 'new' && !unavailable
     ? <small className="scan-resource-new">{t('scanReport.new')}</small>
     : null
 }

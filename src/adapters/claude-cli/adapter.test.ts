@@ -210,6 +210,29 @@ describe('ClaudeCliAdapter', () => {
     })
   })
 
+  it('将悬空的用户级 Skill 软链接作为不可用资源返回', () => {
+    const adapter = new ClaudeCliAdapter()
+
+    const report = adapter.interpretUserScan('skill', {
+      danglingLinks: [{
+        sourcePath: '/Users/example/.claude/skills/missing-skill',
+        targetPath: '../../.agents/skills/missing-skill',
+      }],
+      files: [],
+      rootAvailable: true,
+      skippedPaths: [],
+    })
+
+    expect(report.resources).toEqual([expect.objectContaining({
+      description: null,
+      kind: 'skill',
+      linkStatus: 'unavailable',
+      name: 'missing-skill',
+      resolvedPath: '/Users/example/.claude/skills/missing-skill',
+      sourcePath: '/Users/example/.claude/skills/missing-skill',
+    })])
+  })
+
   it('仅将 Claude 根目录内的 Instruction 与一级引用转换为整理请求', () => {
     const adapter = new ClaudeCliAdapter()
     const request = adapter.createInstructionOrganizePreparationRequest({

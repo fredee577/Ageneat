@@ -9,6 +9,9 @@ import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, N
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 export interface AgentAdapter {
+  readonly projectInstructionPath?: string
+  createProjectPlan?(snapshot: import('../../contracts/project-write').ProjectSnapshot): import('../../contracts/project-write').ProjectPlan
+  supportsLibraryResource?(resource: import('../../contracts/library').LibraryResource): boolean
   resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[]
   resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest
   readonly agentId: AgentId

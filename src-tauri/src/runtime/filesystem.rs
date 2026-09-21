@@ -58,6 +58,14 @@ pub(crate) fn write_file_if_absent(path: &Path, contents: &[u8]) -> Result<(), A
 
 /// 同目录暂存并同步后替换单个文件，不承诺跨文件原子性。 / Stage and sync one file before replacement; no cross-file atomicity.
 pub(crate) fn replace_file_atomically(path: &Path, contents: &[u8]) -> Result<(), AppError> {
+    replace_file_atomically_with_mode(path, contents, None)
+}
+
+pub(crate) fn replace_file_atomically_with_mode(
+    path: &Path,
+    contents: &[u8],
+    mode: Option<u32>,
+) -> Result<(), AppError> {
     let parent = path.parent().ok_or_else(AppError::operation_failed)?;
     let sequence = ATOMIC_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let temporary_path = parent.join(format!(
@@ -65,13 +73,19 @@ pub(crate) fn replace_file_atomically(path: &Path, contents: &[u8]) -> Result<()
         std::process::id()
     ));
     let write_result = (|| {
-        let mut temporary_file = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temporary_path)
-            .map_err(|error| {
-                AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
-            })?;
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        // 权限随暂存文件一起提交，避免续写遇到内容与权限的中间状态。 / Commit permissions with staged bytes to avoid partial permission updates.
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(mode);
+        }
+        #[cfg(not(unix))]
+        let _ = mode;
+        let mut temporary_file = options.open(&temporary_path).map_err(|error| {
+            AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
+        })?;
         temporary_file
             .write_all(contents)
             .and_then(|_| temporary_file.sync_all())

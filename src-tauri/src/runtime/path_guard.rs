@@ -7,6 +7,11 @@ use std::sync::OnceLock;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentBoundary {
+    // 未声明项目边界的 Adapter 不允许项目写入。 / Adapters without declared project boundaries cannot write project files.
+    #[serde(default)]
+    pub project_files: Vec<String>,
+    #[serde(default)]
+    pub project_skill_root: Option<String>,
     pub native_agent: bool,
     pub directory: String,
     pub label: String,

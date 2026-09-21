@@ -248,7 +248,7 @@ function buildInstructionExecutionRows(
   })
 }
 
-function buildSkillExecutionRows(
+export function buildSkillExecutionRows(
   candidates: readonly PreparedSkillCandidate[],
   decisions: Readonly<Record<string, SkillConflictDecision>>,
   conflicts: readonly NativePrepareSkillOrganizeResult['conflicts'][number][],
@@ -259,6 +259,19 @@ function buildSkillExecutionRows(
   const entityRows: ExecutionRow[] = []
   const symlinkRows: ExecutionRow[] = []
   const targetRows: ExecutionRow[] = []
+  const relinkedSymlinkPaths = new Set(candidates.flatMap((link) => {
+    if (
+      link.expectedEntryType !== 'symlink'
+      || link.removeSource
+      || link.entityScope !== 'scannedTarget'
+    ) return []
+    return candidates.some((source) => (
+      source.expectedEntryType === 'directory'
+      && source.sourceMode === 'move'
+      && source.removeSource
+      && source.resolvedEntityPath === link.resolvedEntityPath
+    )) ? [link.originalPath] : []
+  }))
   const replacedPeerKeys = new Set(conflicts.flatMap((conflict) => {
     if (decisions[conflict.candidate.originalPath]?.resolution !== 'replace' || conflict.existingSource === 'Ageneat library') return []
     return [`${conflict.existingSource}:${conflict.existingPath}`]
@@ -271,7 +284,7 @@ function buildSkillExecutionRows(
     const sourceAction = replacedPeerKeys.has(`${skillSourceName(candidate.agentId)}:${candidate.originalPath}`)
       ? 'remove'
       : resolution ?? (candidate.expectedEntryType === 'symlink'
-        ? candidate.removeSource ? 'remove' : 'skip'
+        ? candidate.removeSource ? 'remove' : relinkedSymlinkPaths.has(candidate.originalPath) ? 'relink' : 'skip'
         : candidate.sourceMode)
     const sourceRow: ExecutionRow = {
       id: candidate.originalPath,

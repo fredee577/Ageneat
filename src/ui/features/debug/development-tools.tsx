@@ -7,6 +7,7 @@ export function DevelopmentTools({
   isRestoring,
   onResetWindowSize,
   onEnterDaily,
+  onOpenComponentGallery,
   onRestoreBackup,
   onReturnToInitialization,
   windowSize,
@@ -16,6 +17,7 @@ export function DevelopmentTools({
   isRestoring: boolean
   onResetWindowSize: () => void
   onEnterDaily: () => void
+  onOpenComponentGallery: () => void
   onRestoreBackup: () => Promise<void>
   onReturnToInitialization: () => void
   windowSize: { height: number, width: number }
@@ -45,6 +47,7 @@ export function DevelopmentTools({
     </button>
     {isOpen && <div style={menuStyle}>
       <button onClick={onResetWindowSize} style={menuButtonStyle} type="button">{t('debug.resetWindowSize')}</button>
+      <button onClick={onOpenComponentGallery} style={menuButtonStyle} type="button">{t('debug.openComponentGallery')}</button>
       <button onClick={onEnterDaily} style={menuButtonStyle} type="button">{t('debug.enterDaily')}</button>
       <button disabled={!hasBackup || isRestoring} onClick={() => void onRestoreBackup()} style={{ ...menuButtonStyle, ...(!hasBackup || isRestoring ? disabledMenuButtonStyle : {}) }} type="button">{t('debug.restoreBackup')}</button>
       <button onClick={onReturnToInitialization} style={menuButtonStyle} type="button">{t('debug.returnToInitialization')}</button>

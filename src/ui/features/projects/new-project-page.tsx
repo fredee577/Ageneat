@@ -1,0 +1,242 @@
+import { ProjectWriteControls } from './project-write-controls'
+import { StatusToast, useStatusToast } from '../../components/status-toast'
+import { PresetControls } from './preset-controls'
+import { PresetDialog } from './preset-dialog'
+import { isPresetModified, mergeSavedPreset, presetReferences, type PreparedPreset } from '../../../application/preset-workflow'
+import type { AppError } from '../../../contracts/app-error'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServices } from '../../../application/project-library'
+import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
+import { agentDefinitions, type AgentId } from '../../../domain/agent'
+import { Button } from '../../components/button'
+import { LoadingDots } from '../../components/loading-dots'
+import { ResourceList } from '../../components/resource-list'
+import { ResourcePreviewSection } from '../../components/resource-preview-section'
+
+const agentIcons: Record<string, string> = {
+  claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
+  codexCli: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
+  piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
+  hermesAgent: new URL('../../../../asset/agentlogo/hermes.png', import.meta.url).href,
+}
+const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'api'] as const
+const previewKinds = ['skill', 'plugin', 'mcp'] as const
+const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportStatus === 'supported')
+
+type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
+
+export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
+  const { t } = useTranslation()
+  const [agentId, setAgentId] = useState<AgentId | null>(null)
+  const [path, setPath] = useState('')
+  const [category, setCategory] = useState<string | null>('instruction')
+  const [tag, setTag] = useState('')
+  const [query, setQuery] = useState('')
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [state, setState] = useState<CatalogState>({ status: 'loading' })
+  const [reload, setReload] = useState(0)
+  const [chosenPresetId, setChosenPresetId] = useState('')
+  const [appliedPreset, setAppliedPreset] = useState<LibraryResource | null>(null)
+  const [pendingPreset, setPendingPreset] = useState<PreparedPreset | null>(null)
+  const [presetBusy, setPresetBusy] = useState(false)
+  const [projectBusy, setProjectBusy] = useState(false)
+  const interactionBusy = presetBusy || projectBusy
+  const presetOperation = useRef(false)
+  const mounted = useRef(true)
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
+  const [presetName, setPresetName] = useState('')
+  const [presetDescription, setPresetDescription] = useState('')
+  const [presetError, setPresetError] = useState<AppError | null>(null)
+  const { notification, showToast, dismissToast } = useStatusToast()
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
+
+  useEffect(() => {
+    if (!agentId) return
+    let active = true
+    setState({ status: 'loading' })
+    void services.loadResources(agentId).then((result) => {
+      if (active) setState(result.ok ? { status: 'ready', catalog: result.value } : { status: 'error' })
+    }).catch(() => { if (active) setState({ status: 'error' }) })
+    return () => { active = false }
+  }, [agentId, reload, services])
+
+  const resources = state.status === 'ready' ? state.catalog.resources : []
+  const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
+  const instructions = selected.filter((resource) => resource.kind === 'instruction')
+  const instructionPath = agentId ? services.instructionTarget(agentId) : undefined
+  const instructionFile = instructionPath?.split('/').at(-1)
+  const removeInstructions = () => {
+    if (interactionBusy) return
+    dismissToast()
+    setSelectedIds((current) => new Set([...current].filter((id) => !instructions.some((resource) => resource.id === id))))
+  }
+  const tags = useMemo(() => [...new Set(resources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [resources, category])
+  const visible = filterLibraryResources(resources, category ?? '', query, tag)
+  const presets = resources.filter((resource) => resource.kind === 'preset')
+  const modified = isPresetModified(appliedPreset, agentId, selected)
+  const references = presetReferences(selected)
+  const canSavePreset = Boolean(agentId && references.ok && selected.length === selectedIds.size && state.status === 'ready')
+  const canUpdatePreset = canSavePreset && modified && chosenPresetId === appliedPreset?.id
+  const presetErrorMessage = presetError ? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
+  const commitPreset = (prepared: PreparedPreset) => {
+    setAgentId(prepared.resource.preset!.agentId)
+    setState({ status: 'ready', catalog: prepared.catalog })
+    setSelectedIds(new Set(prepared.selection.map((resource) => resource.id)))
+    setAppliedPreset(prepared.resource)
+    setChosenPresetId(prepared.resource.id)
+    setPendingPreset(null)
+    setPresetError(null)
+    showToast(t('preset.applied'))
+  }
+  const applyPreset = async (id: string) => {
+    if (presetOperation.current) return
+    presetOperation.current = true
+    setPresetBusy(true); setPresetError(null); dismissToast()
+    try {
+      const result = await services.preparePreset(id)
+      if (!mounted.current) return
+      if (!result.ok) { setPresetError(result.error); return }
+      if (appliedPreset?.id === id && !isPresetModified(result.value.resource, agentId, selected) && !result.value.versionChanges.length) { commitPreset(result.value); return }
+      if (selectedIds.size > 0 || result.value.versionChanges.length > 0) setPendingPreset(result.value)
+      else commitPreset(result.value)
+    } catch { if (mounted.current) setPresetError({ code: 'operationFailed', params: { reason: 'readFailed' } }) }
+    finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
+  }
+  const saveCurrentPreset = async (update: boolean) => {
+    if (!agentId || !canSavePreset || presetOperation.current || (update && !canUpdatePreset)) return
+    presetOperation.current = true
+    setPresetBusy(true); setPresetError(null); dismissToast()
+    try {
+      const result = await services.savePreset({ agentId, selectedIds: [...selectedIds], name: presetName, description: presetDescription, ...(update && appliedPreset ? { current: appliedPreset } : {}) })
+      if (!mounted.current) return
+      if (!result.ok) { setPresetError(result.error); return }
+      setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
+      setAppliedPreset(result.value); setChosenPresetId(result.value.id); setSaveDialogOpen(false)
+      showToast(t(update ? 'preset.updated' : 'preset.saved'))
+    } catch { if (mounted.current) setPresetError({ code: 'operationFailed', params: { reason: 'saveFailed' } }) }
+    finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
+  }
+  const cancelPreset = () => { setPendingPreset(null); setChosenPresetId(appliedPreset?.id ?? '') }
+  const chooseAgent = (id: AgentId) => {
+    if (id === agentId || interactionBusy) return
+    setChosenPresetId(''); setAppliedPreset(null); setPresetError(null); dismissToast()
+    setAgentId(id)
+    setSelectedIds(new Set())
+    setState({ status: 'loading' })
+    setTag('')
+    setQuery('')
+  }
+  const chooseProjectFolder = async () => {
+    if (isChoosingProjectFolder) return
+    setChoosingProjectFolder(true)
+    try {
+      const selectedPath = await onChooseProjectFolder(path || undefined)
+      if (selectedPath) setPath(selectedPath)
+    } finally {
+      setChoosingProjectFolder(false)
+    }
+  }
+  const toggleResource = (id: string) => {
+    if (interactionBusy) return
+    dismissToast()
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+  const changeCategory = (id: string | null) => { setCategory(id); setTag(''); setQuery('') }
+  const emptyMessage = category === 'api'
+    ? t(`newProject.empty.${category}`)
+    : t(query || tag ? 'newProject.noMatches' : 'newProject.emptyResources')
+
+  return <><StatusToast notification={notification} onDismiss={dismissToast} /><div className="new-project-layout">
+    {!agentId && <div aria-hidden="true" className="project-agent-step__backdrop" />}
+    {!agentId ? <section className="project-agent-step is-highlighted" aria-labelledby="choose-project-agent">
+      <div className="project-agent-step__content"><p>{t('newProject.stepOne')}</p><h2 id="choose-project-agent">{t('newProject.chooseAgent')}</h2>
+        <div className="project-agent-options">{availableProjectAgents.map((agent) => <button type="button" className="project-agent-option" key={agent.id}
+          onClick={() => chooseAgent(agent.id)}>
+          <span className="project-agent-option__icon"><img alt="" src={agentIcons[agent.id]} /></span>
+          <span>{t(`initialization.agents.${agent.id}`)}</span>
+        </button>)}</div>
+      </div>
+    </section> : <ResourceList title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
+      categories={categories.map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
+      activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
+      tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : selectedIds}
+      onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
+      items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
+      loading={state.status === 'loading'} emptyMessage={emptyMessage}
+      status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
+        : state.status === 'error' ? <div className="resource-list__message" role="alert"><p>{t('newProject.loadFailed')}</p><Button variant="secondary" onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
+    />}
+    <section className="project-preview" aria-labelledby="new-project-title">
+      <header className="project-preview__header"><h1 id="new-project-title">{t('newProject.title')}</h1>
+        <PresetControls presets={presets} selectedId={chosenPresetId} agentIcons={agentIcons} modified={modified && chosenPresetId === appliedPreset?.id} busy={interactionBusy || state.status !== 'ready'}
+          canApply={Boolean(chosenPresetId)} canUpdate={canUpdatePreset} canSave={canSavePreset}
+          onSelect={(id) => { setChosenPresetId(id); setPresetError(null); dismissToast() }}
+          onApply={() => void applyPreset(chosenPresetId)} onUpdate={() => void saveCurrentPreset(true)}
+          onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setSaveDialogOpen(true) }} />
+      </header>
+      <div className="project-preview__fields">
+        <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
+        <label className="project-field"><span>{t('newProject.agent')}</span><select disabled={interactionBusy} aria-label={t('newProject.agent')} value={agentId ?? ''} onChange={(event) => chooseAgent(event.target.value as AgentId)}>
+          <option disabled value="" />
+          {availableProjectAgents.map((agent) => <option key={agent.id} value={agent.id}>{t(`initialization.agents.${agent.id}`)}</option>)}
+        </select></label>
+      </div>
+      {presetError && !saveDialogOpen && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
+      <div className="project-preview__groups" aria-label={t('newProject.preview')}>
+        {agentId && state.status === 'ready' && state.catalog.unavailableCount > 0 && <p className="project-preview__notice" role="status">{t('newProject.unavailableResources', { count: state.catalog.unavailableCount })}</p>}
+        <ResourcePreviewSection title="MODEL" />
+        <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+          {instructions.length > 0 && instructionFile && <div className="project-instruction-tree">
+            <div className="project-preview-resource project-instruction-tree__main">
+              <button disabled={interactionBusy} className="project-preview-resource__remove" type="button" onClick={removeInstructions} aria-label={t('newProject.remove', { name: instructionFile })}>−</button>
+              <span className="project-preview-resource__name" title={instructionPath}>{instructionFile}</span>
+              <span className="project-preview-resource__tokens">≈ {projectTokenEstimate(instructions).toLocaleString()} tokens</span>
+            </div>
+            <ul className="project-instruction-tree__modules">{instructions.map((resource) => <li key={resource.id}>
+              <PreviewResource disabled={interactionBusy} resource={resource} showPath={false} onRemove={() => toggleResource(resource.id)} />
+            </li>)}</ul>
+          </div>}
+        </ResourcePreviewSection>
+        {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy} resource={resource} key={resource.id} onRemove={() => toggleResource(resource.id)} />)}
+        </ResourcePreviewSection>)}
+      </div>
+      <footer className="project-preview__footer">
+        <div className="project-preview__footer-row"><p className="project-token-estimate" title={t('newProject.tokenHint')}>{t('newProject.additionalToken')} <span>{projectTokenEstimate(selected).toLocaleString()}</span></p>
+          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder} services={services} onBusyChange={setProjectBusy} onSaved={() => showToast(t('projectWrite.saved'))} /></div>
+        </div>
+      </footer>
+    </section>
+  </div>
+    {pendingPreset && <PresetDialog title={t('preset.apply')} onClose={cancelPreset}
+      footer={<><Button variant="secondary" onClick={cancelPreset}>{t('preset.cancel')}</Button><Button onClick={() => commitPreset(pendingPreset)}>{t('preset.apply')}</Button></>}>
+      <p>{t('preset.confirmApply', { name: pendingPreset.resource.name })}</p>
+      {pendingPreset.versionChanges.length > 0 && <div className="preset-version-warning"><p>{t('preset.versionChanges')}</p><ul>{pendingPreset.versionChanges.map((change) => <li key={change.name}>{change.name}: {change.saved} → {change.current}</li>)}</ul></div>}
+    </PresetDialog>}
+    {saveDialogOpen && <PresetDialog title={t('preset.saveNew')} busy={presetBusy} onClose={() => setSaveDialogOpen(false)}
+      footer={<><Button variant="secondary" disabled={interactionBusy} onClick={() => setSaveDialogOpen(false)}>{t('preset.cancel')}</Button><Button type="submit" form="save-preset-form" disabled={presetBusy || !presetName.trim()}>{t(presetBusy ? 'preset.saving' : 'preset.save')}</Button></>}>
+      <form id="save-preset-form" onSubmit={(event) => { event.preventDefault(); void saveCurrentPreset(false) }}>
+        <label>{t('preset.name')}<input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
+        <label>{t('preset.description')}<textarea maxLength={2000} disabled={interactionBusy} value={presetDescription} onChange={(event) => setPresetDescription(event.target.value)} /></label>
+        {presetError && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
+      </form>
+    </PresetDialog>}
+  </>
+}
+
+function PreviewResource({ resource, onRemove, disabled, showPath = true }: { resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
+  const { t } = useTranslation()
+  return <div className="project-preview-resource">
+    <button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
+    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}</span>
+    {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
+    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
+  </div>
+}

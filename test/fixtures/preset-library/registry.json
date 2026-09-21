@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0",
+  "entries": {
+    "preset/code-review": {
+      "type": "preset",
+      "path": "presets/code-review.json",
+      "description": "独立测试资源",
+      "status": "active",
+      "summary": {}
+    },
+    "preset/project-starter": {
+      "type": "preset",
+      "path": "presets/project-starter.json",
+      "description": "独立测试资源",
+      "status": "active",
+      "summary": {}
+    },
+    "instruction/review-guidelines": {
+      "type": "instruction",
+      "path": "instructions/review-guidelines.md",
+      "description": "独立测试资源",
+      "status": "active",
+      "summary": {}
+    },
+    "instruction/project-context": {
+      "type": "instruction",
+      "path": "instructions/project-context.md",
+      "description": "独立测试资源",
+      "status": "active",
+      "summary": {}
+    },
+    "skill/code-review": {
+      "type": "skill",
+      "path": "skills/code-review",
+      "description": "独立测试资源",
+      "status": "active",
+      "summary": {}
+    }
+  }
+}

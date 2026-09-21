@@ -34,6 +34,36 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async prepareProject(request: import('../contracts/project-write').ProjectInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
+    try { return { ok: true, value: await invoke('prepare_project', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async applyProject(request: import('../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('apply_project', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async pendingProject(path: string): Promise<GatewayResult<import('../contracts/project-write').PendingProject | null>> {
+    try { return { ok: true, value: await invoke('pending_project', { path }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async resumeProject(path: string): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('resume_project', { path }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async savePreset(request: import('../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
+    try { return { ok: true, value: await invoke('save_preset', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
+    try { return { ok: true, value: await invoke('read_library') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async readSourceSnapshots(request: SourceReference[]): Promise<GatewayResult<SourceSnapshot[]>> {
     try { return { ok: true, value: await invoke<SourceSnapshot[]>('read_source_snapshots', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

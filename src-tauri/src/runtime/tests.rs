@@ -39,7 +39,7 @@ use crate::runtime::initialization::{
     set_initialization_status_at_home,
 };
 use crate::runtime::instruction::{organize_instructions_at_home, prepare_instructions_at_home};
-use crate::runtime::local_file::resolve_local_file_at_home;
+use crate::runtime::local_file::{is_dangling_symlink_node, resolve_local_file_at_home};
 use crate::runtime::new_instruction::{
     apply_new_instruction_at_home, prepare_new_instruction_at_home,
 };
@@ -578,6 +578,112 @@ fn classifies_a_link_target_in_the_scanned_entity_batch() {
                 && candidate.entity_scope == "scannedTarget"
         ));
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+}
+
+#[cfg(unix)]
+#[test]
+fn relinks_an_unselected_scanned_link_after_moving_its_same_batch_target() {
+    use std::os::unix::fs::symlink;
+
+    let temporary_home = std::env::temp_dir().join(format!(
+        "ageneat-same-batch-relink-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    let shared_skill = temporary_home.join(".agents/skills/shared-skill");
+    let claude_link = temporary_home.join(".claude/skills/shared-skill");
+    fs::create_dir_all(&shared_skill).expect("应创建共享 Skill");
+    fs::create_dir_all(claude_link.parent().expect("应创建 Claude Skill 目录"))
+        .expect("应创建 Claude Skill 目录");
+    fs::write(
+        shared_skill.join("SKILL.md"),
+        "---\nname: shared-skill\ndescription: Shared skill\n---\n# Skill\n",
+    )
+    .expect("应写入共享 Skill");
+    symlink("../../.agents/skills/shared-skill", &claude_link).expect("应创建 Claude 链接");
+    initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+
+    let preparation = prepare_skills_at_home(
+        &temporary_home,
+        &NativePrepareSkillOrganizeRequest {
+            candidates: vec![
+                NativeSkillOrganizeCandidate {
+                    agent_id: "claudeCli".to_owned(),
+                    original_path: ".claude/skills/shared-skill".to_owned(),
+                    expected_entry_type: BackupEntryType::Symlink,
+                    source_mode: crate::models::skill_organize::SkillSourceMode::Copy,
+                    remove_source: false,
+                },
+                NativeSkillOrganizeCandidate {
+                    agent_id: "agentsSharedSkills".to_owned(),
+                    original_path: ".agents/skills/shared-skill".to_owned(),
+                    expected_entry_type: BackupEntryType::Directory,
+                    source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                    remove_source: true,
+                },
+            ],
+        },
+    )
+    .expect("应预检同批链接与本体");
+    let backup = create_user_backup_at_home(
+        &temporary_home,
+        &NativeBackupRequest {
+            plans: vec![
+                AgentBackupPlan {
+                    agent_id: "claudeCli".to_owned(),
+                    entries: vec![BackupPlanEntry {
+                        expected_entry_type: Some(BackupEntryType::Symlink),
+                        modules: vec![BackupModule::Skill],
+                        original_path: ".claude/skills/shared-skill".to_owned(),
+                        planned_operation: BackupPlannedOperation::Remove,
+                    }],
+                },
+                AgentBackupPlan {
+                    agent_id: "agentsSharedSkills".to_owned(),
+                    entries: vec![BackupPlanEntry {
+                        expected_entry_type: Some(BackupEntryType::Directory),
+                        modules: vec![BackupModule::Skill],
+                        original_path: ".agents/skills/shared-skill".to_owned(),
+                        planned_operation: BackupPlannedOperation::Move,
+                    }],
+                },
+            ],
+        },
+    )
+    .expect("应备份同批链接与本体");
+
+    organize_skills_at_home(
+        &temporary_home,
+        &NativeOrganizeSkillsRequest {
+            backup_id: backup.backup_id.clone(),
+            candidates: preparation.candidates,
+            decisions: vec![],
+        },
+    )
+    .expect("应入库并重链");
+
+    assert!(!shared_skill.exists(), "已选中的本体应在入库后移除");
+    assert!(claude_link.is_symlink(), "未选中的链接应被保留");
+    assert_eq!(
+        fs::read_link(&claude_link).expect("应读取重链目标"),
+        std::path::PathBuf::from("../../.ageneat/library/skills/shared-skill")
+    );
+    assert!(
+        claude_link.join("SKILL.md").is_file(),
+        "重链应指向可用的 Library Skill"
+    );
+    let backup_link = temporary_home
+        .join(".ageneat/backups")
+        .join(&backup.backup_id)
+        .join("claude-cli/.claude/skills/shared-skill");
+    assert_eq!(
+        fs::read_link(backup_link).expect("备份应保留原始链接"),
+        std::path::PathBuf::from("../../.agents/skills/shared-skill")
+    );
+    fs::remove_dir_all(temporary_home).expect("应清理临时目录");
 }
 
 #[test]
@@ -1430,6 +1536,44 @@ fn records_the_original_skill_symlink_while_reading_its_target() {
     fs::remove_dir_all(temporary_directory).expect("应清理临时目录");
 }
 
+#[cfg(unix)]
+#[test]
+fn records_a_dangling_skill_symlink_without_interrupting_the_scan() {
+    use std::os::unix::fs::symlink;
+
+    let temporary_directory = std::env::temp_dir().join(format!(
+        "ageneat-dangling-skill-symlink-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    let source_skill = temporary_directory.join(".claude/skills/missing-skill");
+    fs::create_dir_all(source_skill.parent().expect("应创建 Claude Skill 目录"))
+        .expect("应创建 Claude Skill 目录");
+    symlink("../../.agents/skills/missing-skill", &source_skill).expect("应创建悬空 Skill 软链接");
+
+    let result = scan_files_at_home(&temporary_directory, &[".claude/skills".to_owned()], &[])
+        .expect("悬空链接不应中断扫描");
+
+    assert!(result.files.is_empty());
+    assert_eq!(
+        result.symlink_paths,
+        vec![source_skill.to_string_lossy().into_owned()]
+    );
+    assert_eq!(result.dangling_links.len(), 1);
+    assert_eq!(
+        result.dangling_links[0].source_path,
+        source_skill.to_string_lossy().into_owned()
+    );
+    assert_eq!(
+        result.dangling_links[0].target_path,
+        "../../.agents/skills/missing-skill"
+    );
+    fs::remove_dir_all(temporary_directory).expect("应清理临时目录");
+}
+
 #[test]
 fn returns_an_empty_normal_result_when_the_claude_root_is_missing() {
     let temporary_directory = std::env::temp_dir().join(format!(
@@ -1578,6 +1722,55 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     assert_eq!(
         resolve_local_file_at_home(&temporary_directory, &outside_reference)
             .expect_err("应拒绝边界外文件")
+            .code,
+        "pathOutOfBounds"
+    );
+    fs::remove_dir_all(temporary_directory).expect("应清理临时目录");
+}
+
+#[cfg(unix)]
+#[test]
+fn permits_revealing_a_dangling_link_node_only_within_its_declared_boundary() {
+    use std::os::unix::fs::symlink;
+
+    let temporary_directory = std::env::temp_dir().join(format!(
+        "ageneat-dangling-local-file-action-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    let dangling_skill = temporary_directory.join(".claude/skills/missing-skill");
+    let outside_link = temporary_directory.join("private-link");
+    fs::create_dir_all(dangling_skill.parent().expect("应创建 Claude Skill 目录"))
+        .expect("应创建 Claude Skill 目录");
+    symlink("../../.agents/skills/missing-skill", &dangling_skill).expect("应创建悬空 Skill 链接");
+    symlink("missing-target", &outside_link).expect("应创建边界外悬空链接");
+
+    let allowed_reference = LocalFileReference {
+        boundary: LocalFileBoundary::UserScan,
+        path: dangling_skill.to_string_lossy().into_owned(),
+    };
+    let outside_reference = LocalFileReference {
+        boundary: LocalFileBoundary::UserScan,
+        path: outside_link.to_string_lossy().into_owned(),
+    };
+
+    assert_eq!(
+        resolve_local_file_at_home(&temporary_directory, &allowed_reference)
+            .expect("应允许定位边界内悬空链接"),
+        fs::canonicalize(dangling_skill.parent().expect("应存在悬空链接父目录"))
+            .expect("应解析悬空链接父目录")
+            .join("missing-skill")
+    );
+    assert!(is_dangling_symlink_node(&dangling_skill));
+    assert!(!is_dangling_symlink_node(
+        &outside_link.parent().expect("应存在边界外链接父目录")
+    ));
+    assert_eq!(
+        resolve_local_file_at_home(&temporary_directory, &outside_reference)
+            .expect_err("应拒绝定位边界外悬空链接")
             .code,
         "pathOutOfBounds"
     );

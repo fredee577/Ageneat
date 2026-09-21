@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest'
+import { createProjectPlan } from './project-plan'
+import type { ProjectSnapshot, ProjectFile } from '../../contracts/project-write'
+
+const bytes = (text: string) => [...new TextEncoder().encode(text)]
+const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : 'hash', executable: false })
+function snapshot(): ProjectSnapshot {
+  return { input: { path: '/project', agentId: 'claudeCli', resources: [{ resourceId: 'instruction/context', order: 0 }] }, projectId: 'id', files: ['.claude/CLAUDE.md', '.claude/settings.json', '.mcp.json'].map((p) => file(p)), resources: [{ resourceId: 'instruction/context', kind: 'instruction', files: [file('content.md', '---\nresourceId: instruction/context\ntype: instruction\n---\nContext')] }], lock: null, lockHash: null, gitExclude: false }
+}
+const text = (data: number[] | null) => new TextDecoder().decode(new Uint8Array(data!))
+describe('Claude project planning', () => {
+  it('renders ordered instruction bodies without Library metadata', () => {
+    const source = snapshot()
+    source.input.resources.push({ resourceId: 'instruction/first', order: 1 })
+    source.resources.unshift({ resourceId: 'instruction/first', kind: 'instruction', files: [file('content.md', 'Second')] })
+    expect(text(createProjectPlan(source).writes[0].bytes)).toBe('Context\n\nSecond\n')
+  })
+  it('merges MCP and Plugin entries while retaining unrelated fields', () => {
+    const source = snapshot()
+    source.files[1] = file('.claude/settings.json', '{"permissions":{"allow":["Read"]},"enabledPlugins":{"keep@market":true}}')
+    source.files[2] = file('.mcp.json', '{"mcpServers":{"keep":{"command":"keep"}},"other":1}')
+    source.resources.push({ resourceId: 'plugin/claude-cli/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] }, { resourceId: 'mcp/local', kind: 'mcp', files: [file('resource-meta.json', '{"spec":{"connection":{"command":"tool","args":["serve"]}}}')] })
+    const plan = createProjectPlan(source)
+    expect(JSON.parse(text(plan.writes.find((w) => w.path === '.claude/settings.json')!.bytes))).toEqual({ permissions: { allow: ['Read'] }, enabledPlugins: { 'keep@market': true, 'example@market': true } })
+    expect(JSON.parse(text(plan.writes.find((w) => w.path === '.mcp.json')!.bytes))).toEqual({ mcpServers: { keep: { command: 'keep' }, local: { command: 'tool', args: ['serve'] } }, other: 1 })
+  })
+  it('rejects unmanaged instruction, colliding entries and malformed JSON', () => {
+    const source = snapshot(); source.files[0] = file('.claude/CLAUDE.md', 'User instructions')
+    expect(() => createProjectPlan(source)).toThrow()
+    source.files[0] = file('.claude/CLAUDE.md')
+    source.resources.push({ resourceId: 'plugin/claude-cli/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
+    source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"example@market":false}}')
+    expect(() => createProjectPlan(source)).toThrow()
+    source.files[1] = file('.claude/settings.json', '{broken')
+    expect(() => createProjectPlan(source)).toThrow()
+  })
+  it('copies binary Skill assets and executable flags, excluding Ageneat metadata', () => {
+    const source = snapshot()
+    source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [file('SKILL.md', '# Skill'), { path: 'bin/tool', bytes: [0, 255, 1], hash: 'hash', executable: true }, file('resource-meta.json', '{}')] })
+    const plan = createProjectPlan(source)
+    expect(plan.writes.find((w) => w.path.endsWith('bin/tool'))).toMatchObject({ bytes: [0, 255, 1], executable: true })
+    expect(plan.writes.some((w) => w.path.endsWith('resource-meta.json'))).toBe(false)
+  })
+  it('removes only previously managed files and disables deselected Plugins', () => {
+    const source = snapshot(); source.files.push(file('.claude/skills/old/SKILL.md', 'Old'))
+    source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"old@market":true,"keep@market":true}}')
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [], outputs: [{ path: '.claude/skills/old/SKILL.md', hash: 'hash', executable: false, ownedKeys: [] }, { path: '.claude/settings.json', hash: 'hash', executable: false, ownedKeys: ['old@market'] }] }
+    const plan = createProjectPlan(source)
+    expect(plan.writes.find((w) => w.path.includes('old/SKILL.md'))!.bytes).toBeNull()
+    expect(JSON.parse(text(plan.writes.find((w) => w.path.endsWith('settings.json'))!.bytes)).enabledPlugins).toEqual({ 'old@market': false, 'keep@market': true })
+    source.files[1].hash = 'external'
+    expect(() => createProjectPlan(source)).toThrow()
+  })
+})

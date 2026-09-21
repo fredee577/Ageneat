@@ -14,7 +14,13 @@
     "instructionRoots": [
       ".claude/rules"
     ],
-    "nativeAgent": true
+    "nativeAgent": true,
+    "projectFiles": [
+      ".claude/CLAUDE.md",
+      ".claude/settings.json",
+      ".mcp.json"
+    ],
+    "projectSkillRoot": ".claude/skills"
   },
   "agentsSharedSkills": {
     "directory": "agents-shared-skills",

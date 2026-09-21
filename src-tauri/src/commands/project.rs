@@ -1,0 +1,38 @@
+use crate::{errors::AppError, models::project::*};
+
+#[tauri::command]
+pub async fn prepare_project(request: ProjectInput) -> Result<ProjectSnapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::snapshot(&home, &request))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn apply_project(request: ProjectPlan) -> Result<ProjectWriteResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::apply(&home, &request))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn pending_project(path: String) -> Result<Option<PendingProject>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::pending(&home, &path))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn resume_project(path: String) -> Result<ProjectWriteResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::resume(&home, &path))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}

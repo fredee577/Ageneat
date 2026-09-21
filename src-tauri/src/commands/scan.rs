@@ -64,3 +64,10 @@ pub async fn read_source_snapshots(
     .await
     .map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_library() -> Result<crate::models::library::LibraryCatalog, AppError> {
+    tauri::async_runtime::spawn_blocking(crate::runtime::library::read_library)
+        .await
+        .map_err(|_| AppError::operation_failed())?
+}

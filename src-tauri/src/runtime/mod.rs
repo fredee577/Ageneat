@@ -27,3 +27,9 @@ pub(crate) fn with_write_lock<T>(
 
 #[cfg(test)]
 mod plan_tests;
+
+pub(crate) mod library;
+
+pub(crate) mod preset;
+
+pub(crate) mod project;

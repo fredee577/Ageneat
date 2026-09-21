@@ -2,6 +2,7 @@ use crate::runtime::storage::library_resource_path;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use chrono::{SecondsFormat, Utc};
 
@@ -13,9 +14,9 @@ use crate::models::skill_organize::{
     SkillConflictResolution, SkillSourceMode,
 };
 
-use crate::platform::{current_platform, current_user_home};
+use crate::platform::{create_directory_symlink, current_platform, current_user_home};
 use crate::runtime::backup::read_backup_manifest;
-use crate::runtime::constants::DATA_SCHEMA_VERSION;
+use crate::runtime::constants::{ATOMIC_FILE_SEQUENCE, DATA_SCHEMA_VERSION};
 use crate::runtime::filesystem::{
     copy_node, file_checksum, node_checksum, node_type, path_to_manifest_string,
     replace_file_atomically, sha256,
@@ -581,6 +582,15 @@ pub(crate) fn organize_skills_at_home(
             &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
         )?;
 
+        // 同批被迁移本体的未选链接改指向已提交的 Library，避免本体移除后留下悬空链接。 / Repoint unselected links to same-batch moved entities after Library commit.
+        relink_unselected_scanned_targets(
+            user_home,
+            &backup_root,
+            &manifest,
+            &prepared.candidates,
+            &organized,
+        )?;
+
         let organized_keys = organized
             .iter()
             .map(|skill| format!("{}:{}", skill.agent_id, skill.original_path))
@@ -799,6 +809,121 @@ pub(crate) fn remove_skill_source(
         }
     }
     Ok(())
+}
+
+fn relink_unselected_scanned_targets(
+    user_home: &Path,
+    backup_root: &Path,
+    manifest: &BackupManifest,
+    candidates: &[PreparedSkillCandidate],
+    organized: &[OrganizedSkill],
+) -> Result<(), AppError> {
+    let library_path_by_source = organized
+        .iter()
+        .map(|skill| {
+            (
+                format!("{}:{}", skill.agent_id, skill.original_path),
+                skill.library_path.as_str(),
+            )
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    for link in candidates.iter().filter(|candidate| {
+        candidate.expected_entry_type == BackupEntryType::Symlink
+            && !candidate.remove_source
+            && candidate.entity_scope == "scannedTarget"
+    }) {
+        let Some(source) = candidates.iter().find(|candidate| {
+            candidate.expected_entry_type == BackupEntryType::Directory
+                && candidate.source_mode == SkillSourceMode::Move
+                && candidate.remove_source
+                && candidate.resolved_entity_path == link.resolved_entity_path
+        }) else {
+            continue;
+        };
+        let source_key = format!("{}:{}", source.agent_id, source.original_path);
+        let Some(library_path) = library_path_by_source.get(&source_key) else {
+            continue;
+        };
+
+        ensure_skill_backup_entry(user_home, backup_root, manifest, link)?;
+        replace_skill_link_with_library_target(user_home, link, library_path)?;
+    }
+    Ok(())
+}
+
+fn replace_skill_link_with_library_target(
+    user_home: &Path,
+    link: &PreparedSkillCandidate,
+    library_path: &str,
+) -> Result<(), AppError> {
+    let consumer_path = user_home.join(&link.original_path);
+    if node_type(&consumer_path)? != BackupEntryType::Symlink {
+        return Err(AppError::precondition_failed());
+    }
+    let parent = consumer_path
+        .parent()
+        .ok_or_else(AppError::operation_failed)?;
+    let target = relative_library_link_target(user_home, parent, library_path)?;
+    let sequence = ATOMIC_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let staged_path = parent.join(format!(
+        ".ageneat-relink-new-{}-{sequence}",
+        std::process::id()
+    ));
+    create_directory_symlink(&target, &staged_path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &staged_path, &error))?;
+
+    if let Err(error) = fs::rename(&staged_path, &consumer_path) {
+        let displaced_path = parent.join(format!(
+            ".ageneat-relink-old-{}-{sequence}",
+            std::process::id()
+        ));
+        fs::rename(&consumer_path, &displaced_path).map_err(|_| {
+            let _ = fs::remove_file(&staged_path);
+            AppError::filesystem(FilesystemOperation::Move, &consumer_path, &error)
+        })?;
+        if let Err(replace_error) = fs::rename(&staged_path, &consumer_path) {
+            let _ = fs::rename(&displaced_path, &consumer_path);
+            let _ = fs::remove_file(&staged_path);
+            return Err(AppError::filesystem(
+                FilesystemOperation::Move,
+                &consumer_path,
+                &replace_error,
+            ));
+        }
+        fs::remove_file(&displaced_path).map_err(|cleanup_error| {
+            AppError::filesystem(FilesystemOperation::Remove, &displaced_path, &cleanup_error)
+        })?;
+    }
+
+    let resolved_target =
+        fs::canonicalize(&consumer_path).map_err(|_| AppError::precondition_failed())?;
+    let expected_target = fs::canonicalize(user_home.join(".ageneat/library").join(library_path))
+        .map_err(|_| AppError::precondition_failed())?;
+    if resolved_target != expected_target {
+        return Err(AppError::precondition_failed());
+    }
+    Ok(())
+}
+
+fn relative_library_link_target(
+    user_home: &Path,
+    link_parent: &Path,
+    library_path: &str,
+) -> Result<PathBuf, AppError> {
+    if !is_safe_relative_path(library_path) {
+        return Err(AppError::invalid_request());
+    }
+    let parent_relative = link_parent
+        .strip_prefix(user_home)
+        .map_err(|_| AppError::path_out_of_bounds())?;
+    let library_relative = Path::new(".ageneat/library").join(library_path);
+    let mut target = PathBuf::new();
+    for _ in parent_relative.components() {
+        target.push("..");
+    }
+    target.push(library_relative);
+    Ok(target)
 }
 
 pub(crate) fn write_skill_operation_record(

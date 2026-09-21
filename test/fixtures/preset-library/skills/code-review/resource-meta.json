@@ -1,0 +1,8 @@
+{
+  "resourceId": "skill/code-review",
+  "type": "skill",
+  "description": "用于测试资源引用的 Skill",
+  "tags": [
+    "test"
+  ]
+}
