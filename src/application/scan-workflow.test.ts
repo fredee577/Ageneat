@@ -4,6 +4,7 @@ import type { AgentAdapter } from './ports/agent-adapter'
 import type { NativeGateway } from './ports/native-gateway'
 import type { NativeScanRequest } from '../contracts/native-scan'
 import { createResourceSourceRegistry } from '../app/resource-source-registry'
+import type { ResourcePolicies } from '../contracts/resource-policy'
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
 function fixture() {
@@ -47,5 +48,32 @@ describe('扫描流程', () => {
     f.gateway.scanUserResources = scan
     expect(await runResourceScan('codexCli', f.adapters, f.sources, f.gateway, () => {})).toEqual({ ok: false, error })
     expect(scan).toHaveBeenCalledTimes(1)
+  })
+
+  it('类别级 scanIgnore 不读取原生路径，精确规则不进入扫描报告', async () => {
+    const f = fixture()
+    const adapter = {
+      agentId: 'codexCli',
+      createUserScanRequest: (kind: string) => ({ agentId: 'codexCli', relativePaths: [`.codex/${kind}`] }),
+      interpretUserScan: (kind: string) => ({
+        agentId: 'codexCli', rootAvailable: true, skippedPaths: [], resources: kind === 'mcp'
+          ? [{ kind: 'mcp', id: 'mcp:private', name: 'private', description: null, transport: 'stdio', sourcePath: '/home/.codex/config.toml', resolvedPath: '/home/.codex/config.toml' }]
+          : [],
+      }),
+    } as unknown as AgentAdapter
+    const policies: ResourcePolicies = {
+      builtIn: { rules: [] },
+      user: { rules: [
+        { agentId: 'codexCli', kind: 'instruction', scanIgnore: true },
+        { agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:private', scanIgnore: true },
+      ] },
+    }
+    const states: ScanState[] = []
+
+    await runResourceScan('codexCli', { get: () => adapter, has: () => true }, f.sources, f.gateway, (state) => { states.push(state) }, () => false, undefined, policies)
+
+    expect(f.requests.map((request) => request.relativePaths)).not.toContainEqual(['.codex/instruction'])
+    const ready = states.at(-1)
+    expect(ready).toMatchObject({ kind: 'ready', report: { resources: [] } })
   })
 })

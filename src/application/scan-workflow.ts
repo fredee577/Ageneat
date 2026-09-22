@@ -1,12 +1,14 @@
 import type { AppError } from '../contracts/app-error'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
+import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { AgentId } from '../domain/agent'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import { scanUserResourceStage } from './resource-scan'
 import { scanSharedSkills } from './shared-skill-scan'
 import { enrichScanLibraryStatus, enrichSharedSkillLibraryStatus } from './scan-library-status'
+import { emptyResourcePolicies, filterIgnoredScanReport, filterIgnoredSharedSkillReport, isScanKindIgnored } from './resource-policy'
 
 export type ScanState =
   | { kind: 'idle' }
@@ -23,12 +25,17 @@ export async function runResourceScan(
   progress: (state: ScanState) => void | Promise<void>,
   cancelled: () => boolean = () => false,
   sharedReport?: SharedSkillScanReport,
+  policies: ResourcePolicies = emptyResourcePolicies,
 ): Promise<GatewayResult<void>> {
   try {
-    const shared = sharedReport ? { ok: true as const, value: sharedReport } : await scanSharedSkills(sources, gateway)
+    const shared = sharedReport
+      ? { ok: true as const, value: sharedReport }
+      : isScanKindIgnored('agentsSharedSkills', 'skill', policies)
+        ? { ok: true as const, value: emptySharedSkillReport() }
+        : await scanSharedSkills(sources, gateway)
     if (cancelled()) return { ok: true, value: undefined }
     if (!shared.ok) return shared
-    let sharedSkillReport = shared.value
+    let sharedSkillReport = filterIgnoredSharedSkillReport(shared.value, policies)
     if (!sharedReport && sharedSkillReport.agentsRootAvailable) sharedSkillReport = await enrichSharedSkillLibraryStatus(sharedSkillReport, sources, gateway)
     if (!sharedReport && sharedSkillReport.agentsRootAvailable) {
       await progress({ kind: 'scanning', activeKind: 'skill', activeSharedSkillSource: true, sharedSkillReport, visibleKinds: [] })
@@ -37,6 +44,7 @@ export async function runResourceScan(
     const visibleKinds: ScanResourceKind[] = []
     for (const activeKind of ['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const) {
       if (cancelled()) return { ok: true, value: undefined }
+      if (isScanKindIgnored(agentId, activeKind, policies)) continue
       await progress({ kind: 'scanning', activeKind, report, sharedSkillReport, visibleKinds: [...visibleKinds] })
       if (cancelled()) return { ok: true, value: undefined }
       const result = await scanUserResourceStage(agentId, activeKind, adapters, gateway)
@@ -46,7 +54,7 @@ export async function runResourceScan(
         await progress({ kind: 'ready', report: emptyScanReport(false, agentId), sharedSkillReport })
         return { ok: true, value: undefined }
       }
-      report = mergeScanReports(report, result.value)
+      report = mergeScanReports(report, filterIgnoredScanReport(result.value, policies))
       visibleKinds.push(activeKind)
       await progress({ kind: 'revealing', activeKind, report, sharedSkillReport, visibleKinds: [...visibleKinds] })
     }
@@ -62,6 +70,7 @@ export async function runInstalledAgentScans(
   progress: (agentId: AgentId, state: ScanState) => void | Promise<void>,
   cancelled: () => boolean = () => false,
   onError?: (agentId: AgentId, error: AppError) => void,
+  policies: ResourcePolicies = emptyResourcePolicies,
 ): Promise<GatewayResult<void>> {
   let shared: SharedSkillScanReport | undefined
   let failure: GatewayResult<void> = { ok: true, value: undefined }
@@ -71,7 +80,7 @@ export async function runInstalledAgentScans(
     const result = await runResourceScan(agentId, adapters, sources, gateway, async (state) => {
       if ('sharedSkillReport' in state && state.sharedSkillReport) shared = state.sharedSkillReport
       await progress(agentId, state)
-    }, cancelled, shared)
+    }, cancelled, shared, policies)
     if (!result.ok) {
       failure = result
       onError?.(agentId, result.error)
@@ -92,4 +101,8 @@ function mergeScanReports(current: ScanReport | undefined, next: ScanReport): Sc
 
 export function emptyScanReport(rootAvailable: boolean, agentId: AgentId): ScanReport {
   return { agentId, rootAvailable, resources: [], skippedPaths: [], symlinkPaths: [] }
+}
+
+function emptySharedSkillReport(): SharedSkillScanReport {
+  return { sourceId: 'agentsSharedSkills', agentsRootAvailable: false, resources: [], skippedPaths: [], symlinkPaths: [] }
 }

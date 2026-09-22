@@ -35,7 +35,8 @@ use crate::runtime::backup::{
 use crate::runtime::constants::MAX_TEXT_FILE_BYTES;
 use crate::runtime::initialization::{
     complete_initialization_at_home, get_initialization_status_at_home,
-    initialize_ageneat_data_at_home, recover_interrupted_initialization_at_home,
+    initialize_ageneat_data_at_home, read_resource_policy_at_home,
+    recover_interrupted_initialization_at_home,
     set_initialization_status_at_home,
 };
 use crate::runtime::instruction::{organize_instructions_at_home, prepare_instructions_at_home};
@@ -955,6 +956,7 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
             .expect("设置文件应为 JSON");
     assert_eq!(setting["locale"], "en-US");
     assert_eq!(setting["theme"], "light");
+    assert_eq!(setting["resourcePolicy"]["schemaVersion"], 1);
 
     let registry: serde_json::Value = serde_json::from_slice(
         &fs::read(data_root.join("library/registry.json")).expect("应读取注册表"),
@@ -986,6 +988,34 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
         "# 用户自定义内容\n"
     );
     assert!(!project_module.exists(), "已删除的预设不应自动恢复");
+    fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+}
+
+#[test]
+fn reads_user_resource_policy_without_agent_specific_handling() {
+    let temporary_home = std::env::temp_dir().join(format!(
+        "ageneat-resource-policy-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    let settings_root = temporary_home.join(".ageneat");
+    fs::create_dir_all(&settings_root).expect("应创建设置目录");
+    fs::write(
+        settings_root.join("setting.json"),
+        r#"{"resourcePolicy":{"schemaVersion":1,"rules":[{"agentId":"codexCli","kind":"instruction","scanIgnore":true}]}}"#,
+    )
+    .expect("应写入设置文件");
+
+    assert_eq!(
+        read_resource_policy_at_home(&temporary_home).expect("应读取策略"),
+        serde_json::json!({
+            "schemaVersion": 1,
+            "rules": [{ "agentId": "codexCli", "kind": "instruction", "scanIgnore": true }],
+        })
+    );
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 

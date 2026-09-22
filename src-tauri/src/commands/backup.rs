@@ -28,6 +28,7 @@ use crate::runtime::initialization::{
     complete_initialization as complete_platform_initialization,
     get_initialization_status as get_platform_initialization_status,
     initialize_ageneat_data as initialize_platform_data,
+    read_resource_policy as read_platform_resource_policy,
     recover_interrupted_initialization as recover_platform_initialization,
     set_initialization_status as set_platform_initialization_status,
 };
@@ -46,6 +47,13 @@ use crate::runtime::resource::{
 use crate::runtime::skill::{
     organize_skills as organize_platform_skills, prepare_skills as prepare_platform_skills,
 };
+
+#[tauri::command]
+pub async fn read_resource_policy() -> Result<serde_json::Value, AppError> {
+    tauri::async_runtime::spawn_blocking(read_platform_resource_policy)
+        .await
+        .map_err(|_| AppError::operation_failed())?
+}
 
 #[tauri::command]
 pub async fn initialize_ageneat_data() -> Result<(), AppError> {

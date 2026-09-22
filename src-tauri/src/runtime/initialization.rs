@@ -27,6 +27,40 @@ pub(crate) fn get_initialization_status() -> Result<NativeInitializationStatus, 
     get_initialization_status_at_home(&user_home)
 }
 
+pub(crate) fn read_resource_policy() -> Result<serde_json::Value, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    read_resource_policy_at_home(&user_home)
+}
+
+pub(crate) fn read_resource_policy_at_home(
+    user_home: &Path,
+) -> Result<serde_json::Value, AppError> {
+    let setting_path = user_home.join(".ageneat/setting.json");
+    let contents = match fs::read(&setting_path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(serde_json::Value::Null);
+        }
+        Err(error) => {
+            return Err(AppError::operation_failed().with_diagnostic(|| {
+                format!(
+                    "读取资源维护策略失败: path={}, osError={error}",
+                    setting_path.display()
+                )
+            }));
+        }
+    };
+    let setting = match serde_json::from_slice::<serde_json::Value>(&contents) {
+        Ok(setting) => setting,
+        Err(_) => return Ok(serde_json::Value::Null),
+    };
+    Ok(setting
+        .get("resourcePolicy")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null))
+}
+
 pub(crate) fn set_initialization_status(
     request: &NativeSetInitializationStatusRequest,
 ) -> Result<NativeInitializationStatus, AppError> {
@@ -356,7 +390,7 @@ pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<()
 
 pub(crate) fn setting_json() -> String {
     format!(
-        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
+        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
     )
 }
 

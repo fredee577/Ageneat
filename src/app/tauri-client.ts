@@ -168,6 +168,11 @@ export class TauriNativeGateway implements NativeGateway {
     }
   }
 
+  async readResourcePolicy(): Promise<GatewayResult<unknown>> {
+    try { return { ok: true, value: await invoke<unknown>('read_resource_policy') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async getInitializationStatus(): Promise<GatewayResult<NativeInitializationStatus>> {
     try {
       const value = await invoke<NativeInitializationStatus>('get_initialization_status')

@@ -36,4 +36,28 @@ describe('初始化恢复边界', () => {
     expect(onCompleted).not.toHaveBeenCalled()
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })
   })
+
+  it('organizeProtected 仍展示资源，但不会进入整理预检候选', async () => {
+    const prepareInstructions = vi.fn(async () => ok({ candidates: [] }))
+    const gateway = {
+      initializeAgeneatData: async () => ok(undefined),
+      prepareInstructions,
+    } as unknown as NativeGateway
+    const options = initializationOrganizeOptions({
+      report: {
+        agentId: 'claudeCli', rootAvailable: true, skippedPaths: [],
+        resources: [{ kind: 'instruction', id: 'instruction:main', name: 'CLAUDE.md', type: 'main', importOrigin: null, fullLoadBytes: 1, fullLoadTokens: 1, sourcePath: '/home/test/.claude/CLAUDE.md', resolvedPath: '/home/test/.claude/CLAUDE.md' }],
+      },
+      selectedKinds: ['instruction'], sharedSkillsSelected: false,
+      adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
+      resourcePolicies: {
+        builtIn: { rules: [] },
+        user: { rules: [{ agentId: 'claudeCli', kind: 'instruction', organizeProtected: true }] },
+      },
+      onBackupCreated: vi.fn(), onCompleted: vi.fn(),
+    })
+
+    await options.onPrepareInstructions?.()
+    expect(prepareInstructions).toHaveBeenCalledWith(expect.objectContaining({ sources: [] }))
+  })
 })

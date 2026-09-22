@@ -32,6 +32,7 @@ export interface NativeGateway {
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
+  readResourcePolicy?(): Promise<GatewayResult<unknown>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
   recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>

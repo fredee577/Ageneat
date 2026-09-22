@@ -35,6 +35,9 @@ import { AppTopBar } from '../ui/components/app-top-bar'
 import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
+import { loadResourcePolicies } from './resource-policy-services'
+import { emptyResourcePolicies } from '../application/resource-policy'
+import type { ResourcePolicies } from '../contracts/resource-policy'
 
 type DiscoveryState =
   | { kind: 'finding' }
@@ -69,6 +72,7 @@ export function AppShell() {
   const [agentScanStates, setAgentScanStates] = useState<Partial<Record<AgentId, ScanState>>>({})
   const [scanErrors, setScanErrors] = useState<Partial<Record<AgentId, AppError>>>({})
   const [scanError, setScanError] = useState<AppError | null>(null)
+  const [resourcePolicies, setResourcePolicies] = useState<ResourcePolicies>(emptyResourcePolicies)
 
   const [scanningAllAgents, setScanningAllAgents] = useState(false)
   const [dismissedInitializationError, setDismissedInitializationError] = useState<AppError | null>(null)
@@ -229,6 +233,9 @@ export function AppShell() {
     setScanningAllAgents(true)
     try {
       await waitForNextPaint()
+      const policies = await loadResourcePolicies(nativeGateway)
+      if (scanRunId.current !== currentScanRunId) return
+      setResourcePolicies(policies)
 
       await runInstalledAgentScans(scanAgentIds, scanAdapterRegistry, resourceSourceRegistry, nativeGateway, async (agentId, state) => {
         if (scanRunId.current !== currentScanRunId) return
@@ -239,7 +246,7 @@ export function AppShell() {
         } else if (state.kind === 'revealing') await waitFor(500)
       }, () => scanRunId.current !== currentScanRunId, (agentId, error) => {
         if (scanRunId.current === currentScanRunId) setScanErrors((current) => ({ ...current, [agentId]: error }))
-      })
+      }, policies)
     } catch {
       if (scanRunId.current !== currentScanRunId) return
       setAgentScanStates({})
@@ -381,6 +388,7 @@ export function AppShell() {
               adapters: adapterRegistry,
               sources: resourceSourceRegistry,
               gateway: nativeGateway,
+              resourcePolicies,
               onBackupCreated: (backup) => setLastBackupId(backup.backupId),
               onCompleted: setSessionLoadSummaries,
             })}

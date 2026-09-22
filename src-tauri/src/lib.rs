@@ -13,6 +13,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::backup::initialize_ageneat_data,
+            commands::backup::read_resource_policy,
             commands::backup::get_initialization_status,
             commands::backup::set_initialization_status,
             commands::backup::recover_interrupted_initialization,
