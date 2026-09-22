@@ -1,3 +1,4 @@
+import type { AppError } from '../contracts/app-error'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { AgentId } from '../domain/agent'
@@ -21,13 +22,15 @@ export async function runResourceScan(
   gateway: NativeGateway,
   progress: (state: ScanState) => void | Promise<void>,
   cancelled: () => boolean = () => false,
+  sharedReport?: SharedSkillScanReport,
 ): Promise<GatewayResult<void>> {
   try {
-    const shared = await scanSharedSkills(sources, gateway)
+    const shared = sharedReport ? { ok: true as const, value: sharedReport } : await scanSharedSkills(sources, gateway)
     if (cancelled()) return { ok: true, value: undefined }
     if (!shared.ok) return shared
     let sharedSkillReport = shared.value
-    if (sharedSkillReport.agentsRootAvailable) {
+    if (!sharedReport && sharedSkillReport.agentsRootAvailable) sharedSkillReport = await enrichSharedSkillLibraryStatus(sharedSkillReport, sources, gateway)
+    if (!sharedReport && sharedSkillReport.agentsRootAvailable) {
       await progress({ kind: 'scanning', activeKind: 'skill', activeSharedSkillSource: true, sharedSkillReport, visibleKinds: [] })
     }
     let report: ScanReport | undefined
@@ -49,10 +52,32 @@ export async function runResourceScan(
     }
     if (cancelled()) return { ok: true, value: undefined }
     report = report ? await enrichScanLibraryStatus(report, adapters, gateway) : emptyScanReport(true, agentId)
-    if (sharedSkillReport.agentsRootAvailable) sharedSkillReport = await enrichSharedSkillLibraryStatus(sharedSkillReport, sources, gateway)
     if (!cancelled()) await progress({ kind: 'ready', report, sharedSkillReport })
     return { ok: true, value: undefined }
   } catch { return { ok: false, error: { code: 'scanFailed', params: {} } } }
+}
+
+export async function runInstalledAgentScans(
+  agentIds: AgentId[], adapters: AdapterRegistry, sources: ResourceSourceRegistry, gateway: NativeGateway,
+  progress: (agentId: AgentId, state: ScanState) => void | Promise<void>,
+  cancelled: () => boolean = () => false,
+  onError?: (agentId: AgentId, error: AppError) => void,
+): Promise<GatewayResult<void>> {
+  let shared: SharedSkillScanReport | undefined
+  let failure: GatewayResult<void> = { ok: true, value: undefined }
+  // 共享来源仅扫描一次，各 Agent 结果独立保留。 / Scan shared sources once and retain each Agent's report separately.
+  for (const agentId of [...new Set(agentIds)]) {
+    if (cancelled()) break
+    const result = await runResourceScan(agentId, adapters, sources, gateway, async (state) => {
+      if ('sharedSkillReport' in state && state.sharedSkillReport) shared = state.sharedSkillReport
+      await progress(agentId, state)
+    }, cancelled, shared)
+    if (!result.ok) {
+      failure = result
+      onError?.(agentId, result.error)
+    }
+  }
+  return failure
 }
 
 function mergeScanReports(current: ScanReport | undefined, next: ScanReport): ScanReport {
@@ -68,4 +93,3 @@ function mergeScanReports(current: ScanReport | undefined, next: ScanReport): Sc
 export function emptyScanReport(rootAvailable: boolean, agentId: AgentId): ScanReport {
   return { agentId, rootAvailable, resources: [], skippedPaths: [], symlinkPaths: [] }
 }
-

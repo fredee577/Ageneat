@@ -21,7 +21,8 @@
     "i18next": "^26.4.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-i18next": "^17.0.13"
+    "react-i18next": "^17.0.13",
+    "smol-toml": "^1.8.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4",

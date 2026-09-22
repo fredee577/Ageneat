@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
@@ -10,30 +10,28 @@ import { formatFileSize } from '../../formatters/file-size'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 
+const agentIcons: Record<string, string> = { claudeCli: '/asset/agentlogo/claude.svg', codexCli: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.png' }
+
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
 type ScanStatus = 'preparing' | 'scanning' | 'done'
 type OrganizeMode = 'neat' | 'custom'
-type ScanDetailTarget = { kind: ScanResourceKind; source: 'agent' | 'shared' }
+type ScanDetailTarget = { kind: ScanResourceKind; source: 'agent' | 'shared'; report?: ScanReport }
 
 export function ScanReportView({
-  activeKind,
-  report,
+  reports = [],
+  organizeAgentId,
   sharedSkillReport,
   sharedSkillScanning = false,
-  sharedSourceResolved = false,
   scanning = false,
-  visibleKinds = resourceKinds,
   onRevealLocalFile,
   onRevealSharedSkillFile,
   onOrganize,
 }: {
-  activeKind?: ScanResourceKind
-  report?: ScanReport
+  reports?: { report: ScanReport; activeKind?: ScanResourceKind; visibleKinds?: ScanResourceKind[]; error?: AppError }[]
+  organizeAgentId?: ScanReport['agentId']
   sharedSkillReport?: SharedSkillScanReport
   sharedSkillScanning?: boolean
-  sharedSourceResolved?: boolean
   scanning?: boolean
-  visibleKinds?: ScanResourceKind[]
   onRevealLocalFile: (path: string) => Promise<GatewayResult<void>>
   onRevealSharedSkillFile: (path: string) => Promise<GatewayResult<void>>
   onOrganize: (selectedKinds: ScanResourceKind[], sharedSkillsSelected: boolean) => void
@@ -43,11 +41,6 @@ export function ScanReportView({
   const [organizeMode, setOrganizeMode] = useState<OrganizeMode | null>(null)
   const [customSelectedKinds, setCustomSelectedKinds] = useState<ScanResourceKind[]>([])
   const [customSharedSkillsSelected, setCustomSharedSkillsSelected] = useState(false)
-  const resourcesByKind = useMemo(() => new Map(resourceKinds.map((kind) => [
-    kind,
-    report?.resources.filter((resource) => resource.kind === kind) ?? [],
-  ])), [report])
-  const rootAvailable = report?.rootAvailable ?? true
 
   useEffect(() => {
     if (!selectedDetail) return
@@ -60,9 +53,7 @@ export function ScanReportView({
     return () => window.removeEventListener('keydown', closeOnEscape)
   }, [selectedDetail])
 
-  const highlightedKind = activeKind
-  const showAgentRow = sharedSourceResolved && (!sharedSkillReport?.agentsRootAvailable || !sharedSkillScanning)
-  const status: ScanStatus = scanning ? 'scanning' : report ? 'done' : 'preparing'
+  const status: ScanStatus = scanning ? 'scanning' : reports.length ? 'done' : 'preparing'
   const toggleOrganizeMode = (mode: OrganizeMode) => {
     if (organizeMode === mode) {
       setOrganizeMode(null)
@@ -123,32 +114,32 @@ export function ScanReportView({
             })}
           </div>
         )}
-        {showAgentRow && <div className="scan-summary-row">
+        {!sharedSkillScanning && reports.map((row) => <div className="scan-summary-row" key={row.report.agentId}>
           <div className="scan-agent-identity">
-            <img alt="" src="/asset/agentlogo/claude.svg" />
-            <span>{t('scanReport.agentName')}</span>
+            <img alt="" src={agentIcons[row.report.agentId]} />
+            <span>{t(`initialization.agents.${row.report.agentId}`)}</span>
           </div>
         {resourceKinds.map((kind) => {
-          const isVisible = visibleKinds.includes(kind)
-          const resources = isVisible ? resourcesByKind.get(kind) ?? [] : []
+          const isVisible = (row.visibleKinds ?? resourceKinds).includes(kind)
+          const resources = isVisible ? row.report?.resources.filter((resource) => resource.kind === kind) ?? [] : []
           const tokenTotal = kind === 'instruction'
             ? resources.reduce((total, resource) => total + (resource.kind === 'instruction' ? resource.fullLoadTokens : 0), 0)
             : kind === 'skill'
               ? resources.reduce((total, resource) => total + (resource.kind === 'skill' ? resource.preloadTokens : 0), 0)
               : null
-          const isCustomSelectable = organizeMode === 'custom' && resources.length > 0
-          const isNeatSelected = organizeMode === 'neat' && resources.length > 0
-          const isCustomSelected = organizeMode === 'custom' && customSelectedKinds.includes(kind)
+          const isCustomSelectable = (row.report.agentId === organizeAgentId && !row.error) && organizeMode === 'custom' && resources.length > 0
+          const isNeatSelected = (row.report.agentId === organizeAgentId && !row.error) && organizeMode === 'neat' && resources.length > 0
+          const isCustomSelected = (row.report.agentId === organizeAgentId && !row.error) && organizeMode === 'custom' && customSelectedKinds.includes(kind)
 
           return (
             <div className="scan-summary-cell" key={kind}>
               <button
-                className={`scan-summary-card${!rootAvailable ? ' is-unavailable' : ''}${highlightedKind === kind ? ' is-scanning' : ''}${highlightedKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
+                className={`scan-summary-card${row.report?.rootAvailable === false ? ' is-unavailable' : ''}${row.activeKind === kind ? ' is-scanning' : ''}${row.activeKind === kind && !isVisible ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
                 disabled={resources.length === 0}
-                onClick={() => setSelectedDetail({ kind, source: 'agent' })}
+                onClick={() => setSelectedDetail({ kind, source: 'agent', report: row.report })}
                 type="button"
               >
-                {isVisible && <ScanMetric active={highlightedKind === kind} count={resources.length} rootAvailable={rootAvailable} tokenTotal={tokenTotal} />}
+                {isVisible && <ScanMetric active={row.activeKind === kind} count={resources.length} rootAvailable={row.report?.rootAvailable ?? true} tokenTotal={tokenTotal} />}
               </button>
               {isCustomSelectable && (
                 <button
@@ -164,10 +155,9 @@ export function ScanReportView({
             </div>
           )
       })}
-        </div>}
+        </div>)}
       </div>
-      {report && report.skippedPaths.length > 0 && <p className="scan-warning">{t('scanReport.skipped', { count: report.skippedPaths.length })}</p>}
-      {report && (
+      {organizeAgentId && !scanning && (
         <footer className="scan-report-footer">
           <div className="organize-mode-picker" role="group" aria-label={t('scanReport.chooseMode')}>
             <span>{t('scanReport.chooseMode')}</span>
@@ -209,13 +199,18 @@ export function ScanReportView({
           </div>
         </footer>
       )}
+      {!scanning && reports.map(({ report, error }) => <div key={report.agentId}>
+        {error && <p className="scan-warning">{t(`initialization.agents.${report.agentId}`)}: {t(`errors.${error.code}`)}</p>}
+        {report.skippedPaths.length > 0 && <p className="scan-warning">{t(`initialization.agents.${report.agentId}`)}: {t('scanReport.skipped', { count: report.skippedPaths.length })}</p>}
+      </div>)}
+      {!scanning && Boolean(sharedSkillReport?.skippedPaths.length) && <p className="scan-warning">{t('scanReport.sharedSkillSource')}: {t('scanReport.skipped', { count: sharedSkillReport!.skippedPaths.length })}</p>}
       {selectedDetail && (
         <ScanDetailDialog
           kind={selectedDetail.kind}
           onClose={() => setSelectedDetail(null)}
           onRevealLocalFile={selectedDetail.source === 'shared' ? onRevealSharedSkillFile : onRevealLocalFile}
-          resources={selectedDetail.source === 'shared' ? sharedSkillReport?.resources ?? [] : resourcesByKind.get(selectedDetail.kind) ?? []}
-          sourceLabel={selectedDetail.source === 'shared' ? t('scanReport.sharedSkillSource') : t('scanReport.agentName')}
+          resources={selectedDetail.source === 'shared' ? sharedSkillReport?.resources ?? [] : selectedDetail.report?.resources.filter((resource) => resource.kind === selectedDetail.kind) ?? []}
+          sourceLabel={selectedDetail.source === 'shared' ? t('scanReport.sharedSkillSource') : t(`initialization.agents.${selectedDetail.report?.agentId}`)}
         />
       )}
     </div>

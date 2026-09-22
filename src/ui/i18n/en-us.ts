@@ -180,6 +180,7 @@ export const enUs = {
     new: 'NEW',
     userScope: 'User scope',
     userStatus: { enabled: 'Enabled', disabled: 'Disabled' },
+    dismiss: 'Close',
     detailTitle: '{{kind}} details',
     close: 'Close details',
     revealApiKey: 'Show API key',
@@ -189,7 +190,7 @@ export const enUs = {
       fullLoad: 'complete SKILL.md instructions',
       skillFiles: 'references, scripts, templates, and assets files',
     },
-    skipped: '{{count}} paths were skipped because they resolve outside the user directory.',
+    skipped: '{{count}} paths were skipped during scanning.',
     kinds: {
       instruction: 'Instruction',
       skill: 'Skill',

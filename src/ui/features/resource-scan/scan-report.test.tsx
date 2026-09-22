@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import '../../i18n'
+import { ScanReportView } from './scan-report'
+
+const reveal = async () => ({ ok: true as const, value: undefined })
+const report = { agentId: 'codexCli' as const, rootAvailable: true, resources: [], skippedPaths: [] }
+
+describe('只读扫描结果展示', () => {
+  it('跳过与失败注明来源，使用页内提示', () => {
+    const html = renderToStaticMarkup(<ScanReportView reports={[{ report: { ...report, skippedPaths: ['/outside'] }, error: { code: 'scanFailed', params: {} } }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html).toContain('codex-cli:')
+    expect(html).toContain('1 paths were skipped during scanning.')
+    expect(html).toContain('The resource scan could not be completed.')
+    expect(html).not.toContain('role="dialog"')
+    expect(html).not.toContain('outside the user directory')
+  })
+
+  it('共享资源扫描时只有一个绿框，尚不显示 Agent 行', () => {
+    const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} scanning sharedSkillScanning sharedSkillReport={{ sourceId: 'agentsSharedSkills', agentsRootAvailable: true, resources: [], skippedPaths: [], symlinkPaths: [] }} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html.match(/is-scanning/g)).toHaveLength(1)
+    expect(html).not.toContain('class="scan-summary-row"')
+  })
+
+  it('后续 Agent 按资源依次高亮，仅显示已完成的数量', () => {
+    const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} scanning reports={[{ report: { ...report, agentId: 'claudeCli' } }, { report, activeKind: 'skill', visibleKinds: ['instruction'] }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html.match(/is-scanning/g)).toHaveLength(1)
+    expect(html.match(/is-waiting/g)).toHaveLength(1)
+    const codex = html.slice(html.indexOf('codex-cli'))
+    expect(codex.match(/<strong>/g)).toHaveLength(1)
+  })
+  it('沿用原资源列展示 Codex，不增加状态或整理入口', () => {
+    const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} reports={[{ report }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html).toContain('codex-cli')
+    expect(html).toContain('openai.svg')
+    expect(html).not.toContain('scan-warning')
+    expect(html).not.toContain('Read-only scan complete')
+    expect(html).not.toContain('Back to agents')
+    expect(html).not.toContain('Scan scope:')
+    expect(html).not.toContain('organize-mode-picker')
+    expect(html).not.toContain('organize-next-button')
+  })
+
+  it('在同一表格展示多个 Agent，不依赖 picker 或共享扫描状态', () => {
+    const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} reports={[{ report }, { report: { ...report, agentId: 'claudeCli' } }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html).toContain('claude-cli')
+    expect(html).toContain('codex-cli')
+    expect(html.match(/class="scan-summary-row"/g)).toHaveLength(2)
+  })
+
+  it('完整能力 Adapter 扫描完成后保留整理入口，扫描途中不开放', () => {
+    const props = { reports: [{ report: { ...report, agentId: 'claudeCli' as const } }], organizeAgentId: 'claudeCli' as const, onRevealLocalFile: reveal, onRevealSharedSkillFile: reveal, onOrganize: vi.fn() }
+    expect(renderToStaticMarkup(<ScanReportView {...props} />)).toContain('organize-mode-picker')
+    expect(renderToStaticMarkup(<ScanReportView {...props} scanning />)).not.toContain('organize-mode-picker')
+  })
+})

@@ -1,3 +1,4 @@
+import { CodexCliAdapter } from '../adapters/codex-cli/adapter'
 import type { AgentAdapter } from '../application/ports/agent-adapter'
 import { ClaudeCliAdapter } from '../adapters/claude-cli/adapter'
 import type { AgentId } from '../domain/agent'
@@ -21,5 +22,12 @@ export class AdapterRegistry {
 export function createAdapterRegistry(): AdapterRegistry {
   const registry = new AdapterRegistry()
   registry.register(new ClaudeCliAdapter())
+  return registry
+}
+
+/** 扫描注册独立组装，保留原整理注册范围。 / Assemble scan registration without expanding organization support. */
+export function createScanAdapterRegistry(): AdapterRegistry {
+  const registry = createAdapterRegistry()
+  registry.register(new CodexCliAdapter())
   return registry
 }

@@ -33,5 +33,24 @@
     "instructionFiles": [],
     "instructionRoots": [],
     "nativeAgent": false
+  },
+  "codexCli": {
+    "directory": "codex-cli",
+    "label": "Codex CLI",
+    "roots": [
+      ".codex/config.toml",
+      ".codex/AGENTS.md",
+      ".codex/AGENTS.override.md",
+      ".codex/skills",
+      ".codex/plugins/cache"
+    ],
+    "scanRoot": ".codex",
+    "skillRoot": ".codex/skills",
+    "instructionFiles": [
+      ".codex/AGENTS.md",
+      ".codex/AGENTS.override.md"
+    ],
+    "instructionRoots": [],
+    "nativeAgent": true
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createAdapterRegistry } from '../app/adapter-registry'
+import { createScanAdapterRegistry } from '../app/adapter-registry'
 import { findInstalledAgents } from './find-installed-agents'
 import type { NativeGateway } from './ports/native-gateway'
 
@@ -25,13 +25,13 @@ describe('findInstalledAgents', () => {
       scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
-    const result = await findInstalledAgents(gateway, createAdapterRegistry())
+    const result = await findInstalledAgents(gateway, createScanAdapterRegistry())
 
     expect(result).toEqual({
       ok: true,
       value: [
         { agentId: 'claudeCli', installed: true, executablePath: '/usr/local/bin/claude', supported: true },
-        { agentId: 'codexCli', installed: true, executablePath: '/usr/local/bin/codex', supported: false },
+        { agentId: 'codexCli', installed: true, executablePath: '/usr/local/bin/codex', supported: true },
         { agentId: 'piAgent', installed: false, executablePath: null, supported: false },
         { agentId: 'hermesAgent', installed: false, executablePath: null, supported: false },
       ],
@@ -50,7 +50,7 @@ describe('findInstalledAgents', () => {
       scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
-    await expect(findInstalledAgents(gateway, createAdapterRegistry())).resolves.toEqual({
+    await expect(findInstalledAgents(gateway, createScanAdapterRegistry())).resolves.toEqual({
       ok: false,
       error: { code: 'scanFailed', params: {} },
     })
