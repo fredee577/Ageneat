@@ -27,7 +27,7 @@ export function ScanReportView({
   onRevealSharedSkillFile,
   onOrganize,
 }: {
-  reports?: { report: ScanReport; activeKind?: ScanResourceKind; visibleKinds?: ScanResourceKind[]; error?: AppError }[]
+  reports?: { report: ScanReport; activeKind?: ScanResourceKind; visibleKinds?: ScanResourceKind[]; skippedKinds?: ScanResourceKind[]; error?: AppError }[]
   organizeAgentId?: ScanReport['agentId']
   sharedSkillReport?: SharedSkillScanReport
   sharedSkillScanning?: boolean
@@ -85,7 +85,7 @@ export function ScanReportView({
               <span>{t('scanReport.sharedSkillSource')}</span>
             </div>
             {resourceKinds.map((kind) => {
-              if (kind !== 'skill') return <div className="scan-summary-empty" key={kind}>—</div>
+              if (kind !== 'skill') return <ScanEmptyPlaceholder key={kind} />
               const resources = sharedSkillReport.resources
               const isCustomSelectable = organizeMode === 'custom' && resources.length > 0
               const isNeatSelected = organizeMode === 'neat' && resources.length > 0
@@ -120,6 +120,7 @@ export function ScanReportView({
             <span>{t(`initialization.agents.${row.report.agentId}`)}</span>
           </div>
         {resourceKinds.map((kind) => {
+          if (row.skippedKinds?.includes(kind)) return <ScanEmptyPlaceholder key={kind} />
           const isVisible = (row.visibleKinds ?? resourceKinds).includes(kind)
           const resources = isVisible ? row.report?.resources.filter((resource) => resource.kind === kind) ?? [] : []
           const tokenTotal = kind === 'instruction'
@@ -227,12 +228,16 @@ function ScanStatusIndicator({ status }: { status: ScanStatus }) {
   )
 }
 
+function ScanEmptyPlaceholder() {
+  return <span className="scan-summary-empty">—</span>
+}
+
 function ScanMetric({ active, count, rootAvailable, tokenTotal }: { active: boolean; count: number; rootAvailable: boolean; tokenTotal: number | null }) {
   const { t } = useTranslation()
   const displayedCount = useRisingNumber(count, active)
   const displayedTokens = useRisingNumber(tokenTotal ?? 0, active)
 
-  if (!rootAvailable) return <strong>−</strong>
+  if (!rootAvailable || count === 0) return <ScanEmptyPlaceholder />
 
   return (
     <>

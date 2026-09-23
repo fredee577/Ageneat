@@ -36,7 +36,7 @@ import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
-import { emptyResourcePolicies } from '../application/resource-policy'
+import { emptyResourcePolicies, isScanKindEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 
 type DiscoveryState =
@@ -408,7 +408,8 @@ export function AppShell() {
               reports={scanAgentIds.flatMap((agentId) => {
                 const state = agentScanStates[agentId]
                 if (!state) return []
-                return [{ report: 'report' in state && state.report ? state.report : emptyScanReport(true, agentId),
+                return [{ skippedKinds: (['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const).filter((kind) => !isScanKindEnabled(agentId, kind, resourcePolicies)),
+                  report: 'report' in state && state.report ? state.report : emptyScanReport(true, agentId),
                   activeKind: !scanErrors[agentId] && (state.kind === 'scanning' || state.kind === 'revealing') ? state.activeKind : undefined,
                   visibleKinds: state.kind === 'ready' ? undefined : 'visibleKinds' in state ? state.visibleKinds : [], error: scanErrors[agentId] }]
               })}

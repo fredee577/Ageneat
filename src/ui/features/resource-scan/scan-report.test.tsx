@@ -7,6 +7,21 @@ const reveal = async () => ({ ok: true as const, value: undefined })
 const report = { agentId: 'codexCli' as const, rootAvailable: true, resources: [], skippedPaths: [] }
 
 describe('只读扫描结果展示', () => {
+  it('空结果统一显示占位符，包括 API key，不显示零数量和零 token', () => {
+    const html = renderToStaticMarkup(<ScanReportView reports={[{ report }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    expect(html.match(/<span class="scan-summary-empty">—<\/span>/g)).toHaveLength(5)
+    expect(html).not.toContain('×0')
+    expect(html).not.toContain('0 tokens')
+  })
+
+  it('整类禁用的 Instruction 在等待扫描时已有占位，其他待扫描类别保持留白', () => {
+    const html = renderToStaticMarkup(<ScanReportView scanning reports={[{ report, visibleKinds: [], skippedKinds: ['instruction'], activeKind: 'skill' }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    const row = html.slice(html.indexOf('codex-cli'))
+    expect(row.match(/class="scan-summary-empty">—/g)).toHaveLength(1)
+    expect(row).not.toContain('<strong')
+    expect(row.match(/is-waiting/g)).toHaveLength(1)
+  })
+
   it('跳过与失败注明来源，使用页内提示', () => {
     const html = renderToStaticMarkup(<ScanReportView reports={[{ report: { ...report, skippedPaths: ['/outside'] }, error: { code: 'scanFailed', params: {} } }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
     expect(html).toContain('codex-cli:')
@@ -27,7 +42,7 @@ describe('只读扫描结果展示', () => {
     expect(html.match(/is-scanning/g)).toHaveLength(1)
     expect(html.match(/is-waiting/g)).toHaveLength(1)
     const codex = html.slice(html.indexOf('codex-cli'))
-    expect(codex.match(/<strong>/g)).toHaveLength(1)
+    expect(codex.match(/class="scan-summary-empty"/g)).toHaveLength(1)
   })
   it('沿用原资源列展示 Codex，不增加状态或整理入口', () => {
     const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} reports={[{ report }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
