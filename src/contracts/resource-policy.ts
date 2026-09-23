@@ -1,24 +1,49 @@
 import type { AgentId } from '../domain/agent'
 import type { ScanResourceKind } from './scan-result'
 
-export interface ResourcePolicyRule {
-  agentId: AgentId
-  kind?: ScanResourceKind
-  resourceId?: string
-  scanIgnore?: boolean
-  organizeProtected?: boolean
+interface ResourcePolicyAction {
+  scan?: boolean
+  organize?: boolean
 }
 
-export interface ResourcePolicy {
-  rules: ResourcePolicyRule[]
+export interface GlobalResourcePolicyRule extends ResourcePolicyAction {
+  kind: ScanResourceKind
+  resourceId?: string
+}
+
+export interface AgentResourcePolicyRule extends ResourcePolicyAction {
+  agentId: AgentId
+  kind: ScanResourceKind
+  resourceId?: string
+}
+
+export interface TopResourcePolicyRule extends ResourcePolicyAction {
+  agentId: AgentId
+  kind: ScanResourceKind
+  resourceId: string
+}
+
+export interface UserResourcePolicyRule extends ResourcePolicyAction {
+  agentId: AgentId
+  kind: ScanResourceKind
+}
+
+export interface BuiltInResourcePolicy {
+  topRules: TopResourcePolicyRule[]
+  globalRules: GlobalResourcePolicyRule[]
+  agentRules: AgentResourcePolicyRule[]
+}
+
+export interface UserResourcePolicy {
+  rules: UserResourcePolicyRule[]
 }
 
 export interface ResourcePolicies {
-  builtIn: ResourcePolicy
-  user: ResourcePolicy
+  builtIn: BuiltInResourcePolicy
+  user: UserResourcePolicy
 }
 
 export interface ResolvedResourcePolicy {
-  organizeProtected: boolean
-  scanIgnore: boolean
+  organize: boolean
+  scan: boolean
 }

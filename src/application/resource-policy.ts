@@ -1,28 +1,38 @@
-import type { ResourcePolicies, ResourcePolicy, ResourcePolicyRule, ResolvedResourcePolicy } from '../contracts/resource-policy'
+import type {
+  AgentResourcePolicyRule,
+  BuiltInResourcePolicy,
+  GlobalResourcePolicyRule,
+  ResourcePolicies,
+  ResolvedResourcePolicy,
+  TopResourcePolicyRule,
+  UserResourcePolicy,
+  UserResourcePolicyRule,
+} from '../contracts/resource-policy'
 import type { ScanReport, ScanResource, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import { agentIds, type AgentId } from '../domain/agent'
 
 const resourceKinds: readonly ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
 
-export const emptyResourcePolicy: ResourcePolicy = { rules: [] }
+export const emptyBuiltInResourcePolicy: BuiltInResourcePolicy = { topRules: [], globalRules: [], agentRules: [] }
+export const emptyUserResourcePolicy: UserResourcePolicy = { rules: [] }
 export const emptyResourcePolicies: ResourcePolicies = {
-  builtIn: emptyResourcePolicy,
-  user: emptyResourcePolicy,
+  builtIn: emptyBuiltInResourcePolicy,
+  user: emptyUserResourcePolicy,
 }
 
-export function parseResourcePolicy(value: unknown): ResourcePolicy {
-  if (!isRecord(value) || value.schemaVersion !== 1 || !Array.isArray(value.rules)) return emptyResourcePolicy
-  const seen = new Set<string>()
-  const rules = value.rules.flatMap((candidate) => {
-    const rule = parseRule(candidate)
-    if (!rule) return []
-    const key = [rule.agentId, rule.kind ?? '', rule.resourceId ?? ''].join('|')
-    if (seen.has(key)) return []
-    seen.add(key)
-    return [rule]
-  })
-  return { rules }
+export function parseBuiltInResourcePolicy(value: unknown): BuiltInResourcePolicy {
+  if (!isPolicyDocument(value)) return emptyBuiltInResourcePolicy
+  return {
+    topRules: parseRules(value.topRules, parseTopRule, topRuleKey),
+    globalRules: parseRules(value.globalRules, parseGlobalRule, globalRuleKey),
+    agentRules: parseRules(value.agentRules, parseAgentRule, agentRuleKey),
+  }
+}
+
+export function parseUserResourcePolicy(value: unknown): UserResourcePolicy {
+  if (!isPolicyDocument(value)) return emptyUserResourcePolicy
+  return { rules: parseRules(value.rules, parseUserRule, userRuleKey) }
 }
 
 export function resolveResourcePolicy(
@@ -30,42 +40,46 @@ export function resolveResourcePolicy(
   policies: ResourcePolicies,
 ): ResolvedResourcePolicy {
   return {
-    scanIgnore: resolveField('scanIgnore', target, policies),
-    organizeProtected: resolveField('organizeProtected', target, policies),
+    scan: resolveField('scan', target, policies),
+    organize: resolveField('organize', target, policies),
   }
 }
 
-export function isScanKindIgnored(agentId: AgentId, kind: ScanResourceKind, policies: ResourcePolicies): boolean {
-  return resolveResourcePolicy({ agentId, kind }, policies).scanIgnore
+export function isScanKindEnabled(agentId: AgentId, kind: ScanResourceKind, policies: ResourcePolicies): boolean {
+  return resolveResourcePolicy({ agentId, kind }, policies).scan
 }
 
-export function filterIgnoredScanReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
-  return { ...report, resources: report.resources.filter((resource) => !resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).scanIgnore) }
+export function filterScanDisabledReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
+  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).scan) }
 }
 
-export function filterOrganizeProtectedReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
-  return { ...report, resources: report.resources.filter((resource) => !resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).organizeProtected) }
+export function filterOrganizeDisabledReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
+  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).organize) }
 }
 
-export function filterIgnoredSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
-  return { ...report, resources: report.resources.filter((resource) => !resolveResourcePolicy(resourceTarget(report.sourceId, resource), policies).scanIgnore) }
+export function filterScanDisabledSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
+  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.sourceId, resource), policies).scan) }
 }
 
-export function filterOrganizeProtectedSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
-  return { ...report, resources: report.resources.filter((resource) => !resolveResourcePolicy(resourceTarget(report.sourceId, resource), policies).organizeProtected) }
+export function filterOrganizeDisabledSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
+  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.sourceId, resource), policies).organize) }
 }
 
 function resolveField(
-  field: 'scanIgnore' | 'organizeProtected',
+  field: 'scan' | 'organize',
   target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
   policies: ResourcePolicies,
 ): boolean {
-  return findField(policies.user.rules, field, target) ?? findField(policies.builtIn.rules, field, target) ?? false
+  return findField(policies.user.rules, field, target)
+    ?? findField(policies.builtIn.topRules, field, target)
+    ?? findField(policies.builtIn.agentRules, field, target)
+    ?? findField(policies.builtIn.globalRules, field, target)
+    ?? true
 }
 
 function findField(
-  rules: readonly ResourcePolicyRule[],
-  field: 'scanIgnore' | 'organizeProtected',
+  rules: readonly (GlobalResourcePolicyRule | AgentResourcePolicyRule | TopResourcePolicyRule | UserResourcePolicyRule)[],
+  field: 'scan' | 'organize',
   target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
 ): boolean | undefined {
   return rules
@@ -75,34 +89,99 @@ function findField(
     .find((value): value is boolean => typeof value === 'boolean')
 }
 
-function matches(rule: ResourcePolicyRule, target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string }): boolean {
-  return rule.agentId === target.agentId
-    && (!rule.kind || rule.kind === target.kind)
-    && (!rule.resourceId || rule.resourceId === target.resourceId)
+function matches(
+  rule: GlobalResourcePolicyRule | AgentResourcePolicyRule | TopResourcePolicyRule | UserResourcePolicyRule,
+  target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
+): boolean {
+  return rule.kind === target.kind
+    && (!('agentId' in rule) || rule.agentId === target.agentId)
+    && (!('resourceId' in rule) || rule.resourceId === undefined || rule.resourceId === target.resourceId)
 }
 
-function specificity(rule: ResourcePolicyRule): number {
-  return Number(Boolean(rule.kind)) + Number(Boolean(rule.resourceId))
+function specificity(rule: GlobalResourcePolicyRule | AgentResourcePolicyRule | TopResourcePolicyRule | UserResourcePolicyRule): number {
+  return Number('agentId' in rule) + Number('resourceId' in rule && rule.resourceId !== undefined)
 }
 
 function resourceTarget(agentId: AgentId, resource: ScanResource) {
   return { agentId, kind: resource.kind, resourceId: resource.id }
 }
 
-function parseRule(value: unknown): ResourcePolicyRule | null {
-  if (!isRecord(value) || typeof value.agentId !== 'string' || !agentIds.includes(value.agentId as AgentId)) return null
-  if (value.kind !== undefined && (typeof value.kind !== 'string' || !resourceKinds.includes(value.kind as ScanResourceKind))) return null
-  if (value.resourceId !== undefined && (typeof value.resourceId !== 'string' || value.resourceId.length === 0 || value.kind === undefined)) return null
-  if (value.scanIgnore !== undefined && typeof value.scanIgnore !== 'boolean') return null
-  if (value.organizeProtected !== undefined && typeof value.organizeProtected !== 'boolean') return null
-  if (value.scanIgnore === undefined && value.organizeProtected === undefined) return null
+function parseTopRule(value: unknown): TopResourcePolicyRule | null {
+  const rule = parseAgentRule(value)
+  return rule?.resourceId ? { ...rule, resourceId: rule.resourceId } : null
+}
+
+function parseGlobalRule(value: unknown): GlobalResourcePolicyRule | null {
+  const action = parseAction(value)
+  if (!action || !isRecord(value) || !isResourceKind(value.kind) || value.agentId !== undefined) return null
+  if (!isOptionalResourceId(value.resourceId)) return null
+  return { kind: value.kind, ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}), ...action }
+}
+
+function parseAgentRule(value: unknown): AgentResourcePolicyRule | null {
+  const action = parseAction(value)
+  if (!action || !isRecord(value) || !isAgentId(value.agentId) || !isResourceKind(value.kind)) return null
+  if (!isOptionalResourceId(value.resourceId)) return null
+  return { agentId: value.agentId, kind: value.kind, ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}), ...action }
+}
+
+function parseUserRule(value: unknown): UserResourcePolicyRule | null {
+  const rule = parseAgentRule(value)
+  return rule && rule.resourceId === undefined ? rule : null
+}
+
+function parseAction(value: unknown): { scan?: boolean; organize?: boolean } | null {
+  if (!isRecord(value)) return null
+  if (value.scan !== undefined && typeof value.scan !== 'boolean') return null
+  if (value.organize !== undefined && typeof value.organize !== 'boolean') return null
+  if (value.scan === undefined && value.organize === undefined) return null
   return {
-    agentId: value.agentId as AgentId,
-    ...(typeof value.kind === 'string' ? { kind: value.kind as ScanResourceKind } : {}),
-    ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}),
-    ...(typeof value.scanIgnore === 'boolean' ? { scanIgnore: value.scanIgnore } : {}),
-    ...(typeof value.organizeProtected === 'boolean' ? { organizeProtected: value.organizeProtected } : {}),
+    ...(typeof value.scan === 'boolean' ? { scan: value.scan } : {}),
+    ...(typeof value.organize === 'boolean' ? { organize: value.organize } : {}),
   }
+}
+
+function parseRules<T>(value: unknown, parse: (value: unknown) => T | null, key: (rule: T) => string): T[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  return value.flatMap((candidate) => {
+    const rule = parse(candidate)
+    if (!rule || seen.has(key(rule))) return []
+    seen.add(key(rule))
+    return [rule]
+  })
+}
+
+function topRuleKey(rule: TopResourcePolicyRule): string {
+  return [rule.agentId, rule.kind, rule.resourceId].join('|')
+}
+
+function globalRuleKey(rule: GlobalResourcePolicyRule): string {
+  return [rule.kind, rule.resourceId ?? ''].join('|')
+}
+
+function agentRuleKey(rule: AgentResourcePolicyRule): string {
+  return [rule.agentId, rule.kind, rule.resourceId ?? ''].join('|')
+}
+
+function userRuleKey(rule: UserResourcePolicyRule): string {
+  return [rule.agentId, rule.kind].join('|')
+}
+
+function isPolicyDocument(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && value.schemaVersion === 1
+}
+
+function isResourceKind(value: unknown): value is ScanResourceKind {
+  return typeof value === 'string' && resourceKinds.includes(value as ScanResourceKind)
+}
+
+function isAgentId(value: unknown): value is AgentId {
+  return typeof value === 'string' && agentIds.includes(value as AgentId)
+}
+
+function isOptionalResourceId(value: unknown): value is string | undefined {
+  return value === undefined || (typeof value === 'string' && value.length > 0)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

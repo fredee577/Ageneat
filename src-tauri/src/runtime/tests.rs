@@ -1005,7 +1005,7 @@ fn reads_user_resource_policy_without_agent_specific_handling() {
     fs::create_dir_all(&settings_root).expect("应创建设置目录");
     fs::write(
         settings_root.join("setting.json"),
-        r#"{"resourcePolicy":{"schemaVersion":1,"rules":[{"agentId":"codexCli","kind":"instruction","scanIgnore":true}]}}"#,
+        r#"{"resourcePolicy":{"schemaVersion":1,"rules":[{"agentId":"codexCli","kind":"instruction","scan":false}]}}"#,
     )
     .expect("应写入设置文件");
 
@@ -1013,7 +1013,7 @@ fn reads_user_resource_policy_without_agent_specific_handling() {
         read_resource_policy_at_home(&temporary_home).expect("应读取策略"),
         serde_json::json!({
             "schemaVersion": 1,
-            "rules": [{ "agentId": "codexCli", "kind": "instruction", "scanIgnore": true }],
+            "rules": [{ "agentId": "codexCli", "kind": "instruction", "scan": false }],
         })
     );
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");

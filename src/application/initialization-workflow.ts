@@ -11,7 +11,7 @@ import { prepareInstructions, organizeInstructions } from './organize-instructio
 import { prepareResources, organizeResources } from './organize-resources'
 import { prepareSkillCandidates, organizePreparedSkills } from './organize-skills'
 import { createSessionLoadSummaries, type SessionLoadSummary } from './session-load-summary'
-import { emptyResourcePolicies, filterOrganizeProtectedReport, filterOrganizeProtectedSharedSkillReport } from './resource-policy'
+import { emptyResourcePolicies, filterOrganizeDisabledReport, filterOrganizeDisabledSharedSkillReport } from './resource-policy'
 
 export async function loadInitialization(gateway: NativeGateway): Promise<GatewayResult<NativeInitializationStatus>> {
   if (!gateway.getInitializationStatus || !gateway.recoverInterruptedInitialization) return { ok: false, error: { code: 'unsupported', params: {} } }
@@ -41,9 +41,9 @@ export function initializationOrganizeOptions(input: {
 }): OrganizeWorkflowOptions {
   const { selectedKinds, sharedSkillsSelected, adapters, sources, gateway } = input
   const policies = input.resourcePolicies ?? emptyResourcePolicies
-  const report = filterOrganizeProtectedReport(input.report, policies)
+  const report = filterOrganizeDisabledReport(input.report, policies)
   const sharedSkillReport = input.sharedSkillReport
-    ? filterOrganizeProtectedSharedSkillReport(input.sharedSkillReport, policies)
+    ? filterOrganizeDisabledSharedSkillReport(input.sharedSkillReport, policies)
     : undefined
   const sourceMode = sharedSkillsSelected ? 'move' : 'copy'
   const skillCandidates = [

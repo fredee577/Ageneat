@@ -50,7 +50,7 @@ describe('扫描流程', () => {
     expect(scan).toHaveBeenCalledTimes(1)
   })
 
-  it('类别级 scanIgnore 不读取原生路径，精确规则不进入扫描报告', async () => {
+  it('类别级 scan 为 false 时不读取原生路径，精确规则不进入扫描报告', async () => {
     const f = fixture()
     const adapter = {
       agentId: 'codexCli',
@@ -62,11 +62,11 @@ describe('扫描流程', () => {
       }),
     } as unknown as AgentAdapter
     const policies: ResourcePolicies = {
-      builtIn: { rules: [] },
-      user: { rules: [
-        { agentId: 'codexCli', kind: 'instruction', scanIgnore: true },
-        { agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:private', scanIgnore: true },
+      builtIn: { topRules: [], globalRules: [], agentRules: [
+        { agentId: 'codexCli', kind: 'instruction', scan: false },
+        { agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:private', scan: false },
       ] },
+      user: { rules: [] },
     }
     const states: ScanState[] = []
 

@@ -37,7 +37,7 @@ describe('初始化恢复边界', () => {
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })
   })
 
-  it('organizeProtected 仍展示资源，但不会进入整理预检候选', async () => {
+  it('organize 为 false 时仍展示资源，但不会进入整理预检候选', async () => {
     const prepareInstructions = vi.fn(async () => ok({ candidates: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined),
@@ -51,8 +51,8 @@ describe('初始化恢复边界', () => {
       selectedKinds: ['instruction'], sharedSkillsSelected: false,
       adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
       resourcePolicies: {
-        builtIn: { rules: [] },
-        user: { rules: [{ agentId: 'claudeCli', kind: 'instruction', organizeProtected: true }] },
+        builtIn: { topRules: [], globalRules: [], agentRules: [] },
+        user: { rules: [{ agentId: 'claudeCli', kind: 'instruction', organize: false }] },
       },
       onBackupCreated: vi.fn(), onCompleted: vi.fn(),
     })

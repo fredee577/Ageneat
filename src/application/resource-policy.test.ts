@@ -1,50 +1,83 @@
 import { describe, expect, it } from 'vitest'
 import {
-  filterIgnoredScanReport,
-  filterOrganizeProtectedReport,
-  parseResourcePolicy,
+  filterOrganizeDisabledReport,
+  filterScanDisabledReport,
+  parseBuiltInResourcePolicy,
+  parseUserResourcePolicy,
   resolveResourcePolicy,
 } from './resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 
-const emptyPolicies: ResourcePolicies = { builtIn: { rules: [] }, user: { rules: [] } }
+const emptyPolicies: ResourcePolicies = {
+  builtIn: { topRules: [], globalRules: [], agentRules: [] },
+  user: { rules: [] },
+}
 
 describe('资源维护策略', () => {
-  it('用户规则按字段覆盖内置规则，并优先选择更具体的范围', () => {
+  it('用户类别规则覆盖所有系统规则，系统规则按固定范围解析', () => {
     const policies: ResourcePolicies = {
       builtIn: {
-        rules: [
-          { agentId: 'codexCli', kind: 'plugin', resourceId: 'plugin:core', organizeProtected: true },
-          { agentId: 'codexCli', kind: 'instruction', scanIgnore: true },
+        topRules: [{ agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:computer-use', scan: false, organize: false }],
+        agentRules: [
+          { agentId: 'codexCli', kind: 'mcp', scan: false, organize: false },
+          { agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:editable', scan: true, organize: true },
+        ],
+        globalRules: [
+          { kind: 'mcp', scan: true, organize: true },
+          { kind: 'mcp', resourceId: 'mcp:shared', scan: true, organize: true },
         ],
       },
-      user: {
-        rules: [
-          { agentId: 'codexCli', kind: 'plugin', organizeProtected: false },
-          { agentId: 'codexCli', kind: 'plugin', resourceId: 'plugin:core', organizeProtected: true },
-          { agentId: 'codexCli', kind: 'instruction', scanIgnore: false },
-        ],
-      },
+      user: { rules: [{ agentId: 'codexCli', kind: 'mcp', scan: true }] },
     }
 
-    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'plugin', resourceId: 'plugin:core' }, policies)).toEqual({ scanIgnore: false, organizeProtected: true })
-    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'plugin', resourceId: 'plugin:other' }, policies)).toEqual({ scanIgnore: false, organizeProtected: false })
-    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'instruction' }, policies)).toEqual({ scanIgnore: false, organizeProtected: false })
+    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:computer-use' }, policies)).toEqual({ scan: true, organize: false })
+    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:editable' }, { ...policies, user: { rules: [] } })).toEqual({ scan: true, organize: true })
+    expect(resolveResourcePolicy({ agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:shared' }, { ...policies, user: { rules: [] } })).toEqual({ scan: false, organize: false })
+    expect(resolveResourcePolicy({ agentId: 'claudeCli', kind: 'mcp', resourceId: 'mcp:shared' }, policies)).toEqual({ scan: true, organize: true })
   })
 
-  it('只接受合法且唯一的规则范围', () => {
-    expect(parseResourcePolicy({
+  it('内置策略按分组校验唯一选择器，用户策略仅接受 Agent 类别规则', () => {
+    expect(parseBuiltInResourcePolicy({
+      schemaVersion: 1,
+      topRules: [
+        { agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:computer-use', scan: false },
+        { agentId: 'codexCli', kind: 'mcp', scan: false },
+      ],
+      globalRules: [
+        { kind: 'skill', organize: false },
+        { kind: 'skill', organize: true },
+        { kind: 'skill', resourceId: 'skill/code-review', organize: true },
+        { agentId: 'codexCli', kind: 'skill', scan: false },
+      ],
+      agentRules: [
+        { agentId: 'codexCli', kind: 'skill', scan: false },
+        { agentId: 'codexCli', kind: 'skill', scan: true },
+        { agentId: 'codexCli', kind: 'skill', resourceId: 'skill/code-review', scan: true },
+      ],
+    })).toEqual({
+      topRules: [{ agentId: 'codexCli', kind: 'mcp', resourceId: 'mcp:computer-use', scan: false }],
+      globalRules: [
+        { kind: 'skill', organize: false },
+        { kind: 'skill', resourceId: 'skill/code-review', organize: true },
+      ],
+      agentRules: [
+        { agentId: 'codexCli', kind: 'skill', scan: false },
+        { agentId: 'codexCli', kind: 'skill', resourceId: 'skill/code-review', scan: true },
+      ],
+    })
+
+    expect(parseUserResourcePolicy({
       schemaVersion: 1,
       rules: [
-        { agentId: 'codexCli', kind: 'instruction', scanIgnore: true },
-        { agentId: 'codexCli', kind: 'instruction', scanIgnore: false },
-        { agentId: 'unknown', kind: 'skill', scanIgnore: true },
-        { agentId: 'codexCli', resourceId: 'instruction:main', scanIgnore: true },
+        { agentId: 'codexCli', kind: 'skill', organize: false },
+        { agentId: 'codexCli', kind: 'skill', organize: true },
+        { agentId: 'codexCli', kind: 'skill', resourceId: 'skill/code-review', organize: true },
+        { kind: 'skill', organize: false },
       ],
-    })).toEqual({ rules: [{ agentId: 'codexCli', kind: 'instruction', scanIgnore: true }] })
+    })).toEqual({ rules: [{ agentId: 'codexCli', kind: 'skill', organize: false }] })
   })
 
-  it('忽略扫描与整理保护分别过滤报告，不改变其他资源', () => {
+  it('扫描与整理按字段独立过滤资源', () => {
     const report = {
       agentId: 'claudeCli' as const,
       rootAvailable: true,
@@ -56,13 +89,16 @@ describe('资源维护策略', () => {
     }
     const policies: ResourcePolicies = {
       ...emptyPolicies,
-      user: { rules: [
-        { agentId: 'claudeCli', kind: 'instruction', scanIgnore: true },
-        { agentId: 'claudeCli', kind: 'mcp', resourceId: 'mcp:demo', organizeProtected: true },
-      ] },
+      builtIn: {
+        ...emptyPolicies.builtIn,
+        agentRules: [
+          { agentId: 'claudeCli', kind: 'instruction', scan: false },
+          { agentId: 'claudeCli', kind: 'mcp', resourceId: 'mcp:demo', organize: false },
+        ],
+      },
     }
 
-    expect(filterIgnoredScanReport(report, policies).resources.map((resource) => resource.id)).toEqual(['mcp:demo'])
-    expect(filterOrganizeProtectedReport(report, policies).resources.map((resource) => resource.id)).toEqual(['instruction:main'])
+    expect(filterScanDisabledReport(report, policies).resources.map((resource) => resource.id)).toEqual(['mcp:demo'])
+    expect(filterOrganizeDisabledReport(report, policies).resources.map((resource) => resource.id)).toEqual(['instruction:main'])
   })
 })
