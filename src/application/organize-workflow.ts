@@ -216,6 +216,19 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     const skillConflicts = preparedSkillsForRun?.conflicts ?? []
     const resourceConflicts = preparedResourcesForRun?.conflicts ?? []
     const hasConflicts = skillConflicts.length > 0 || resourceConflicts.length > 0
+    // 仅跳过预检已确认的无操作批次；错误与冲突仍走原流程。 / Skip only confirmed no-op batches; preserve error and conflict handling.
+    const hasNoChanges = !blocked && issues.length === 0 && !hasConflicts
+      && !preparedInstructionsForRun?.candidates.length
+      && !preparedSkillsForRun?.candidates.length
+      && !preparedResourcesForRun?.mcps.length
+      && (preparedResourcesForRun?.plugins ?? []).every((item) => item.libraryAction === 'upToDate' && item.userEnabled === false)
+      && (preparedResourcesForRun?.apiKeys ?? []).every((item) => item.libraryStatus === 'existing')
+    if (hasNoChanges) {
+      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
+      setStatus('skipped')
+      await completeRun()
+      return
+    }
     // 每个冲突必须由用户明确决定，避免默认丢弃其中一方。 / Every conflict requires an explicit user decision; neither side is discarded by default.
     const nextSkillDecisions: Record<string, SkillConflictDecision> = {}
     const nextResourceDecisions: Record<string, ResourceConflictDecision> = {}

@@ -25,7 +25,7 @@ import { TauriNativeGateway } from './tauri-client'
 import { agentDefinitions } from '../domain/agent'
 import { ScanReportView } from '../ui/features/resource-scan/scan-report'
 import type { OrganizeSelection } from '../ui/features/resource-scan/scan-report'
-import { BackupStep } from '../ui/features/organize/backup-step'
+import { BackupStep, type OrganizeHeaderStatus } from '../ui/features/organize/backup-step'
 import { NewInstructionStep } from '../ui/features/new-instruction/new-instruction-step'
 import { DoneStep } from '../ui/features/done/done-step'
 import { DailyShell } from '../ui/features/daily/daily-shell'
@@ -79,6 +79,7 @@ export function AppShell() {
   const [dismissedInitializationError, setDismissedInitializationError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
   const [isOrganizing, setOrganizing] = useState(false)
+  const [organizeHeaderStatus, setOrganizeHeaderStatus] = useState<OrganizeHeaderStatus>('checkingPlan')
   const [newInstructionState, setNewInstructionState] = useState<'inactive' | 'active' | 'done'>('inactive')
   const [organizeSelections, setOrganizeSelections] = useState<OrganizeSelection[]>([])
   // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
@@ -212,6 +213,19 @@ export function AppShell() {
     ? [...selectedOrganizeReports.map((item) => item.report.agentId), ...(sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
     : []
 
+  const initializationHeaderStatus = initializationCompletionState === 'done'
+    ? 'completed'
+    : newInstructionState === 'active'
+      ? 'settingNewInstruction'
+      : isOrganizing
+        ? organizeHeaderStatus
+        : scanningAllAgents
+          ? 'scanningResources'
+          : scanStates.length > 0
+            ? 'scanComplete'
+            : 'findingAgents'
+  const isInitializationHeaderLoading = ['findingAgents', 'scanningResources', 'creatingBackup', 'checkingPlan', 'organizing', 'settingNewInstruction'].includes(initializationHeaderStatus)
+
   const startScan = async () => {
     if (!canStartScan) return
     const stage = await setInitializationStage('scan')
@@ -220,6 +234,7 @@ export function AppShell() {
       return
     }
     setOrganizing(false)
+    setOrganizeHeaderStatus('checkingPlan')
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
     setOrganizeSelections([])
@@ -285,6 +300,7 @@ export function AppShell() {
     setDiscoveryRunVersion((current) => current + 1)
     setApplicationMode('initialization')
     setOrganizing(false)
+    setOrganizeHeaderStatus('checkingPlan')
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
     setOrganizeSelections([])
@@ -360,9 +376,7 @@ export function AppShell() {
       />}
       <AppTopBar>
         <div className="initialization-status" role="status">
-          {initializationCompletionState === 'done'
-            ? t('initialization.completed')
-            : <>{t('initialization.headerStatus')}<LoadingDots /></>}
+          {t(`initialization.headerStatuses.${initializationHeaderStatus}`)}{isInitializationHeaderLoading && <LoadingDots />}
         </div>
       </AppTopBar>
 
@@ -396,6 +410,7 @@ export function AppShell() {
               onBackupCreated: (backup) => setLastBackupId(backup.backupId),
               onCompleted: setSessionLoadSummaries,
             })}
+            onHeaderStatusChange={setOrganizeHeaderStatus}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
             onContinueToNewInstruction={beginNewInstruction}
@@ -430,6 +445,7 @@ export function AppShell() {
                 setLastBackupId(null)
                 setSessionLoadSummaries([])
                 setNewInstructionState('inactive')
+                setOrganizeHeaderStatus('checkingPlan')
                 setOrganizing(true)
               }}
               onSkipOrganize={() => {

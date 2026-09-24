@@ -3,10 +3,11 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NativeOrganizeSkillsResult, PreparedSkillCandidate } from '../../../contracts/skill-organize'
 
 let buildSkillExecutionRows: typeof import('./backup-step').buildSkillExecutionRows
+let getOrganizeHeaderStatus: typeof import('./backup-step').getOrganizeHeaderStatus
 
 beforeAll(async () => {
   vi.stubGlobal('window', { location: { hostname: '127.0.0.1', port: '1420', protocol: 'http:' } })
-  ;({ buildSkillExecutionRows } = await import('./backup-step'))
+  ;({ buildSkillExecutionRows, getOrganizeHeaderStatus } = await import('./backup-step'))
 })
 
 describe('buildSkillExecutionRows', () => {
@@ -45,6 +46,28 @@ describe('buildSkillExecutionRows', () => {
     const linkRow = rows.find((row) => row.id === organizeItem('skill', 'claudeCli', '.claude/skills/shared-skill').itemId)
 
     expect(linkRow).toMatchObject({ cells: expect.arrayContaining(['relink']), status: 'done' })
+  })
+})
+
+describe('getOrganizeHeaderStatus', () => {
+  const base = {
+    backupStatus: 'done' as const,
+    finished: false,
+    hasIssues: false,
+    hasUnresolvedConflicts: false,
+    isOrganizeRunning: false,
+    preparationComplete: true,
+  }
+
+  it.each([
+    [{ ...base, preparationComplete: false }, 'checkingPlan'],
+    [{ ...base, backupStatus: 'running' as const }, 'creatingBackup'],
+    [{ ...base, hasUnresolvedConflicts: true }, 'resolvingConflicts'],
+    [{ ...base, isOrganizeRunning: true }, 'organizing'],
+    [{ ...base, finished: true }, 'complete'],
+    [{ ...base, finished: true, hasIssues: true }, 'completeWithIssues'],
+  ] as const)('按工作流阶段返回 %s', (input, expected) => {
+    expect(getOrganizeHeaderStatus(input)).toBe(expected)
   })
 })
 

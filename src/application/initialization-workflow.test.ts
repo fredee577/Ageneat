@@ -26,11 +26,16 @@ describe('初始化恢复边界', () => {
       createUserBackup,
     } as unknown as NativeGateway
     const onCompleted = vi.fn()
-    const workflow = createOrganizeWorkflow(initializationOrganizeOptions({
+    const options = initializationOrganizeOptions({
       report: { agentId: 'claudeCli', rootAvailable: true, resources: [], skippedPaths: [] },
       selectedKinds: [], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
       onBackupCreated: vi.fn(), onCompleted,
-    }))
+    })
+    options.onPrepareInstructions = async () => ok({ candidates: [{
+      agentId: 'claudeCli', originalPath: '.claude/CLAUDE.md', sourceType: 'main',
+      checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main',
+    }] })
+    const workflow = createOrganizeWorkflow(options)
     await workflow.start()
     expect(createUserBackup).not.toHaveBeenCalled()
     expect(onCompleted).not.toHaveBeenCalled()

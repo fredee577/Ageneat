@@ -101,6 +101,19 @@ export const enUs = {
   },
   initialization: {
     headerStatus: 'initializing',
+    headerStatuses: {
+      findingAgents: 'initializing',
+      scanningResources: 'Scanning your agent resources',
+      scanComplete: 'Scan complete',
+      creatingBackup: 'Creating backup',
+      resolvingConflicts: 'Action required · Resolve conflicts',
+      checkingPlan: 'View organize plan',
+      organizing: 'Organizing resources',
+      complete: 'Organize complete',
+      completeWithIssues: 'Complete with some issues',
+      settingNewInstruction: 'Setting up your new instruction',
+      completed: '🎉 Completed',
+    },
     stepsLabel: 'Initialization steps',
     finding: 'finding',
     scanning: 'scanning',
@@ -233,6 +246,7 @@ export const enUs = {
     status: { pending: 'Waiting', running: 'Backing up', done: 'Done', failed: 'Failed' },
   },
   organizeStages: {
+    precheck: 'PRECHECK',
     conflictCheck: 'CONFLICT CHECK',
     instruction: 'INSTRUCTION',
     skill: 'SKILL',
