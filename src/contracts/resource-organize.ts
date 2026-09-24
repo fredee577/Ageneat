@@ -1,3 +1,4 @@
+import type { OrganizeReport } from './organize-report'
 import type { SourceSnapshot, NativeFileWrite } from './source-snapshot'
 import type { AgentId } from '../domain/agent'
 
@@ -73,7 +74,7 @@ export interface NativeResourceConflict {
   name: string
 }
 
-export interface NativePrepareResourceOrganizeResult {
+export interface NativePrepareResourceOrganizeResult extends OrganizeReport {
   apiKeys: PreparedApiKeyCandidate[]
   conflicts: NativeResourceConflict[]
   mcps: PreparedMcpCandidate[]
@@ -110,13 +111,15 @@ export interface OrganizedPlugin {
 }
 
 export interface OrganizedApiKey {
+  agentId?: AgentId
+  originalPath?: string
   baseUrl: string | null
   keyName: string
   maskedValue: string
   recordId: string
 }
 
-export interface NativeResourceOrganizeResult {
+export interface NativeResourceOrganizeResult extends OrganizeReport {
   apiKeys: OrganizedApiKey[]
   mcps: OrganizedMcp[]
   plugins: OrganizedPlugin[]

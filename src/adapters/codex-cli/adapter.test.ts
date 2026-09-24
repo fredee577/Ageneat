@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CodexCliAdapter } from './adapter'
 import type { NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
+import type { NativePrepareResourceOrganizeResult } from '../../contracts/resource-organize'
+import type { NativePrepareSkillOrganizeResult } from '../../contracts/skill-organize'
 
 const adapter = new CodexCliAdapter()
 const file = (path: string, content: string | null): NativeScannedFile => ({ sourcePath: `/home/test/${path}`, resolvedPath: `/home/test/${path}`, content, sizeBytes: new TextEncoder().encode(content ?? '').length })
@@ -37,10 +39,19 @@ describe('Codex 原有资源契约', () => {
     const cfg = config('[plugins."demo@test"]\nenabled = false\n[plugins."missing@test"]\nenabled = true')
     const report = adapter.interpretUserScan('plugin', scan(cfg, manifest()))
     expect(report.resources).toHaveLength(1)
-    expect(report.resources[0]).toMatchObject({ name: 'demo', enabled: false, version: '1' })
+    expect(report.resources[0]).toMatchObject({ id: 'plugin:demo@test', name: 'demo', enabled: false, version: '1' })
     expect(report.resources[0]).not.toHaveProperty('installationStatus')
     expect(adapter.interpretUserScan('plugin', scan(cfg, manifest('1'), manifest('2'))).resources).toEqual([])
     expect(adapter.interpretUserScan('plugin', scan(manifest())).resources).toEqual([])
+  })
+
+  it('插件缓存快照仅允许受边界约束的只读软链接解析', () => {
+    const report = adapter.interpretUserScan('plugin', scan(config('[plugins."demo@test"]\nenabled = true'), manifest()))
+    const intent = adapter.createResourceOrganizePreparationRequest(report, ['plugin'])
+    expect(adapter.resourceSourceReferences(intent)).toEqual([
+      { agentId: 'codexCli', path: '.codex/config.toml' },
+      { agentId: 'codexCli', allowReadOnlySymlinks: true, path: '.codex/plugins/cache/test/demo/1' },
+    ])
   })
 
   it('插件后续读取仅来自合法配置标识，不读取整个缓存', () => {
@@ -62,10 +73,46 @@ describe('Codex 原有资源契约', () => {
     expect(() => adapter.interpretUserScan('apiKey', scan(config(null)))).toThrow()
   })
 
-  it('既有整理接口不生成计划或修改资源', () => {
-    expect(adapter.createSkillOrganizeCandidates()).toEqual({ candidates: [] })
-    expect(adapter.createResourceOrganizePreparationRequest()).toEqual({ apiKeys: [], mcps: [], plugins: [] })
-    expect(() => adapter.createUserBackupPlan()).toThrow('unsupported')
-    expect(() => adapter.createNewInstructionTargets()).toThrow('unsupported')
+  it('只将用户 MCP 纳入整理，插件和宿主注入项继续可见但不管理', () => {
+    const report = adapter.interpretUserScan('mcp', scan(
+      config('[mcp_servers.user]\ncommand = "node"\n[mcp_servers.computer-use]\ncommand = "desktop"\n[mcp_servers.node_repl]\ncommand = "/Applications/ChatGPT.app/Contents/node_repl"'),
+      file('.codex/plugins/cache/openai/bundle/1/.mcp.json', '{"mcpServers":{"computer-use":{"command":"plugin"}}}'),
+    ))
+    expect(report.resources.filter((resource) => resource.kind === 'mcp').map((resource) => [resource.name, resource.origin])).toEqual([
+      ['computer-use', 'pluginDerived'], ['node_repl', 'hostManaged'], ['user', 'user'],
+    ])
+    expect(adapter.createResourceOrganizePreparationRequest(report, ['mcp']).mcps).toEqual([{ agentId: 'codexCli', name: 'user', originalPath: '.codex/config.toml' }])
+  })
+
+  it('为双主 Instruction、原生 Skill 和配置清理生成同一批计划', () => {
+    const instructionReport = adapter.interpretUserScan('instruction', scan(file('.codex/AGENTS.md', 'a'), file('.codex/AGENTS.override.md', 'b')))
+    expect(adapter.createInstructionOrganizePreparationRequest(instructionReport).sources.map((source) => source.originalPath)).toEqual(['.codex/AGENTS.md', '.codex/AGENTS.override.md'])
+    expect(adapter.createNewInstructionTargets()).toEqual([{ agentId: 'codexCli', fileName: 'AGENTS.md', originalPath: '.codex/AGENTS.md' }])
+    const skillReport = adapter.interpretUserScan('skill', scan(file('.codex/skills/demo/SKILL.md', '---\nname: demo\n---')))
+    expect(adapter.createSkillOrganizeCandidates(skillReport, 'move').candidates).toMatchObject([{ originalPath: '.codex/skills/demo', sourceMode: 'move', removeSource: true }])
+    expect(adapter.createUserBackupPlan(skillReport, ['skill']).entries).toEqual([
+      { modules: ['skill'], originalPath: '.codex/skills/demo', plannedOperation: 'move' },
+      { modules: ['agentSettings'], originalPath: '.codex/config.toml', plannedOperation: 'modify' },
+    ])
+  })
+
+  it('只删除已整理 Skill 与 MCP 的 TOML 局部配置，保留其他排版和条目', () => {
+    const skillReport = adapter.interpretUserScan('skill', scan(file('.codex/skills/demo/SKILL.md', '---\nname: demo\n---')))
+    const content = '# keep\n[[skills.config]]\npath = "/home/test/.codex/skills/demo/SKILL.md"\nenabled = false\n\n[[skills.config]]\npath = "/home/test/.codex/skills/other/SKILL.md"\nenabled = true\n\n[mcp_servers.demo]\ncommand = "node"\n[mcp_servers.demo.env]\nTOKEN = "x"\n\n[mcp_servers.keep]\nurl = "https://example.test"\n'
+    const source = { agentId: 'codexCli' as const, path: '.codex/config.toml', checksum: 'config-hash', content, textFiles: {}, files: [] }
+    const preparedSkills = { candidates: [{ agentId: 'codexCli', originalPath: '.codex/skills/demo' }], conflicts: [] } as unknown as NativePrepareSkillOrganizeResult
+    const skillWrites = adapter.createSkillOrganizeNativeWrites(skillReport, preparedSkills, [source])
+    expect(skillWrites[0].content).not.toContain('skills/demo/SKILL.md')
+    expect(skillWrites[0].content).toContain('skills/other/SKILL.md')
+
+    const preparedResources = {
+      apiKeys: [], plugins: [], conflicts: [],
+      mcps: [{ agentId: 'codexCli', name: 'demo', originalPath: '.codex/config.toml', source }],
+    } as unknown as NativePrepareResourceOrganizeResult
+    const request = adapter.createResourceOrganizeRequest(skillReport, ['mcp'], 'backup', preparedResources, [], preparedSkills)
+    expect(request.nativeWrites[0].content).not.toContain('skills/demo/SKILL.md')
+    expect(request.nativeWrites[0].content).not.toContain('[mcp_servers.demo]')
+    expect(request.nativeWrites[0].content).not.toContain('[mcp_servers.demo.env]')
+    expect(request.nativeWrites[0].content).toContain('[mcp_servers.keep]')
   })
 })

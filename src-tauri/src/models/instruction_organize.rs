@@ -8,7 +8,7 @@ pub enum InstructionSourceType {
     Included,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstructionOrganizeSource {
     pub module_file_name: String,

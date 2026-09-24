@@ -1,4 +1,6 @@
+import type { OrganizeReport } from './organize-report'
 import type { AgentId } from '../domain/agent'
+import type { NativeFileWrite } from './source-snapshot'
 
 export type SkillSourceMode = 'move' | 'copy'
 export type SkillConflictResolution = 'remove' | 'replace' | 'new'
@@ -44,7 +46,8 @@ export interface NativeSkillConflict {
   candidateRevealPath: string
 }
 
-export interface NativePrepareSkillOrganizeResult {
+export interface NativePrepareSkillOrganizeResult extends OrganizeReport {
+  failures?: { candidate: NativeSkillOrganizeCandidate; error: import('./app-error').AppError }[]
   candidates: PreparedSkillCandidate[]
   conflicts: NativeSkillConflict[]
 }
@@ -60,6 +63,8 @@ export interface NativeOrganizeSkillsRequest {
   backupId: string
   candidates: PreparedSkillCandidate[]
   decisions: SkillConflictDecision[]
+  /** Skill 入库成功后才执行的 Agent 配置清理。 / Agent configuration cleanup executed only after skill ingestion succeeds. */
+  nativeWrites?: NativeFileWrite[]
 }
 
 export interface OrganizedSkill {
@@ -70,6 +75,6 @@ export interface OrganizedSkill {
   sourceMode: SkillSourceMode
 }
 
-export interface NativeOrganizeSkillsResult {
+export interface NativeOrganizeSkillsResult extends OrganizeReport {
   skills: OrganizedSkill[]
 }

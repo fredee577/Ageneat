@@ -1,3 +1,4 @@
+import { FailureCount } from '../../components/failure-count'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
@@ -84,8 +85,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="整理流程专用">
+        <ComponentRow name="FailureCount"><CollapsibleStage title={<>SKILL<FailureCount count={2} /></>} status={<span className="backup-complete organize-stage-complete">✓</span>} /><CollapsibleStage title={<>PLUGIN<FailureCount count={0} /></>} status={<span className="backup-complete organize-stage-complete">✓</span>} /></ComponentRow>
         <ComponentRow name="CollapsibleStage"><CollapsibleStage description="Static display only" status={<span>ready</span>} title="Organization stage"><span>Preview content</span></CollapsibleStage></ComponentRow>
-        <ComponentRow name="ConflictCheck"><ConflictCheck items={previewConflictItems} onConfirm={() => undefined} onNewNameChange={() => undefined} onResolutionChange={() => undefined} /></ComponentRow>
+        <ComponentRow name="ConflictCheck"><ConflictCheck items={previewConflictItems} onNewNameChange={() => undefined} onResolutionChange={() => undefined} /></ComponentRow>
       </GallerySection>
     </div>
   </main>

@@ -14,16 +14,17 @@ import { revealLocalFile } from '../application/local-file-actions'
 import { runInstalledAgentScans, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { ActionDialog } from '../ui/components/action-dialog'
 import { restoreBackup } from '../application/restore-backup'
-import { prepareNewInstruction } from '../application/new-instruction-prepare'
+import { prepareBatchNewInstruction } from '../application/new-instruction-prepare'
 import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
 import type { AppError } from '../contracts/app-error'
 import type { InitializationStatus } from '../contracts/initialization'
-import type { ScanResourceKind } from '../contracts/scan-result'
+import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import { createAdapterRegistry, createScanAdapterRegistry } from './adapter-registry'
 import { createResourceSourceRegistry } from './resource-source-registry'
 import { TauriNativeGateway } from './tauri-client'
 import { agentDefinitions } from '../domain/agent'
 import { ScanReportView } from '../ui/features/resource-scan/scan-report'
+import type { OrganizeSelection } from '../ui/features/resource-scan/scan-report'
 import { BackupStep } from '../ui/features/organize/backup-step'
 import { NewInstructionStep } from '../ui/features/new-instruction/new-instruction-step'
 import { DoneStep } from '../ui/features/done/done-step'
@@ -79,7 +80,7 @@ export function AppShell() {
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
   const [isOrganizing, setOrganizing] = useState(false)
   const [newInstructionState, setNewInstructionState] = useState<'inactive' | 'active' | 'done'>('inactive')
-  const [organizeSelection, setOrganizeSelection] = useState<ScanResourceKind[]>([])
+  const [organizeSelections, setOrganizeSelections] = useState<OrganizeSelection[]>([])
   // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
   const [sharedSkillsSelected, setSharedSkillsSelected] = useState(false)
   const [lastBackupId, setLastBackupId] = useState<string | null>(null)
@@ -137,7 +138,7 @@ export function AppShell() {
       if (result.value.status === 'newInstruction') {
         // 已跨过查找阶段，恢复页面时仅标记完成，避免重新扫描 Agent。 / Agent discovery already finished, so mark it complete without scanning again.
         setDiscoveryState({ kind: 'ready', agents: [] })
-        setAgentScanStates({ [supportedAgents[0].id]: { kind: 'ready', report: emptyScanReport(true, supportedAgents[0].id) } })
+        setAgentScanStates({ [supportedAgents[0].id]: { kind: 'ready', failures: [], report: emptyScanReport(true, supportedAgents[0].id) } })
         setOrganizing(true)
         setNewInstructionState('active')
       }
@@ -198,13 +199,17 @@ export function AppShell() {
   const isFinding = discoveryState.kind === 'finding'
   const scanAgentIds = installedAgents.filter((agent) => agent.supported).map((agent) => agent.agentId)
   const canStartScan = scanAgentIds.length > 0
-  const organizeAgentId = (Object.keys(agentScanStates) as AgentId[]).find((id) => adapterRegistry.has(id) && agentScanStates[id]?.kind === 'ready' && !scanErrors[id])
+  const organizeAgentIds = (Object.keys(agentScanStates) as AgentId[]).filter((id) => adapterRegistry.has(id) && agentScanStates[id]?.kind === 'ready' && !scanErrors[id])
   const scanStates = Object.values(agentScanStates)
-  const organizeState: ScanState = (organizeAgentId ? agentScanStates[organizeAgentId] : undefined) ?? { kind: 'idle' }
   const sharedSkillReport = scanStates.flatMap((state) => 'sharedSkillReport' in state && state.sharedSkillReport ? [state.sharedSkillReport] : []).at(-1)
+  const sharedSkillError = scanStates.flatMap((state) => 'sharedSkillError' in state && state.sharedSkillError ? [state.sharedSkillError] : []).at(-1)
   const initializationError = scanError ?? initializationRecoveryError ?? (discoveryState.kind === 'error' ? discoveryState.error : null)
-  const backupAgentIds = organizeState.kind === 'ready'
-    ? [organizeState.report.agentId, ...(organizeState.sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
+  const selectedOrganizeReports = organizeSelections.flatMap(({ agentId, selectedKinds }) => {
+    const state = agentScanStates[agentId]
+    return state?.kind === 'ready' ? [{ report: state.report, selectedKinds }] : []
+  })
+  const backupAgentIds = selectedOrganizeReports.length
+    ? [...selectedOrganizeReports.map((item) => item.report.agentId), ...(sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
     : []
 
   const startScan = async () => {
@@ -217,7 +222,7 @@ export function AppShell() {
     setOrganizing(false)
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
-    setOrganizeSelection([])
+    setOrganizeSelections([])
     setSharedSkillsSelected(false)
     setLastBackupId(null)
     setSessionLoadSummaries([])
@@ -282,7 +287,7 @@ export function AppShell() {
     setOrganizing(false)
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
-    setOrganizeSelection([])
+    setOrganizeSelections([])
     setSharedSkillsSelected(false)
     setScanError(null)
     setRestoreError(null)
@@ -374,16 +379,15 @@ export function AppShell() {
         </aside>
 
         <section aria-live="polite" className={`agent-discovery-panel${isOrganizing && newInstructionState === 'active' ? ' is-new-instruction' : ''}`}>
-          {isOrganizing && newInstructionState === 'inactive' && organizeState.kind === 'ready' ? <BackupStep
+          {isOrganizing && newInstructionState === 'inactive' && selectedOrganizeReports.length ? <BackupStep
             agentIds={backupAgentIds}
             // 详情展示复用扫描结果，不写入日志。 / Details reuse scan results without logging plaintext.
-            apiKeyValues={Object.fromEntries(organizeState.report.resources
+            apiKeyValues={Object.fromEntries(selectedOrganizeReports.flatMap(({ report }) => report.resources
               .filter((resource) => resource.kind === 'apiKey')
-              .map((resource) => [resource.name, resource.apiKey]))}
+              .map((resource) => [`${report.agentId}:${resource.name}`, resource.apiKey]))) }
             {...initializationOrganizeOptions({
-              report: organizeState.report,
-              sharedSkillReport: organizeState.sharedSkillReport,
-              selectedKinds: organizeSelection,
+              participants: selectedOrganizeReports,
+              sharedSkillReport,
               sharedSkillsSelected,
               adapters: adapterRegistry,
               sources: resourceSourceRegistry,
@@ -395,13 +399,13 @@ export function AppShell() {
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
             onContinueToNewInstruction={beginNewInstruction}
-          /> : isOrganizing && newInstructionState === 'active' && organizeState.kind === 'ready' ? <NewInstructionStep
+          /> : isOrganizing && newInstructionState === 'active' && selectedOrganizeReports.length ? <NewInstructionStep
             nativeGateway={nativeGateway}
             onComplete={({ estimatedTokens }) => {
-              setSessionLoadSummaries((current) => applyNewInstructionToSessionLoad(current, organizeState.report.agentId, estimatedTokens))
+              setSessionLoadSummaries((current) => selectedOrganizeReports.reduce((summaries, { report }) => applyNewInstructionToSessionLoad(summaries, report.agentId, estimatedTokens), current))
               setNewInstructionState('done')
             }}
-            onPrepare={() => prepareNewInstruction(organizeState.report, adapterRegistry, nativeGateway)}
+            onPrepare={() => prepareBatchNewInstruction(selectedOrganizeReports.map((item) => item.report), adapterRegistry, nativeGateway)}
             onSkip={() => setNewInstructionState('done')}
           /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanStates.length > 0 && (
             <ScanReportView
@@ -410,24 +414,34 @@ export function AppShell() {
                 if (!state) return []
                 return [{ skippedKinds: (['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const).filter((kind) => !isScanKindEnabled(agentId, kind, resourcePolicies)),
                   report: 'report' in state && state.report ? state.report : emptyScanReport(true, agentId),
-                  activeKind: !scanErrors[agentId] && (state.kind === 'scanning' || state.kind === 'revealing') ? state.activeKind : undefined,
+                  failures: 'failures' in state ? state.failures : [],
+                  activeKind: !scanErrors[agentId] && ((state.kind === 'scanning' && !state.activeSharedSkillSource) || state.kind === 'revealing') ? state.activeKind : undefined,
                   visibleKinds: state.kind === 'ready' ? undefined : 'visibleKinds' in state ? state.visibleKinds : [], error: scanErrors[agentId] }]
               })}
-              organizeAgentId={organizeAgentId}
+              organizeAgentIds={organizeAgentIds}
+              checking={scanningAllAgents && Object.values(agentScanStates).some((state) => state.kind === 'checking')}
               scanning={scanningAllAgents}
               onRevealLocalFile={(path) => revealLocalFile({ boundary: 'userScan', path }, nativeGateway)}
               onRevealSharedSkillFile={(path) => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)}
-              onOrganize={(selectedKinds, selectedSharedSkills) => {
-                if (!organizeAgentId) return
-                if (organizeState.kind !== 'ready' || scanningAllAgents) return
-                setOrganizeSelection(selectedKinds)
+              onOrganize={(selections, selectedSharedSkills) => {
+                if (!selections.length || scanningAllAgents) return
+                setOrganizeSelections(selections)
                 setSharedSkillsSelected(selectedSharedSkills)
                 setLastBackupId(null)
                 setSessionLoadSummaries([])
                 setNewInstructionState('inactive')
                 setOrganizing(true)
               }}
+              onSkipOrganize={() => {
+                setOrganizeSelections([])
+                setSharedSkillsSelected(false)
+                setLastBackupId(null)
+                setSessionLoadSummaries([])
+                setNewInstructionState('done')
+                setOrganizing(true)
+              }}
               sharedSkillReport={sharedSkillReport}
+              sharedSkillError={sharedSkillError}
               sharedSkillScanning={scanningAllAgents && Object.entries(agentScanStates).some(([id, state]) => !scanErrors[id as AgentId] && state.kind === 'scanning' && state.activeSharedSkillSource === true)}
             />
           )}

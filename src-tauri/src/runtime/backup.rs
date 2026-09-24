@@ -94,6 +94,7 @@ pub(crate) fn create_user_backup_at_home(
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &staging_root, &error))?;
     set_private_directory_permissions(&staging_root)?;
 
+    let mut failed_source: Option<(String, String)> = None;
     let build_result = (|| {
         let mut entries = Vec::new();
         let mut agent_backup_counts = Vec::new();
@@ -107,6 +108,7 @@ pub(crate) fn create_user_backup_at_home(
             set_private_directory_permissions(&backup_agent_root)?;
 
             for planned_entry in &plan.entries {
+                failed_source = Some((plan.agent_id.clone(), planned_entry.original_path.clone()));
                 let source_path = user_home.join(&planned_entry.original_path);
                 let source_checksum_before = node_checksum(&source_path).map_err(|error| {
                     error.with_diagnostic(|| {
@@ -210,6 +212,7 @@ pub(crate) fn create_user_backup_at_home(
             agent_backup_counts.push((plan.agent_id.clone(), plan.entries.len()));
         }
 
+        failed_source = None;
         let manifest = BackupManifest {
             schema_version: 1,
             backup_id: backup_id.clone(),
@@ -258,7 +261,13 @@ pub(crate) fn create_user_backup_at_home(
     if build_result.is_err() {
         let _ = fs::remove_dir_all(&staging_root);
     }
-    build_result
+    build_result.map_err(|mut error| {
+        if let Some((agent_id, path)) = failed_source {
+            error = error.organize_source(&path, "createBackup");
+            error.params.insert("agentId".into(), agent_id.into());
+        }
+        error
+    })
 }
 
 /// 按 manifest 中的快照恢复原生节点。恢复前会完整校验所有 payload，

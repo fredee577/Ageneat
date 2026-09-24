@@ -22,12 +22,11 @@ export class AdapterRegistry {
 export function createAdapterRegistry(): AdapterRegistry {
   const registry = new AdapterRegistry()
   registry.register(new ClaudeCliAdapter())
+  registry.register(new CodexCliAdapter())
   return registry
 }
 
-/** 扫描注册独立组装，保留原整理注册范围。 / Assemble scan registration without expanding organization support. */
+/** 扫描与整理共享同一组已支持 Adapter，避免扫描结果无法进入后续流程。 / Scan and organize use the same supported adapters so a discovered resource can enter its workflow. */
 export function createScanAdapterRegistry(): AdapterRegistry {
-  const registry = createAdapterRegistry()
-  registry.register(new CodexCliAdapter())
-  return registry
+  return createAdapterRegistry()
 }

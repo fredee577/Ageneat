@@ -59,139 +59,186 @@ pub(crate) fn prepare_instructions_at_home(
 ) -> Result<NativePrepareInstructionOrganizeResult, AppError> {
     crate::runtime::path_guard::boundary(&request.agent_id)?;
     validate_instruction_sources(&request.agent_id, &request.sources)?;
+    let mut candidates = Vec::new();
     for source in &request.sources {
+        if is_instruction_link(user_home, &source.original_path)? {
+            candidates.push(prepare_instruction_link_candidate(user_home, source)?);
+            continue;
+        }
         crate::runtime::path_guard::guarded_source(
             user_home,
             &request.agent_id,
             &source.original_path,
         )?;
+        let module = prepare_instruction_module(
+            source,
+            read_current_instruction(user_home, &source.original_path)?,
+            &request.agent_id,
+        );
+        candidates.push(instruction_candidate(&module));
     }
-    let prepared = request
-        .sources
-        .iter()
-        .map(|source| {
-            read_current_instruction(user_home, &source.original_path)
-                .map(|body| prepare_instruction_module(source, body, &request.agent_id))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(NativePrepareInstructionOrganizeResult {
-        candidates: prepared.iter().map(instruction_candidate).collect(),
-    })
+    Ok(NativePrepareInstructionOrganizeResult { candidates })
 }
 
 pub(crate) fn organize_instructions_at_home(
     user_home: &Path,
     request: &NativeInstructionOrganizeRequest,
 ) -> Result<NativeInstructionOrganizeResult, AppError> {
-    if !is_safe_backup_id(&request.backup_id) {
-        return Err(AppError::invalid_request());
-    }
-    if request.sources.is_empty() && request.candidates.is_empty() {
-        return Ok(NativeInstructionOrganizeResult {
-            modules: Vec::new(),
-        });
-    }
-    validate_instruction_sources(&request.agent_id, &request.sources)?;
-    for source in &request.sources {
-        crate::runtime::path_guard::guarded_source(
-            user_home,
-            &request.agent_id,
-            &source.original_path,
-        )?;
-    }
-
-    let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
-    let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
-    if !manifest
-        .agent_ids
-        .iter()
-        .any(|agent_id| agent_id == &request.agent_id)
-    {
-        return Err(AppError::precondition_failed());
-    }
-
-    let mut prepared = Vec::new();
-    for source in &request.sources {
-        let body = if source.remove_source {
-            read_backed_up_instruction(
-                user_home,
-                &backup_root,
-                &manifest,
-                &request.agent_id,
-                source,
-            )?
-        } else {
-            match read_current_instruction(user_home, &source.original_path) {
-                Ok(body) => body,
-                Err(_) => continue,
-            }
-        };
-        prepared.push(prepare_instruction_module(source, body, &request.agent_id));
-    }
-
-    if !instruction_candidates_match(&prepared, &request.candidates) {
-        return Err(AppError::precondition_failed());
-    }
-
-    let library_root = user_home.join(".ageneat/library");
-    let registry_path = library_root.join("registry.json");
-    let migrated_directory = library_root.join("instructions/user/migrated");
-    let mut registry = read_registry(&registry_path)?;
-    fs::create_dir_all(&migrated_directory).map_err(|error| {
-        AppError::filesystem(FilesystemOperation::Write, &migrated_directory, &error)
-    })?;
-    let mut modules_to_write = Vec::<PreparedInstruction>::new();
-    let mut organized = Vec::new();
-    let mut removed_source_paths = BTreeSet::new();
-    for module in &prepared {
-        if instruction_module_exists(&registry, &migrated_directory, module) {
-            // 已有 migrate module 保留首次版本；本次选中的原生文件只在备份后移除。 / Keep the first migrated module; remove this selected native file only after backup.
-            removed_source_paths.insert(module.original_path.clone());
-        } else {
-            modules_to_write.push(module.clone());
+    let mut progress = crate::runtime::organize_error::OrganizeProgress::new();
+    let result = (|| {
+        if !is_safe_backup_id(&request.backup_id) {
+            return Err(AppError::invalid_request());
         }
-        organized.push(module.clone());
-    }
-
-    for module in &modules_to_write {
-        let module_path = migrated_directory.join(&module.module_file_name);
-        write_file_if_absent(&module_path, instruction_module_contents(module).as_bytes())?;
-    }
-    if !modules_to_write.is_empty() {
-        update_instruction_registry(
-            &mut registry,
-            &modules_to_write.iter().cloned().collect::<Vec<_>>(),
-        )?;
-        replace_file_atomically(
-            &registry_path,
-            &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-        )?;
-    }
-
-    for source in &request.sources {
-        let is_organized = organized
+        if request.sources.is_empty() && request.candidates.is_empty() {
+            return Ok(NativeInstructionOrganizeResult {
+                modules: Vec::new(),
+            });
+        }
+        validate_instruction_sources(&request.agent_id, &request.sources)?;
+        let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
+        progress.step("validateBackup", &backup_root, "", false, true);
+        let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
+        if !manifest
+            .agent_ids
             .iter()
-            .any(|module| module.original_path == source.original_path);
-        let is_removed = removed_source_paths.contains(&source.original_path);
-        if !is_organized && !is_removed {
-            continue;
+            .any(|agent_id| agent_id == &request.agent_id)
+        {
+            return Err(AppError::precondition_failed());
         }
-        if is_removed || source.remove_source {
-            // 写入 Library 期间用户可能改动了原文件；再次校验后才允许删除。
-            read_backed_up_instruction(
-                user_home,
-                &backup_root,
-                &manifest,
-                &request.agent_id,
-                source,
-            )?;
-            remove_instruction_file(&user_home.join(&source.original_path))?;
-        }
-    }
 
-    Ok(NativeInstructionOrganizeResult {
-        modules: organized
+        let mut prepared = Vec::new();
+        let mut prepared_candidates = Vec::new();
+        let mut linked_sources = BTreeSet::new();
+        for source in &request.sources {
+            progress.step(
+                "validateSource",
+                &user_home.join(&source.original_path),
+                &source.original_path,
+                false,
+                false,
+            );
+            if is_backed_up_instruction_link(&backup_root, &manifest, &request.agent_id, source)? {
+                prepared_candidates.push(read_backed_up_instruction_link(
+                    user_home,
+                    &backup_root,
+                    &manifest,
+                    &request.agent_id,
+                    source,
+                )?);
+                linked_sources.insert(source.original_path.clone());
+                continue;
+            }
+            crate::runtime::path_guard::guarded_source(
+                user_home,
+                &request.agent_id,
+                &source.original_path,
+            )?;
+            let body = if source.remove_source {
+                read_backed_up_instruction(
+                    user_home,
+                    &backup_root,
+                    &manifest,
+                    &request.agent_id,
+                    source,
+                )?
+            } else {
+                read_current_instruction(user_home, &source.original_path)?
+            };
+            let module = prepare_instruction_module(source, body, &request.agent_id);
+            prepared_candidates.push(instruction_candidate(&module));
+            prepared.push(module);
+        }
+
+        if !instruction_candidates_match(&prepared_candidates, &request.candidates) {
+            return Err(AppError::precondition_failed());
+        }
+
+        let library_root = user_home.join(".ageneat/library");
+        let registry_path = library_root.join("registry.json");
+        let migrated_directory = library_root.join("instructions/user/migrated");
+        progress.step("readRegistry", &registry_path, "", false, true);
+        let mut registry = read_registry(&registry_path)?;
+        progress.step("writeLibrary", &migrated_directory, "", true, false);
+        fs::create_dir_all(&migrated_directory).map_err(|error| {
+            AppError::filesystem(FilesystemOperation::Write, &migrated_directory, &error)
+        })?;
+        let mut modules_to_write = Vec::<PreparedInstruction>::new();
+        let mut organized = Vec::new();
+        let mut removed_source_paths = BTreeSet::new();
+        for module in &prepared {
+            if instruction_module_exists(&registry, &migrated_directory, module) {
+                // 已有 migrate module 保留首次版本；本次选中的原生文件只在备份后移除。 / Keep the first migrated module; remove this selected native file only after backup.
+                removed_source_paths.insert(module.original_path.clone());
+            } else {
+                modules_to_write.push(module.clone());
+            }
+            organized.push(module.clone());
+        }
+
+        for module in &modules_to_write {
+            let module_path = migrated_directory.join(&module.module_file_name);
+            progress.step(
+                "writeLibrary",
+                &module_path,
+                &module.original_path,
+                true,
+                false,
+            );
+            write_file_if_absent(&module_path, instruction_module_contents(module).as_bytes())?;
+        }
+        if !modules_to_write.is_empty() {
+            progress.step("writeRegistry", &registry_path, "", true, true);
+            update_instruction_registry(
+                &mut registry,
+                &modules_to_write.iter().cloned().collect::<Vec<_>>(),
+            )?;
+            replace_file_atomically(
+                &registry_path,
+                &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
+            )?;
+        }
+
+        for source in &request.sources {
+            progress.step(
+                "removeSource",
+                &user_home.join(&source.original_path),
+                &source.original_path,
+                true,
+                false,
+            );
+            if linked_sources.contains(&source.original_path) {
+                read_backed_up_instruction_link(
+                    user_home,
+                    &backup_root,
+                    &manifest,
+                    &request.agent_id,
+                    source,
+                )?;
+                remove_instruction_file(&user_home.join(&source.original_path))?;
+                continue;
+            }
+            let is_organized = organized
+                .iter()
+                .any(|module| module.original_path == source.original_path);
+            let is_removed = removed_source_paths.contains(&source.original_path);
+            if !is_organized && !is_removed {
+                continue;
+            }
+            if is_removed || source.remove_source {
+                // 写入 Library 期间用户可能改动了原文件；再次校验后才允许删除。
+                read_backed_up_instruction(
+                    user_home,
+                    &backup_root,
+                    &manifest,
+                    &request.agent_id,
+                    source,
+                )?;
+                remove_instruction_file(&user_home.join(&source.original_path))?;
+            }
+        }
+
+        let mut modules = organized
             .into_iter()
             .map(|module| OrganizedInstructionModule {
                 source_action: if removed_source_paths.contains(&module.original_path)
@@ -206,8 +253,22 @@ pub(crate) fn organize_instructions_at_home(
                 resource_id: module.resource_id,
                 source_type: module.source_type,
             })
-            .collect(),
-    })
+            .collect::<Vec<_>>();
+        modules.extend(
+            prepared_candidates
+                .iter()
+                .filter(|candidate| linked_sources.contains(&candidate.original_path))
+                .map(|candidate| OrganizedInstructionModule {
+                    source_action: "remove".to_owned(),
+                    module_file_name: candidate.module_file_name.clone(),
+                    original_path: candidate.original_path.clone(),
+                    resource_id: candidate.resource_id.clone(),
+                    source_type: candidate.source_type,
+                }),
+        );
+        Ok(NativeInstructionOrganizeResult { modules })
+    })();
+    result.map_err(|error| progress.error(error))
 }
 
 pub(crate) fn validate_instruction_sources(
@@ -248,17 +309,91 @@ pub(crate) fn instruction_candidate(module: &PreparedInstruction) -> PreparedIns
 }
 
 pub(crate) fn instruction_candidates_match(
-    prepared: &[PreparedInstruction],
+    prepared: &[PreparedInstructionCandidate],
     candidates: &[PreparedInstructionCandidate],
 ) -> bool {
     prepared.len() == candidates.len()
         && prepared.iter().zip(candidates).all(|(module, candidate)| {
             module.original_path == candidate.original_path
                 && module.source_type == candidate.source_type
-                && module.source_checksum == candidate.checksum
+                && module.checksum == candidate.checksum
                 && module.module_file_name == candidate.module_file_name
                 && module.resource_id == candidate.resource_id
         })
+}
+
+/// 链接 Instruction 仅作为可恢复的原生节点删除，不读取其目标，也不生成 Library module。 / Linked Instructions are removed only as recoverable native nodes; their targets are never read or ingested.
+fn is_instruction_link(user_home: &Path, original_path: &str) -> Result<bool, AppError> {
+    Ok(fs::symlink_metadata(user_home.join(original_path))
+        .map_err(|_| AppError::precondition_failed())?
+        .file_type()
+        .is_symlink())
+}
+
+fn prepare_instruction_link_candidate(
+    user_home: &Path,
+    source: &InstructionOrganizeSource,
+) -> Result<PreparedInstructionCandidate, AppError> {
+    Ok(PreparedInstructionCandidate {
+        checksum: node_checksum(&user_home.join(&source.original_path))?,
+        module_file_name: source.module_file_name.clone(),
+        original_path: source.original_path.clone(),
+        resource_id: instruction_resource_id(&source.module_file_name),
+        source_type: source.source_type,
+    })
+}
+
+fn is_backed_up_instruction_link(
+    backup_root: &Path,
+    manifest: &BackupManifest,
+    agent_id: &str,
+    source: &InstructionOrganizeSource,
+) -> Result<bool, AppError> {
+    let entry = manifest.entries.iter().find(|entry| {
+        entry.agent_id == agent_id
+            && entry.original_path == source.original_path
+            && entry.planned_operation == BackupPlannedOperation::Remove
+    });
+    match entry {
+        Some(entry) if entry.entry_type == BackupEntryType::Symlink => {
+            let backup_path = backup_root
+                .join(crate::runtime::backup::agent_backup_directory(agent_id)?)
+                .join(&source.original_path);
+            if node_checksum(&backup_path)? != entry.checksum {
+                return Err(AppError::precondition_failed());
+            }
+            Ok(true)
+        }
+        Some(_) | None => Ok(false),
+    }
+}
+
+fn read_backed_up_instruction_link(
+    user_home: &Path,
+    backup_root: &Path,
+    manifest: &BackupManifest,
+    agent_id: &str,
+    source: &InstructionOrganizeSource,
+) -> Result<PreparedInstructionCandidate, AppError> {
+    if !is_backed_up_instruction_link(backup_root, manifest, agent_id, source)?
+        || !is_instruction_link(user_home, &source.original_path)?
+    {
+        return Err(AppError::precondition_failed());
+    }
+    let entry = manifest
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.agent_id == agent_id
+                && entry.original_path == source.original_path
+                && entry.entry_type == BackupEntryType::Symlink
+                && entry.planned_operation == BackupPlannedOperation::Remove
+        })
+        .ok_or_else(AppError::precondition_failed)?;
+    if node_checksum(&user_home.join(&source.original_path))? != entry.checksum {
+        return Err(AppError::precondition_failed());
+    }
+    prepare_instruction_link_candidate(user_home, source)
 }
 
 pub(crate) fn read_backed_up_instruction(

@@ -1,3 +1,6 @@
+import { organizeItem } from '../contracts/organize-report'
+import type { OrganizeIssue, OrganizeItemOutcome, OrganizeReport } from '../contracts/organize-report'
+import { addIssue, guardedCall } from './organize-outcome'
 import type { NativeBackupResult } from '../contracts/backup'
 import type { NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
 import type { GatewayResult } from './ports/native-gateway'
@@ -7,13 +10,13 @@ import type { AppError } from '../contracts/app-error'
 import type { OrganizeExecutionSummaryInput } from './session-load-summary'
 
 type Setter<T> = (value: T | ((current: T) => T)) => void
-export type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed'
+export type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
 export const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 export type OrganizeStageKey = (typeof organizeStageKeys)[number]
 type BackupStatus = OrganizeStageStatus
 
 export interface OrganizeWorkflowOptions {
-  onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]) => Promise<GatewayResult<NativeBackupResult>>
+  onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[], resources?: NativePrepareResourceOrganizeResult | null) => Promise<GatewayResult<NativeBackupResult>>
   onBackupCreated?: (backup: NativeBackupResult) => void
   onPrepareInstructions?: () => Promise<GatewayResult<NativePrepareInstructionOrganizeResult>>
   onOrganizeInstructions?: (backup: NativeBackupResult, prepared: NativePrepareInstructionOrganizeResult) => Promise<GatewayResult<NativeInstructionOrganizeResult>>
@@ -39,6 +42,11 @@ export interface OrganizeWorkflowState {
   resourceResult: NativeResourceOrganizeResult | null
   preparationComplete: boolean
   completed: boolean
+  finished: boolean
+  blocked: boolean
+  issues: OrganizeIssue[]
+  outcomes: OrganizeItemOutcome[]
+  issuesVisible: boolean
 }
 
 export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
@@ -67,7 +75,12 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   let resourceResult: NativeResourceOrganizeResult | null = null
   let preparationComplete: boolean = false
   let completed: boolean = false
-  const snapshot = (): OrganizeWorkflowState => ({ status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed })
+  let finished = false
+  let blocked = false
+  let issues: OrganizeIssue[] = []
+  let outcomes: OrganizeItemOutcome[] = []
+  let issuesVisible = false
+  const snapshot = (): OrganizeWorkflowState => ({ status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible })
   let current = snapshot()
   const publish = () => { current = snapshot(); listeners.forEach((listener) => listener()) }
   const setStatus: Setter<BackupStatus> = (value) => { status = typeof value === 'function' ? value(status) : value; publish() }
@@ -84,6 +97,35 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   const setResourceResult: Setter<NativeResourceOrganizeResult | null> = (value) => { resourceResult = typeof value === 'function' ? value(resourceResult) : value; publish() }
   const setPreparationComplete: Setter<boolean> = (value) => { preparationComplete = typeof value === 'function' ? value(preparationComplete) : value; publish() }
   const setCompleted: Setter<boolean> = (value) => { completed = typeof value === 'function' ? value(completed) : value; publish() }
+  const collect = (report: OrganizeReport) => {
+    issues = [...issues, ...report.issues ?? []]
+    const byId = new Map(outcomes.map((outcome) => [outcome.itemId, outcome]))
+    for (const outcome of report.outcomes ?? []) byId.set(outcome.itemId, outcome)
+    outcomes = [...byId.values()]
+    blocked ||= report.blocked ?? false
+    publish()
+  }
+  const failure = (error: AppError, phase: OrganizeIssue['phase'], operation: string) => {
+    const report: OrganizeReport = { blocked: true }
+    addIssue(report, error, phase, operation, undefined, phase === 'execute')
+    collect(report); setError(error)
+  }
+  const finish = () => {
+    finished = true
+    const planned = [
+      ...(preparedInstructions?.candidates.flatMap((candidate) => candidate.agentId ? [organizeItem('instruction', candidate.agentId, candidate.originalPath)] : []) ?? []),
+      ...(preparedSkills?.candidates.map((candidate) => organizeItem('skill', candidate.agentId, candidate.originalPath)) ?? []),
+      ...(preparedResources?.mcps.map((candidate) => organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name)) ?? []),
+      ...(preparedResources?.plugins.map((candidate) => organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier)) ?? []),
+      ...(preparedResources?.apiKeys.map((candidate) => organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName)) ?? []),
+    ]
+    const known = new Set(outcomes.map((item) => item.itemId))
+    outcomes = [...outcomes, ...planned.filter((item) => !known.has(item.itemId)).map((item) => ({ ...item, status: 'skipped' as const }))]
+    blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
+    stageStatuses = Object.fromEntries(Object.entries(stageStatuses).map(([key, value]) => [key, value === 'pending' || value === 'running' ? 'skipped' : value])) as typeof stageStatuses
+    issuesVisible = issues.length > 0
+    publish()
+  }
   const createBackupSnapshot = async (
     preparedInstructionsForRun: NativePrepareInstructionOrganizeResult | null,
     preparedSkillsForRun: NativePrepareSkillOrganizeResult | null,
@@ -104,13 +146,15 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       mcp: preparedResourcesForRun?.mcps.length ? 'pending' : 'done',
       apiKey: preparedResourcesForRun?.apiKeys.length ? 'pending' : 'done',
     })
-    const nextResult = await onCreateBackup(
+    const nextResult = await guardedCall(() => onCreateBackup(
       // 冲突的 remove 可覆盖原复制策略，因此所有待整理节点都先备份。 / Conflict removal may override copy behavior, so every candidate is backed up first.
       preparedSkillsForRun?.candidates.map((candidate) => candidate.originalPath),
       preparedInstructionsForRun?.candidates.map((candidate) => candidate.originalPath),
-    )
+      preparedResourcesForRun,
+    ))
     if (!nextResult.ok) {
-      setError(nextResult.error)
+      failure(nextResult.error, 'backup', 'createBackup')
+      finish()
       setStatus('failed')
       return null
     }
@@ -128,64 +172,40 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     preparedResourcesForRun: NativePrepareResourceOrganizeResult | null,
     resourceDecisionsForRun: Record<string, ResourceConflictDecision>,
   ) => {
-    let completedInstructionResult: NativeInstructionOrganizeResult | null = null
-    let completedSkillResult: NativeOrganizeSkillsResult | null = null
-    let completedResourceResult: NativeResourceOrganizeResult | null = null
-    if (onOrganizeInstructions && preparedInstructionsForRun) {
-      setStageStatuses((current) => ({ ...current, instruction: 'running' }))
-      const organizeResult = await onOrganizeInstructions(backup, preparedInstructionsForRun)
-      if (organizeResult.ok) {
-        completedInstructionResult = organizeResult.value
-        setInstructionResult(organizeResult.value)
-      } else {
-        setError(organizeResult.error)
-      }
-      setStageStatuses((current) => ({
-        ...current,
-        instruction: organizeResult.ok ? 'done' : 'failed',
-      }))
-      if (!organizeResult.ok) return
+    const execute = async <T extends OrganizeReport>(keys: OrganizeStageKey[], call: () => Promise<GatewayResult<T>>, save: (value: T) => void) => {
+      if (blocked) { setStageStatuses((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, 'skipped'])) })); return }
+      setStageStatuses((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => [key, 'running'])) }))
+      const result = await guardedCall(call)
+      if (result.ok) { save(result.value); collect(result.value) }
+      else failure(result.error, 'execute', keys.join(','))
+      setStageStatuses((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => {
+        if (!blocked) return [key, 'done']
+        const items = result.ok ? result.value.outcomes?.filter((item) => item.kind === key) ?? [] : []
+        return [key, items.length && items.every((item) => item.status === 'done') ? 'done'
+          : items.length && items.every((item) => item.status === 'skipped') ? 'skipped' : 'failed']
+      })) }))
     }
-    if (onOrganizeSkills && preparedSkillsForRun) {
-      setStageStatuses((current) => ({ ...current, skill: 'running' }))
-      const skillResult = await onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun))
-      if (skillResult.ok) {
-        completedSkillResult = skillResult.value
-        setSkillResult(skillResult.value)
-      } else {
-        setError(skillResult.error)
-      }
-      setStageStatuses((current) => ({ ...current, skill: skillResult.ok ? 'done' : 'failed' }))
-      if (!skillResult.ok) return
-    }
+    if (onOrganizeInstructions && preparedInstructionsForRun) await execute(['instruction'], () => onOrganizeInstructions(backup, preparedInstructionsForRun), setInstructionResult)
+    if (onOrganizeSkills && preparedSkillsForRun) await execute(['skill'], () => onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun)), setSkillResult)
     if (onOrganizeResources && preparedResourcesForRun) {
-      const hasPlugins = preparedResourcesForRun.plugins.length > 0
-      const hasMcps = preparedResourcesForRun.mcps.length > 0
-      const hasApiKeys = preparedResourcesForRun.apiKeys.length > 0
-      setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? 'running' : current.plugin, mcp: hasMcps ? 'running' : current.mcp, apiKey: hasApiKeys ? 'running' : current.apiKey }))
-      const organizeResult = await onOrganizeResources(backup, preparedResourcesForRun, Object.values(resourceDecisionsForRun))
-      if (organizeResult.ok) {
-        completedResourceResult = organizeResult.value
-        setResourceResult(organizeResult.value)
-      } else {
-        setError(organizeResult.error)
-      }
-      setStageStatuses((current) => ({ ...current, plugin: hasPlugins ? (organizeResult.ok ? 'done' : 'failed') : current.plugin, mcp: hasMcps ? (organizeResult.ok ? 'done' : 'failed') : current.mcp, apiKey: hasApiKeys ? (organizeResult.ok ? 'done' : 'failed') : current.apiKey }))
-      if (!organizeResult.ok) return
+      const keys: OrganizeStageKey[] = [
+        ...(preparedResourcesForRun.plugins.length ? ['plugin' as const] : []),
+        ...(preparedResourcesForRun.mcps.length ? ['mcp' as const] : []),
+        ...(preparedResourcesForRun.apiKeys.length ? ['apiKey' as const] : []),
+      ]
+      await execute(keys, () => onOrganizeResources(backup, preparedResourcesForRun, Object.values(resourceDecisionsForRun)), setResourceResult)
     }
-    // Done 页仅接收已成功执行的结果，避免将预检候选误显示为用户级变化。 / Done receives successful execution only, never preflight intent.
-    const completion = await onOrganizationComplete?.({
-      instructionResult: completedInstructionResult,
-      preparedInstructions: preparedInstructionsForRun,
-      preparedSkills: preparedSkillsForRun,
-      resourceResult: completedResourceResult,
-      skillResult: completedSkillResult,
-    })
-    if (completion && !completion.ok) {
-      setError(completion.error)
-      return
+    await completeRun()
+  }
+
+  const completeRun = async () => {
+    blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
+    if (!blocked) {
+      const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({ instructionResult, preparedInstructions, preparedSkills, resourceResult, skillResult })) : null
+      if (completion && !completion.ok) failure(completion.error, 'completion', 'persistCompletion')
+      else setCompleted(true)
     }
-    setCompleted(true)
+    finish()
   }
 
   const startPreparedWorkflow = async (
@@ -205,9 +225,8 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     // 预检仅确定候选项与冲突；备份必须先完成，用户再决定入库方式。 / Preflight only determines candidates and conflicts; back up before the user decides ingestion.
     const backup = await createBackupSnapshot(preparedInstructionsForRun, preparedSkillsForRun, preparedResourcesForRun)
     if (!backup) return
-    if (hasConflicts) return
-    setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
-    await organizePreparedResources(backup, preparedInstructionsForRun, preparedSkillsForRun, nextSkillDecisions, preparedResourcesForRun, nextResourceDecisions)
+    // 备份与预检完成后停在计划页；任何实际整理均须由用户显式启动。 / Pause on the plan after backup and preflight; actual organization always needs an explicit start.
+    if (!hasConflicts) setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
   }
 
   const start = async () => {
@@ -218,38 +237,28 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       await startPreparedWorkflow(null, null, null)
       return
     }
-    await (async () => {
-      const instructionPreparation = onPrepareInstructions ? await onPrepareInstructions() : null
-      if (instructionPreparation && !instructionPreparation.ok) {
-        setError(instructionPreparation.error)
-        setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' }))
-        return
-      }
-      const skillPreparation = onPrepareSkills ? await onPrepareSkills() : null
-      if (skillPreparation && !skillPreparation.ok) {
-        setError(skillPreparation.error)
-        setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' }))
-        return
-      }
-      const resourcePreparation = onPrepareResources ? await onPrepareResources() : null
-      if (resourcePreparation && !resourcePreparation.ok) {
-        setError(resourcePreparation.error)
-        setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' }))
-        return
-      }
-      const preparedInstructionResult = instructionPreparation?.value ?? null
-      const preparedSkillResult = skillPreparation?.value ?? null
-      const preparedResourceResult = resourcePreparation?.value ?? null
-      setPreparedInstructions(preparedInstructionResult)
-      setPreparedSkills(preparedSkillResult)
-      setPreparedResources(preparedResourceResult)
-      setPreparationComplete(true)
-      await startPreparedWorkflow(preparedInstructionResult, preparedSkillResult, preparedResourceResult)
-    })()
+    const prepare = async <T extends OrganizeReport>(call: (() => Promise<GatewayResult<T>>) | undefined, save: (value: T) => void) => {
+      if (!call || blocked) return
+      const result = await guardedCall(call)
+      if (result.ok) { save(result.value); collect(result.value) }
+      else failure(result.error, 'preflight', 'prepare')
+    }
+    await prepare(onPrepareInstructions, setPreparedInstructions)
+    await prepare(onPrepareSkills, setPreparedSkills)
+    await prepare(onPrepareResources, setPreparedResources)
+    if (blocked) { setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' })); finish(); return }
+    setPreparationComplete(true)
+    const candidateCount = (preparedInstructions?.candidates.length ?? 0) + (preparedSkills?.candidates.length ?? 0)
+      + (preparedResources?.mcps.length ?? 0) + (preparedResources?.plugins.length ?? 0) + (preparedResources?.apiKeys.length ?? 0)
+    if (!candidateCount && issues.length) {
+      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
+      setStatus('skipped'); await completeRun(); return
+    }
+    await startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)
   }
 
-  const continueAfterConflicts = async () => {
-    if (executing || stageStatuses.conflictCheck !== 'pending') return
+  const startOrganize = async () => {
+    if (executing || finished || completed || !preparationComplete) return
     if (!result || (!preparedInstructions && !preparedSkills && !preparedResources)) return
     if (!hasCompleteConflictDecisions(preparedSkills, skillDecisions, preparedResources, resourceDecisions)) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
@@ -262,15 +271,15 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   return {
     getSnapshot: () => current,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    start: async () => { try { await start() } catch { setError({ code: 'operationFailed', params: {} }); setStatus('failed') } },
-    continueAfterConflicts: async () => { try { await continueAfterConflicts() } catch { setError({ code: 'operationFailed', params: {} }); setStatus('failed') } },
-    dismissError: () => setError(null),
+    start: async () => { try { await start() } catch { failure({ code: 'operationFailed', params: {} }, 'preflight', 'prepare'); setStatus('failed'); finish() } },
+    startOrganize: async () => { try { await startOrganize() } catch { failure({ code: 'operationFailed', params: {} }, 'execute', 'execute'); finish() } },
+    dismissError: () => { issuesVisible = false; publish() },
     changeResolution: (id: string, resolution: SkillConflictDecision['resolution']) => {
-      if (executing || completed) return
+      if (executing || completed || finished) return
       updateConflictResolution(id, resolution, preparedSkills, setSkillDecisions, preparedResources, setResourceDecisions)
     },
     changeNewName: (id: string, name: string) => {
-      if (executing || completed) return
+      if (executing || completed || finished) return
       updateConflictNewName(id, name, setSkillDecisions, setResourceDecisions)
     },
   }
@@ -302,7 +311,7 @@ function updateConflictResolution(
   }
   const candidateKey = id.slice('resource:'.length)
   if (!preparedResources?.conflicts.some((item) => item.candidateKey === candidateKey)) return
-  const candidate = preparedResources.mcps.find((item) => mcpCandidateKey(item.originalPath, item.name) === candidateKey)
+  const candidate = preparedResources.mcps.find((item) => mcpCandidateKey(item.agentId, item.originalPath, item.name) === candidateKey)
   if (!candidate) return
   setResourceDecisions((current) => ({
     ...current,
@@ -346,7 +355,6 @@ function hasCompleteConflictDecisions(
   return skillsComplete && resourcesComplete
 }
 
-function mcpCandidateKey(originalPath: string, name: string): string {
-  return `mcp:${originalPath}:${name}`
+function mcpCandidateKey(agentId: string, originalPath: string, name: string): string {
+  return `mcp:${agentId}:${originalPath}:${name}`
 }
-

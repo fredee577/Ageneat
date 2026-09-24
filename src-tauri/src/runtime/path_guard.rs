@@ -90,3 +90,29 @@ pub(crate) fn guarded_source(
     }
     Ok(current)
 }
+
+/// 只读缓存可经由版本别名软链接解析，但最终实体仍须留在声明的 Agent 根目录内。 / Read-only caches may resolve version-alias links, but their final entity must remain inside the declared Agent root.
+pub(crate) fn guarded_read_only_source(
+    user_home: &Path,
+    agent_id: &str,
+    path: &str,
+) -> Result<PathBuf, AppError> {
+    if !is_allowed_backup_path(agent_id, path) {
+        return Err(AppError::path_out_of_bounds());
+    }
+    let scope = boundary(agent_id)?;
+    let source = user_home.join(path);
+    let resolved = std::fs::canonicalize(&source).map_err(|_| AppError::precondition_failed())?;
+    let allowed = scope
+        .roots
+        .iter()
+        .filter(|root| is_within(path, root))
+        .any(|root| {
+            std::fs::canonicalize(user_home.join(root))
+                .is_ok_and(|resolved_root| resolved.starts_with(resolved_root))
+        });
+    if !allowed {
+        return Err(AppError::path_out_of_bounds());
+    }
+    Ok(resolved)
+}

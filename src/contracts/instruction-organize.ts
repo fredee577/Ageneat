@@ -1,3 +1,4 @@
+import type { OrganizeReport } from './organize-report'
 import type { AgentId } from '../domain/agent'
 
 export type InstructionSourceType = 'main' | 'rule' | 'included'
@@ -26,16 +27,18 @@ export interface NativePrepareInstructionOrganizeRequest {
 }
 
 export interface PreparedInstructionCandidate extends InstructionSourceIntent {
+  agentId?: AgentId
   checksum: string
   moduleFileName: string
   resourceId: string
 }
 
-export interface NativePrepareInstructionOrganizeResult {
+export interface NativePrepareInstructionOrganizeResult extends OrganizeReport {
   candidates: PreparedInstructionCandidate[]
 }
 
 export interface OrganizedInstructionModule {
+  agentId?: AgentId
   sourceAction: 'copy' | 'remove'
   moduleFileName: string
   originalPath: string
@@ -43,6 +46,6 @@ export interface OrganizedInstructionModule {
   sourceType: InstructionSourceType
 }
 
-export interface NativeInstructionOrganizeResult {
+export interface NativeInstructionOrganizeResult extends OrganizeReport {
   modules: OrganizedInstructionModule[]
 }

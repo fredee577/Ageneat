@@ -12,7 +12,9 @@ import { Button } from '../../components/button'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { ConflictCheck, type ConflictCheckItem, type ConflictResolution } from '../../components/conflict-check'
-import { OperationErrorModal } from '../../components/operation-error-modal'
+import { OrganizeIssuesModal } from './organize-issues-modal'
+import { FailureCount } from '../../components/failure-count'
+import { organizeItem, type OrganizeItemOutcome } from '../../../contracts/organize-report'
 
 type ExecutionRowStatus = OrganizeStageStatus | 'skipped'
 
@@ -50,7 +52,7 @@ function buildConflictCheckItems(
   }))
   const mcps = (preparedResources?.conflicts ?? []).flatMap((conflict) => {
     if (conflict.kind !== 'mcp') return []
-    const candidate = preparedResources?.mcps.find((item) => mcpCandidateKey(item.originalPath, item.name) === conflict.candidateKey)
+    const candidate = preparedResources?.mcps.find((item) => mcpCandidateKey(item.agentId, item.originalPath, item.name) === conflict.candidateKey)
     if (!candidate) return []
     return [{
       candidate: {
@@ -94,7 +96,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const { t } = useTranslation()
   const { agentIds, apiKeyValues, onRevealBackup, onRevealConflictPath, onContinueToNewInstruction } = props
   const [workflow] = useState(() => createOrganizeWorkflow(props))
-  const { status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
+  const { status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
   const [expanded, setExpanded] = useState(true)
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
   useEffect(() => { void workflow.start() }, [workflow])
@@ -115,6 +117,12 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const mcpRows = buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp)
   const apiKeyRows = buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey)
   const conflictItems = buildConflictCheckItems(preparedSkills, skillDecisions, preparedResources, resourceDecisions)
+  const canStartOrganize = status === 'done'
+    && preparationComplete
+    && !completed
+    && !finished
+    && !error
+    && conflictItems.every((item) => item.resolution && (item.resolution !== 'new' || item.newName.trim()))
   const stageHasSecondaryContent: Record<OrganizeStageKey, boolean> = {
     conflictCheck: (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0,
     instruction: instructionRows.length > 0,
@@ -132,7 +140,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       expandLabel={t('backup.expand')}
       expanded={expanded}
       onExpandedChange={setExpanded}
-      status={<StageIndicator status={status} />}
+      status={<StageIndicator status={status === 'pending' ? 'running' : status} />}
       title={t('backup.title')}
       titleLevel="h1"
     >
@@ -144,15 +152,16 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
         </div>
         {agentIds.map((agentId) => {
           const agentResult = result?.agentBackups.find((backup) => backup.agentId === agentId)
+          const displayStatus = status === 'pending' ? 'running' : status
           return <div className="execution-result-row" key={agentId}>
             <span>{t(`backup.agents.${agentId}`)}</span>
             {agentResult
               ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{agentResult.backupPath}</Button>
               : <span className="backup-path">—</span>}
-            <span className={`execution-result-status is-${status}`}>
-              {status === 'running' && <span aria-hidden="true" className="backup-spinner" />}
-              {status === 'done' && <span aria-hidden="true">✓</span>}
-              {t(`backup.status.${status}`)}
+            <span className={`execution-result-status is-${displayStatus}`}>
+              {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}
+              {displayStatus === 'done' && <span aria-hidden="true">✓</span>}
+              {t(`backup.status.${displayStatus}`)}
             </span>
           </div>
         })}
@@ -160,7 +169,9 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     </CollapsibleStage>
     <div className="organize-stage-list">
       {organizeStageKeys.map((stage) => {
-        const rows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : stage === 'apiKey' ? apiKeyRows : []
+        const baseRows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : stage === 'apiKey' ? apiKeyRows : []
+        const rows = applyExecutionOutcomes(baseRows, outcomes.filter((item) => item.kind === stage), finished)
+        const failureCount = new Set(issues.filter((issue) => issue.kind === stage && issue.itemId).map((issue) => issue.itemId)).size
         const isExecutionStage = stage === 'instruction' || stage === 'skill' || stage === 'plugin' || stage === 'mcp' || stage === 'apiKey'
         const isExpanded = isExecutionStage ? expandedExecutionStages[stage] : false
         const hasConflicts = stage === 'conflictCheck' && ((preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending'
@@ -172,14 +183,13 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
           expanded={isExecutionStage && rows.length > 0 ? isExpanded : undefined}
           key={stage}
           onExpandedChange={isExecutionStage && rows.length > 0 ? (nextExpanded) => setExpandedExecutionStages((current) => ({ ...current, [stage]: nextExpanded })) : undefined}
-          status={<StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage]} status={stageStatuses[stage]} />}
-          title={t(`organizeStages.${stage}`)}
+          status={<StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage] && !failureCount} status={stageStatuses[stage]} />}
+          title={<>{t(`organizeStages.${stage}`)}<FailureCount count={failureCount} /></>}
         >
         {hasContent && <>
         {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} />}
         {hasConflicts && <ConflictCheck
           items={conflictItems}
-          onConfirm={() => void workflow.continueAfterConflicts()}
           onNewNameChange={workflow.changeNewName}
           onReveal={(reference) => void onRevealConflictPath(reference)}
           onResolutionChange={workflow.changeResolution}
@@ -188,7 +198,16 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       </CollapsibleStage>
       })}
     </div>
-    {error && <OperationErrorModal error={error} onClose={workflow.dismissError} />}
+    {issuesVisible && <OrganizeIssuesModal issues={issues} outcomes={outcomes} blocked={blocked} onClose={workflow.dismissError} />}
+    {canStartOrganize && <div className="organize-start-footer-slot">
+      <div className="organize-complete-footer organize-start-footer">
+        <div className="organize-next-step">
+          <Button className="organize-next-button" onClick={() => void workflow.startOrganize()}>
+            {t('organizeStages.startOrganize')}
+          </Button>
+        </div>
+      </div>
+    </div>}
     {completed && <div className="organize-complete-footer">
       <div className="organize-next-step">
       <Button className="organize-next-button" onClick={onContinueToNewInstruction}>
@@ -197,6 +216,24 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       </div>
     </div>}
   </div>
+}
+
+export function applyExecutionOutcomes(rows: ExecutionRow[], outcomes: readonly OrganizeItemOutcome[], finished: boolean): ExecutionRow[] {
+  const byId = new Map(outcomes.map((item) => [item.itemId, item]))
+  const present = new Set(rows.map((row) => row.id))
+  return [
+    ...rows.map((row) => {
+      const outcome = byId.get(row.id) ?? (row.id.endsWith(':target') ? byId.get(row.id.slice(0, -7)) : undefined)
+      return { ...row, status: outcome?.status ?? (finished && (row.status === 'pending' || row.status === 'running') ? 'skipped' : row.status) }
+    }),
+    ...outcomes.filter((item) => !present.has(item.itemId)).map((item) => ({
+      id: item.itemId,
+      cells: item.kind === 'instruction' ? [fileName(item.sourcePath), skillSourceName(item.agentId), '—', '—']
+        : item.kind === 'skill' ? [fileName(item.sourcePath), 'user', '—', skillSourceName(item.agentId), '—']
+        : item.kind === 'apiKey' ? ['—', '—'] : [item.name ?? fileName(item.sourcePath), skillSourceName(item.agentId), '—'],
+      status: item.status,
+    })),
+  ]
 }
 
 function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 'plugin' | 'mcp' | 'apiKey', rows: readonly ExecutionRow[] }) {
@@ -235,15 +272,15 @@ function buildInstructionExecutionRows(
   result: NativeInstructionOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
-  const completedModules = new Map(result?.modules.map((module) => [module.originalPath, module]) ?? [])
+  const completedModules = new Map(result?.modules.map((module) => [`${module.agentId ?? ''}:${module.originalPath}`, module]) ?? [])
   return candidates.map((candidate) => {
-    const completedModule = completedModules.get(candidate.originalPath)
+    const completedModule = completedModules.get(`${candidate.agentId ?? ''}:${candidate.originalPath}`)
     const action = completedModule?.sourceAction ?? (candidate.sourceType === 'included' ? 'copy' : 'remove')
     const moduleFileName = completedModule?.moduleFileName ?? candidate.moduleFileName
     return {
-      id: candidate.originalPath,
-      cells: [fileName(candidate.originalPath), 'claude-cli', moduleFileName, action],
-      status: executionStatus(stageStatus, Boolean(completedModule) || action === 'remove', false),
+      id: candidate.agentId ? organizeItem('instruction', candidate.agentId, candidate.originalPath).itemId : candidate.originalPath,
+      cells: [fileName(candidate.originalPath), candidate.agentId ? skillSourceName(candidate.agentId) : '—', moduleFileName, action],
+      status: executionStatus(stageStatus, Boolean(completedModule), false),
     }
   })
 }
@@ -287,9 +324,9 @@ export function buildSkillExecutionRows(
         ? candidate.removeSource ? 'remove' : relinkedSymlinkPaths.has(candidate.originalPath) ? 'relink' : 'skip'
         : candidate.sourceMode)
     const sourceRow: ExecutionRow = {
-      id: candidate.originalPath,
+      id: organizeItem('skill', candidate.agentId, candidate.originalPath).itemId,
       cells: [resolution === 'new' ? decisions[candidate.originalPath]?.newSkillName ?? candidate.skillName : candidate.skillName, 'user', candidate.expectedEntryType, skillSourceName(candidate.agentId), sourceAction],
-      status: executionStatus(stageStatus, completed || sourceAction === 'remove', sourceAction === 'skip'),
+      status: executionStatus(stageStatus, completed, sourceAction === 'skip'),
     }
 
     if (candidate.expectedEntryType === 'directory') {
@@ -301,7 +338,7 @@ export function buildSkillExecutionRows(
     // 范围外目标单列展示，避免将本批实体重复记为一次入库。 / Only external targets get a row, avoiding duplicate imports for batch entities.
     if (candidate.entityScope === 'externalTarget' && sourceAction !== 'skip') {
       targetRows.push({
-        id: `${candidate.originalPath}:target`,
+        id: `${organizeItem('skill', candidate.agentId, candidate.originalPath).itemId}:target`,
         cells: [candidate.skillName, 'user', 'symlinkTarget', 'external', 'copy'],
         status: executionStatus(stageStatus, completed, false),
       })
@@ -316,17 +353,17 @@ function buildPluginExecutionRows(
   result: NativeResourceOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
-  const completed = new Set(result?.plugins.map((plugin) => plugin.name) ?? [])
-  const completedActions = new Map(result?.plugins.map((plugin) => [plugin.name, plugin.action]) ?? [])
+  const completed = new Set(result?.plugins.map((plugin) => `${plugin.agentId}:${plugin.name}`) ?? [])
+  const completedActions = new Map(result?.plugins.map((plugin) => [`${plugin.agentId}:${plugin.name}`, plugin.action]) ?? [])
   return candidates.flatMap((candidate) => {
     const hasNoOperation = candidate.libraryAction === 'upToDate' && !candidate.userEnabled
     if (hasNoOperation) return []
-    const completedAction = completedActions.get(candidate.name)
+    const completedAction = completedActions.get(`${candidate.agentId}:${candidate.name}`)
     const action = completedAction ? pluginActionLabel(completedAction) : plannedPluginAction(candidate)
     return {
-      id: `plugin:${candidate.originalPath}`,
-      cells: [candidate.name, 'claude-cli', action],
-      status: executionStatus(stageStatus, completed.has(candidate.name), false),
+      id: organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier).itemId,
+      cells: [candidate.name, skillSourceName(candidate.agentId), action],
+      status: executionStatus(stageStatus, completed.has(`${candidate.agentId}:${candidate.name}`), false),
     }
   })
 }
@@ -337,14 +374,14 @@ function buildMcpExecutionRows(
   result: NativeResourceOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
-  const completed = new Set(result?.mcps.map((mcp) => mcp.name) ?? [])
+  const completed = new Set(result?.mcps.map((mcp) => `${mcp.agentId}:${mcp.name}`) ?? [])
   return candidates.map((candidate) => {
-    const key = `mcp:${candidate.originalPath}:${candidate.name}`
+    const key = mcpCandidateKey(candidate.agentId, candidate.originalPath, candidate.name)
     const removed = decisions[key]?.resolution === 'remove'
     return {
-      id: key,
-      cells: [decisions[key]?.resolution === 'new' ? decisions[key]?.newName ?? candidate.name : candidate.name, 'claude-cli', removed ? 'remove' : 'user scope disable'],
-      status: executionStatus(stageStatus, completed.has(candidate.name), false),
+      id: organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name).itemId,
+      cells: [decisions[key]?.resolution === 'new' ? decisions[key]?.newName ?? candidate.name : candidate.name, skillSourceName(candidate.agentId), removed ? 'remove' : 'user scope disable'],
+      status: executionStatus(stageStatus, completed.has(`${candidate.agentId}:${candidate.name}`), false),
     }
   })
 }
@@ -355,12 +392,12 @@ function buildApiKeyExecutionRows(
   result: NativeResourceOrganizeResult | null,
   stageStatus: OrganizeStageStatus,
 ): ExecutionRow[] {
-  const completed = new Map(result?.apiKeys.map((apiKey) => [apiKey.keyName, apiKey]) ?? [])
+  const completed = new Map(result?.apiKeys.map((apiKey) => [`${apiKey.agentId}:${apiKey.originalPath}:${apiKey.keyName}`, apiKey]) ?? [])
   return candidates.filter((candidate) => candidate.libraryStatus === 'new').map((candidate) => {
-    const organized = completed.get(candidate.keyName)
+    const organized = completed.get(`${candidate.agentId}:${candidate.originalPath}:${candidate.keyName}`)
     return {
-      apiKey: apiKeyValues[candidate.keyName] ?? null,
-      id: candidate.keyName,
+      apiKey: candidate.value ?? apiKeyValues[`${candidate.agentId}:${candidate.keyName}`] ?? null,
+      id: organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName).itemId,
       cells: [organized?.maskedValue ?? candidate.maskedValue, organized?.baseUrl ?? '—'],
       status: executionStatus(stageStatus, Boolean(organized), false),
     }
@@ -382,7 +419,8 @@ function pluginActionLabel(action: NonNullable<NativeResourceOrganizeResult['plu
 function executionStatus(stageStatus: OrganizeStageStatus, completed: boolean, skipped: boolean): ExecutionRowStatus {
   if (skipped) return 'skipped'
   if (stageStatus === 'running') return 'running'
-  if (stageStatus === 'failed') return 'failed'
+  if (completed) return 'done'
+  if (stageStatus === 'skipped' || stageStatus === 'failed') return 'skipped'
   if (stageStatus === 'done' && completed) return 'done'
   return 'pending'
 }
@@ -404,8 +442,9 @@ function StageIndicator({ isEmpty = false, status }: { isEmpty?: boolean, status
   if (isEmpty && status !== 'failed') return <span aria-label="No content" className="organize-stage-empty">—</span>
   if (status === 'running') return <span aria-label={t('organizeStages.status.running')} className="backup-spinner" />
   if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete">✓</span>
+  if (status === 'skipped') return <span className="organize-stage-pending">{t('organizeStages.execution.skipped')}</span>
   if (status === 'failed') return <span className="organize-stage-failed" role="alert">{t('organizeStages.status.failed')}</span>
   return <span className="organize-stage-pending">{t('organizeStages.status.pending')}</span>
 }
 
-function mcpCandidateKey(originalPath: string, name: string): string { return `mcp:${originalPath}:${name}` }
+function mcpCandidateKey(agentId: string, originalPath: string, name: string): string { return `mcp:${agentId}:${originalPath}:${name}` }

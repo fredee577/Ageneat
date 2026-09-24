@@ -15,7 +15,10 @@ pub(crate) fn read_source_snapshots(
     let home = crate::platform::current_user_home()?;
     request
         .iter()
-        .map(|source| read_source_at_home(&home, source))
+        .map(|source| {
+            read_source_at_home(&home, source)
+                .map_err(|error| error.organize_source(&source.path, "readSource"))
+        })
         .collect()
 }
 
@@ -23,21 +26,29 @@ pub(crate) fn read_source_at_home(
     home: &Path,
     source: &SourceReference,
 ) -> Result<SourceSnapshot, AppError> {
-    let path = guarded_source(home, &source.agent_id, &source.path)?;
+    let path = if source.allow_read_only_symlinks {
+        super::path_guard::guarded_read_only_source(home, &source.agent_id, &source.path)?
+    } else {
+        guarded_source(home, &source.agent_id, &source.path)?
+    };
     let before = node_checksum(&path)?;
-    let metadata = fs::metadata(&path).map_err(|_| AppError::precondition_failed())?;
+    let metadata = fs::metadata(&path).map_err(|error| {
+        AppError::filesystem(crate::errors::FilesystemOperation::Read, &path, &error)
+    })?;
     let mut files = Vec::new();
     let content = if metadata.is_dir() {
         collect_file_entries(&path, &path, &mut files)?;
         None
     } else {
         if metadata.len() > MAX_TEXT_FILE_BYTES {
-            return Err(AppError::precondition_failed());
+            return Err(AppError::precondition_failed().with_reason("sourceTooLarge"));
         }
-        Some(fs::read_to_string(&path).map_err(|_| AppError::precondition_failed())?)
+        Some(fs::read_to_string(&path).map_err(|error| {
+            AppError::filesystem(crate::errors::FilesystemOperation::Read, &path, &error)
+        })?)
     };
     if before != node_checksum(&path)? {
-        return Err(AppError::precondition_failed());
+        return Err(AppError::precondition_failed().with_reason("sourceChanged"));
     }
     let mut text_files = std::collections::BTreeMap::new();
     for (relative, size) in &files {
@@ -48,10 +59,11 @@ pub(crate) fn read_source_at_home(
         }
     }
     if before != node_checksum(&path)? {
-        return Err(AppError::precondition_failed());
+        return Err(AppError::precondition_failed().with_reason("sourceChanged"));
     }
     Ok(SourceSnapshot {
         agent_id: source.agent_id.clone(),
+        allow_read_only_symlinks: source.allow_read_only_symlinks,
         path: source.path.clone(),
         checksum: before,
         text_files,
@@ -63,6 +75,21 @@ pub(crate) fn read_source_at_home(
     })
 }
 
+pub(crate) fn validate_snapshot_source(
+    home: &Path,
+    snapshot: &SourceSnapshot,
+) -> Result<(), AppError> {
+    let path = if snapshot.allow_read_only_symlinks {
+        super::path_guard::guarded_read_only_source(home, &snapshot.agent_id, &snapshot.path)?
+    } else {
+        guarded_source(home, &snapshot.agent_id, &snapshot.path)?
+    };
+    if node_checksum(&path)? != snapshot.checksum {
+        return Err(AppError::precondition_failed().with_reason("sourceChanged"));
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_source(
     home: &Path,
     agent_id: &str,
@@ -71,7 +98,7 @@ pub(crate) fn validate_source(
 ) -> Result<(), AppError> {
     let path = guarded_source(home, agent_id, path)?;
     if node_checksum(&path)? != expected {
-        return Err(AppError::precondition_failed());
+        return Err(AppError::precondition_failed().with_reason("sourceChanged"));
     }
     Ok(())
 }
@@ -90,7 +117,8 @@ pub(crate) fn execute_native_writes(
     }
     for write in writes {
         let path = guarded_source(home, &write.agent_id, &write.original_path)?;
-        replace_file_atomically(&path, write.content.as_bytes())?;
+        replace_file_atomically(&path, write.content.as_bytes())
+            .map_err(|error| error.organize_source(&write.original_path, "writeSettings"))?;
     }
     Ok(())
 }

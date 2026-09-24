@@ -1,3 +1,4 @@
+import { organizeItem } from '../../../contracts/organize-report'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { NativeOrganizeSkillsResult, PreparedSkillCandidate } from '../../../contracts/skill-organize'
 
@@ -41,7 +42,7 @@ describe('buildSkillExecutionRows', () => {
     }
 
     const rows = buildSkillExecutionRows(candidates, {}, [], result, 'done')
-    const linkRow = rows.find((row) => row.id === '.claude/skills/shared-skill')
+    const linkRow = rows.find((row) => row.id === organizeItem('skill', 'claudeCli', '.claude/skills/shared-skill').itemId)
 
     expect(linkRow).toMatchObject({ cells: expect.arrayContaining(['relink']), status: 'done' })
   })

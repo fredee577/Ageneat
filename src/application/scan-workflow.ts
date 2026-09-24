@@ -1,5 +1,5 @@
 import type { AppError } from '../contracts/app-error'
-import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
+import type { ScanKindFailure, ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { AgentId } from '../domain/agent'
@@ -13,9 +13,10 @@ import { emptyResourcePolicies, filterScanDisabledReport, filterScanDisabledShar
 export type ScanState =
   | { kind: 'idle' }
   | { kind: 'preparing' }
-  | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; report?: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'revealing'; activeKind: ScanResourceKind; report: ScanReport; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
-  | { kind: 'ready'; report: ScanReport; sharedSkillReport?: SharedSkillScanReport }
+  | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; failures: ScanKindFailure[]; report?: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'revealing'; activeKind: ScanResourceKind; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'checking'; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
+  | { kind: 'ready'; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport }
 
 export async function runResourceScan(
   agentId: AgentId,
@@ -27,42 +28,54 @@ export async function runResourceScan(
   sharedReport?: SharedSkillScanReport,
   policies: ResourcePolicies = emptyResourcePolicies,
 ): Promise<GatewayResult<void>> {
-  try {
-    const shared = sharedReport
-      ? { ok: true as const, value: sharedReport }
-      : !isScanKindEnabled('agentsSharedSkills', 'skill', policies)
-        ? { ok: true as const, value: emptySharedSkillReport() }
-        : await scanSharedSkills(sources, gateway)
+  const failures: ScanKindFailure[] = []
+  let sharedSkillError: AppError | undefined
+  let sharedSkillReport = sharedReport ?? emptySharedSkillReport()
+  if (!sharedReport && isScanKindEnabled('agentsSharedSkills', 'skill', policies)) {
+    try {
+      const shared = await scanSharedSkills(sources, gateway)
+      if (shared.ok) sharedSkillReport = filterScanDisabledSharedSkillReport(shared.value, policies)
+      else sharedSkillError = shared.error
+    } catch { sharedSkillError = { code: 'scanFailed', params: {} } }
+  }
+  if (cancelled()) return { ok: true, value: undefined }
+  if (!sharedReport && sharedSkillReport.agentsRootAvailable) {
+    try { sharedSkillReport = await enrichSharedSkillLibraryStatus(sharedSkillReport, sources, gateway) }
+    catch { /* 展示状态比对失败不影响扫描结果。 / Display-only Library matching never blocks scan results. */ }
+  }
+  if (!sharedReport && sharedSkillReport.agentsRootAvailable) {
+    await progress({ kind: 'scanning', activeKind: 'skill', activeSharedSkillSource: true, failures, sharedSkillError, sharedSkillReport, visibleKinds: [] })
+  }
+  let report: ScanReport | undefined
+  const visibleKinds: ScanResourceKind[] = []
+  for (const activeKind of ['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const) {
     if (cancelled()) return { ok: true, value: undefined }
-    if (!shared.ok) return shared
-    let sharedSkillReport = filterScanDisabledSharedSkillReport(shared.value, policies)
-    if (!sharedReport && sharedSkillReport.agentsRootAvailable) sharedSkillReport = await enrichSharedSkillLibraryStatus(sharedSkillReport, sources, gateway)
-    if (!sharedReport && sharedSkillReport.agentsRootAvailable) {
-      await progress({ kind: 'scanning', activeKind: 'skill', activeSharedSkillSource: true, sharedSkillReport, visibleKinds: [] })
-    }
-    let report: ScanReport | undefined
-    const visibleKinds: ScanResourceKind[] = []
-    for (const activeKind of ['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const) {
-      if (cancelled()) return { ok: true, value: undefined }
-      if (!isScanKindEnabled(agentId, activeKind, policies)) continue
-      await progress({ kind: 'scanning', activeKind, report, sharedSkillReport, visibleKinds: [...visibleKinds] })
-      if (cancelled()) return { ok: true, value: undefined }
-      const result = await scanUserResourceStage(agentId, activeKind, adapters, gateway)
-      if (cancelled()) return { ok: true, value: undefined }
-      if (!result.ok) return result
-      if (!result.value.rootAvailable) {
-        await progress({ kind: 'ready', report: emptyScanReport(false, agentId), sharedSkillReport })
-        return { ok: true, value: undefined }
-      }
-      report = mergeScanReports(report, filterScanDisabledReport(result.value, policies))
-      visibleKinds.push(activeKind)
-      await progress({ kind: 'revealing', activeKind, report, sharedSkillReport, visibleKinds: [...visibleKinds] })
-    }
+    if (!isScanKindEnabled(agentId, activeKind, policies)) continue
+    await progress({ kind: 'scanning', activeKind, failures, report, sharedSkillError, sharedSkillReport, visibleKinds: [...visibleKinds] })
     if (cancelled()) return { ok: true, value: undefined }
-    report = report ? await enrichScanLibraryStatus(report, adapters, gateway) : emptyScanReport(true, agentId)
-    if (!cancelled()) await progress({ kind: 'ready', report, sharedSkillReport })
-    return { ok: true, value: undefined }
-  } catch { return { ok: false, error: { code: 'scanFailed', params: {} } } }
+    const result = await scanUserResourceStage(agentId, activeKind, adapters, gateway)
+    if (cancelled()) return { ok: true, value: undefined }
+    if (!result.ok) {
+      failures.push({ error: result.error, kind: activeKind, phase: result.phase })
+      await progress({ kind: 'revealing', activeKind, failures: [...failures], report: report ?? emptyScanReport(true, agentId), sharedSkillError, sharedSkillReport, visibleKinds: [...visibleKinds] })
+      continue
+    }
+    if (!result.value.rootAvailable) {
+      await progress({ kind: 'ready', failures, report: emptyScanReport(false, agentId), sharedSkillError, sharedSkillReport })
+      return { ok: true, value: undefined }
+    }
+    report = mergeScanReports(report, filterScanDisabledReport(result.value, policies))
+    visibleKinds.push(activeKind)
+    await progress({ kind: 'revealing', activeKind, failures: [...failures], report, sharedSkillError, sharedSkillReport, visibleKinds: [...visibleKinds] })
+  }
+  if (cancelled()) return { ok: true, value: undefined }
+  const completedReport = report ?? emptyScanReport(true, agentId)
+  await progress({ kind: 'checking', failures, report: completedReport, sharedSkillError, sharedSkillReport, visibleKinds: [...visibleKinds] })
+  if (cancelled()) return { ok: true, value: undefined }
+  try { report = await enrichScanLibraryStatus(completedReport, adapters, gateway) }
+  catch { report = completedReport }
+  if (!cancelled()) await progress({ kind: 'ready', failures, report, sharedSkillError, sharedSkillReport })
+  return { ok: true, value: undefined }
 }
 
 export async function runInstalledAgentScans(

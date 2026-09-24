@@ -3,11 +3,6 @@ import { createAdapterRegistry, createScanAdapterRegistry } from '../app/adapter
 import { createResourceSourceRegistry } from '../app/resource-source-registry'
 import type { NativeGateway } from './ports/native-gateway'
 import { runInstalledAgentScans, runResourceScan, type ScanState } from './scan-workflow'
-import { prepareInstructions } from './organize-instructions'
-import { prepareResources } from './organize-resources'
-import { prepareSkills } from './organize-skills'
-import { prepareNewInstruction } from './new-instruction-prepare'
-import { createUserBackup } from './create-user-backup'
 import type { NativeScanRequest } from '../contracts/native-scan'
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
@@ -32,17 +27,18 @@ describe('Codex Finding → Scan 边界', () => {
     expect(f.shared).toHaveBeenCalledTimes(1)
   })
 
-  it('失败标明 Agent，后续 Agent 仍完成', async () => {
+  it('失败标明资源类别，后续类别与 Agent 仍完成', async () => {
     const f = fixture(false)
     f.read.mockImplementationOnce(async () => { throw new Error('read failed') })
-    const completed: string[] = []
+    const completed: Array<{ agentId: string, failures: number }> = []
     const errors = vi.fn()
     const result = await runInstalledAgentScans(['claudeCli', 'codexCli'], adapters, sources, f.gateway, (id, state) => {
-      if (state.kind === 'ready') completed.push(id)
+      if (state.kind === 'ready') completed.push({ agentId: id, failures: state.failures.length })
     }, () => false, errors)
-    expect(result.ok).toBe(false)
-    expect(errors).toHaveBeenCalledWith('claudeCli', { code: 'scanFailed', params: {} })
-    expect(completed).toEqual(['codexCli'])
+    expect(result.ok).toBe(true)
+    expect(errors).not.toHaveBeenCalled()
+    expect(completed).toEqual([{ agentId: 'claudeCli', failures: 1 }, { agentId: 'codexCli', failures: 0 }])
+    expect(f.read).toHaveBeenCalledTimes(3)
     expect(f.shared).toHaveBeenCalledTimes(1)
   })
 
@@ -90,15 +86,8 @@ describe('Codex Finding → Scan 边界', () => {
     expect(f.touched).not.toHaveBeenCalled()
   })
 
-  it('绕过界面直接调用整理入口也不能写入，包括共享 Skill', async () => {
-    const f = fixture()
-    const report = { agentId: 'codexCli' as const, rootAvailable: true, resources: [], skippedPaths: [] }
-    const results = await Promise.all([
-      prepareInstructions(report, writeAdapters, f.gateway), prepareResources(report, ['mcp'], writeAdapters, f.gateway),
-      prepareSkills(report, writeAdapters, f.gateway), prepareNewInstruction(report, writeAdapters, f.gateway),
-      createUserBackup('codexCli', report, ['skill'], writeAdapters, f.gateway),
-    ])
-    expect(results.every((result) => !result.ok && result.error.code === 'unsupported')).toBe(true)
-    expect(f.touched).not.toHaveBeenCalled()
+  it('Codex 从扫描注册提升为整理注册，但不扩展项目管理能力', () => {
+    expect(writeAdapters.has('codexCli')).toBe(true)
+    expect(writeAdapters.get('codexCli')?.createProjectPlan).toBeUndefined()
   })
 })

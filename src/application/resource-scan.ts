@@ -1,32 +1,42 @@
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { AppError } from '../contracts/app-error'
-import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
-import type { NativeScanResult } from '../contracts/native-scan'
+import type { ScanKindFailure, ScanReport, ScanResourceKind } from '../contracts/scan-result'
+import type { NativeScanRequest, NativeScanResult } from '../contracts/native-scan'
 import type { AgentId } from '../domain/agent'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
+
+export type ScanUserResourceStageResult =
+  | { ok: true; value: ScanReport }
+  | { ok: false; error: AppError; phase: ScanKindFailure['phase'] }
 
 export async function scanUserResourceStage(
   agentId: AgentId,
   kind: ScanResourceKind,
   adapterRegistry: AdapterRegistry,
   nativeGateway: NativeGateway,
-): Promise<GatewayResult<ScanReport>> {
+): Promise<ScanUserResourceStageResult> {
   const adapter = adapterRegistry.get(agentId)
   if (!adapter) {
     const error: AppError = { code: 'unsupported', params: { agentId } }
-    return { ok: false, error }
+    return { ok: false, error, phase: 'nativeScan' }
   }
 
-  const initialRequest = adapter.createUserScanRequest(kind)
+  let initialRequest: NativeScanRequest
+  try { initialRequest = adapter.createUserScanRequest(kind) }
+  catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'nativeScan' } }
   const requestedPaths = new Set(initialRequest.relativePaths)
   const requestedExactFilePaths = new Set(initialRequest.exactFilePaths ?? [])
-  const result = await nativeGateway.scanUserResources(initialRequest)
-  if (!result.ok) return result
+  let result: GatewayResult<NativeScanResult>
+  try { result = await nativeGateway.scanUserResources(initialRequest) }
+  catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'nativeScan' } }
+  if (!result.ok) return { ok: false, error: result.error, phase: 'nativeScan' }
 
   let scannedFiles = result.value
 
   for (let iteration = 0; iteration < 5; iteration += 1) {
-    const followUpRequest = adapter.createFollowUpUserScanRequest?.(kind, scannedFiles)
+    let followUpRequest: NativeScanRequest | null | undefined
+    try { followUpRequest = adapter.createFollowUpUserScanRequest?.(kind, scannedFiles) }
+    catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'interpret' } }
     if (!followUpRequest) break
 
     const relativePaths = followUpRequest.relativePaths.filter((path) => !requestedPaths.has(path))
@@ -36,12 +46,15 @@ export async function scanUserResourceStage(
     relativePaths.forEach((path) => requestedPaths.add(path))
     exactFilePaths.forEach((path) => requestedExactFilePaths.add(path))
 
-    const followUpResult = await nativeGateway.scanUserResources({ agentId, exactFilePaths, relativePaths })
-    if (!followUpResult.ok) return followUpResult
+    let followUpResult: GatewayResult<NativeScanResult>
+    try { followUpResult = await nativeGateway.scanUserResources({ agentId, exactFilePaths, relativePaths }) }
+    catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'followUp' } }
+    if (!followUpResult.ok) return { ok: false, error: followUpResult.error, phase: 'followUp' }
     scannedFiles = mergeNativeScanResults(scannedFiles, followUpResult.value)
   }
 
-  return { ok: true, value: adapter.interpretUserScan(kind, scannedFiles) }
+  try { return { ok: true, value: adapter.interpretUserScan(kind, scannedFiles) } }
+  catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'interpret' } }
 }
 
 function mergeNativeScanResults(left: NativeScanResult, right: NativeScanResult): NativeScanResult {

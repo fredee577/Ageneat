@@ -16,14 +16,18 @@ export interface AgentAdapter {
   resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest
   readonly agentId: AgentId
   readonly supportStatus: AgentSupportStatus
+  /** 将延后的 Skill 配置清理与资源变更合并为一次受校验的写入。 / Agent settings can combine deferred Skill cleanup with resource changes in one guarded write. */
+  readonly mergeSkillSettingsIntoResourceWrite?: boolean
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest
   createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan
   createInstructionOrganizeRequest(report: ScanReport, backupId: string, prepared: NativePrepareInstructionOrganizeResult): NativeInstructionOrganizeRequest
   createInstructionOrganizePreparationRequest(report: ScanReport): NativePrepareInstructionOrganizeRequest
   createSkillOrganizeCandidates(report: ScanReport, sourceMode: SkillSourceMode): NativePrepareSkillOrganizeRequest
-  createSkillOrganizeRequest(prepared: NativePrepareSkillOrganizeResult, backupId: string, decisions: readonly SkillConflictDecision[]): NativeOrganizeSkillsRequest
+  skillOrganizeSourceReferences?(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): SourceReference[]
+  createSkillOrganizeNativeWrites?(report: ScanReport, prepared: NativePrepareSkillOrganizeResult, snapshots: readonly SourceSnapshot[]): import('../../contracts/source-snapshot').NativeFileWrite[]
+  createSkillOrganizeRequest(prepared: NativePrepareSkillOrganizeResult, backupId: string, decisions: readonly SkillConflictDecision[], nativeWrites?: readonly import('../../contracts/source-snapshot').NativeFileWrite[]): NativeOrganizeSkillsRequest
   createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent
-  createResourceOrganizeRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]): NativeResourceOrganizeRequest
+  createResourceOrganizeRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], deferredSkills?: NativePrepareSkillOrganizeResult): NativeResourceOrganizeRequest
   createNewInstructionTargets(): NewInstructionTarget[]
   createFollowUpUserScanRequest?(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null
   interpretUserScan(kind: ScanResourceKind, result: NativeScanResult): ScanReport

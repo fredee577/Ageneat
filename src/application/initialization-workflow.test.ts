@@ -58,6 +58,6 @@ describe('初始化恢复边界', () => {
     })
 
     await options.onPrepareInstructions?.()
-    expect(prepareInstructions).toHaveBeenCalledWith(expect.objectContaining({ sources: [] }))
+    expect(prepareInstructions).not.toHaveBeenCalled()
   })
 })

@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 use chrono::{SecondsFormat, Utc};
 
 use crate::errors::{AppError, FilesystemOperation};
-use crate::models::backup::{BackupEntryType, BackupManifest};
+use crate::models::backup::{BackupEntryType, BackupManifest, BackupModule};
 use crate::models::skill_organize::{
     NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest,
     NativePrepareSkillOrganizeResult, NativeSkillConflict, OrganizedSkill, PreparedSkillCandidate,
@@ -38,6 +38,7 @@ pub(crate) fn prepare_skills_at_home(
 ) -> Result<NativePrepareSkillOrganizeResult, AppError> {
     let mut seen = BTreeSet::new();
     let mut candidates = Vec::new();
+    let mut failures = Vec::new();
     for candidate in &request.candidates {
         if !seen.insert(format!(
             "{}:{}",
@@ -45,9 +46,19 @@ pub(crate) fn prepare_skills_at_home(
         )) {
             return Err(AppError::invalid_request());
         }
-        // 不属于已约定来源、链接失效或缺少合法元数据的 Skill 均静默忽略。
-        if let Some(prepared) = prepare_skill_candidate(user_home, candidate)? {
-            candidates.push(prepared);
+        // 局部预检失败保留来源；批次冲突只计算有效候选。 / Keep source failures while calculating conflicts only for valid candidates.
+        match prepare_skill_candidate(user_home, candidate) {
+            Ok(Some(prepared)) => candidates.push(prepared),
+            Ok(None) => failures.push(crate::models::skill_organize::SkillPreparationFailure {
+                candidate: candidate.clone(),
+                error: AppError::precondition_failed()
+                    .with_reason("invalidSkill")
+                    .organize_source(&candidate.original_path, "prepareSkill"),
+            }),
+            Err(error) => failures.push(crate::models::skill_organize::SkillPreparationFailure {
+                candidate: candidate.clone(),
+                error: error.organize_source(&candidate.original_path, "prepareSkill"),
+            }),
         }
     }
     candidates.sort_by(|left, right| {
@@ -70,7 +81,14 @@ pub(crate) fn prepare_skills_at_home(
         };
     }
 
-    let registry = read_registry_or_empty(&user_home.join(".ageneat/library/registry.json"))?;
+    let registry = read_registry_or_empty(&user_home.join(".ageneat/library/registry.json"))
+        .map_err(|error| {
+            crate::runtime::organize_error::shared_error(
+                error,
+                "readRegistry",
+                &user_home.join(".ageneat/library/registry.json"),
+            )
+        })?;
     for candidate in &mut candidates {
         candidate.library_status =
             if library_skill_checksum(user_home, &registry, &candidate.resource_id)?.is_some() {
@@ -140,6 +158,7 @@ pub(crate) fn prepare_skills_at_home(
     Ok(NativePrepareSkillOrganizeResult {
         candidates,
         conflicts,
+        failures,
     })
 }
 
@@ -155,7 +174,7 @@ pub(crate) fn prepare_skill_candidate(
     let source_node = user_home.join(&candidate.original_path);
     let entry_type = match node_type(&source_node) {
         Ok(entry_type) => entry_type,
-        Err(_) => return Ok(None),
+        Err(error) => return Err(error),
     };
     if entry_type != candidate.expected_entry_type
         || !matches!(
@@ -163,7 +182,7 @@ pub(crate) fn prepare_skill_candidate(
             BackupEntryType::Directory | BackupEntryType::Symlink
         )
     {
-        return Ok(None);
+        return Err(AppError::precondition_failed().with_reason("sourceTypeChanged"));
     }
     if entry_type == BackupEntryType::Symlink && candidate.source_mode != SkillSourceMode::Copy {
         return Err(AppError::invalid_request());
@@ -172,14 +191,28 @@ pub(crate) fn prepare_skill_candidate(
         BackupEntryType::Directory => source_node.clone(),
         BackupEntryType::Symlink => match fs::canonicalize(&source_node) {
             Ok(path) => path,
-            Err(_) => return Ok(None),
+            Err(error) => {
+                return Err(AppError::filesystem(
+                    crate::errors::FilesystemOperation::Read,
+                    &source_node,
+                    &error,
+                )
+                .with_reason("unavailableLinkTarget"))
+            }
         },
         BackupEntryType::File => return Ok(None),
     };
     let canonical_home = fs::canonicalize(user_home).map_err(|_| AppError::operation_failed())?;
     let entity_path = match fs::canonicalize(&entity_path) {
         Ok(path) if path.starts_with(&canonical_home) => path,
-        _ => return Ok(None),
+        Ok(_) => return Err(AppError::path_out_of_bounds().with_reason("linkTargetOutsideHome")),
+        Err(error) => {
+            return Err(AppError::filesystem(
+                crate::errors::FilesystemOperation::Read,
+                &entity_path,
+                &error,
+            ))
+        }
     };
     if !fs::metadata(&entity_path)
         .map(|metadata| metadata.is_dir())
@@ -199,10 +232,17 @@ pub(crate) fn prepare_skill_candidate(
     };
     let (skill_name, description) = match read_skill_frontmatter(&entity_path.join("SKILL.md")) {
         Some(metadata) => metadata,
-        None => return Ok(None),
+        None => {
+            return Err(AppError::precondition_failed()
+                .with_reason("invalidSkillMetadata")
+                .organize_source(
+                    &path_to_manifest_string(&relative_entity.join("SKILL.md")),
+                    "prepareSkill",
+                ))
+        }
     };
     if !is_safe_skill_name(&skill_name) {
-        return Ok(None);
+        return Err(AppError::precondition_failed().with_reason("invalidSkillName"));
     }
     Ok(Some(PreparedSkillCandidate {
         agent_id: candidate.agent_id.clone(),
@@ -360,273 +400,393 @@ pub(crate) fn organize_skills_at_home(
     user_home: &Path,
     request: &NativeOrganizeSkillsRequest,
 ) -> Result<NativeOrganizeSkillsResult, AppError> {
-    if !is_safe_backup_id(&request.backup_id) {
-        return Err(AppError::invalid_request());
-    }
-    let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
-    let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
-    let prepared = prepare_skills_at_home(
-        user_home,
-        &NativePrepareSkillOrganizeRequest {
-            candidates: request
-                .candidates
-                .iter()
-                .map(
-                    |candidate| crate::models::skill_organize::NativeSkillOrganizeCandidate {
-                        agent_id: candidate.agent_id.clone(),
-                        original_path: candidate.original_path.clone(),
-                        expected_entry_type: candidate.expected_entry_type,
-                        source_mode: candidate.source_mode,
-                        remove_source: candidate.remove_source,
-                    },
-                )
-                .collect(),
-        },
-    )?;
-    if prepared.candidates.len() != request.candidates.len()
-        || prepared
-            .candidates
-            .iter()
-            .zip(&request.candidates)
-            .any(|(current, sent)| {
-                current.original_path != sent.original_path
-                    || current.agent_id != sent.agent_id
-                    || current.checksum != sent.checksum
-                    || current.entity_scope != sent.entity_scope
-                    || current.resource_id != sent.resource_id
-                    || current.resolved_entity_path != sent.resolved_entity_path
-                    || current.source_mode != sent.source_mode
-                    || current.remove_source != sent.remove_source
-            })
-    {
-        return Err(AppError::precondition_failed());
-    }
-
-    let decision_by_path = request
-        .decisions
-        .iter()
-        .map(|decision| (decision.original_path.as_str(), decision))
-        .collect::<BTreeMap<_, _>>();
-    if decision_by_path.len() != request.decisions.len()
-        || request.decisions.iter().any(|decision| {
-            !prepared
-                .candidates
-                .iter()
-                .any(|candidate| candidate.original_path == decision.original_path)
-        })
-    {
-        return Err(AppError::invalid_request());
-    }
-
-    let library_root = user_home.join(".ageneat/library");
-    let registry_path = library_root.join("registry.json");
-    let mut registry = read_registry(&registry_path)?;
-    let staging_root = library_root.join(format!(".skill-import-{}", std::process::id()));
-    if staging_root.exists() {
-        return Err(AppError::operation_failed());
-    }
-    fs::create_dir(&staging_root).map_err(|_| AppError::operation_failed())?;
-
+    let mut progress = crate::runtime::organize_error::OrganizeProgress::new();
     let result = (|| {
-        let mut imports = Vec::<(PreparedSkillCandidate, String, PathBuf)>::new();
-        let mut organized = Vec::<OrganizedSkill>::new();
-        let mut removed_candidates = Vec::<PreparedSkillCandidate>::new();
-        let mut replaced_source_keys = BTreeSet::new();
-        let mut staged_resource_checksums = BTreeMap::<String, String>::new();
-        let mut execution_candidates = prepared.candidates.iter().collect::<Vec<_>>();
-        let same_batch_conflict_paths = prepared
-            .conflicts
+        if !is_safe_backup_id(&request.backup_id) {
+            return Err(AppError::invalid_request());
+        }
+        let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
+        progress.step("validateBackup", &backup_root, "", false, true);
+        let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
+        progress.step("validateSource", user_home, "", false, false);
+        let prepared = prepare_skills_at_home(
+            user_home,
+            &NativePrepareSkillOrganizeRequest {
+                candidates: request
+                    .candidates
+                    .iter()
+                    .map(
+                        |candidate| crate::models::skill_organize::NativeSkillOrganizeCandidate {
+                            agent_id: candidate.agent_id.clone(),
+                            original_path: candidate.original_path.clone(),
+                            expected_entry_type: candidate.expected_entry_type,
+                            source_mode: candidate.source_mode,
+                            remove_source: candidate.remove_source,
+                        },
+                    )
+                    .collect(),
+            },
+        )?;
+        if let Some(failure) = prepared.failures.into_iter().next() {
+            return Err(failure.error);
+        }
+        if prepared.candidates.len() != request.candidates.len()
+            || prepared
+                .candidates
+                .iter()
+                .zip(&request.candidates)
+                .any(|(current, sent)| {
+                    current.original_path != sent.original_path
+                        || current.agent_id != sent.agent_id
+                        || current.checksum != sent.checksum
+                        || current.entity_scope != sent.entity_scope
+                        || current.resource_id != sent.resource_id
+                        || current.resolved_entity_path != sent.resolved_entity_path
+                        || current.source_mode != sent.source_mode
+                        || current.remove_source != sent.remove_source
+                })
+        {
+            return Err(AppError::precondition_failed());
+        }
+
+        let decision_by_path = request
+            .decisions
             .iter()
-            .filter(|conflict| conflict.existing_source != "Ageneat library")
-            .map(|conflict| conflict.candidate.original_path.as_str())
-            .collect::<BTreeSet<_>>();
-        let mut first_by_resource = BTreeMap::<String, &PreparedSkillCandidate>::new();
-        for candidate in &prepared.candidates {
-            if let Some(first) = first_by_resource.get(&candidate.resource_id) {
+            .map(|decision| (decision.original_path.as_str(), decision))
+            .collect::<BTreeMap<_, _>>();
+        if decision_by_path.len() != request.decisions.len()
+            || request.decisions.iter().any(|decision| {
+                !prepared
+                    .candidates
+                    .iter()
+                    .any(|candidate| candidate.original_path == decision.original_path)
+            })
+        {
+            return Err(AppError::invalid_request());
+        }
+        // 配置改写与 Skill 来源共享同一份备份，且在实际迁移前重新校验。 / Configuration rewrites share the same backup and are revalidated before migration.
+        for write in &request.native_writes {
+            progress.step(
+                "validateSettings",
+                &user_home.join(&write.original_path),
+                &write.original_path,
+                false,
+                false,
+            );
+            ensure_skill_native_write_backup(&manifest, write)?;
+            crate::runtime::source_snapshot::validate_source(
+                user_home,
+                &write.agent_id,
+                &write.original_path,
+                &write.expected_checksum,
+            )?;
+        }
+
+        let library_root = user_home.join(".ageneat/library");
+        let registry_path = library_root.join("registry.json");
+        progress.step("readRegistry", &registry_path, "", false, true);
+        let mut registry = read_registry(&registry_path)?;
+        let staging_root = library_root.join(format!(".skill-import-{}", std::process::id()));
+        progress.step("stageSkill", &staging_root, "", false, false);
+        if staging_root.exists() {
+            return Err(AppError::operation_failed());
+        }
+        fs::create_dir(&staging_root).map_err(|_| AppError::operation_failed())?;
+
+        let result = (|| {
+            let mut imports = Vec::<(PreparedSkillCandidate, String, PathBuf)>::new();
+            let mut organized = Vec::<OrganizedSkill>::new();
+            let mut removed_candidates = Vec::<PreparedSkillCandidate>::new();
+            let mut replaced_source_keys = BTreeSet::new();
+            let mut staged_resource_checksums = BTreeMap::<String, String>::new();
+            let mut execution_candidates = prepared.candidates.iter().collect::<Vec<_>>();
+            let same_batch_conflict_paths = prepared
+                .conflicts
+                .iter()
+                .filter(|conflict| conflict.existing_source != "Ageneat library")
+                .map(|conflict| conflict.candidate.original_path.as_str())
+                .collect::<BTreeSet<_>>();
+            let mut first_by_resource = BTreeMap::<String, &PreparedSkillCandidate>::new();
+            for candidate in &prepared.candidates {
+                progress.step(
+                    "validateSource",
+                    &user_home.join(&candidate.original_path),
+                    &candidate.original_path,
+                    false,
+                    false,
+                );
+                if let Some(first) = first_by_resource.get(&candidate.resource_id) {
+                    let decision = decision_by_path
+                        .get(candidate.original_path.as_str())
+                        .copied();
+                    if first.checksum != candidate.checksum
+                        && same_batch_conflict_paths.contains(candidate.original_path.as_str())
+                        && matches!(
+                            decision.map(|value| value.resolution),
+                            Some(SkillConflictResolution::Replace)
+                        )
+                    {
+                        replaced_source_keys
+                            .insert(format!("{}:{}", first.agent_id, first.original_path));
+                    }
+                    continue;
+                }
+                first_by_resource.insert(candidate.resource_id.clone(), candidate);
+            }
+            // 同批冲突的 replace 先排除 A，确保 B 是唯一入库实体。 / For same-batch replace, exclude A before importing so B is the sole Library entity.
+            for candidate in &prepared.candidates {
+                progress.step(
+                    "validateSource",
+                    &user_home.join(&candidate.original_path),
+                    &candidate.original_path,
+                    false,
+                    false,
+                );
                 let decision = decision_by_path
                     .get(candidate.original_path.as_str())
                     .copied();
-                if first.checksum != candidate.checksum
-                    && same_batch_conflict_paths.contains(candidate.original_path.as_str())
-                    && matches!(
+                let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+                if candidate.remove_source
+                    || replaced_source_keys.contains(&key)
+                    || matches!(
                         decision.map(|value| value.resolution),
-                        Some(SkillConflictResolution::Replace)
+                        Some(SkillConflictResolution::Remove)
                     )
                 {
-                    replaced_source_keys
-                        .insert(format!("{}:{}", first.agent_id, first.original_path));
+                    ensure_skill_backup_entry(user_home, &backup_root, &manifest, candidate)?;
                 }
-                continue;
             }
-            first_by_resource.insert(candidate.resource_id.clone(), candidate);
-        }
-        // 同批冲突的 replace 先排除 A，确保 B 是唯一入库实体。 / For same-batch replace, exclude A before importing so B is the sole Library entity.
-        for candidate in &prepared.candidates {
-            let decision = decision_by_path
-                .get(candidate.original_path.as_str())
-                .copied();
-            let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
-            if candidate.remove_source
-                || replaced_source_keys.contains(&key)
-                || matches!(
-                    decision.map(|value| value.resolution),
-                    Some(SkillConflictResolution::Remove)
-                )
-            {
-                ensure_skill_backup_entry(user_home, &backup_root, &manifest, candidate)?;
-            }
-        }
-        // 扫描实体优先入库，扫描外 Target 最后复制；所有来源删除均延后到 Library 提交后。 / Import scanned entities first and external targets last; defer every source removal until Library commit.
-        execution_candidates.sort_by(|left, right| {
-            skill_execution_rank(left)
-                .cmp(&skill_execution_rank(right))
-                .then_with(|| left.agent_id.cmp(&right.agent_id))
-                .then_with(|| left.original_path.cmp(&right.original_path))
-        });
-        for candidate in execution_candidates {
-            let candidate_key = format!("{}:{}", candidate.agent_id, candidate.original_path);
-            if replaced_source_keys.contains(&candidate_key) {
-                continue;
-            }
-            let decision = decision_by_path
-                .get(candidate.original_path.as_str())
-                .copied();
-            let existing_checksum =
-                library_skill_checksum(user_home, &registry, &candidate.resource_id)?;
-            let (skill_name, mut import_required) = match existing_checksum {
-                Some(checksum) if checksum == candidate.checksum => {
-                    (candidate.skill_name.clone(), false)
+            // 扫描实体优先入库，扫描外 Target 最后复制；所有来源删除均延后到 Library 提交后。 / Import scanned entities first and external targets last; defer every source removal until Library commit.
+            execution_candidates.sort_by(|left, right| {
+                skill_execution_rank(left)
+                    .cmp(&skill_execution_rank(right))
+                    .then_with(|| left.agent_id.cmp(&right.agent_id))
+                    .then_with(|| left.original_path.cmp(&right.original_path))
+            });
+            for candidate in execution_candidates {
+                progress.step(
+                    "stageSkill",
+                    &user_home.join(&candidate.original_path),
+                    &candidate.original_path,
+                    false,
+                    false,
+                );
+                let candidate_key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+                if replaced_source_keys.contains(&candidate_key) {
+                    continue;
                 }
-                Some(_) => match decision.map(|value| value.resolution) {
-                    Some(SkillConflictResolution::Remove) => {
-                        removed_candidates.push(candidate.clone());
-                        continue;
+                let decision = decision_by_path
+                    .get(candidate.original_path.as_str())
+                    .copied();
+                let existing_checksum =
+                    library_skill_checksum(user_home, &registry, &candidate.resource_id)?;
+                let (skill_name, mut import_required) = match existing_checksum {
+                    Some(checksum) if checksum == candidate.checksum => {
+                        (candidate.skill_name.clone(), false)
                     }
-                    Some(SkillConflictResolution::Replace) => (candidate.skill_name.clone(), true),
-                    Some(SkillConflictResolution::New) => {
-                        let name = decision
-                            .and_then(|value| value.new_skill_name.clone())
-                            .ok_or_else(AppError::invalid_request)?;
-                        if !is_safe_skill_name(&name) {
-                            return Err(AppError::invalid_request());
+                    Some(_) => match decision.map(|value| value.resolution) {
+                        Some(SkillConflictResolution::Remove) => {
+                            removed_candidates.push(candidate.clone());
+                            continue;
                         }
-                        (name, true)
-                    }
-                    None => return Err(AppError::precondition_failed()),
-                },
-                None => (candidate.skill_name.clone(), true),
-            };
-            let resource_id = format!("skill/{skill_name}");
-            if skill_name != candidate.skill_name
-                && library_skill_checksum(user_home, &registry, &resource_id)?.is_some()
-            {
-                return Err(AppError::precondition_failed());
-            }
-            // 同批次内相同实体只创建一次 Library 副本，软链接仍按自己的来源规则清理。 / Import a same-batch entity once while each link still follows its own source cleanup rule.
-            if import_required {
-                if let Some(staged_checksum) = staged_resource_checksums.get(&resource_id) {
-                    if staged_checksum != &candidate.checksum {
-                        return Err(AppError::precondition_failed());
-                    }
-                    import_required = false;
-                } else {
-                    staged_resource_checksums
-                        .insert(resource_id.clone(), candidate.checksum.clone());
-                }
-            }
-            if import_required {
-                let entity_path = resolved_skill_entity_path(user_home, candidate)?;
-                let staged_path = staging_root.join(&skill_name);
-                if staged_path.exists() {
+                        Some(SkillConflictResolution::Replace) => {
+                            (candidate.skill_name.clone(), true)
+                        }
+                        Some(SkillConflictResolution::New) => {
+                            let name = decision
+                                .and_then(|value| value.new_skill_name.clone())
+                                .ok_or_else(AppError::invalid_request)?;
+                            if !is_safe_skill_name(&name) {
+                                return Err(AppError::invalid_request());
+                            }
+                            (name, true)
+                        }
+                        None => return Err(AppError::precondition_failed()),
+                    },
+                    None => (candidate.skill_name.clone(), true),
+                };
+                let resource_id = format!("skill/{skill_name}");
+                if skill_name != candidate.skill_name
+                    && library_skill_checksum(user_home, &registry, &resource_id)?.is_some()
+                {
                     return Err(AppError::precondition_failed());
                 }
-                copy_node(&entity_path, &staged_path)?;
-                if skill_name != candidate.skill_name {
-                    replace_skill_name(&staged_path.join("SKILL.md"), &skill_name)?;
+                // 同批次内相同实体只创建一次 Library 副本，软链接仍按自己的来源规则清理。 / Import a same-batch entity once while each link still follows its own source cleanup rule.
+                if import_required {
+                    if let Some(staged_checksum) = staged_resource_checksums.get(&resource_id) {
+                        if staged_checksum != &candidate.checksum {
+                            return Err(AppError::precondition_failed());
+                        }
+                        import_required = false;
+                    } else {
+                        staged_resource_checksums
+                            .insert(resource_id.clone(), candidate.checksum.clone());
+                    }
                 }
-                let checksum = skill_package_checksum(&staged_path)?;
-                write_skill_metadata(&staged_path, &resource_id, candidate, &checksum)?;
-                imports.push((candidate.clone(), resource_id.clone(), staged_path));
+                if import_required {
+                    let entity_path = resolved_skill_entity_path(user_home, candidate)?;
+                    let staged_path = staging_root.join(&skill_name);
+                    if staged_path.exists() {
+                        return Err(AppError::precondition_failed());
+                    }
+                    copy_node(&entity_path, &staged_path)?;
+                    if skill_name != candidate.skill_name {
+                        replace_skill_name(&staged_path.join("SKILL.md"), &skill_name)?;
+                    }
+                    let checksum = skill_package_checksum(&staged_path)?;
+                    write_skill_metadata(&staged_path, &resource_id, candidate, &checksum)?;
+                    imports.push((candidate.clone(), resource_id.clone(), staged_path));
+                }
+                organized.push(OrganizedSkill {
+                    agent_id: candidate.agent_id.clone(),
+                    library_path: format!("skills/{skill_name}"),
+                    original_path: candidate.original_path.clone(),
+                    resource_id,
+                    source_mode: candidate.source_mode,
+                });
             }
-            organized.push(OrganizedSkill {
-                agent_id: candidate.agent_id.clone(),
-                library_path: format!("skills/{skill_name}"),
-                original_path: candidate.original_path.clone(),
-                resource_id,
-                source_mode: candidate.source_mode,
-            });
-        }
 
-        for (candidate, resource_id, staged_path) in &imports {
-            let final_path = library_root
-                .join("skills")
-                .join(resource_id.trim_start_matches("skill/"));
-            fs::create_dir_all(final_path.parent().ok_or_else(AppError::operation_failed)?)
-                .map_err(|_| AppError::operation_failed())?;
-            if final_path.exists() {
-                fs::remove_dir_all(&final_path).map_err(|_| AppError::operation_failed())?;
+            for (candidate, resource_id, staged_path) in &imports {
+                let final_path = library_root
+                    .join("skills")
+                    .join(resource_id.trim_start_matches("skill/"));
+                progress.step(
+                    "writeLibrary",
+                    &final_path,
+                    &candidate.original_path,
+                    true,
+                    false,
+                );
+                fs::create_dir_all(final_path.parent().ok_or_else(AppError::operation_failed)?)
+                    .map_err(|_| AppError::operation_failed())?;
+                if final_path.exists() {
+                    fs::remove_dir_all(&final_path).map_err(|_| AppError::operation_failed())?;
+                }
+                fs::rename(staged_path, &final_path).map_err(|_| AppError::operation_failed())?;
+                update_skill_registry(
+                    &mut registry,
+                    resource_id,
+                    candidate,
+                    resource_id.trim_start_matches("skill/"),
+                    &final_path,
+                )?;
             }
-            fs::rename(staged_path, &final_path).map_err(|_| AppError::operation_failed())?;
-            update_skill_registry(
-                &mut registry,
-                resource_id,
-                candidate,
-                resource_id.trim_start_matches("skill/"),
-                &final_path,
+            progress.step("writeRegistry", &registry_path, "", true, true);
+            registry["updatedAt"] =
+                serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+            replace_file_atomically(
+                &registry_path,
+                &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
             )?;
-        }
-        registry["updatedAt"] =
-            serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-        replace_file_atomically(
-            &registry_path,
-            &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-        )?;
 
-        // 同批被迁移本体的未选链接改指向已提交的 Library，避免本体移除后留下悬空链接。 / Repoint unselected links to same-batch moved entities after Library commit.
-        relink_unselected_scanned_targets(
-            user_home,
-            &backup_root,
-            &manifest,
-            &prepared.candidates,
-            &organized,
-        )?;
+            // 同批被迁移本体的未选链接改指向已提交的 Library，避免本体移除后留下悬空链接。 / Repoint unselected links to same-batch moved entities after Library commit.
+            progress.step("relinkSource", user_home, "", true, false);
+            relink_unselected_scanned_targets(
+                user_home,
+                &backup_root,
+                &manifest,
+                &prepared.candidates,
+                &organized,
+            )?;
 
-        let organized_keys = organized
-            .iter()
-            .map(|skill| format!("{}:{}", skill.agent_id, skill.original_path))
-            .collect::<BTreeSet<_>>();
-        // 先删除链接节点，再清理 move 的实体来源，避免任意链接在入库前悬空。 / Remove link nodes before moved entities so no link becomes dangling before import.
-        for expected_entry_type in [BackupEntryType::Symlink, BackupEntryType::Directory] {
-            for candidate in &prepared.candidates {
-                let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
-                if candidate.expected_entry_type == expected_entry_type
-                    && candidate.remove_source
-                    && organized_keys.contains(&key)
-                {
-                    remove_skill_source(user_home, candidate)?;
+            let organized_keys = organized
+                .iter()
+                .map(|skill| format!("{}:{}", skill.agent_id, skill.original_path))
+                .collect::<BTreeSet<_>>();
+            // 先删除链接节点，再清理 move 的实体来源，避免任意链接在入库前悬空。 / Remove link nodes before moved entities so no link becomes dangling before import.
+            for expected_entry_type in [BackupEntryType::Symlink, BackupEntryType::Directory] {
+                for candidate in &prepared.candidates {
+                    progress.step(
+                        "validateSource",
+                        &user_home.join(&candidate.original_path),
+                        &candidate.original_path,
+                        false,
+                        false,
+                    );
+                    let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+                    if candidate.expected_entry_type == expected_entry_type
+                        && candidate.remove_source
+                        && organized_keys.contains(&key)
+                    {
+                        progress.step(
+                            "removeSource",
+                            &user_home.join(&candidate.original_path),
+                            &candidate.original_path,
+                            true,
+                            false,
+                        );
+                        remove_skill_source(user_home, candidate)?;
+                    }
                 }
             }
-        }
-        for expected_entry_type in [BackupEntryType::Symlink, BackupEntryType::Directory] {
-            for candidate in &removed_candidates {
-                if candidate.expected_entry_type == expected_entry_type {
-                    remove_skill_source(user_home, candidate)?;
+            for expected_entry_type in [BackupEntryType::Symlink, BackupEntryType::Directory] {
+                for candidate in &removed_candidates {
+                    if candidate.expected_entry_type == expected_entry_type {
+                        progress.step(
+                            "removeSource",
+                            &user_home.join(&candidate.original_path),
+                            &candidate.original_path,
+                            true,
+                            false,
+                        );
+                        remove_skill_source(user_home, candidate)?;
+                    }
+                }
+                for candidate in &prepared.candidates {
+                    progress.step(
+                        "validateSource",
+                        &user_home.join(&candidate.original_path),
+                        &candidate.original_path,
+                        false,
+                        false,
+                    );
+                    let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
+                    if candidate.expected_entry_type == expected_entry_type
+                        && replaced_source_keys.contains(&key)
+                    {
+                        progress.step(
+                            "removeSource",
+                            &user_home.join(&candidate.original_path),
+                            &candidate.original_path,
+                            true,
+                            false,
+                        );
+                        remove_skill_source(user_home, candidate)?;
+                    }
                 }
             }
-            for candidate in &prepared.candidates {
-                let key = format!("{}:{}", candidate.agent_id, candidate.original_path);
-                if candidate.expected_entry_type == expected_entry_type
-                    && replaced_source_keys.contains(&key)
-                {
-                    remove_skill_source(user_home, candidate)?;
-                }
-            }
-        }
-        write_skill_operation_record(&backup_root, &organized, &library_root)?;
-        Ok(NativeOrganizeSkillsResult { skills: organized })
+            progress.step("writeOperationRecord", &backup_root, "", true, true);
+            write_skill_operation_record(&backup_root, &organized, &library_root)?;
+            progress.step("writeSettings", user_home, "", true, false);
+            crate::runtime::source_snapshot::execute_native_writes(
+                user_home,
+                &request.native_writes,
+            )?;
+            Ok(NativeOrganizeSkillsResult { skills: organized })
+        })();
+        let _ = fs::remove_dir_all(&staging_root);
+        result
     })();
-    let _ = fs::remove_dir_all(&staging_root);
-    result
+    result.map_err(|error| progress.error(error))
+}
+
+fn ensure_skill_native_write_backup(
+    manifest: &BackupManifest,
+    write: &crate::models::source_snapshot::NativeFileWrite,
+) -> Result<(), AppError> {
+    let entry = manifest
+        .entries
+        .iter()
+        .find(|entry| {
+            entry.agent_id == write.agent_id
+                && entry.original_path == write.original_path
+                && entry.modules.contains(&BackupModule::AgentSettings)
+        })
+        .ok_or_else(AppError::precondition_failed)?;
+    if entry.checksum != write.expected_checksum {
+        return Err(AppError::precondition_failed());
+    }
+    Ok(())
 }
 
 pub(crate) fn skill_execution_rank(candidate: &PreparedSkillCandidate) -> u8 {
@@ -931,7 +1091,7 @@ pub(crate) fn write_skill_operation_record(
     skills: &[OrganizedSkill],
     library_root: &Path,
 ) -> Result<(), AppError> {
-    let entries = skills
+    let mut entries = skills
         .iter()
         .map(|skill| {
             let library_path = library_root.join(&skill.library_path);
@@ -944,8 +1104,32 @@ pub(crate) fn write_skill_operation_record(
             }))
         })
         .collect::<Result<Vec<_>, AppError>>()?;
+    // 分组执行累积恢复记录，后续成功不能覆盖先前组。 / Preserve recovery records across independently executed groups.
+    let record_path = backup_root.join("skill-organize.json");
+    if record_path.exists() {
+        crate::runtime::backup::read_skill_operation_record(backup_root)?;
+        let previous: serde_json::Value =
+            serde_json::from_slice(&fs::read(&record_path).map_err(|error| {
+                AppError::filesystem(
+                    crate::errors::FilesystemOperation::Read,
+                    &record_path,
+                    &error,
+                )
+            })?)
+            .map_err(|_| AppError::precondition_failed())?;
+        for entry in previous["entries"]
+            .as_array()
+            .ok_or_else(AppError::precondition_failed)?
+        {
+            if !entries.iter().any(|next| {
+                next["agentId"] == entry["agentId"] && next["originalPath"] == entry["originalPath"]
+            }) {
+                entries.push(entry.clone());
+            }
+        }
+    }
     replace_file_atomically(
-        &backup_root.join("skill-organize.json"),
+        &record_path,
         &serde_json::to_vec_pretty(&serde_json::json!({ "schemaVersion": 1, "entries": entries }))
             .map_err(|_| AppError::operation_failed())?,
     )

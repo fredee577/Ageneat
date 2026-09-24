@@ -5,7 +5,7 @@
       "agentId": "codexCli",
       "kind": "mcp",
       "resourceId": "mcp:computer-use",
-      "scan": false,
+      "scan": true,
       "organize": false
     }
   ],

@@ -2,7 +2,7 @@ import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, N
 import type { SourceReference, SourceSnapshot, NativeFileWrite } from '../../contracts/source-snapshot'
 
 function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid source object')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Object.assign(new Error('invalid source object'), { code: 'preconditionFailed', params: { reason: 'invalid source object' } })
   return value as Record<string, unknown>
 }
 function document(source: SourceSnapshot): Record<string, unknown> { return object(JSON.parse(source.content ?? 'null')) }
@@ -20,7 +20,7 @@ export function resourceSourceReferences(request: ResourcePreparationIntent): So
 export function resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest {
   const source = (path: string) => {
     const snapshot = snapshots.find((item) => item.agentId === 'claudeCli' && item.path === path)
-    if (!snapshot) throw new Error('missing source snapshot')
+    if (!snapshot) throw Object.assign(new Error('missing source snapshot'), { code: 'preconditionFailed', params: { reason: 'missing source snapshot' } })
     return snapshot
   }
   return {
@@ -28,17 +28,17 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
       const snapshot = source(candidate.originalPath)
       const definition = object(object(document(snapshot).mcpServers)[candidate.name])
       const transport = typeof definition.command === 'string' ? 'stdio' : typeof definition.url === 'string' ? 'streamableHttp' : null
-      if (!transport) throw new Error('invalid MCP transport')
+      if (!transport) throw Object.assign(new Error('invalid MCP transport'), { code: 'preconditionFailed', params: { reason: 'invalid MCP transport' } })
       return { ...candidate, source: snapshot, definition, definitionTransport: transport }
     }),
     plugins: request.plugins.map((candidate) => {
       const snapshot = source(candidate.originalPath)
       const settings = source(candidate.settingsPath)
       const manifestText = snapshot.textFiles['.claude-plugin/plugin.json']
-      if (manifestText === undefined && snapshot.files.some((file) => file.path === '.claude-plugin/plugin.json')) throw new Error('unreadable plugin manifest')
+      if (manifestText === undefined && snapshot.files.some((file) => file.path === '.claude-plugin/plugin.json')) throw Object.assign(new Error('unreadable plugin manifest'), { code: 'preconditionFailed', params: { reason: 'unreadable plugin manifest' } })
       const manifest = manifestText === undefined ? null : object(JSON.parse(manifestText))
       const catalog = pluginCatalog(snapshot)
-      if (!Object.values(catalog).some((items) => items.length > 0)) throw new Error('empty plugin')
+      if (!Object.values(catalog).some((items) => items.length > 0)) throw Object.assign(new Error('empty plugin'), { code: 'preconditionFailed', params: { reason: 'empty plugin' } })
       const enabled = document(settings).enabledPlugins
       const userEnabled = enabled !== null && typeof enabled === 'object' && !Array.isArray(enabled)
         ? (enabled as Record<string, unknown>)[candidate.identifier] === true : false
@@ -48,7 +48,7 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
       const snapshot = source(candidate.originalPath)
       const env = object(document(snapshot).env)
       const value = env[candidate.keyName]
-      if (typeof value !== 'string') throw new Error('missing API key')
+      if (typeof value !== 'string') throw Object.assign(new Error('missing API key'), { code: 'preconditionFailed', params: { reason: 'missing API key' } })
       const url = candidate.baseUrlKey ? env[candidate.baseUrlKey] : undefined
       return { ...candidate, source: snapshot, value, baseUrl: typeof url === 'string' ? url : null }
     }),
@@ -59,7 +59,7 @@ export function createResourceWrites(prepared: NativePrepareResourceOrganizeResu
   const writes = new Map<string, NativeFileWrite>()
   const configs = new Map<string, Record<string, unknown>>()
   const edit = (source: SourceSnapshot | undefined) => {
-    if (!source) throw new Error('missing confirmed source')
+    if (!source) throw Object.assign(new Error('missing confirmed source'), { code: 'preconditionFailed', params: { reason: 'missing confirmed source' } })
     let config = configs.get(source.path)
     if (!config) {
       config = document(source)

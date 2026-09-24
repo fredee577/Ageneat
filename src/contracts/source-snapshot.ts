@@ -1,6 +1,11 @@
 import type { AgentId } from '../domain/agent'
 
-export interface SourceReference { agentId: AgentId; path: string }
+export interface SourceReference {
+  agentId: AgentId
+  /** 仅允许用于不可变资源目录的只读解析；写入仍沿用严格的无链接边界。 / Allow symlink resolution only for immutable, read-only resource discovery; writes remain strictly link-free. */
+  allowReadOnlySymlinks?: boolean
+  path: string
+}
 export interface SourceSnapshot extends SourceReference {
   textFiles: Record<string, string>
   checksum: string

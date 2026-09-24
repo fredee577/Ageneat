@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct SourceReference {
     pub agent_id: String,
+    #[serde(default)]
+    pub allow_read_only_symlinks: bool,
     pub path: String,
 }
 
@@ -18,6 +20,8 @@ pub struct SourceFile {
 #[serde(rename_all = "camelCase")]
 pub struct SourceSnapshot {
     pub agent_id: String,
+    #[serde(default)]
+    pub allow_read_only_symlinks: bool,
     pub path: String,
     pub checksum: String,
     pub text_files: std::collections::BTreeMap<String, String>,

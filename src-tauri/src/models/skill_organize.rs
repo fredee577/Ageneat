@@ -69,6 +69,14 @@ pub struct NativeSkillConflict {
 pub struct NativePrepareSkillOrganizeResult {
     pub candidates: Vec<PreparedSkillCandidate>,
     pub conflicts: Vec<NativeSkillConflict>,
+    pub failures: Vec<SkillPreparationFailure>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillPreparationFailure {
+    pub candidate: NativeSkillOrganizeCandidate,
+    pub error: crate::errors::AppError,
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,6 +93,8 @@ pub struct NativeOrganizeSkillsRequest {
     pub backup_id: String,
     pub candidates: Vec<PreparedSkillCandidate>,
     pub decisions: Vec<SkillConflictDecision>,
+    #[serde(default)]
+    pub native_writes: Vec<crate::models::source_snapshot::NativeFileWrite>,
 }
 
 #[derive(Debug, Serialize)]

@@ -76,7 +76,7 @@ describe('ClaudeCliAdapter', () => {
       expect.objectContaining({ kind: 'instruction', name: 'CLAUDE.md', type: 'main', fullLoadTokens: expect.any(Number) }),
       expect.objectContaining({ kind: 'skill', name: 'example-skill', description: 'A useful skill', extraFileCount: 1 }),
       expect.objectContaining({ kind: 'mcp', name: 'github', description: 'GitHub access', transport: 'stdio' }),
-      expect.objectContaining({ kind: 'plugin', name: 'superpowers', enabled: true, skillCount: 2, agentCount: 1, hookFileCount: 1, mcpCount: 2 }),
+      expect.objectContaining({ kind: 'plugin', id: 'plugin:superpowers@marketplace', name: 'superpowers', enabled: true, skillCount: 2, agentCount: 1, hookFileCount: 1, mcpCount: 2, version: '1.0' }),
       expect.objectContaining({ kind: 'apiKey', name: 'ANTHROPIC_AUTH_TOKEN', apiKey: 'sk-test-12345678', baseUrl: 'https://gateway.example.com/v1' }),
     ]))
     expect(report.resources.find((resource) => resource.kind === 'mcp')).not.toHaveProperty('fullLoadTokens')
@@ -112,7 +112,7 @@ describe('ClaudeCliAdapter', () => {
       .toEqual([null, null, 'claudeMdReference', 'claudeMdReference'])
   })
 
-  it('将无 manifest 但含合法组件的安装登记识别为 Plugin，并跳过无实体登记', () => {
+  it('将无 manifest 但含合法组件的安装登记识别为 Plugin，并按稳定标识去重缓存版本', () => {
     const adapter = new ClaudeCliAdapter()
     const report = adapter.interpretUserScan('plugin', {
       rootAvailable: true,
@@ -120,11 +120,15 @@ describe('ClaudeCliAdapter', () => {
         file('/Users/example/.claude/settings.json', JSON.stringify({ enabledPlugins: { 'session-report@official': true } })),
         file('/Users/example/.claude/plugins/installed_plugins.json', JSON.stringify({
           plugins: {
-            'session-report@official': [{ scope: 'user', version: 'abc123', installPath: '/Users/example/.claude/plugins/cache/official/session-report/abc123' }],
+            'session-report@official': [
+              { scope: 'user', version: 'abc123', installPath: '/Users/example/.claude/plugins/cache/official/session-report/abc123' },
+              { scope: 'user', version: 'def456', installPath: '/Users/example/.claude/plugins/cache/official/session-report/def456' },
+            ],
             'stale@official': [{ scope: 'user', version: 'abc123', installPath: '/Users/example/.claude/plugins/cache/official/stale/abc123' }],
           },
         })),
         file('/Users/example/.claude/plugins/cache/official/session-report/abc123/skills/session-report/SKILL.md', '# Session report'),
+        file('/Users/example/.claude/plugins/cache/official/session-report/def456/skills/session-report/SKILL.md', '# Session report'),
       ],
       skippedPaths: [],
     })
@@ -132,10 +136,12 @@ describe('ClaudeCliAdapter', () => {
     expect(report.resources).toEqual([
       expect.objectContaining({
         kind: 'plugin',
+        id: 'plugin:session-report@official',
         name: 'session-report',
         enabled: true,
         skillCount: 1,
         sourcePath: '/Users/example/.claude/plugins/cache/official/session-report/abc123',
+        version: 'abc123',
       }),
     ])
   })

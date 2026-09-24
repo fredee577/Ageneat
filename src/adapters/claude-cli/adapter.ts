@@ -145,6 +145,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
       backupId,
       candidates: prepared.candidates,
       decisions: [...decisions],
+      nativeWrites: [],
     }
   }
 
@@ -303,7 +304,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
     const settings = files.find((file) => file.normalizedPath.endsWith('/.claude/settings.json'))
     const enabledPlugins = getObject(safeJson(settings?.content)?.enabledPlugins) ?? {}
 
-    return installedUserPlugins(files)
+    const plugins = installedUserPlugins(files)
       .flatMap((plugin) => {
         const pluginPath = normalizeAbsolutePath(plugin.installPath)
         const pluginFiles = files.filter((file) => isPathAtOrBelow(file.sourcePath, pluginPath))
@@ -321,7 +322,7 @@ export class ClaudeCliAdapter implements AgentAdapter {
           description: typeof manifest?.description === 'string' ? manifest.description : null,
           enabled: enabledValue(plugin.identifier, enabledPlugins),
           hookFileCount,
-          id: `plugin:${plugin.identifier}:${plugin.scope}:${plugin.version ?? 'unknown'}`,
+          id: `plugin:${plugin.identifier}`,
           kind: 'plugin' as const,
           marketplace: plugin.marketplace,
           mcpCount,
@@ -333,6 +334,12 @@ export class ClaudeCliAdapter implements AgentAdapter {
           version: plugin.version ?? (typeof manifest?.version === 'string' ? manifest.version : null),
         }]
       })
+
+    const pluginsById = new Map<string, ScanPlugin>()
+    for (const plugin of plugins) {
+      if (!pluginsById.has(plugin.id)) pluginsById.set(plugin.id, plugin)
+    }
+    return [...pluginsById.values()]
   }
 
   private readApiKeys(files: NormalizedFile[]): ScanApiKey[] {

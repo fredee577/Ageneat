@@ -2,12 +2,19 @@ import { parse } from 'smol-toml'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanReport, ScanResource, ScanResourceKind, ScanSkill } from '../../contracts/scan-result'
+import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
+import type { InstructionOrganizeSource, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
+import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
+import type { NativeFileWrite, SourceReference, SourceSnapshot } from '../../contracts/source-snapshot'
+import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, ResourceConflictDecision, ResourcePreparationIntent } from '../../contracts/resource-organize'
+import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexCliAdapter implements AgentAdapter {
   readonly agentId = 'codexCli' as const
+  readonly mergeSkillSettingsIntoResourceWrite = true
   readonly supportStatus = 'supported' as const
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
@@ -22,7 +29,7 @@ export class CodexCliAdapter implements AgentAdapter {
   }
 
   createFollowUpUserScanRequest(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null {
-    if (kind !== 'plugin') return null
+    if (kind !== 'plugin' && kind !== 'mcp') return null
     const config = readConfig(result.files)
     const relativePaths = Object.keys(object(config?.value.plugins) ?? {}).flatMap((identifier) => {
       const identity = pluginIdentity(identifier)
@@ -42,11 +49,13 @@ export class CodexCliAdapter implements AgentAdapter {
     else {
       const config = readConfig(result.files)
       if (config && kind === 'mcp') {
+        const pluginMcps = pluginMcpNames(result.files)
         resources = Object.entries(object(config.value.mcp_servers) ?? {}).flatMap(([name, value]) => {
           const record = object(value)
           return record ? [{
             kind: 'mcp', id: `mcp:${name}`, name, description: string(record.description),
             transport: typeof record.command === 'string' ? 'stdio' : typeof record.url === 'string' ? 'streamableHttp' : 'unknown',
+            origin: pluginMcps.has(name) ? 'pluginDerived' as const : isHostManagedMcp(name, record) ? 'hostManaged' as const : 'user' as const,
             sourcePath: config.file.sourcePath, resolvedPath: config.file.resolvedPath,
           }] : []
         })
@@ -80,7 +89,7 @@ export class CodexCliAdapter implements AgentAdapter {
           const hooksFile = files.find((item) => relative(item) === 'hooks/hooks.json')
           const mcpCount = Object.keys(object(json(mcpFile?.content)?.mcpServers) ?? {}).length + Object.keys(object(manifest?.mcpServers) ?? {}).length
           return [{
-            kind: 'plugin', id: `plugin:${identifier}:user:${string(manifest?.version) ?? 'unknown'}`,
+            kind: 'plugin', id: `plugin:${identifier}`,
             name: identity.name, marketplace: identity.marketplace, description: string(manifest?.description), enabled: setting.enabled,
             version: string(manifest?.version), scope: 'user', sourcePath: dirname(dirname(file.sourcePath)), resolvedPath: dirname(dirname(file.resolvedPath)),
             skillCount: files.filter((item) => /^skills\/[^/]+\/SKILL\.md$/u.test(relative(item))).length,
@@ -93,17 +102,135 @@ export class CodexCliAdapter implements AgentAdapter {
     return { agentId: this.agentId, rootAvailable: result.rootAvailable, resources: resources.sort((a, b) => a.name.localeCompare(b.name)), skippedPaths: result.skippedPaths, symlinkPaths: result.symlinkPaths ?? [] }
   }
 
-  // 原接口要求整理方法；扫描预检返回空候选，其余入口明确不支持。 / The existing interface requires organization methods; scan preflight has no candidates and other operations are unsupported.
-  createSkillOrganizeCandidates() { return { candidates: [] } }
-  createResourceOrganizePreparationRequest() { return { mcps: [], plugins: [], apiKeys: [] } }
-  resourceSourceReferences() { return [] }
-  resolveResourceSources() { return { mcps: [], plugins: [], apiKeys: [] } }
-  createUserBackupPlan(): never { throw new Error('unsupported') }
-  createInstructionOrganizeRequest(): never { throw new Error('unsupported') }
-  createInstructionOrganizePreparationRequest(): never { throw new Error('unsupported') }
-  createSkillOrganizeRequest(): never { throw new Error('unsupported') }
-  createResourceOrganizeRequest(): never { throw new Error('unsupported') }
-  createNewInstructionTargets(): never { throw new Error('unsupported') }
+  createNewInstructionTargets(): NewInstructionTarget[] {
+    return [{ agentId: this.agentId, fileName: 'AGENTS.md', originalPath: '.codex/AGENTS.md' }]
+  }
+
+  createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan {
+    const selected = new Set(selectedKinds)
+    const entries: BackupPlanEntry[] = []
+    if (selected.has('instruction')) {
+      for (const resource of report.resources) if (resource.kind === 'instruction' && codexInstructionPath(resource.sourcePath)) {
+        const path = codexInstructionPath(resource.sourcePath)!
+        if (!instructionOriginalPaths || instructionOriginalPaths.includes(path)) entries.push({ modules: ['instruction'], originalPath: path, plannedOperation: 'remove' })
+      }
+    }
+    if (selected.has('skill') || skillOriginalPaths) {
+      const requested = skillOriginalPaths ? new Set(skillOriginalPaths) : null
+      const links = new Set((report.symlinkPaths ?? []).map(normalize))
+      for (const resource of report.resources) if (resource.kind === 'skill') {
+        const originalPath = codexSkillPath(resource.sourcePath)
+        if (!originalPath || (requested && !requested.has(originalPath))) continue
+        entries.push({ expectedEntryType: links.has(normalize(resource.sourcePath)) ? 'symlink' : undefined, modules: ['skill'], originalPath, plannedOperation: links.has(normalize(resource.sourcePath)) ? 'remove' : 'move' })
+      }
+    }
+    // config.toml 只在会清理其受管理条目的批次中备份。 / Back up config.toml only when this run cleans managed entries from it.
+    const hasManagedMcp = selected.has('mcp') && report.resources.some((resource) => resource.kind === 'mcp' && resource.origin === 'user')
+    const hasManagedPlugin = selected.has('plugin') && report.resources.some((resource) => resource.kind === 'plugin')
+    const hasNativeSkill = (selected.has('skill') || Boolean(skillOriginalPaths?.length)) && report.resources.some((resource) => resource.kind === 'skill' && codexSkillPath(resource.sourcePath) && (!skillOriginalPaths || skillOriginalPaths.includes(codexSkillPath(resource.sourcePath)!)))
+    if (hasManagedMcp || hasManagedPlugin || hasNativeSkill) entries.push({ modules: [...(hasManagedMcp ? ['mcp'] as const : []), ...(hasManagedPlugin ? ['plugin'] as const : []), 'agentSettings'], originalPath: configPath, plannedOperation: 'modify' })
+    return { agentId: this.agentId, entries: mergeBackupEntries(entries) }
+  }
+
+  createInstructionOrganizePreparationRequest(report: ScanReport): NativePrepareInstructionOrganizeRequest {
+    const sources = report.resources.flatMap((resource) => resource.kind === 'instruction' && codexInstructionPath(resource.sourcePath)
+      ? [{ originalPath: codexInstructionPath(resource.sourcePath)!, sourceType: 'main' as const }] : [])
+    return { agentId: this.agentId, sources: sources.sort((left, right) => left.originalPath.localeCompare(right.originalPath)).map(codexInstructionSource) }
+  }
+
+  createInstructionOrganizeRequest(report: ScanReport, backupId: string, prepared: NativePrepareInstructionOrganizeResult): NativeInstructionOrganizeRequest {
+    return { ...this.createInstructionOrganizePreparationRequest(report), backupId, candidates: prepared.candidates }
+  }
+
+  createSkillOrganizeCandidates(report: ScanReport, sourceMode: SkillSourceMode = 'move') {
+    const links = new Set((report.symlinkPaths ?? []).map(normalize))
+    const candidates = report.resources.flatMap((resource) => {
+      if (resource.kind !== 'skill') return []
+      const originalPath = codexSkillPath(resource.sourcePath)
+      if (!originalPath) return []
+      const isSymlink = links.has(normalize(resource.sourcePath))
+      return [{ agentId: this.agentId, originalPath, expectedEntryType: isSymlink ? 'symlink' as const : 'directory' as const, sourceMode: isSymlink ? 'copy' as const : sourceMode, removeSource: isSymlink || sourceMode === 'move' }]
+    })
+    return { candidates: uniqueByPath(candidates) }
+  }
+
+  skillOrganizeSourceReferences(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): SourceReference[] {
+    return prepared.candidates.some((candidate) => candidate.agentId === this.agentId) && report.resources.some((resource) => resource.kind === 'skill' && codexSkillPath(resource.sourcePath))
+      ? [{ agentId: this.agentId, path: configPath }] : []
+  }
+
+  createSkillOrganizeNativeWrites(report: ScanReport, prepared: NativePrepareSkillOrganizeResult, snapshots: readonly SourceSnapshot[]): NativeFileWrite[] {
+    const source = snapshots.find((item) => item.agentId === this.agentId && item.path === configPath)
+    if (!source?.content) throw Object.assign(new Error('missing config'), { code: 'preconditionFailed', params: { reason: 'missing config' } })
+    parse(source.content)
+    const paths = codexSkillConfigPaths(report, prepared)
+    if (!paths.size) return []
+    const content = removeSkillsConfigEntries(source.content, paths)
+    return content === source.content ? [] : [{ agentId: this.agentId, originalPath: configPath, expectedChecksum: source.checksum, content }]
+  }
+
+  createSkillOrganizeRequest(prepared: NativePrepareSkillOrganizeResult, backupId: string, decisions: readonly SkillConflictDecision[], nativeWrites: readonly NativeFileWrite[] = []): NativeOrganizeSkillsRequest {
+    return { backupId, candidates: prepared.candidates, decisions: [...decisions], nativeWrites: [...nativeWrites] }
+  }
+
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent {
+    const selected = new Set(selectedKinds)
+    return {
+      mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp' && resource.origin === 'user'
+        ? [{ agentId: this.agentId, name: resource.name, originalPath: configPath }] : []) : [],
+      plugins: selected.has('plugin') ? report.resources.flatMap((resource) => resource.kind === 'plugin'
+        ? [{ agentId: this.agentId, identifier: pluginIdentifier(resource.id), name: resource.name, originalPath: codexPluginPath(resource.sourcePath) ?? '', settingsPath: configPath }]
+        : []).filter((candidate) => candidate.originalPath.length > 0) : [],
+      apiKeys: selected.has('apiKey') ? report.resources.flatMap((resource) => resource.kind === 'apiKey'
+        ? [{ agentId: this.agentId, keyName: resource.name, originalPath: configPath }] : []) : [],
+    }
+  }
+
+  resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[] {
+    const references = [
+      ...(request.mcps.length || request.apiKeys.length || request.plugins.length ? [{ agentId: this.agentId, path: configPath }] : []),
+      // Plugin cache 仅用于读取 manifest/catalog；允许受边界约束的版本别名软链接。 / Plugin cache is read only for manifest/catalog, so allow bounded version-alias links.
+      ...request.plugins.map((plugin) => ({ agentId: this.agentId, allowReadOnlySymlinks: true, path: plugin.originalPath })),
+    ]
+    return [...new Map(references.map((item) => [item.path, item])).values()]
+  }
+
+  resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest {
+    const source = snapshots.find((item) => item.agentId === this.agentId && item.path === configPath)
+    if (!source?.content) throw Object.assign(new Error('missing config'), { code: 'preconditionFailed', params: { reason: 'missing config' } })
+    const config = object(parse(source.content))
+    if (!config) throw Object.assign(new Error('invalid config'), { code: 'preconditionFailed', params: { reason: 'invalid config' } })
+    const servers = object(config.mcp_servers)
+    const snapshot = (path: string) => {
+      const found = snapshots.find((item) => item.agentId === this.agentId && item.path === path)
+      if (!found) throw Object.assign(new Error('missing source'), { code: 'preconditionFailed', params: { reason: 'missing source' } })
+      return found
+    }
+    return { mcps: request.mcps.map((candidate) => {
+      const definition = object(servers?.[candidate.name])
+      if (!definition) throw Object.assign(new Error('missing MCP'), { code: 'preconditionFailed', params: { reason: 'missing MCP' } })
+      const definitionTransport = typeof definition.command === 'string' ? 'stdio' : typeof definition.url === 'string' ? 'streamableHttp' : null
+      if (!definitionTransport) throw Object.assign(new Error('invalid MCP transport'), { code: 'preconditionFailed', params: { reason: 'invalid MCP transport' } })
+      return { ...candidate, source, definition, definitionTransport }
+    }), plugins: request.plugins.map((candidate) => {
+      const pluginSource = snapshot(candidate.originalPath)
+      const manifest = json(pluginSource.textFiles['.codex-plugin/plugin.json'])
+      if (!manifest) throw Object.assign(new Error('missing plugin manifest'), { code: 'preconditionFailed', params: { reason: 'missing plugin manifest' } })
+      const setting = object(object(config.plugins)?.[candidate.identifier])
+      if (typeof setting?.enabled !== 'boolean') throw Object.assign(new Error('missing plugin setting'), { code: 'preconditionFailed', params: { reason: 'missing plugin setting' } })
+      return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex-cli/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
+    }), apiKeys: request.apiKeys.map((candidate) => {
+      const provider = object(object(config.model_providers)?.[candidate.keyName])
+      const value = string(provider?.experimental_bearer_token)
+      if (!value) throw Object.assign(new Error('missing API key'), { code: 'preconditionFailed', params: { reason: 'missing API key' } })
+      return { ...candidate, source, value, baseUrl: string(provider?.base_url) }
+    }) }
+  }
+
+  createResourceOrganizeRequest(report: ScanReport, _selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], deferredSkills?: NativePrepareSkillOrganizeResult): NativeResourceOrganizeRequest {
+    const writes = createCodexResourceWrites(prepared, deferredSkills ? codexSkillConfigPaths(report, deferredSkills) : new Set())
+    return { ...prepared, backupId, decisions: [...decisions], nativeWrites: writes, prepared }
+  }
 }
 
 function readSkills(result: NativeScanResult): ScanSkill[] {
@@ -143,3 +270,137 @@ function normalize(path: string): string { return path.replaceAll('\\', '/') }
 function basename(path: string): string { return normalize(path).split('/').at(-1) ?? path }
 function dirname(path: string): string { return path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))) }
 function tokens(content: string | null): number { return content ? Math.ceil(encoder.encode(content).byteLength / 4) : 0 }
+
+function codexInstructionPath(sourcePath: string): string | null {
+  const normalized = normalize(sourcePath)
+  const match = normalized.match(/\/\.codex\/(AGENTS(?:\.override)?\.md)$/u)
+  return match ? `.codex/${match[1]}` : null
+}
+
+function codexSkillPath(sourcePath: string): string | null {
+  const normalized = normalize(sourcePath)
+  const match = normalized.match(/\/\.codex\/(skills\/[^/]+)$/u)
+  return match ? `.codex/${match[1]}` : null
+}
+
+function codexPluginPath(sourcePath: string): string | null {
+  const normalized = normalize(sourcePath)
+  const match = normalized.match(/\/\.codex\/(plugins\/cache\/[^/]+\/[^/]+\/[^/]+)$/u)
+  return match ? `.codex/${match[1]}` : null
+}
+
+function pluginIdentifier(resourceId: string): string { return resourceId.replace(/^plugin:/u, '') }
+function slug(value: string): string { return value.replace(/[^a-zA-Z0-9]/gu, '-').toLowerCase().replace(/^-+|-+$/gu, '') }
+
+function codexInstructionSource(source: { originalPath: string, sourceType: 'main' }): InstructionOrganizeSource {
+  return {
+    ...source,
+    description: '从 Codex 迁移的用户级 Instruction',
+    moduleFileName: `codex-cli-main-${source.originalPath.split('/').at(-1)}`,
+    removeSource: true,
+  }
+}
+
+function mergeBackupEntries(entries: readonly BackupPlanEntry[]): BackupPlanEntry[] {
+  const merged = new Map<string, BackupPlanEntry>()
+  for (const entry of entries) {
+    const current = merged.get(entry.originalPath)
+    merged.set(entry.originalPath, current ? {
+      ...current,
+      modules: [...new Set([...current.modules, ...entry.modules])],
+    } : entry)
+  }
+  return [...merged.values()]
+}
+
+function uniqueByPath<T extends { originalPath: string }>(candidates: readonly T[]): T[] {
+  return [...new Map(candidates.map((candidate) => [candidate.originalPath, candidate])).values()]
+    .sort((left, right) => left.originalPath.localeCompare(right.originalPath))
+}
+
+function pluginMcpNames(files: readonly NativeScannedFile[]): Set<string> {
+  const names = new Set<string>()
+  for (const file of files) {
+    if (!/\/\.codex\/plugins\/cache\/[^/]+\/[^/]+\/[^/]+\/(?:\.mcp\.json|\.codex-plugin\/plugin\.json)$/u.test(normalize(file.sourcePath))) continue
+    const config = json(file.content)
+    for (const name of Object.keys(object(config?.mcpServers) ?? {})) names.add(name)
+  }
+  return names
+}
+
+function isHostManagedMcp(name: string, definition: Record<string, unknown>): boolean {
+  return name === 'node_repl'
+    && typeof definition.command === 'string'
+    && definition.command.includes('ChatGPT.app/')
+}
+
+function codexSkillConfigPaths(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): Set<string> {
+  return new Set(prepared.candidates.filter((candidate) => candidate.agentId === 'codexCli').flatMap((candidate) => {
+    const resource = report.resources.find((item) => item.kind === 'skill' && codexSkillPath(item.sourcePath) === candidate.originalPath)
+    return resource ? [`${normalize(resource.sourcePath)}/SKILL.md`] : []
+  }))
+}
+
+function createCodexResourceWrites(prepared: NativePrepareResourceOrganizeResult, deferredSkillPaths: ReadonlySet<string>): NativeFileWrite[] {
+  const source = prepared.mcps[0]?.source ?? prepared.plugins[0]?.settings ?? prepared.apiKeys[0]?.source
+  if (!source?.content) throw Object.assign(new Error('missing config'), { code: 'preconditionFailed', params: { reason: 'missing config' } })
+  if (prepared.mcps.some((candidate) => candidate.source.path !== source.path || candidate.source.checksum !== source.checksum)
+    || prepared.plugins.some((candidate) => candidate.settings.path !== source.path || candidate.settings.checksum !== source.checksum)) throw new Error('multiple config sources')
+  let content = removeSkillsConfigEntries(source.content, deferredSkillPaths)
+  content = prepared.mcps.reduce((current, candidate) => removeTomlTable(current, 'mcp_servers', candidate.name), content)
+  for (const plugin of prepared.plugins) {
+    if (plugin.userEnabled || plugin.libraryAction === 'register') content = setTomlTableBoolean(content, 'plugins', plugin.identifier, 'enabled', false)
+  }
+  return content === source.content ? [] : [{ agentId: source.agentId, originalPath: source.path, expectedChecksum: source.checksum, content }]
+}
+
+function setTomlTableBoolean(content: string, root: string, name: string, key: string, value: boolean): string {
+  const quoted = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+  const header = new RegExp(`^\\s*\\[${root.replace('.', '\\.')}(?:\\.${quoted}|\\.["']${quoted}["'])\\]$`, 'u')
+  return splitTomlBlocks(content).map((block) => {
+    if (!block.header || !header.test(block.header)) return block.text
+    const enabled = new RegExp(`^(\\s*${key}\\s*=\\s*)(?:true|false)(\\s*(?:#.*)?(?:\\r?\\n|$))`, 'mu')
+    return enabled.test(block.text) ? block.text.replace(enabled, `$1${value}$2`) : `${block.text}${key} = ${value}\n`
+  }).join('')
+}
+
+function codexPluginCatalog(snapshot: SourceSnapshot): Record<string, unknown[]> {
+  const paths = (test: (path: string) => boolean) => snapshot.files.filter((file) => test(file.path)).map(({ path }) => ({ path }))
+  return {
+    skills: snapshot.files.filter(({ path }) => /^skills\/[^/]+\/SKILL\.md$/u.test(path)).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: Math.floor(sizeBytes / 4) })),
+    mcpServers: paths((path) => path === '.mcp.json'),
+    hooks: paths((path) => path === 'hooks/hooks.json'),
+    agents: paths((path) => /^agents\/[^/]+\.md$/u.test(path)),
+  }
+}
+
+/** 仅移除匹配的 array-table 段落，保留其余 TOML 的注释、顺序与空白。 / Remove only matching array-table blocks and retain all other TOML formatting. */
+function removeSkillsConfigEntries(content: string, skillPaths: ReadonlySet<string>): string {
+  return splitTomlBlocks(content).flatMap((block) => {
+    if (block.header !== '[[skills.config]]') return [block.text]
+    const match = block.text.match(/^\s*path\s*=\s*["']([^"']+)["']/mu)
+    return match && skillPaths.has(normalize(match[1])) ? [] : [block.text]
+  }).join('')
+}
+
+function removeTomlTable(content: string, root: string, name: string): string {
+  const quoted = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+  const bare = name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+  const header = new RegExp(`^\\s*\\[${root.replace('.', '\\.')}(?:\\.${bare}|\\.["']${quoted}["'])(?:\\.|\\])`, 'u')
+  return splitTomlBlocks(content).flatMap((block) => block.header && header.test(block.header) ? [] : [block.text]).join('')
+}
+
+function splitTomlBlocks(content: string): { header: string | null, text: string }[] {
+  const lines = content.match(/.*(?:\r?\n|$)/gu)?.filter((line) => line.length > 0) ?? []
+  const blocks: { header: string | null, text: string }[] = []
+  let header: string | null = null
+  let text = ''
+  const flush = () => { if (text) blocks.push({ header, text }); text = '' }
+  for (const line of lines) {
+    const next = line.trim()
+    if (/^\[\[?[^\]]+\]\]?$/u.test(next)) { flush(); header = next }
+    text += line
+  }
+  flush()
+  return blocks
+}

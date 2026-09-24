@@ -36,21 +36,48 @@ pub(crate) fn prepare_resources_at_home(
 ) -> Result<NativePrepareResourceOrganizeResult, AppError> {
     let library_root = user_home.join(".ageneat/library");
     // 扫描预检可在首次初始化前运行，缺少注册表时全部视为新资源。 / Scan preflight may run before initialization; a missing registry means every resource is new.
-    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
+    let registry =
+        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
+            crate::runtime::organize_error::shared_error(
+                error,
+                "readRegistry",
+                &library_root.join("registry.json"),
+            )
+        })?;
     let mcps = request
         .mcps
         .iter()
-        .map(|candidate| prepare_mcp_candidate(user_home, candidate))
+        .map(|candidate| {
+            prepare_mcp_candidate(user_home, candidate).map_err(|error| {
+                error.organize_item(&candidate.original_path, "prepareResource", &candidate.name)
+            })
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let plugins = request
         .plugins
         .iter()
-        .map(|candidate| prepare_plugin_candidate(user_home, candidate))
+        .map(|candidate| {
+            prepare_plugin_candidate(user_home, candidate).map_err(|error| {
+                error.organize_item(
+                    &candidate.original_path,
+                    "prepareResource",
+                    &candidate.identifier,
+                )
+            })
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let api_keys = request
         .api_keys
         .iter()
-        .map(|candidate| prepare_api_key_candidate(user_home, candidate))
+        .map(|candidate| {
+            prepare_api_key_candidate(user_home, candidate).map_err(|error| {
+                error.organize_item(
+                    &candidate.original_path,
+                    "prepareResource",
+                    &candidate.key_name,
+                )
+            })
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let mut conflicts = Vec::new();
     for candidate in &mcps {
@@ -89,6 +116,33 @@ pub(crate) fn prepare_resources_at_home(
             }
         }
     }
+    // 同批 MCP 以名称为 Library 身份；同名不同内容必须由用户决定最终版本。 / Same-batch MCPs share a name-based Library identity, so differing content requires a user decision.
+    let mut first_by_resource = BTreeMap::<String, &PreparedMcpCandidate>::new();
+    for candidate in &mcps {
+        if let Some(first) = first_by_resource.get(&candidate.resource_id) {
+            if first.checksum != candidate.checksum {
+                conflicts.push(NativeResourceConflict {
+                    candidate_key: mcp_candidate_key(&candidate.candidate),
+                    existing_checksum: Some(first.checksum.clone()),
+                    existing_name: first.candidate.name.clone(),
+                    existing_path: first.candidate.original_path.clone(),
+                    existing_reveal_path: user_home
+                        .join(&first.candidate.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
+                    existing_source: first.candidate.agent_id.clone(),
+                    candidate_reveal_path: user_home
+                        .join(&candidate.candidate.original_path)
+                        .to_string_lossy()
+                        .into_owned(),
+                    kind: "mcp".to_owned(),
+                    name: candidate.candidate.name.clone(),
+                });
+            }
+            continue;
+        }
+        first_by_resource.insert(candidate.resource_id.clone(), candidate);
+    }
     Ok(NativePrepareResourceOrganizeResult {
         api_keys,
         conflicts,
@@ -109,41 +163,40 @@ pub(crate) fn organize_resources_at_home(
     user_home: &Path,
     request: &NativeResourceOrganizeRequest,
 ) -> Result<NativeResourceOrganizeResult, AppError> {
-    if !is_safe_backup_id(&request.backup_id) {
-        return Err(AppError::invalid_request());
-    }
-    let recomputed = prepare_resources_at_home(
-        user_home,
-        &NativePrepareResourceOrganizeRequest {
-            api_keys: request.api_keys.clone(),
-            mcps: request.mcps.clone(),
-            plugins: request.plugins.clone(),
-        },
-    )?;
-    if !resource_preparations_match(&recomputed, &request.prepared) {
-        return Err(AppError::precondition_failed());
-    }
-    let decisions = resource_decisions_by_key(&request.decisions, &recomputed.conflicts)?;
-    let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
-    let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
-    let mut expected_writes = BTreeMap::new();
-    for candidate in &recomputed.mcps {
-        let source = candidate
-            .candidate
-            .source
-            .as_ref()
-            .ok_or_else(AppError::invalid_request)?;
-        expected_writes.insert(
-            (source.agent_id.clone(), source.path.clone()),
-            source.checksum.clone(),
-        );
-        ensure_resource_backup_entry(&manifest, &source.agent_id, &source.path, BackupModule::Mcp)?;
-    }
-    for candidate in &recomputed.plugins {
-        if candidate.user_enabled || candidate.library_action == "register" {
+    let mut progress = crate::runtime::organize_error::OrganizeProgress::new();
+    let result = (|| {
+        if !is_safe_backup_id(&request.backup_id) {
+            return Err(AppError::invalid_request());
+        }
+        progress.step("validateSource", user_home, "", false, false);
+        let recomputed = prepare_resources_at_home(
+            user_home,
+            &NativePrepareResourceOrganizeRequest {
+                api_keys: request.api_keys.clone(),
+                mcps: request.mcps.clone(),
+                plugins: request.plugins.clone(),
+            },
+        )?;
+        if !resource_preparations_match(&recomputed, &request.prepared) {
+            return Err(AppError::precondition_failed());
+        }
+        let decisions = resource_decisions_by_key(&request.decisions, &recomputed.conflicts)?;
+        let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
+        progress.step("validateBackup", &backup_root, "", false, true);
+        let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
+        let mut expected_writes = BTreeMap::new();
+        for candidate in &recomputed.mcps {
+            progress.item(&candidate.candidate.name);
+            progress.step(
+                "validateSource",
+                &user_home.join(&candidate.candidate.original_path),
+                &candidate.candidate.original_path,
+                false,
+                false,
+            );
             let source = candidate
                 .candidate
-                .settings
+                .source
                 .as_ref()
                 .ok_or_else(AppError::invalid_request)?;
             expected_writes.insert(
@@ -154,136 +207,218 @@ pub(crate) fn organize_resources_at_home(
                 &manifest,
                 &source.agent_id,
                 &source.path,
-                BackupModule::Plugin,
+                BackupModule::Mcp,
             )?;
         }
-    }
-    if request.native_writes.len() != expected_writes.len() {
-        return Err(AppError::invalid_request());
-    }
-    for write in &request.native_writes {
-        if expected_writes
-            .remove(&(write.agent_id.clone(), write.original_path.clone()))
-            .as_ref()
-            != Some(&write.expected_checksum)
-        {
+        for candidate in &recomputed.plugins {
+            progress.item(&candidate.candidate.identifier);
+            progress.step(
+                "validateSource",
+                &user_home.join(&candidate.candidate.original_path),
+                &candidate.candidate.original_path,
+                false,
+                false,
+            );
+            if candidate.user_enabled || candidate.library_action == "register" {
+                let source = candidate
+                    .candidate
+                    .settings
+                    .as_ref()
+                    .ok_or_else(AppError::invalid_request)?;
+                expected_writes.insert(
+                    (source.agent_id.clone(), source.path.clone()),
+                    source.checksum.clone(),
+                );
+                ensure_resource_backup_entry(
+                    &manifest,
+                    &source.agent_id,
+                    &source.path,
+                    BackupModule::Plugin,
+                )?;
+            }
+        }
+        if request.native_writes.len() != expected_writes.len() {
             return Err(AppError::invalid_request());
         }
-        let entry = manifest
-            .entries
-            .iter()
-            .find(|entry| {
-                entry.agent_id == write.agent_id && entry.original_path == write.original_path
-            })
-            .ok_or_else(AppError::precondition_failed)?;
-        if entry.checksum != write.expected_checksum {
-            return Err(AppError::precondition_failed());
+        for write in &request.native_writes {
+            progress.step(
+                "validateSettings",
+                &user_home.join(&write.original_path),
+                &write.original_path,
+                false,
+                false,
+            );
+            if expected_writes
+                .remove(&(write.agent_id.clone(), write.original_path.clone()))
+                .as_ref()
+                != Some(&write.expected_checksum)
+            {
+                return Err(AppError::invalid_request());
+            }
+            let entry = manifest
+                .entries
+                .iter()
+                .find(|entry| {
+                    entry.agent_id == write.agent_id && entry.original_path == write.original_path
+                })
+                .ok_or_else(AppError::precondition_failed)?;
+            if entry.checksum != write.expected_checksum {
+                return Err(AppError::precondition_failed());
+            }
+            crate::runtime::source_snapshot::validate_source(
+                user_home,
+                &write.agent_id,
+                &write.original_path,
+                &write.expected_checksum,
+            )?;
         }
-        crate::runtime::source_snapshot::validate_source(
-            user_home,
-            &write.agent_id,
-            &write.original_path,
-            &write.expected_checksum,
-        )?;
-    }
 
-    let library_root = user_home.join(".ageneat/library");
-    let registry_path = library_root.join("registry.json");
-    let mut registry = read_registry(&registry_path)?;
-    let mut organized_mcps = Vec::new();
-    let mut organized_plugins = Vec::new();
+        let library_root = user_home.join(".ageneat/library");
+        let registry_path = library_root.join("registry.json");
+        progress.step("readRegistry", &registry_path, "", false, true);
+        let mut registry = read_registry(&registry_path)?;
+        let mut organized_mcps = Vec::new();
+        let mut organized_plugins = Vec::new();
 
-    for candidate in &recomputed.mcps {
-        let key = mcp_candidate_key(&candidate.candidate);
-        let decision = decisions.get(key.as_str());
-        if matches!(
-            decision.map(|value| value.resolution),
-            Some(ResourceConflictResolution::Remove)
-        ) {
+        for candidate in &recomputed.mcps {
+            progress.item(&candidate.candidate.name);
+            progress.step(
+                "validateSource",
+                &user_home.join(&candidate.candidate.original_path),
+                &candidate.candidate.original_path,
+                false,
+                false,
+            );
+            let key = mcp_candidate_key(&candidate.candidate);
+            let decision = decisions.get(key.as_str());
+            if matches!(
+                decision.map(|value| value.resolution),
+                Some(ResourceConflictResolution::Remove)
+            ) {
+                organized_mcps.push(OrganizedMcp {
+                    action: "remove".to_owned(),
+                    agent_id: candidate.candidate.agent_id.clone(),
+                    name: candidate.candidate.name.clone(),
+                    resource_id: candidate.resource_id.clone(),
+                    user_state: "disabled".to_owned(),
+                });
+                continue;
+            }
+            let resource_id = resolved_mcp_resource_id(candidate, decisions.get(key.as_str()))?;
+            if should_write_resource(
+                &library_root,
+                &registry,
+                &resource_id,
+                &candidate.checksum,
+                decisions.get(key.as_str()),
+            )? {
+                progress.step(
+                    "writeLibrary",
+                    &library_root.join(mcp_library_path(&resource_id)),
+                    &candidate.candidate.original_path,
+                    true,
+                    false,
+                );
+                write_mcp_resource(&library_root, &resource_id, candidate)?;
+                update_resource_registry(
+                    &mut registry,
+                    &resource_id,
+                    "mcp",
+                    &mcp_library_path(&resource_id),
+                    "",
+                    serde_json::json!({ "transport": candidate.transport }),
+                )?;
+            }
             organized_mcps.push(OrganizedMcp {
-                action: "remove".to_owned(),
-                agent_id: candidate.candidate.agent_id.clone(),
-                name: candidate.candidate.name.clone(),
-                resource_id: candidate.resource_id.clone(),
-                user_state: "disabled".to_owned(),
-            });
-            continue;
-        }
-        let resource_id = resolved_mcp_resource_id(candidate, decisions.get(key.as_str()))?;
-        if should_write_resource(
-            &library_root,
-            &registry,
-            &resource_id,
-            &candidate.checksum,
-            decisions.get(key.as_str()),
-        )? {
-            write_mcp_resource(&library_root, &resource_id, candidate)?;
-            update_resource_registry(
-                &mut registry,
-                &resource_id,
-                "mcp",
-                &mcp_library_path(&resource_id),
-                "",
-                serde_json::json!({ "transport": candidate.transport }),
-            )?;
-        }
-        organized_mcps.push(OrganizedMcp {
-            action: "userScopeDisable".to_owned(),
-            agent_id: candidate.candidate.agent_id.clone(),
-            name: candidate.candidate.name.clone(),
-            resource_id,
-            user_state: "disabled".to_owned(),
-        });
-    }
-    for candidate in &recomputed.plugins {
-        // Plugin 定义变化自动以 Agent 最新版本更新，不进入用户冲突选择。 / Plugin definition changes automatically update from the latest Agent version without user conflict selection.
-        let resource_id = candidate.resource_id.clone();
-        let existing_checksum =
-            existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?;
-        let needs_update =
-            matches!(&existing_checksum, Some(checksum) if checksum != &candidate.checksum);
-        let needs_register = existing_checksum.is_none();
-        if needs_register || needs_update {
-            write_plugin_resource(&library_root, &resource_id, candidate)?;
-            update_resource_registry(
-                &mut registry,
-                &resource_id,
-                "plugin",
-                &plugin_library_path(&resource_id),
-                "",
-                serde_json::json!({}),
-            )?;
-        }
-        if needs_register || needs_update || candidate.user_enabled {
-            let action = if needs_update && candidate.user_enabled {
-                "updateAndDisable"
-            } else if needs_update {
-                "update"
-            } else {
-                "userScopeDisable"
-            };
-            organized_plugins.push(OrganizedPlugin {
-                action: action.to_owned(),
+                action: "userScopeDisable".to_owned(),
                 agent_id: candidate.candidate.agent_id.clone(),
                 name: candidate.candidate.name.clone(),
                 resource_id,
                 user_state: "disabled".to_owned(),
             });
         }
-    }
-    registry["updatedAt"] =
-        serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-    replace_file_atomically(
-        &registry_path,
-        &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-    )?;
-    let organized_api_keys = collect_api_keys(user_home, &recomputed.api_keys)?;
-    crate::runtime::source_snapshot::execute_native_writes(user_home, &request.native_writes)?;
-    Ok(NativeResourceOrganizeResult {
-        api_keys: organized_api_keys,
-        mcps: organized_mcps,
-        plugins: organized_plugins,
-    })
+        for candidate in &recomputed.plugins {
+            progress.item(&candidate.candidate.identifier);
+            progress.step(
+                "validateSource",
+                &user_home.join(&candidate.candidate.original_path),
+                &candidate.candidate.original_path,
+                false,
+                false,
+            );
+            // Plugin 定义变化自动以 Agent 最新版本更新，不进入用户冲突选择。 / Plugin definition changes automatically update from the latest Agent version without user conflict selection.
+            let resource_id = candidate.resource_id.clone();
+            let existing_checksum =
+                existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?;
+            let needs_update =
+                matches!(&existing_checksum, Some(checksum) if checksum != &candidate.checksum);
+            let needs_register = existing_checksum.is_none();
+            if needs_register || needs_update {
+                progress.step(
+                    "writeLibrary",
+                    &library_root.join(plugin_library_path(&resource_id)),
+                    &candidate.candidate.original_path,
+                    true,
+                    false,
+                );
+                write_plugin_resource(&library_root, &resource_id, candidate)?;
+                update_resource_registry(
+                    &mut registry,
+                    &resource_id,
+                    "plugin",
+                    &plugin_library_path(&resource_id),
+                    "",
+                    serde_json::json!({}),
+                )?;
+            }
+            if needs_register || needs_update || candidate.user_enabled {
+                let action = if needs_update && candidate.user_enabled {
+                    "updateAndDisable"
+                } else if needs_update {
+                    "update"
+                } else {
+                    "userScopeDisable"
+                };
+                organized_plugins.push(OrganizedPlugin {
+                    action: action.to_owned(),
+                    agent_id: candidate.candidate.agent_id.clone(),
+                    name: candidate.candidate.name.clone(),
+                    resource_id,
+                    user_state: "disabled".to_owned(),
+                });
+            }
+        }
+        progress.item("");
+        progress.step("writeRegistry", &registry_path, "", true, true);
+        registry["updatedAt"] =
+            serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
+        replace_file_atomically(
+            &registry_path,
+            &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
+        )?;
+        progress.step(
+            "writeApiKeys",
+            &user_home.join(".ageneat/secrets/api-registry.json"),
+            "",
+            !recomputed.api_keys.is_empty(),
+            true,
+        );
+        let organized_api_keys = collect_api_keys(user_home, &recomputed.api_keys)?;
+        progress.step(
+            "writeSettings",
+            user_home,
+            "",
+            !request.native_writes.is_empty(),
+            false,
+        );
+        crate::runtime::source_snapshot::execute_native_writes(user_home, &request.native_writes)?;
+        Ok(NativeResourceOrganizeResult {
+            api_keys: organized_api_keys,
+            mcps: organized_mcps,
+            plugins: organized_plugins,
+        })
+    })();
+    result.map_err(|error| progress.error(error))
 }
 
 pub(crate) fn prepare_mcp_candidate(
@@ -304,7 +439,14 @@ pub(crate) fn prepare_mcp_candidate(
     }
     let checksum = json_checksum(&candidate.definition)?;
     let library_root = user_home.join(".ageneat/library");
-    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
+    let registry =
+        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
+            crate::runtime::organize_error::shared_error(
+                error,
+                "readRegistry",
+                &library_root.join("registry.json"),
+            )
+        })?;
     let resource_id = mcp_resource_id(&candidate.name, &candidate.definition_transport);
     let library_status =
         if existing_resource_checksum(&library_root, &registry, &resource_id)?.is_some() {
@@ -331,7 +473,7 @@ fn validate_candidate_source(
     if snapshot.agent_id != agent_id || snapshot.path != path {
         return Err(AppError::invalid_request());
     }
-    crate::runtime::source_snapshot::validate_source(home, agent_id, path, &snapshot.checksum)
+    crate::runtime::source_snapshot::validate_snapshot_source(home, snapshot)
 }
 
 pub(crate) fn prepare_plugin_candidate(
@@ -361,7 +503,14 @@ pub(crate) fn prepare_plugin_candidate(
         &serde_json::json!({ "identifier": candidate.identifier, "manifest": candidate.manifest, "catalog": candidate.catalog }),
     )?;
     let library_root = user_home.join(".ageneat/library");
-    let registry = read_registry_or_empty(&library_root.join("registry.json"))?;
+    let registry =
+        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
+            crate::runtime::organize_error::shared_error(
+                error,
+                "readRegistry",
+                &library_root.join("registry.json"),
+            )
+        })?;
     let resource_id = candidate.library_resource_id.clone();
     let existing = existing_resource_checksum(&library_root, &registry, &resource_id)?;
     let library_status = if existing.is_some() {
@@ -712,7 +861,10 @@ pub(crate) fn plugin_library_path(resource_id: &str) -> String {
 }
 
 pub(crate) fn mcp_candidate_key(candidate: &NativeMcpOrganizeCandidate) -> String {
-    format!("mcp:{}:{}", candidate.original_path, candidate.name)
+    format!(
+        "mcp:{}:{}:{}",
+        candidate.agent_id, candidate.original_path, candidate.name
+    )
 }
 pub(crate) fn mask_api_key(value: &str) -> String {
     let characters = value.chars().collect::<Vec<_>>();

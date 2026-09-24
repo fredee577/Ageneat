@@ -22,20 +22,16 @@ export interface ConflictCheckItem {
 
 export function ConflictCheck({
   items,
-  onConfirm,
   onNewNameChange,
   onReveal,
   onResolutionChange,
 }: {
   items: readonly ConflictCheckItem[]
-  onConfirm: () => void
   onNewNameChange: (id: string, name: string) => void
   onReveal?: (reference: LocalFileReference) => void
   onResolutionChange: (id: string, resolution: ConflictResolution) => void
 }) {
   const groups = groupConflictItems(items)
-  const canConfirm = items.length > 0 && items.every((item) => item.resolution && (item.resolution !== 'new' || item.newName.trim()))
-
   return <div className="conflict-check">
     {groups.map(([kind, group]) => <section className="conflict-check__group" key={kind}>
       <h3><span aria-hidden="true" className="conflict-check__marker">·</span>{kind.toUpperCase()} CONFLICT <span className="conflict-check__count">x {group.length}</span></h3>
@@ -49,9 +45,6 @@ export function ConflictCheck({
         />)}
       </div>
     </section>)}
-    <div className="conflict-check__footer">
-      <Button className="conflict-check__confirm" disabled={!canConfirm} onClick={onConfirm}>Confirm</Button>
-    </div>
   </div>
 }
 

@@ -1,3 +1,4 @@
+import { organizeItem } from '../contracts/organize-report'
 import type { NativeInstructionOrganizeResult, NativePrepareInstructionOrganizeResult } from '../contracts/instruction-organize'
 import type { NativeResourceOrganizeResult } from '../contracts/resource-organize'
 import type { ScanReport } from '../contracts/scan-result'
@@ -38,7 +39,7 @@ export function createSessionLoadSummaries(
   const completedSkills = new Set(execution.skillResult?.skills.map((skill) => `${skill.agentId}:${skill.originalPath}`) ?? [])
   const removedSkillsByAgent = new Map<AgentId, number>()
   for (const candidate of execution.preparedSkills?.candidates ?? []) {
-    if (!candidate.removeSource || !completedSkills.has(`${candidate.agentId}:${candidate.originalPath}`)) continue
+    if (!candidate.removeSource || !(execution.skillResult?.outcomes ? execution.skillResult.outcomes.some((outcome) => outcome.itemId === organizeItem('skill', candidate.agentId, candidate.originalPath).itemId && outcome.status === 'done') : completedSkills.has(`${candidate.agentId}:${candidate.originalPath}`))) continue
     removedSkillsByAgent.set(candidate.agentId, (removedSkillsByAgent.get(candidate.agentId) ?? 0) + 1)
   }
 
@@ -71,6 +72,32 @@ export function createSessionLoadSummaries(
   }
 
   return summaries
+}
+
+/** 多 Agent 批次按来源归并结果，避免其他 Agent 的 MCP/Plugin 计入当前会话。 / Aggregate batch results by source so another Agent's MCP or Plugin is never counted locally. */
+export function createBatchSessionLoadSummaries(
+  reports: readonly ScanReport[], execution: OrganizeExecutionSummaryInput,
+): SessionLoadSummary[] {
+  const completedInstructions = new Set(execution.instructionResult?.modules.map((module) => `${module.agentId ?? ''}:${module.originalPath}`) ?? [])
+  const removedSkills = new Map<AgentId, number>()
+  for (const candidate of execution.preparedSkills?.candidates ?? []) {
+    const complete = execution.skillResult?.outcomes ? execution.skillResult.outcomes.some((outcome) => outcome.itemId === organizeItem('skill', candidate.agentId, candidate.originalPath).itemId && outcome.status === 'done') : execution.skillResult?.skills.some((skill) => skill.agentId === candidate.agentId && skill.originalPath === candidate.originalPath)
+    if (complete && candidate.removeSource) removedSkills.set(candidate.agentId, (removedSkills.get(candidate.agentId) ?? 0) + 1)
+  }
+  return reports.map((report) => {
+    const instructions = report.resources.filter((resource) => resource.kind === 'instruction')
+    const sourcePaths = new Set(instructions.map((resource) => resource.sourcePath.split('/.').at(-1)).filter((path): path is string => Boolean(path)).map((path) => `.${path}`))
+    const selected = execution.preparedInstructions?.candidates.filter((candidate) => (!candidate.agentId || candidate.agentId === report.agentId) && sourcePaths.has(candidate.originalPath) && candidate.sourceType !== 'included') ?? []
+    const allRemoved = selected.length > 0 && selected.every((candidate) => completedInstructions.has(`${report.agentId}:${candidate.originalPath}`) || completedInstructions.has(`:${candidate.originalPath}`))
+    return {
+      agentId: report.agentId,
+      instructionBaselineTokens: instructions.filter((resource) => allRemoved || resource.type === 'main').reduce((total, resource) => total + resource.fullLoadTokens, 0),
+      instructionDeltaTokens: null,
+      mcpDisabledCount: execution.resourceResult?.mcps.filter((resource) => resource.agentId === report.agentId).length ?? 0,
+      pluginDisabledCount: execution.resourceResult?.plugins.filter((resource) => resource.agentId === report.agentId).length ?? 0,
+      skillRemovedCount: removedSkills.get(report.agentId) ?? 0,
+    }
+  })
 }
 
 export function applyNewInstructionToSessionLoad(

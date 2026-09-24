@@ -36,8 +36,7 @@ use crate::runtime::constants::MAX_TEXT_FILE_BYTES;
 use crate::runtime::initialization::{
     complete_initialization_at_home, get_initialization_status_at_home,
     initialize_ageneat_data_at_home, read_resource_policy_at_home,
-    recover_interrupted_initialization_at_home,
-    set_initialization_status_at_home,
+    recover_interrupted_initialization_at_home, set_initialization_status_at_home,
 };
 use crate::runtime::instruction::{organize_instructions_at_home, prepare_instructions_at_home};
 use crate::runtime::local_file::{is_dangling_symlink_node, resolve_local_file_at_home};
@@ -403,6 +402,7 @@ fn imports_a_claude_skill_and_restores_its_original_directory() {
             backup_id: backup.backup_id.clone(),
             candidates: preparation.candidates,
             decisions: vec![],
+            native_writes: vec![],
         },
     )
     .expect("应入库 Skill");
@@ -487,6 +487,7 @@ fn copies_an_unselected_agent_skill_and_keeps_its_source() {
             backup_id: backup.backup_id.clone(),
             candidates: preparation.candidates,
             decisions: vec![],
+            native_writes: vec![],
         },
     )
     .expect("应复制入库");
@@ -662,6 +663,7 @@ fn relinks_an_unselected_scanned_link_after_moving_its_same_batch_target() {
             backup_id: backup.backup_id.clone(),
             candidates: preparation.candidates,
             decisions: vec![],
+            native_writes: vec![],
         },
     )
     .expect("应入库并重链");
@@ -752,6 +754,7 @@ fn moves_shared_skill_to_library_and_keeps_custom_copy_source() {
             backup_id: backup.backup_id,
             candidates: preparation.candidates,
             decisions: vec![],
+            native_writes: vec![],
         },
     )
     .expect("应整理共享 Skill");
@@ -921,6 +924,7 @@ fn replaces_the_first_same_batch_skill_with_the_later_conflict_peer() {
                 resolution: crate::models::skill_organize::SkillConflictResolution::Replace,
                 new_skill_name: None,
             }],
+            native_writes: vec![],
         },
     )
     .expect("replace 应以 B 写入 Library");
@@ -1453,6 +1457,90 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 
+#[cfg(unix)]
+#[test]
+fn removes_linked_instruction_without_ingesting_its_target() {
+    let temporary_home = std::env::temp_dir().join(format!(
+        "ageneat-linked-instruction-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    let claude_root = temporary_home.join(".claude");
+    fs::create_dir_all(&claude_root).expect("应创建 Claude 目录");
+    let target = claude_root.join("shared-instruction.md");
+    let link = claude_root.join("CLAUDE.md");
+    fs::write(&target, "# Shared\n").expect("应写入链接目标");
+    std::os::unix::fs::symlink("shared-instruction.md", &link).expect("应创建 Instruction 链接");
+    initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+    let source = InstructionOrganizeSource {
+        original_path: ".claude/CLAUDE.md".to_owned(),
+        source_type: InstructionSourceType::Main,
+        module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+        remove_source: true,
+        description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+    };
+    let preparation = prepare_instructions_at_home(
+        &temporary_home,
+        &NativePrepareInstructionOrganizeRequest {
+            agent_id: "claudeCli".to_owned(),
+            sources: vec![source.clone()],
+        },
+    )
+    .expect("链接节点应可预检删除");
+    let backup = create_user_backup_at_home(
+        &temporary_home,
+        &NativeBackupRequest {
+            plans: vec![AgentBackupPlan {
+                agent_id: "claudeCli".to_owned(),
+                entries: vec![BackupPlanEntry {
+                    expected_entry_type: Some(BackupEntryType::Symlink),
+                    modules: vec![BackupModule::Instruction],
+                    original_path: source.original_path.clone(),
+                    planned_operation: BackupPlannedOperation::Remove,
+                }],
+            }],
+        },
+    )
+    .expect("应备份链接节点");
+
+    let result = organize_instructions_at_home(
+        &temporary_home,
+        &NativeInstructionOrganizeRequest {
+            agent_id: "claudeCli".to_owned(),
+            backup_id: backup.backup_id.clone(),
+            candidates: preparation.candidates,
+            sources: vec![source],
+        },
+    )
+    .expect("应仅删除链接节点");
+
+    assert_eq!(result.modules[0].source_action, "remove");
+    assert!(fs::symlink_metadata(&link).is_err(), "链接节点应被删除");
+    assert_eq!(
+        fs::read_to_string(&target).expect("目标应保留"),
+        "# Shared\n"
+    );
+    assert!(!temporary_home
+        .join(".ageneat/library/instructions/user/migrated/claude-cli-main-CLAUDE.md")
+        .exists());
+    restore_backup_at_home(
+        &temporary_home,
+        &NativeRestoreBackupRequest {
+            backup_id: backup.backup_id,
+            agent_id: None,
+        },
+    )
+    .expect("应恢复链接节点");
+    assert!(fs::symlink_metadata(&link)
+        .expect("链接应恢复")
+        .file_type()
+        .is_symlink());
+    fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+}
+
 #[test]
 fn finds_a_macos_executable_in_path() {
     let temporary_directory = std::env::temp_dir().join(format!(
@@ -1943,6 +2031,7 @@ fn resource_fixture(
             home,
             &SourceReference {
                 agent_id: "claudeCli".into(),
+                allow_read_only_symlinks: false,
                 path: path.into(),
             },
         )

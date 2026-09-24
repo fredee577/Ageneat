@@ -29,6 +29,24 @@ impl AppError {
         }
     }
 
+    pub fn with_reason(mut self, reason: &str) -> Self {
+        self.params.insert("reason".into(), reason.into());
+        self
+    }
+
+    pub fn organize_item(self, path: &str, operation: &str, name: &str) -> Self {
+        let mut error = self.organize_source(path, operation);
+        error.params.insert("itemName".into(), name.into());
+        error
+    }
+
+    pub fn organize_source(mut self, path: &str, operation: &str) -> Self {
+        self.params.entry("sourcePath".into()).or_insert(path.into());
+        self.params.entry("path".into()).or_insert(path.into());
+        self.params.entry("operation".into()).or_insert(operation.into());
+        self
+    }
+
     pub fn with_diagnostic(self, build: impl FnOnce() -> String) -> Self {
         #[cfg(debug_assertions)]
         {

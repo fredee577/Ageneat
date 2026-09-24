@@ -1,3 +1,5 @@
+import { organizeItem } from '../contracts/organize-report'
+import { addIssue } from './organize-outcome'
 import { findInstalledAgents } from './find-installed-agents'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
@@ -6,11 +8,11 @@ import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { OrganizeWorkflowOptions } from './organize-workflow'
-import { createOrganizeBackup } from './create-user-backup'
-import { prepareInstructions, organizeInstructions } from './organize-instructions'
-import { prepareResources, organizeResources } from './organize-resources'
-import { prepareSkillCandidates, organizePreparedSkills } from './organize-skills'
-import { createSessionLoadSummaries, type SessionLoadSummary } from './session-load-summary'
+import { createOrganizeBatchBackup } from './create-user-backup'
+import { prepareBatchInstructions, organizeBatchInstructions } from './organize-instructions'
+import { prepareBatchResources, organizeBatchResources } from './organize-resources'
+import { prepareSkillCandidates, organizeBatchSkills } from './organize-skills'
+import { createBatchSessionLoadSummaries, type SessionLoadSummary } from './session-load-summary'
 import { emptyResourcePolicies, filterOrganizeDisabledReport, filterOrganizeDisabledSharedSkillReport } from './resource-policy'
 
 export async function loadInitialization(gateway: NativeGateway): Promise<GatewayResult<NativeInitializationStatus>> {
@@ -28,9 +30,11 @@ export function setInitializationStage(gateway: NativeGateway, status: Initializ
 }
 
 export function initializationOrganizeOptions(input: {
-  report: ScanReport
+  /** 兼容单 Agent 调用；新调用应使用 participants。 / Retain single-Agent compatibility; new callers use participants. */
+  report?: ScanReport
+  selectedKinds?: readonly ScanResourceKind[]
+  participants?: readonly { report: ScanReport, selectedKinds: readonly ScanResourceKind[] }[]
   sharedSkillReport?: SharedSkillScanReport
-  selectedKinds: readonly ScanResourceKind[]
   sharedSkillsSelected: boolean
   adapters: AdapterRegistry
   sources: ResourceSourceRegistry
@@ -39,41 +43,96 @@ export function initializationOrganizeOptions(input: {
   onBackupCreated: NonNullable<OrganizeWorkflowOptions['onBackupCreated']>
   onCompleted: (summaries: SessionLoadSummary[]) => void
 }): OrganizeWorkflowOptions {
-  const { selectedKinds, sharedSkillsSelected, adapters, sources, gateway } = input
+  const { sharedSkillsSelected, adapters, sources, gateway } = input
   const policies = input.resourcePolicies ?? emptyResourcePolicies
-  const report = filterOrganizeDisabledReport(input.report, policies)
+  const rawParticipants = input.participants ?? (input.report ? [{ report: input.report, selectedKinds: input.selectedKinds ?? [] }] : [])
+  const participants = rawParticipants.map(({ report, selectedKinds }) => ({ report: filterOrganizeDisabledReport(report, policies), selectedKinds }))
+  const instructionParticipants = participants.filter((participant) => participant.selectedKinds.includes('instruction'))
+  const resourceParticipants = participants.filter((participant) => participant.selectedKinds.some((kind) => ['mcp', 'plugin', 'apiKey'].includes(kind)))
   const sharedSkillReport = input.sharedSkillReport
     ? filterOrganizeDisabledSharedSkillReport(input.sharedSkillReport, policies)
     : undefined
   const sourceMode = sharedSkillsSelected ? 'move' : 'copy'
   const skillCandidates = [
-    ...(adapters.get(report.agentId)?.createSkillOrganizeCandidates(report, selectedKinds.includes('skill') ? 'move' : 'copy').candidates ?? []),
+    ...participants.flatMap(({ report, selectedKinds }) => selectedKinds.includes('skill')
+      ? adapters.get(report.agentId)?.createSkillOrganizeCandidates(report, 'move').candidates ?? [] : []),
     ...(sharedSkillReport?.agentsRootAvailable ? sources.get(sharedSkillReport.sourceId)?.createSkillOrganizeCandidates(sharedSkillReport, sourceMode).candidates ?? [] : []),
   ]
+  let preparedSkillsForDeferredSettings: import('../contracts/skill-organize').NativePrepareSkillOrganizeResult | undefined
+  let preparedResourcesForDeferredSettings: import('../contracts/resource-organize').NativePrepareResourceOrganizeResult | undefined
+  let skillExecution: import('../contracts/skill-organize').NativeOrganizeSkillsResult | undefined
+  const deferredSettingsAgents = () => new Set(participants.flatMap(({ report }) => {
+    const adapter = adapters.get(report.agentId)
+    const hasDeferredSkill = preparedSkillsForDeferredSettings?.candidates.some((candidate) => candidate.agentId === report.agentId) ?? false
+    const hasResourceWrite = (preparedResourcesForDeferredSettings?.mcps.some((candidate) => candidate.agentId === report.agentId) ?? false)
+      || (preparedResourcesForDeferredSettings?.plugins.some((candidate) => candidate.agentId === report.agentId && (candidate.userEnabled || candidate.libraryAction === 'register')) ?? false)
+    return adapter?.mergeSkillSettingsIntoResourceWrite && hasDeferredSkill && hasResourceWrite ? [report.agentId] : []
+  }))
   const execute = async <T>(backupId: string, operation: () => Promise<GatewayResult<T>>): Promise<GatewayResult<T>> => {
     const stage = await setInitializationStage(gateway, 'organize', backupId)
     return stage.ok ? operation() : stage
   }
   return {
-    onCreateBackup: async (skillPaths, instructionPaths) => {
+    onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')
       if (!stage.ok) return stage
-      const backup = await createOrganizeBackup(report, selectedKinds, adapters, sources, gateway, sourceMode, skillPaths, instructionPaths, sharedSkillReport)
+      const backup = await createOrganizeBatchBackup(participants, adapters, sources, gateway, sourceMode, skillPaths, instructionPaths, sharedSkillReport, preparedResources ?? undefined)
       if (!backup.ok) return backup
       const conflict = await setInitializationStage(gateway, 'conflictCheck', backup.value.backupId)
       return conflict.ok ? backup : conflict
     },
     onBackupCreated: input.onBackupCreated,
-    onPrepareInstructions: selectedKinds.includes('instruction') ? () => prepareInstructions(report, adapters, gateway) : undefined,
-    onOrganizeInstructions: selectedKinds.includes('instruction') ? (backup, prepared) => execute(backup.backupId, () => organizeInstructions(report, backup, prepared, adapters, gateway)) : undefined,
-    onPrepareSkills: skillCandidates.length ? () => prepareSkillCandidates(skillCandidates, gateway) : undefined,
-    onOrganizeSkills: skillCandidates.length ? (backup, prepared, decisions) => execute(backup.backupId, () => organizePreparedSkills({ backupId: backup.backupId, candidates: prepared.candidates, decisions: [...decisions] }, gateway)) : undefined,
-    onPrepareResources: selectedKinds.some((kind) => ['mcp', 'plugin', 'apiKey'].includes(kind)) ? () => prepareResources(report, selectedKinds, adapters, gateway) : undefined,
-    onOrganizeResources: selectedKinds.some((kind) => ['mcp', 'plugin', 'apiKey'].includes(kind)) ? (backup, prepared, decisions) => execute(backup.backupId, () => organizeResources(report, selectedKinds, backup, prepared, decisions, adapters, gateway)) : undefined,
+    onPrepareInstructions: instructionParticipants.length ? () => prepareBatchInstructions(instructionParticipants.map((item) => item.report), adapters, gateway) : undefined,
+    onOrganizeInstructions: instructionParticipants.length ? (backup, prepared) => execute(backup.backupId, () => organizeBatchInstructions(instructionParticipants.map((item) => item.report), backup, prepared, adapters, gateway)) : undefined,
+    onPrepareSkills: skillCandidates.length ? async () => {
+      const result = await prepareSkillCandidates(skillCandidates, gateway)
+      if (result.ok) preparedSkillsForDeferredSettings = result.value
+      return result
+    } : undefined,
+    onOrganizeSkills: skillCandidates.length ? async (backup, prepared, decisions) => {
+      preparedSkillsForDeferredSettings = prepared
+      const result = await execute(backup.backupId, () => organizeBatchSkills(participants.map((item) => item.report), backup, prepared, decisions, adapters, gateway, deferredSettingsAgents()))
+      if (result.ok) skillExecution = result.value
+      return result
+    } : undefined,
+    onPrepareResources: resourceParticipants.length ? async () => {
+      const result = await prepareBatchResources(resourceParticipants, adapters, gateway)
+      if (result.ok) preparedResourcesForDeferredSettings = result.value
+      return result
+    } : undefined,
+    onOrganizeResources: resourceParticipants.length ? async (backup, prepared, decisions) => {
+      const deferred = deferredSettingsAgents()
+      const unsafeAgents = new Set((skillExecution?.issues ?? []).filter((issue) => issue.effect !== 'unchanged').map((issue) => issue.agentId))
+      const completedSkills = preparedSkillsForDeferredSettings ? {
+        candidates: preparedSkillsForDeferredSettings.candidates.filter((candidate) => skillExecution?.outcomes?.some((outcome) => outcome.status === 'done' && outcome.itemId === organizeItem('skill', candidate.agentId, candidate.originalPath).itemId)),
+        conflicts: [],
+      } : undefined
+      const safe = {
+        mcps: prepared.mcps.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
+        plugins: prepared.plugins.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
+        apiKeys: prepared.apiKeys.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
+        conflicts: prepared.conflicts,
+      }
+      const result = await execute(backup.backupId, () => organizeBatchResources(resourceParticipants, backup, safe, decisions, adapters, gateway, completedSkills, deferred))
+      if (result.ok) {
+        const omitted = [
+          ...prepared.mcps.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name)),
+          ...prepared.plugins.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier)),
+          ...prepared.apiKeys.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName)),
+        ]
+        ;(result.value.outcomes ??= []).push(...omitted.map((item) => ({ ...item, status: 'skipped' as const })))
+        for (const candidate of completedSkills?.candidates ?? []) {
+          if (!deferred.has(candidate.agentId)) continue
+          const settingsCompleted = result.value.outcomes?.some((outcome) => outcome.agentId === candidate.agentId && outcome.status === 'done' && (outcome.kind === 'mcp' || outcome.kind === 'plugin'))
+          if (!settingsCompleted) addIssue(result.value, { code: 'operationFailed', params: { effect: 'partial', reason: 'deferredSettingsFailed' } }, 'execute', 'writeSettings', organizeItem('skill', candidate.agentId, candidate.originalPath))
+        }
+      }
+      return result
+    } : undefined,
     onOrganizationComplete: async (execution) => {
       const stage = await setInitializationStage(gateway, 'newInstruction')
       if (!stage.ok) return stage
-      input.onCompleted(createSessionLoadSummaries(report, execution))
+      input.onCompleted(createBatchSessionLoadSummaries(participants.map((item) => item.report), execution))
       return { ok: true, value: undefined }
     },
   }

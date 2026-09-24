@@ -1,7 +1,15 @@
 import type { AgentId } from '../domain/agent'
+import type { AppError } from './app-error'
 
 export type ScanResourceKind = 'instruction' | 'skill' | 'mcp' | 'plugin' | 'apiKey'
 export type ScanLibraryStatus = 'new' | 'existing'
+
+/** 单个资源类别扫描失败不会中断同一 Agent 的其他类别。 / A failed resource kind never interrupts the remaining kinds for the same Agent. */
+export interface ScanKindFailure {
+  error: AppError
+  kind: ScanResourceKind
+  phase: 'nativeScan' | 'followUp' | 'interpret'
+}
 
 export interface ScanFileLocation {
   resolvedPath: string
@@ -41,6 +49,8 @@ export interface ScanMcp extends ScanFileLocation {
   kind: 'mcp'
   libraryStatus?: ScanLibraryStatus
   name: string
+  /** 非用户定义 MCP 保持可见，但不会生成整理候选。 / Non-user MCPs remain visible but never become organization candidates. */
+  origin?: 'user' | 'pluginDerived' | 'hostManaged'
   transport: 'stdio' | 'streamableHttp' | 'unknown'
 }
 

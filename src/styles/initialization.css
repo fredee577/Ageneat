@@ -491,3 +491,12 @@
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:nth-child(2) { -webkit-box-orient: vertical; -webkit-line-clamp: 5; display: -webkit-box; line-height: 1.45; overflow: hidden; }
 .scan-detail-table[data-kind="apiKey"] .scan-detail-row { grid-template-columns: 1.4fr 1.35fr 1fr; }
 .scan-resource-path { color: var(--foreground-muted); }
+
+.scan-summary-card.is-failed { border: 1.5px solid var(--danger); border-radius: 10px; }
+.scan-summary-failed { color: var(--danger) !important; }
+.organize-start-footer-slot { min-height: 87px; }
+.organize-start-footer { bottom: 41px; padding: 0; position: fixed; right: 46px; z-index: 2; }
+.organize-issues-modal { max-height: 85vh; overflow-y: auto; }
+.organize-issues-list { padding-left: 1.5rem; }
+.organize-issues-list li { margin-bottom: 1rem; }
+.organize-issues-modal code { display: block; overflow-wrap: anywhere; }
