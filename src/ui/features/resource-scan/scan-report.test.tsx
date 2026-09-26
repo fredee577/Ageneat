@@ -24,12 +24,12 @@ describe('只读扫描结果展示', () => {
     expect(html).toContain('backup-spinner')
   })
 
-  it('跳过与失败注明来源，使用页内提示', () => {
+  it('跳过与失败注明来源，使用汇总弹窗', () => {
     const html = renderToStaticMarkup(<ScanReportView reports={[{ report: { ...report, skippedPaths: ['/outside'] }, error: { code: 'scanFailed', params: {} } }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
-    expect(html).toContain('codex-cli:')
+    expect(html).toContain('<strong>codex-cli</strong>:')
     expect(html).toContain('1 paths were skipped during scanning.')
     expect(html).toContain('The resource scan could not be completed.')
-    expect(html).not.toContain('role="dialog"')
+    expect(html).toContain('role="dialog"')
     expect(html).not.toContain('outside the user directory')
   })
 

@@ -7,6 +7,7 @@ import type { ProjectWriteServices } from '../../../application/project-write'
 import type { PresetResourceReference } from '../../../contracts/preset'
 import type { AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
+import { ActionDialog } from '../../components/action-dialog'
 import { PresetDialog } from './preset-dialog'
 
 const star = new URL('../../../../asset/blackstar.svg', import.meta.url).href
@@ -29,14 +30,15 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
   const [pending, setPending] = useState<PendingProject | null>(null)
   const [recovering, setRecovering] = useState(false)
   const [error, setError] = useState<AppError | null>(null)
+  const [pendingNoticeDismissed, setPendingNoticeDismissed] = useState(false)
   useEffect(() => {
     let active = true
-    setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false)
+    setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false)
     if (!path) return
     setChecking(true)
     void services.pendingProject(path).then((result) => {
       if (!active) return
-      if (result.ok) setPending(result.value)
+      if (result.ok) { setPending(result.value); setPendingNoticeDismissed(false) }
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
       .finally(() => { if (active) setChecking(false) })
@@ -56,7 +58,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
       else {
         setError(result.error)
         const interrupted = await services.pendingProject(path)
-        if (interrupted.ok) setPending(interrupted.value)
+        if (interrupted.ok) { setPending(interrupted.value); setPendingNoticeDismissed(false) }
       }
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setLoading(false) }
@@ -66,7 +68,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     if (result.ok) { setPending(null); onSaved(result.value.skippedSkills ?? []) }
     else setError(result.error)
     const interrupted = await services.pendingProject(path)
-    if (interrupted.ok) setPending(interrupted.value)
+    if (interrupted.ok) { setPending(interrupted.value); setPendingNoticeDismissed(false) }
   }
   const execute = async () => {
     if (loading || (!plan && !recovering)) return
@@ -97,9 +99,12 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     }
   })
   const replaceConflicts = () => setPlan((current) => current ? { ...current, skills: current.skills.map((skill) => ({ ...skill, replace: true })) } : current)
+  const errorMessage = error ? t(`projectWrite.errors.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
   return <div className="project-write-controls">
-    {error && <p className="preset-feedback is-error" role="alert">{t(`projectWrite.errors.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' })}</p>}
-    {pending && <p className="project-preview__notice" role="status">{t('projectWrite.interrupted')}</p>}
+    {error && createPortal(<ActionDialog title={t('projectWrite.errorTitle')} onClose={() => setError(null)}
+      footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{errorMessage}</p></ActionDialog>, document.body)}
+    {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t('projectWrite.interruptedTitle')} onClose={() => setPendingNoticeDismissed(true)}
+      footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t('projectWrite.interrupted')}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && !resources.length)} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
     {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : 'projectWrite.review')} busy={loading} onClose={() => { setPlan(null); setRecovering(false) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={skipConflicts}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={replaceConflicts}>{t('projectWrite.replace')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>

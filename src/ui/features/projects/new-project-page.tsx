@@ -36,7 +36,8 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
-  const [changeConfig, setChangeConfig] = useState(Boolean(initialProject))
+  // 初始项目仅提供候选目录；是否为修改配置必须由 project-lock 决定。 / An initial project only provides a candidate directory; the lock decides whether this is a change.
+  const [changeConfig, setChangeConfig] = useState(false)
   const [category, setCategory] = useState<string | null>('instruction')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
@@ -49,6 +50,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [projectBusy, setProjectBusy] = useState(false)
   const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
   const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
+  const [dismissedUnavailableCatalog, setDismissedUnavailableCatalog] = useState<string | null>(null)
   const folderOperation = useRef(false)
   const initialProjectPrepared = useRef(false)
   const interactionBusy = presetBusy || projectBusy || isChoosingProjectFolder || Boolean(pendingFolder)
@@ -58,8 +60,10 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [presetName, setPresetName] = useState('')
   const [presetDescription, setPresetDescription] = useState('')
   const [presetError, setPresetError] = useState<AppError | null>(null)
+  const [returnToSaveDialog, setReturnToSaveDialog] = useState(false)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
 
   useEffect(() => {
     if (!agentId) return
@@ -84,11 +88,23 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   }
   const tags = useMemo(() => [...new Set(resources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [resources, category])
   const visible = filterLibraryResources(resources, category ?? '', query, tag)
+  const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
+  const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
   const modified = isPresetModified(appliedPreset, agentId, selected)
   const references = presetReferences(selected)
   const canSavePreset = Boolean(agentId && references.ok && selected.length === selectedIds.size && state.status === 'ready')
   const canUpdatePreset = canSavePreset && modified && Boolean(appliedPreset)
   const presetErrorMessage = presetError ? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
+  const showPresetError = (error: AppError, restoreSaveDialog = false) => {
+    setPresetError(error)
+    setReturnToSaveDialog(restoreSaveDialog)
+    if (restoreSaveDialog) setSaveDialogOpen(false)
+  }
+  const closePresetError = () => {
+    setPresetError(null)
+    if (returnToSaveDialog) setSaveDialogOpen(true)
+    setReturnToSaveDialog(false)
+  }
   const commitPreset = (prepared: PreparedPreset) => {
     setAgentId(prepared.resource.preset!.agentId)
     setState({ status: 'ready', catalog: prepared.catalog })
@@ -101,36 +117,37 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const applyPreset = async (id: string) => {
     if (presetOperation.current) return
     presetOperation.current = true
-    setPresetBusy(true); setPresetError(null); dismissToast()
+    setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
       const result = await services.preparePreset(id)
       if (!mounted.current) return
-      if (!result.ok) { setPresetError(result.error); return }
+      if (!result.ok) { showPresetError(result.error); return }
       if (appliedPreset?.id === id && !isPresetModified(result.value.resource, agentId, selected) && !result.value.versionChanges.length) { commitPreset(result.value); return }
       if (selectedIds.size > 0 || result.value.versionChanges.length > 0) setPendingPreset(result.value)
       else commitPreset(result.value)
-    } catch { if (mounted.current) setPresetError({ code: 'operationFailed', params: { reason: 'readFailed' } }) }
+    } catch { if (mounted.current) showPresetError({ code: 'operationFailed', params: { reason: 'readFailed' } }) }
     finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
   }
   const saveCurrentPreset = async (update: boolean) => {
     if (!agentId || !canSavePreset || presetOperation.current || (update && !canUpdatePreset)) return
     presetOperation.current = true
-    setPresetBusy(true); setPresetError(null); dismissToast()
+    setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
       const result = await services.savePreset({ agentId, selectedIds: [...selectedIds], name: presetName, description: presetDescription, ...(update && appliedPreset ? { current: appliedPreset } : {}) })
       if (!mounted.current) return
-      if (!result.ok) { setPresetError(result.error); return }
+      if (!result.ok) { showPresetError(result.error, !update); return }
       setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
       setAppliedPreset(result.value); setSaveDialogOpen(false)
       showToast(t(update ? 'preset.updated' : 'preset.saved'), 'success')
-    } catch { if (mounted.current) setPresetError({ code: 'operationFailed', params: { reason: 'saveFailed' } }) }
+    } catch { if (mounted.current) showPresetError({ code: 'operationFailed', params: { reason: 'saveFailed' } }, !update) }
     finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
   }
   const cancelPreset = () => { setPendingPreset(null) }
   const chooseAgent = (id: AgentId) => {
     if (id === agentId || interactionBusy) return
-    setAppliedPreset(null); setPresetError(null); dismissToast()
+    setAppliedPreset(null); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     setAgentId(id)
+    setChangeConfig(false)
     setSelectedIds(new Set())
     setState({ status: 'loading' })
     setTag('')
@@ -146,7 +163,10 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       const result = await services.prepareFolder(selectedPath, agentId, state.catalog)
       if (!mounted.current) return
       if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
-      if (!result.value) setPath(selectedPath)
+      if (!result.value) {
+        setChangeConfig(false)
+        setPath(selectedPath)
+      }
       else if (selectedIds.size) setPendingFolder(result.value)
       else commitFolder(result.value, 'replace')
     } catch {
@@ -171,6 +191,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       if (!mounted.current) return
       if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
       if (result.value) commitFolder(result.value, 'replace')
+      else setChangeConfig(false)
     }).catch(() => { if (mounted.current) showToast(t('newProject.folderReadFailed'), 'warning') })
   }, [agentId, initialProject, services, showToast, state])
   const toggleResource = (id: string) => {
@@ -206,14 +227,14 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
       loading={state.status === 'loading'} emptyMessage={emptyMessage}
       status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
-        : state.status === 'error' ? <div className="resource-list__message" role="alert"><p>{t('newProject.loadFailed')}</p><Button variant="secondary" onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
+        : state.status === 'error' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
     />}
     <section className="project-preview" aria-labelledby="new-project-title">
       <header className="project-preview__header"><h1 id="new-project-title">{t(changeConfig ? 'newProject.changeConfig' : 'newProject.title')}</h1>
         <PresetControls current={appliedPreset} agentIcons={agentIcons} modified={modified} busy={interactionBusy || state.status !== 'ready'}
           canUpdate={canUpdatePreset} canSave={canSavePreset}
           onUpdate={() => void saveCurrentPreset(true)}
-          onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setSaveDialogOpen(true) }} />
+          onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
       <div className="project-preview__fields">
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
@@ -222,9 +243,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
           {availableProjectAgents.map((agent) => <option key={agent.id} value={agent.id}>{t(`initialization.agents.${agent.id}`)}</option>)}
         </Select></label>
       </div>
-      {presetError && !saveDialogOpen && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
-        {agentId && state.status === 'ready' && state.catalog.unavailableCount > 0 && <p className="project-preview__notice" role="status">{t('newProject.unavailableResources', { count: state.catalog.unavailableCount })}</p>}
         <ResourcePreviewSection title="MODEL" />
         <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
           {instructions.length > 0 && instructionFile && <div className="project-instruction-tree">
@@ -266,9 +285,12 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       <form id="save-preset-form" onSubmit={(event) => { event.preventDefault(); void saveCurrentPreset(false) }}>
         <label>{t('preset.name')}<Input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
         <label>{t('preset.description')}<Textarea maxLength={2000} disabled={interactionBusy} value={presetDescription} onChange={(event) => setPresetDescription(event.target.value)} /></label>
-        {presetError && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
       </form>
     </PresetDialog>}
+    {presetError && <ActionDialog title={t('preset.errorTitle')} onClose={closePresetError}
+      footer={<Button onClick={closePresetError}>{t('operationError.close')}</Button>}><p>{presetErrorMessage}</p></ActionDialog>}
+    {unavailableResourcesVisible && <ActionDialog title={t('newProject.unavailableResourcesTitle')} onClose={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}
+      footer={<Button onClick={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}>{t('operationError.close')}</Button>}><p>{t('newProject.unavailableResources', { count: state.status === 'ready' ? state.catalog.unavailableCount : 0 })}</p></ActionDialog>}
   </>
 }
 

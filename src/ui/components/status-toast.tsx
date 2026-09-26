@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './status-toast.css'
 
-export type StatusToastVariant = 'success' | 'normal' | 'warning'
+export type StatusToastVariant = 'success' | 'normal' | 'warning' | 'error'
 
 export interface StatusNotification {
   id: number
@@ -31,6 +31,7 @@ export function StatusToast({ notification, onDismiss }: { notification: StatusN
     <span className="status-toast__content" key={notification.id}>
       {notification.variant === 'success' && <span aria-hidden="true" className="status-toast__icon status-toast__icon--success" />}
       {notification.variant === 'warning' && <span aria-hidden="true" className="status-toast__icon status-toast__icon--warning" />}
+      {notification.variant === 'error' && <span aria-hidden="true" className="status-toast__icon status-toast__icon--error" />}
       <span>{notification.message}</span>
     </span>
   </div>, document.body)

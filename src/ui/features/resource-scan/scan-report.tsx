@@ -4,6 +4,8 @@ import type { ScanKindFailure, ScanReport, ScanResource, ScanResourceKind } from
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
 import { LocalFileActions } from '../../components/local-file-actions'
 import { Button } from '../../components/button'
+import { ActionDialog } from '../../components/action-dialog'
+import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { LoadingDots } from '../../components/loading-dots'
 import { formatFileSize } from '../../formatters/file-size'
@@ -50,6 +52,7 @@ export function ScanReportView({
   const [organizeMode, setOrganizeMode] = useState<OrganizeMode | null>(null)
   const [customSelectedKinds, setCustomSelectedKinds] = useState<Partial<Record<AgentId, ScanResourceKind[]>>>({})
   const [customSharedSkillsSelected, setCustomSharedSkillsSelected] = useState(false)
+  const [dismissedIssueKey, setDismissedIssueKey] = useState<string | null>(null)
 
   useEffect(() => {
     if (!selectedDetail) return
@@ -67,10 +70,22 @@ export function ScanReportView({
     setOrganizeMode(null)
     setCustomSelectedKinds({})
     setCustomSharedSkillsSelected(false)
+    setDismissedIssueKey(null)
   }, [scanning])
 
   const status: ScanStatus = checking ? 'checking' : scanning ? 'scanning' : reports.length ? 'done' : 'preparing'
   const activeOrganizeMode = scanning ? null : organizeMode
+  const scanIssues = !scanning ? [
+    ...reports.flatMap(({ report, error, failures = [] }) => [
+      ...(error ? [{ id: `${report.agentId}:scan`, source: t(`initialization.agents.${report.agentId}`), message: t(`errors.${error.code}`) }] : []),
+      ...failures.map((failure) => ({ id: `${report.agentId}:${failure.kind}:${failure.phase}`, source: `${t(`initialization.agents.${report.agentId}`)} / ${t(`scanReport.kinds.${failure.kind}`)}`, message: t(`errors.${failure.error.code}`) })),
+      ...(report.skippedPaths.length > 0 ? [{ id: `${report.agentId}:skipped:${report.skippedPaths.length}`, source: t(`initialization.agents.${report.agentId}`), message: t('scanReport.skipped', { count: report.skippedPaths.length }) }] : []),
+    ]),
+    ...(sharedSkillError ? [{ id: 'shared:scan', source: `${t('scanReport.sharedSkillSource')} / ${t('scanReport.kinds.skill')}`, message: t(`errors.${sharedSkillError.code}`) }] : []),
+    ...(sharedSkillReport?.skippedPaths.length ? [{ id: `shared:skipped:${sharedSkillReport.skippedPaths.length}`, source: t('scanReport.sharedSkillSource'), message: t('scanReport.skipped', { count: sharedSkillReport.skippedPaths.length }) }] : []),
+  ] : []
+  const scanIssueKey = scanIssues.map((issue) => `${issue.id}:${issue.message}`).join('|')
+  const scanIssuesVisible = Boolean(scanIssueKey && scanIssueKey !== dismissedIssueKey)
   const hasNeatSelection = reports.some((row) => organizeAgentIds.includes(row.report.agentId)
     && !row.error
     && row.report.resources.some((resource) => !row.skippedKinds?.includes(resource.kind) && !row.failures?.some((failure) => failure.kind === resource.kind)))
@@ -239,13 +254,8 @@ export function ScanReportView({
           </div>
         </footer>
       )}
-      {!scanning && reports.map(({ report, error, failures = [] }) => <div key={report.agentId}>
-        {error && <p className="scan-warning">{t(`initialization.agents.${report.agentId}`)}: {t(`errors.${error.code}`)}</p>}
-        {failures.map((failure) => <p className="scan-warning" key={`${failure.kind}:${failure.phase}`}>{t(`initialization.agents.${report.agentId}`)} {t(`scanReport.kinds.${failure.kind}`)}: {t(`errors.${failure.error.code}`)}</p>)}
-        {report.skippedPaths.length > 0 && <p className="scan-warning">{t(`initialization.agents.${report.agentId}`)}: {t('scanReport.skipped', { count: report.skippedPaths.length })}</p>}
-      </div>)}
-      {!scanning && sharedSkillError && <p className="scan-warning">{t('scanReport.sharedSkillSource')} {t('scanReport.kinds.skill')}: {t(`errors.${sharedSkillError.code}`)}</p>}
-      {!scanning && Boolean(sharedSkillReport?.skippedPaths.length) && <p className="scan-warning">{t('scanReport.sharedSkillSource')}: {t('scanReport.skipped', { count: sharedSkillReport!.skippedPaths.length })}</p>}
+      {scanIssuesVisible && <ActionDialog title={t('scanReport.issuesTitle')} onClose={() => setDismissedIssueKey(scanIssueKey)}
+        footer={<Button onClick={() => setDismissedIssueKey(scanIssueKey)}>{t('operationError.close')}</Button>}><p>{t('scanReport.issuesDescription')}</p><ul className="scan-issues-list">{scanIssues.map((issue) => <li key={issue.id}><strong>{issue.source}</strong>: {issue.message}</li>)}</ul></ActionDialog>}
       {selectedDetail && (
         <ScanDetailDialog
           kind={selectedDetail.kind}
@@ -325,11 +335,13 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceL
   sourceLabel: string
 }) {
   const { t } = useTranslation()
-  const [localFileActionError, setLocalFileActionError] = useState<AppError | null>(null)
+  const { notification, showToast, dismissToast } = useStatusToast()
 
   const runLocalFileAction = async (action: (path: string) => Promise<GatewayResult<void>>, path: string) => {
-    const result = await action(path)
-    setLocalFileActionError(result.ok ? null : result.error)
+    try {
+      const result = await action(path)
+      if (!result.ok) showToast(t(`errors.${result.error.code}`), 'error')
+    } catch { showToast(t('errors.operationFailed'), 'error') }
   }
 
   return (
@@ -340,6 +352,7 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceL
       }}
       role="presentation"
     >
+      <StatusToast notification={notification} onDismiss={dismissToast} />
       <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
         <button aria-label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} type="button">×</button>
         <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
@@ -349,7 +362,6 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceL
           <DetailHeader kind={kind} />
           {resources.map((resource) => <DetailRow key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
         </div>
-        {localFileActionError && <p className="local-file-action-error">{t(`errors.${localFileActionError.code}`)}</p>}
       </section>
     </div>
   )

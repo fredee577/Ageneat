@@ -65,7 +65,6 @@
 .project-path-picker:hover:not(:disabled) { border-color: var(--border-hover); }
 .project-field input:focus-visible, .project-field select:focus-visible, .project-path-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .project-preview__groups { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 0 10px; scrollbar-gutter: stable; }
-.project-preview__notice { color: var(--foreground-muted); font-size: 12px; line-height: 1.5; margin: 0 0 18px; }
 .project-preview-resource { align-items: center; border-bottom: 1px solid var(--border-subtle); display: flex; gap: 6px; min-height: 36px; min-width: 0; padding: 8px 0; }
 .project-preview-resource:last-child { border-bottom: 0; }
 .project-preview-resource__remove { align-items: center;font-weight: 400; background: var(--danger); border: 0; border-radius: 50%; color: transparent; cursor: pointer; display: inline-flex; flex: 0 0 13px; font-size: 0; height: 13px; justify-content: center; line-height: 1; min-width: 13px; padding: 0; }
@@ -95,8 +94,6 @@
 .project-preset .preset-icon-button:hover:not(:disabled) { background: var(--surface-hover); color: var(--foreground); }
 .project-preset button:disabled { cursor: not-allowed; opacity: .38; }
 .preset-modified { color: var(--accent-dark); flex: 0 0 auto; font-size: 10px; white-space: nowrap; }
-.preset-feedback { color: var(--accent-dark); font-size: 12px; line-height: 1.5; margin: 0 0 12px; overflow-wrap: anywhere; }
-.preset-feedback.is-error { color: var(--danger); }
 .preset-dialog { max-width: 460px; padding: 24px; }
 .preset-dialog .modal__title { font-size: 22px; font-weight: 400; }
 .preset-dialog p { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }

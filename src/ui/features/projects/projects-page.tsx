@@ -86,7 +86,7 @@ export function ProjectsPage({ cachedResult, onCache, onClearSessionCache, onSes
       <section className="projects-session-panel" aria-label={t('projects.sessions')}><h2>{t('projects.sessions')}</h2>
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
-      <section aria-label={t('projects.overview')}><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t('projects.edit')}</Button></header></section>
+      <section aria-label={t('projects.overview')}><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header></section>
     </div>
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </section>
