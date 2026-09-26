@@ -9,7 +9,7 @@ export const enUs = {
   },
   projects: {
     managed: 'Managed by Ageneat', unmanaged: 'Not managed by Ageneat',
-    title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview',
+    title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit',
     loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects',
     incomplete: 'Some project records could not be read.', failed: 'Could not load projects.',
   },

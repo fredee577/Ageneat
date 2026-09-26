@@ -4,6 +4,7 @@ import { NewProjectPage } from '../projects/new-project-page'
 import { ProjectsPage } from '../projects/projects-page'
 import type { ProjectDiscoveryServices } from '../../../contracts/project-discovery'
 import type { ProjectDiscoveryResult } from '../../../contracts/project-discovery'
+import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { ProjectSessionServices } from '../../../contracts/project-session'
 import type { ProjectSessionResult } from '../../../contracts/project-session'
 import { useState } from 'react'
@@ -16,6 +17,7 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
   const [activeItem, setActiveItem] = useState<NavigationItem>('home')
 
   const [isNewProjectOpen, setNewProjectOpen] = useState(false)
+  const [newProjectTarget, setNewProjectTarget] = useState<{ agentId: ProjectListItem['agentId']; path: string } | null>(null)
   const [projectCache, setProjectCache] = useState<ProjectDiscoveryResult | null>(null)
   const [projectSessionCache, setProjectSessionCache] = useState<ReadonlyMap<string, ProjectSessionResult>>(() => new Map())
   const [projectSessionCacheVersion, setProjectSessionCacheVersion] = useState(0)
@@ -29,8 +31,13 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
   }
 
   const pageLabelKey = activeItem === 'setting' ? 'navigation.settings' : `navigation.${activeItem}`
+  const closeNewProject = () => { setNewProjectOpen(false); setNewProjectTarget(null) }
+  const openNewProject = (target: { agentId: ProjectListItem['agentId']; path: string } | null = null) => {
+    setNewProjectTarget(target)
+    setNewProjectOpen(true)
+  }
   const changeNavigation = (item: NavigationItem) => {
-    setNewProjectOpen(false)
+    closeNewProject()
     setActiveItem(item)
   }
 
@@ -38,11 +45,11 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     <AppTopBar>
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
-    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={() => setNewProjectOpen(false)} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} onNewProject={() => setNewProjectOpen(true)} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
+    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onNewProject={() => openNewProject()} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
       <div className="daily-page-content">
         <h1>{t(`daily.${activeItem}.title`)}</h1>
         <p>{t(`daily.${activeItem}.description`)}</p>
-        {activeItem === 'home' && <Button className="new-project-entry" onClick={() => { setActiveItem('projects'); setNewProjectOpen(true) }}>{t('newProject.title')}</Button>}
+        {activeItem === 'home' && <Button className="new-project-entry" onClick={() => { setActiveItem('projects'); openNewProject() }}>{t('newProject.title')}</Button>}
       </div>
     </section>}
   </main>

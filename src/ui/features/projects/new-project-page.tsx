@@ -29,10 +29,10 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
+export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel }: { initialProject?: { agentId: AgentId; path: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
   const { t } = useTranslation()
-  const [agentId, setAgentId] = useState<AgentId | null>(null)
-  const [path, setPath] = useState('')
+  const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
+  const [path, setPath] = useState(initialProject?.path ?? '')
   const [category, setCategory] = useState<string | null>('instruction')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
@@ -46,6 +46,7 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
   const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
   const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
   const folderOperation = useRef(false)
+  const initialProjectPrepared = useRef(false)
   const interactionBusy = presetBusy || projectBusy || isChoosingProjectFolder || Boolean(pendingFolder)
   const presetOperation = useRef(false)
   const mounted = useRef(true)
@@ -157,6 +158,15 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
     setPendingFolder(null)
     if (folder.skippedCount) showToast(t('newProject.folderSkipped', { count: folder.skippedCount }), 'warning')
   }
+  useEffect(() => {
+    if (!initialProject || initialProjectPrepared.current || agentId !== initialProject.agentId || state.status !== 'ready') return
+    initialProjectPrepared.current = true
+    void services.prepareFolder(initialProject.path, initialProject.agentId, state.catalog).then((result) => {
+      if (!mounted.current) return
+      if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
+      if (result.value) commitFolder(result.value, 'replace')
+    }).catch(() => { if (mounted.current) showToast(t('newProject.folderReadFailed'), 'warning') })
+  }, [agentId, initialProject, services, showToast, state])
   const toggleResource = (id: string) => {
     if (interactionBusy) return
     dismissToast()
