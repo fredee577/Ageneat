@@ -37,6 +37,8 @@ pub struct NativePrepareInstructionOrganizeRequest {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreparedInstructionCandidate {
+    #[serde(default)]
+    pub is_symlink: bool,
     pub original_path: String,
     pub source_type: InstructionSourceType,
     pub checksum: String,

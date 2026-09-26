@@ -34,6 +34,13 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  isProjectManaged(path: string, agentId: import('../domain/agent').AgentId): Promise<boolean> { return invoke('is_project_managed', { path, agentId }) }
+  readSession(reference: import('../contracts/project-session').SessionReference): Promise<import('../contracts/project-session').SessionSnapshot> { return invoke('read_session', { reference }) }
+  deleteSession(request: Parameters<import('../contracts/project-session').SessionGateway['deleteSession']>[0]): Promise<void> { return invoke('delete_session', { request }) }
+  launchSession(request: Parameters<import('../contracts/project-session').SessionGateway['launchSession']>[0]): Promise<void> { return invoke('launch_session', { request }) }
+  readProjectHistory(request: import('../contracts/project-discovery').ProjectHistoryRequest): Promise<import('../contracts/project-discovery').ProjectHistorySnapshot> {
+    return invoke('read_project_history', { request })
+  }
   async prepareProject(request: import('../contracts/project-write').ProjectInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
     try { return { ok: true, value: await invoke('prepare_project', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -61,6 +68,11 @@ export class TauriNativeGateway implements NativeGateway {
 
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
     try { return { ok: true, value: await invoke('read_library') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async readProjectLock(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>> {
+    try { return { ok: true, value: await invoke('read_project_lock', { path, agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 

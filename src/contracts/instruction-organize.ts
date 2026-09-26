@@ -27,6 +27,8 @@ export interface NativePrepareInstructionOrganizeRequest {
 }
 
 export interface PreparedInstructionCandidate extends InstructionSourceIntent {
+  /** 链接节点不开放用户跳过，仍由原执行规则处理。 / Linked nodes retain existing execution rules and cannot be user-skipped. */
+  isSymlink?: boolean
   agentId?: AgentId
   checksum: string
   moduleFileName: string

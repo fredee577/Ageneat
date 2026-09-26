@@ -7,13 +7,13 @@ import type { InitializationStatus, NativeInitializationStatus } from '../contra
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { ResourcePolicies } from '../contracts/resource-policy'
-import type { OrganizeWorkflowOptions } from './organize-workflow'
+import type { OrganizeWorkflowOptions, ProtectedOrganizeResource } from './organize-workflow'
 import { createOrganizeBatchBackup } from './create-user-backup'
 import { prepareBatchInstructions, organizeBatchInstructions } from './organize-instructions'
 import { prepareBatchResources, organizeBatchResources } from './organize-resources'
 import { prepareSkillCandidates, organizeBatchSkills } from './organize-skills'
 import { createBatchSessionLoadSummaries, type SessionLoadSummary } from './session-load-summary'
-import { emptyResourcePolicies, filterOrganizeDisabledReport, filterOrganizeDisabledSharedSkillReport } from './resource-policy'
+import { emptyResourcePolicies, filterOrganizeDisabledReport, filterOrganizeDisabledSharedSkillReport, resolveResourcePolicy } from './resource-policy'
 
 export async function loadInitialization(gateway: NativeGateway): Promise<GatewayResult<NativeInitializationStatus>> {
   if (!gateway.getInitializationStatus || !gateway.recoverInterruptedInitialization) return { ok: false, error: { code: 'unsupported', params: {} } }
@@ -47,11 +47,25 @@ export function initializationOrganizeOptions(input: {
   const policies = input.resourcePolicies ?? emptyResourcePolicies
   const rawParticipants = input.participants ?? (input.report ? [{ report: input.report, selectedKinds: input.selectedKinds ?? [] }] : [])
   const participants = rawParticipants.map(({ report, selectedKinds }) => ({ report: filterOrganizeDisabledReport(report, policies), selectedKinds }))
+  // 策略保护项保留给计划页说明，但不进入任何整理候选。 / Preserve protected items for plan visibility without producing candidates.
+  const protectedResources: ProtectedOrganizeResource[] = rawParticipants.flatMap(({ report, selectedKinds }) => report.resources.flatMap((resource) => (
+    selectedKinds.includes(resource.kind) && !resolveResourcePolicy({ agentId: report.agentId, kind: resource.kind, resourceId: resource.id }, policies).organize
+      ? [{ agentId: report.agentId, resource }]
+      : []
+  )))
   const instructionParticipants = participants.filter((participant) => participant.selectedKinds.includes('instruction'))
   const resourceParticipants = participants.filter((participant) => participant.selectedKinds.some((kind) => ['mcp', 'plugin', 'apiKey'].includes(kind)))
-  const sharedSkillReport = input.sharedSkillReport
-    ? filterOrganizeDisabledSharedSkillReport(input.sharedSkillReport, policies)
+  const rawSharedSkillReport = input.sharedSkillReport
+  const sharedSkillReport = rawSharedSkillReport
+    ? filterOrganizeDisabledSharedSkillReport(rawSharedSkillReport, policies)
     : undefined
+  if (rawSharedSkillReport && sharedSkillsSelected) {
+    protectedResources.push(...rawSharedSkillReport.resources.flatMap((resource) => (
+      !resolveResourcePolicy({ agentId: rawSharedSkillReport.sourceId, kind: resource.kind, resourceId: resource.id }, policies).organize
+        ? [{ agentId: rawSharedSkillReport.sourceId, resource }]
+        : []
+    )))
+  }
   const sourceMode = sharedSkillsSelected ? 'move' : 'copy'
   const skillCandidates = [
     ...participants.flatMap(({ report, selectedKinds }) => selectedKinds.includes('skill')
@@ -63,9 +77,9 @@ export function initializationOrganizeOptions(input: {
   let skillExecution: import('../contracts/skill-organize').NativeOrganizeSkillsResult | undefined
   const deferredSettingsAgents = () => new Set(participants.flatMap(({ report }) => {
     const adapter = adapters.get(report.agentId)
-    const hasDeferredSkill = preparedSkillsForDeferredSettings?.candidates.some((candidate) => candidate.agentId === report.agentId) ?? false
-    const hasResourceWrite = (preparedResourcesForDeferredSettings?.mcps.some((candidate) => candidate.agentId === report.agentId) ?? false)
-      || (preparedResourcesForDeferredSettings?.plugins.some((candidate) => candidate.agentId === report.agentId && (candidate.userEnabled || candidate.libraryAction === 'register')) ?? false)
+    const hasDeferredSkill = preparedSkillsForDeferredSettings?.candidates.some((candidate) => candidate.agentId === report.agentId && candidate.removeSource) ?? false
+    const hasResourceWrite = (preparedResourcesForDeferredSettings?.mcps.some((candidate) => candidate.agentId === report.agentId && !candidate.userSkip) ?? false)
+      || (preparedResourcesForDeferredSettings?.plugins.some((candidate) => candidate.agentId === report.agentId && !candidate.userSkip && (candidate.userEnabled || candidate.libraryAction === 'register')) ?? false)
     return adapter?.mergeSkillSettingsIntoResourceWrite && hasDeferredSkill && hasResourceWrite ? [report.agentId] : []
   }))
   const execute = async <T>(backupId: string, operation: () => Promise<GatewayResult<T>>): Promise<GatewayResult<T>> => {
@@ -73,6 +87,7 @@ export function initializationOrganizeOptions(input: {
     return stage.ok ? operation() : stage
   }
   return {
+    protectedResources,
     onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')
       if (!stage.ok) return stage
@@ -89,8 +104,9 @@ export function initializationOrganizeOptions(input: {
       if (result.ok) preparedSkillsForDeferredSettings = result.value
       return result
     } : undefined,
-    onOrganizeSkills: skillCandidates.length ? async (backup, prepared, decisions) => {
+    onOrganizeSkills: skillCandidates.length ? async (backup, prepared, decisions, resources) => {
       preparedSkillsForDeferredSettings = prepared
+      if (resources) preparedResourcesForDeferredSettings = resources
       const result = await execute(backup.backupId, () => organizeBatchSkills(participants.map((item) => item.report), backup, prepared, decisions, adapters, gateway, deferredSettingsAgents()))
       if (result.ok) skillExecution = result.value
       return result
@@ -101,6 +117,16 @@ export function initializationOrganizeOptions(input: {
       return result
     } : undefined,
     onOrganizeResources: resourceParticipants.length ? async (backup, prepared, decisions) => {
+      // 仅衔接本轮已成功写入的配置，外部变更仍由快照校验阻断。 / Advance only settings committed by this run; snapshot checks still reject external changes.
+      if (skillExecution?.settingsWrites?.length) {
+        if (!gateway.readSourceSnapshots) return { ok: false, error: { code: 'unsupported', params: {} } }
+        const writes = skillExecution.settingsWrites
+        const latest = await gateway.readSourceSnapshots(writes.map((write) => ({ agentId: write.agentId, path: write.originalPath })))
+        if (!latest.ok) return latest
+        if (writes.some((write) => !latest.value.some((source) => source.agentId === write.agentId && source.path === write.originalPath && source.content === write.content))) return { ok: false, error: { code: 'preconditionFailed', params: { reason: 'sourceChanged' } } }
+        const refresh = (source: import('../contracts/source-snapshot').SourceSnapshot) => latest.value.find((item) => item.agentId === source.agentId && item.path === source.path) ?? source
+        prepared = { ...prepared, mcps: prepared.mcps.map((item) => ({ ...item, source: refresh(item.source) })), plugins: prepared.plugins.map((item) => ({ ...item, settings: refresh(item.settings) })), apiKeys: prepared.apiKeys.map((item) => ({ ...item, source: refresh(item.source) })) }
+      }
       const deferred = deferredSettingsAgents()
       const unsafeAgents = new Set((skillExecution?.issues ?? []).filter((issue) => issue.effect !== 'unchanged').map((issue) => issue.agentId))
       const completedSkills = preparedSkillsForDeferredSettings ? {
@@ -122,7 +148,7 @@ export function initializationOrganizeOptions(input: {
         ]
         ;(result.value.outcomes ??= []).push(...omitted.map((item) => ({ ...item, status: 'skipped' as const })))
         for (const candidate of completedSkills?.candidates ?? []) {
-          if (!deferred.has(candidate.agentId)) continue
+          if (!candidate.removeSource || !deferred.has(candidate.agentId)) continue
           const settingsCompleted = result.value.outcomes?.some((outcome) => outcome.agentId === candidate.agentId && outcome.status === 'done' && (outcome.kind === 'mcp' || outcome.kind === 'plugin'))
           if (!settingsCompleted) addIssue(result.value, { code: 'operationFailed', params: { effect: 'partial', reason: 'deferredSettingsFailed' } }, 'execute', 'writeSettings', organizeItem('skill', candidate.agentId, candidate.originalPath))
         }

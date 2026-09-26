@@ -68,9 +68,9 @@ export function createResourceWrites(prepared: NativePrepareResourceOrganizeResu
     }
     return config
   }
-  for (const candidate of prepared.mcps) delete object(edit(candidate.source).mcpServers)[candidate.name]
+  for (const candidate of prepared.mcps) if (!candidate.userSkip) delete object(edit(candidate.source).mcpServers)[candidate.name]
   for (const candidate of prepared.plugins) {
-    if (!candidate.userEnabled && candidate.libraryAction !== 'register') continue
+    if (candidate.userSkip || (!candidate.userEnabled && candidate.libraryAction !== 'register')) continue
     const config = edit(candidate.settings)
     if (config.enabledPlugins === undefined) config.enabledPlugins = {}
     object(config.enabledPlugins)[candidate.identifier] = false

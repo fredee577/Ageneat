@@ -64,5 +64,9 @@ describe('初始化恢复边界', () => {
 
     await options.onPrepareInstructions?.()
     expect(prepareInstructions).not.toHaveBeenCalled()
+    expect(options.protectedResources).toEqual([{
+      agentId: 'claudeCli',
+      resource: expect.objectContaining({ id: 'instruction:main', kind: 'instruction' }),
+    }])
   })
 })

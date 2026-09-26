@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import './status-toast.css'
 
-export interface StatusNotification { id: number; message: string }
+export type StatusToastVariant = 'success' | 'normal' | 'warning'
+
+export interface StatusNotification {
+  id: number
+  message: string
+  variant: StatusToastVariant
+}
 
 export function useStatusToast() {
   const sequence = useRef(0)
   const [notification, setNotification] = useState<StatusNotification | null>(null)
-  const showToast = useCallback((message: string) => setNotification(message ? { id: ++sequence.current, message } : null), [])
+  const showToast = useCallback((message: string, variant: StatusToastVariant = 'normal') => setNotification(message ? { id: ++sequence.current, message, variant } : null), [])
   const dismissToast = useCallback(() => setNotification(null), [])
   return { notification, showToast, dismissToast }
 }
@@ -20,7 +27,11 @@ export function StatusToast({ notification, onDismiss }: { notification: StatusN
   }, [notification, onDismiss])
 
   if (!notification) return null
-  return createPortal(<div className="status-toast" role="status" aria-live="polite" aria-atomic="true">
-    <span key={notification.id}>{notification.message}</span>
+  return createPortal(<div className={`status-toast status-toast--${notification.variant}`} role="status" aria-live="polite" aria-atomic="true">
+    <span className="status-toast__content" key={notification.id}>
+      {notification.variant === 'success' && <span aria-hidden="true" className="status-toast__icon status-toast__icon--success" />}
+      {notification.variant === 'warning' && <span aria-hidden="true" className="status-toast__icon status-toast__icon--warning" />}
+      <span>{notification.message}</span>
+    </span>
   </div>, document.body)
 }

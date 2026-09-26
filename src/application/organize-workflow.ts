@@ -1,4 +1,5 @@
 import { organizeItem } from '../contracts/organize-report'
+import { applyUserSkips, userSkipItems } from './organize-user-skip'
 import type { OrganizeIssue, OrganizeItemOutcome, OrganizeReport } from '../contracts/organize-report'
 import { addIssue, guardedCall } from './organize-outcome'
 import type { NativeBackupResult } from '../contracts/backup'
@@ -8,6 +9,8 @@ import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult, Skil
 import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult, ResourceConflictDecision } from '../contracts/resource-organize'
 import type { AppError } from '../contracts/app-error'
 import type { OrganizeExecutionSummaryInput } from './session-load-summary'
+import type { ScanResource } from '../contracts/scan-result'
+import type { AgentId } from '../domain/agent'
 
 type Setter<T> = (value: T | ((current: T) => T)) => void
 export type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
@@ -15,19 +18,27 @@ export const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plug
 export type OrganizeStageKey = (typeof organizeStageKeys)[number]
 type BackupStatus = OrganizeStageStatus
 
+/** 仅用于整理清单展示；受策略保护的资源绝不进入预检或执行。 / Display-only resources excluded by policy never enter preflight or execution. */
+export interface ProtectedOrganizeResource {
+  agentId: AgentId
+  resource: ScanResource
+}
+
 export interface OrganizeWorkflowOptions {
+  protectedResources?: readonly ProtectedOrganizeResource[]
   onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[], resources?: NativePrepareResourceOrganizeResult | null) => Promise<GatewayResult<NativeBackupResult>>
   onBackupCreated?: (backup: NativeBackupResult) => void
   onPrepareInstructions?: () => Promise<GatewayResult<NativePrepareInstructionOrganizeResult>>
   onOrganizeInstructions?: (backup: NativeBackupResult, prepared: NativePrepareInstructionOrganizeResult) => Promise<GatewayResult<NativeInstructionOrganizeResult>>
   onPrepareSkills?: () => Promise<GatewayResult<NativePrepareSkillOrganizeResult>>
-  onOrganizeSkills?: (backup: NativeBackupResult, prepared: NativePrepareSkillOrganizeResult, decisions: readonly SkillConflictDecision[]) => Promise<GatewayResult<NativeOrganizeSkillsResult>>
+  onOrganizeSkills?: (backup: NativeBackupResult, prepared: NativePrepareSkillOrganizeResult, decisions: readonly SkillConflictDecision[], resources?: NativePrepareResourceOrganizeResult | null) => Promise<GatewayResult<NativeOrganizeSkillsResult>>
   onPrepareResources?: () => Promise<GatewayResult<NativePrepareResourceOrganizeResult>>
   onOrganizeResources?: (backup: NativeBackupResult, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[]) => Promise<GatewayResult<NativeResourceOrganizeResult>>
   onOrganizationComplete?: (execution: OrganizeExecutionSummaryInput) => Promise<GatewayResult<void>>
 }
 
 export interface OrganizeWorkflowState {
+  userSkips: Readonly<Record<string, boolean>>
   status: BackupStatus
   error: AppError | null
   result: NativeBackupResult | null
@@ -53,6 +64,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   const { onCreateBackup, onBackupCreated, onPrepareInstructions, onOrganizeInstructions, onPrepareSkills, onOrganizeSkills, onPrepareResources, onOrganizeResources, onOrganizationComplete } = options
   let started = false
   let executing = false
+  let userSkips: Record<string, boolean> = {}
   const listeners = new Set<() => void>()
   let status: BackupStatus = 'pending'
   let error: AppError | null = null
@@ -80,7 +92,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   let issues: OrganizeIssue[] = []
   let outcomes: OrganizeItemOutcome[] = []
   let issuesVisible = false
-  const snapshot = (): OrganizeWorkflowState => ({ status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible })
+  const snapshot = (): OrganizeWorkflowState => ({ userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible })
   let current = snapshot()
   const publish = () => { current = snapshot(); listeners.forEach((listener) => listener()) }
   const setStatus: Setter<BackupStatus> = (value) => { status = typeof value === 'function' ? value(status) : value; publish() }
@@ -186,7 +198,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       })) }))
     }
     if (onOrganizeInstructions && preparedInstructionsForRun) await execute(['instruction'], () => onOrganizeInstructions(backup, preparedInstructionsForRun), setInstructionResult)
-    if (onOrganizeSkills && preparedSkillsForRun) await execute(['skill'], () => onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun)), setSkillResult)
+    if (onOrganizeSkills && preparedSkillsForRun) await execute(['skill'], () => onOrganizeSkills(backup, preparedSkillsForRun, Object.values(skillDecisionsForRun), preparedResourcesForRun), setSkillResult)
     if (onOrganizeResources && preparedResourcesForRun) {
       const keys: OrganizeStageKey[] = [
         ...(preparedResourcesForRun.plugins.length ? ['plugin' as const] : []),
@@ -201,7 +213,8 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   const completeRun = async () => {
     blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
     if (!blocked) {
-      const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({ instructionResult, preparedInstructions, preparedSkills, resourceResult, skillResult })) : null
+      const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
+      const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({ instructionResult, preparedInstructions, preparedSkills: selected.skills, resourceResult, skillResult })) : null
       if (completion && !completion.ok) failure(completion.error, 'completion', 'persistCompletion')
       else setCompleted(true)
     }
@@ -277,11 +290,18 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
     executing = true
     try {
-      await organizePreparedResources(result, preparedInstructions, preparedSkills, skillDecisions, preparedResources, resourceDecisions)
+      const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
+      await organizePreparedResources(result, selected.instructions, selected.skills, skillDecisions, selected.resources, resourceDecisions)
     } finally { executing = false }
   }
 
   return {
+    changeUserSkip: (itemId: string, checked: boolean) => {
+      if (executing || finished || completed || status !== 'done' || !preparationComplete) return
+      if (!userSkipItems(preparedInstructions, preparedSkills, preparedResources).has(itemId)) return
+      userSkips = { ...userSkips, [itemId]: checked }
+      publish()
+    },
     getSnapshot: () => current,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     start: async () => { try { await start() } catch { failure({ code: 'operationFailed', params: {} }, 'preflight', 'prepare'); setStatus('failed'); finish() } },

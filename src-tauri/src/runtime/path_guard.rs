@@ -7,6 +7,19 @@ use std::sync::OnceLock;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentBoundary {
+    #[serde(default)]
+    pub project_history_root: Option<String>,
+    // 目录深度与文件格式由 Adapter 声明，Rust 只执行边界校验。 / Adapters declare depth and filenames; Rust enforces the boundaries.
+    #[serde(default)]
+    pub project_history_depth: Option<usize>,
+    #[serde(default)]
+    pub session_file_pattern: Option<String>,
+    #[serde(default)]
+    pub project_history_index: Option<String>,
+    #[serde(default)]
+    pub resume_executable: Option<String>,
+    #[serde(default)]
+    pub resume_args: Vec<String>,
     // 未声明项目边界的 Adapter 不允许项目写入。 / Adapters without declared project boundaries cannot write project files.
     #[serde(default)]
     pub project_files: Vec<String>,

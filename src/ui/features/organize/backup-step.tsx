@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { applyUserSkips, userSkipItems } from '../../../application/organize-user-skip'
 import { useTranslation } from 'react-i18next'
 import type { AgentId } from '../../../domain/agent'
 import type { NativeBackupResult } from '../../../contracts/backup'
@@ -7,18 +8,19 @@ import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult, PreparedSkillCandidate, SkillConflictDecision } from '../../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult, ResourceConflictDecision } from '../../../contracts/resource-organize'
 import type { LocalFileReference } from '../../../contracts/local-file-action'
-import { createOrganizeWorkflow, organizeStageKeys, type OrganizeWorkflowOptions, type OrganizeStageKey, type OrganizeStageStatus } from '../../../application/organize-workflow'
+import { createOrganizeWorkflow, organizeStageKeys, type OrganizeWorkflowOptions, type OrganizeStageKey, type OrganizeStageStatus, type ProtectedOrganizeResource } from '../../../application/organize-workflow'
 import { Button } from '../../components/button'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { ConflictCheck, type ConflictCheckItem, type ConflictResolution } from '../../components/conflict-check'
 import { OrganizeIssuesModal } from './organize-issues-modal'
 import { FailureCount } from '../../components/failure-count'
+import { Checkbox } from '../../components/form-controls'
 import { organizeItem, type OrganizeItemOutcome } from '../../../contracts/organize-report'
 
-type ExecutionRowStatus = OrganizeStageStatus | 'skipped'
+type ExecutionRowStatus = OrganizeStageStatus | 'skipped' | 'protected'
 
-export type OrganizeHeaderStatus = 'checkingPlan' | 'creatingBackup' | 'resolvingConflicts' | 'organizing' | 'complete' | 'completeWithIssues'
+export type OrganizeHeaderStatus = 'prechecking' | 'checkingPlan' | 'creatingBackup' | 'resolvingConflicts' | 'organizing' | 'complete' | 'completeWithIssues'
 
 interface ExecutionRow {
   apiKey?: string | null
@@ -97,28 +99,30 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   onContinueToNewInstruction: () => void
 }) {
   const { t } = useTranslation()
-  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onContinueToNewInstruction } = props
+  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onContinueToNewInstruction, protectedResources = [] } = props
   const [workflow] = useState(() => createOrganizeWorkflow(props))
-  const { status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
+  const { userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
   const [expanded, setExpanded] = useState(true)
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
   useEffect(() => { void workflow.start() }, [workflow])
+  const eligibleUserSkips = userSkipItems(preparedInstructions, preparedSkills, preparedResources)
+  const selectedPlan = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
 
-  const instructionRows = buildInstructionExecutionRows(
+  const instructionRows = [...buildInstructionExecutionRows(
     preparedInstructions?.candidates ?? [],
     instructionResult,
     stageStatuses.instruction,
-  )
-  const skillRows = buildSkillExecutionRows(
-    preparedSkills?.candidates ?? [],
+  ), ...buildProtectedExecutionRows(protectedResources, 'instruction')]
+  const skillRows = [...buildSkillExecutionRows(
+    selectedPlan.skills?.candidates ?? [],
     skillDecisions,
     preparedSkills?.conflicts ?? [],
     skillResult,
     stageStatuses.skill,
-  )
-  const pluginRows = buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceResult, stageStatuses.plugin)
-  const mcpRows = buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp)
-  const apiKeyRows = buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey)
+  ), ...buildProtectedExecutionRows(protectedResources, 'skill')]
+  const pluginRows = [...buildPluginExecutionRows(preparedResources?.plugins ?? [], resourceResult, stageStatuses.plugin), ...buildProtectedExecutionRows(protectedResources, 'plugin')]
+  const mcpRows = [...buildMcpExecutionRows(preparedResources?.mcps ?? [], resourceDecisions, resourceResult, stageStatuses.mcp), ...buildProtectedExecutionRows(protectedResources, 'mcp')]
+  const apiKeyRows = [...buildApiKeyExecutionRows(preparedResources?.apiKeys ?? [], apiKeyValues, resourceResult, stageStatuses.apiKey), ...buildProtectedExecutionRows(protectedResources, 'apiKey')]
   const hiddenResourceOutcomeIds = hiddenNoOperationResourceOutcomeIds(preparedResources)
   const conflictItems = buildConflictCheckItems(preparedSkills, skillDecisions, preparedResources, resourceDecisions)
   const hasUnresolvedConflicts = conflictItems.some((item) => !item.resolution || (item.resolution === 'new' && !item.newName.trim()))
@@ -212,7 +216,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
           title={<>{t(`organizeStages.${stage}`)}<FailureCount count={failureCount} /></>}
         >
         {hasContent && <>
-        {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} />}
+        {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} userSkips={userSkips} eligibleUserSkips={eligibleUserSkips} userSkipDisabled={status !== 'done' || isOrganizeRunning || finished || completed} onUserSkipChange={workflow.changeUserSkip} />}
         {hasConflicts && <ConflictCheck
           items={conflictItems}
           onNewNameChange={workflow.changeNewName}
@@ -224,8 +228,8 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       })}
     </div>
     {issuesVisible && <OrganizeIssuesModal issues={issues} outcomes={outcomes} blocked={blocked} onClose={workflow.dismissError} />}
-    {canStartOrganize && <div className="organize-start-footer-slot">
-      <div className="organize-complete-footer organize-start-footer">
+    {canStartOrganize && <div className="organize-action-footer-slot">
+      <div className="organize-complete-footer organize-action-footer">
         <div className="organize-next-step">
           <Button className="organize-next-button" onClick={() => void workflow.startOrganize()}>
             {t('organizeStages.startOrganize')}
@@ -233,11 +237,13 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
         </div>
       </div>
     </div>}
-    {completed && <div className="organize-complete-footer">
-      <div className="organize-next-step">
-      <Button className="organize-next-button" onClick={onContinueToNewInstruction}>
-        <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('organizeStages.nextInstruction')}
-      </Button>
+    {completed && <div className="organize-action-footer-slot">
+      <div className="organize-complete-footer organize-action-footer">
+        <div className="organize-next-step">
+        <Button className="organize-next-button" onClick={onContinueToNewInstruction}>
+          <img alt="" className="organize-next-icon" src="/asset/shiningstar.svg" />{t('organizeStages.nextInstruction')}
+        </Button>
+        </div>
       </div>
     </div>}
   </div>
@@ -252,7 +258,7 @@ export function getOrganizeHeaderStatus(input: {
   preparationComplete: boolean
 }): OrganizeHeaderStatus {
   if (input.finished) return input.hasIssues ? 'completeWithIssues' : 'complete'
-  if (!input.preparationComplete) return 'checkingPlan'
+  if (!input.preparationComplete) return 'prechecking'
   if (input.backupStatus === 'running') return 'creatingBackup'
   if (input.hasUnresolvedConflicts) return 'resolvingConflicts'
   if (input.isOrganizeRunning) return 'organizing'
@@ -286,7 +292,18 @@ function hiddenNoOperationResourceOutcomeIds(prepared: NativePrepareResourceOrga
   ])
 }
 
-function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 'plugin' | 'mcp' | 'apiKey', rows: readonly ExecutionRow[] }) {
+function buildProtectedExecutionRows(resources: readonly ProtectedOrganizeResource[], kind: 'instruction' | 'skill' | 'plugin' | 'mcp' | 'apiKey'): ExecutionRow[] {
+  return resources.flatMap(({ agentId, resource }) => {
+    if (resource.kind !== kind) return []
+    const id = `protected:${agentId}:${resource.id}`
+    if (kind === 'instruction') return [{ id, cells: [fileName(resource.sourcePath), skillSourceName(agentId), '—', '—'], status: 'protected' }]
+    if (kind === 'skill') return [{ id, cells: [resource.name, 'user', '—', skillSourceName(agentId), '—'], status: 'protected' }]
+    if (kind === 'apiKey') return [{ id, cells: ['—', '—'], status: 'protected' }]
+    return [{ id, cells: [resource.name, skillSourceName(agentId), '—'], status: 'protected' }]
+  })
+}
+
+function ExecutionResultTable({ kind, rows, userSkips, eligibleUserSkips, userSkipDisabled, onUserSkipChange }: { kind: 'instruction' | 'skill' | 'plugin' | 'mcp' | 'apiKey', rows: readonly ExecutionRow[], userSkips: Readonly<Record<string, boolean>>, eligibleUserSkips: ReadonlySet<string>, userSkipDisabled: boolean, onUserSkipChange: (id: string, checked: boolean) => void }) {
   const { t } = useTranslation()
   const headers = kind === 'instruction'
     ? [t('organizeStages.execution.fileName'), t('organizeStages.execution.from'), t('organizeStages.execution.moduleTransform'), t('organizeStages.execution.action')]
@@ -299,12 +316,17 @@ function ExecutionResultTable({ kind, rows }: { kind: 'instruction' | 'skill' | 
     <div className="execution-result-row is-header">
       {headers.map((header) => <span key={header}>{header}</span>)}
       <span>{t('organizeStages.execution.status')}</span>
+      {kind !== 'apiKey' && <span className="execution-result-user-skip">{t('organizeStages.execution.userSkip')}</span>}
     </div>
     {rows.map((row) => <div className="execution-result-row" key={row.id}>
-      {row.cells.map((cell, index) => kind === 'apiKey' && index === 0
-        ? <ApiKeyValue key={`${row.id}-${index}`} maskedValue={cell} value={row.apiKey ?? null} />
-        : <span key={`${row.id}-${index}`} title={cell}>{cell}</span>)}
+      {row.cells.map((cell, index) => {
+        const displayCell = userSkips[row.id] && index === row.cells.length - 1 && kind !== 'skill' ? 'userSkip' : userSkips[row.id] && kind === 'instruction' && index === 2 ? '—' : cell
+        return kind === 'apiKey' && index === 0
+          ? <ApiKeyValue key={`${row.id}-${index}`} maskedValue={cell} value={row.apiKey ?? null} />
+          : <span key={`${row.id}-${index}`} title={displayCell}>{displayCell}</span>
+      })}
       <ExecutionRowStatus status={row.status} />
+      {kind !== 'apiKey' && <span className="execution-result-user-skip">{eligibleUserSkips.has(row.id) && <Checkbox aria-label={`${t('organizeStages.execution.userSkip')} ${row.cells[0]}`} title={t('organizeStages.execution.userSkipHint')} checked={userSkips[row.id] === true} disabled={userSkipDisabled} onChange={(event) => onUserSkipChange(row.id, event.target.checked)} />}</span>}
     </div>)}
   </div>
 }
@@ -314,6 +336,7 @@ function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {
   if (status === 'done') return <span className="execution-result-status is-done"><span aria-hidden="true">✓</span>{t('organizeStages.status.done')}</span>
   if (status === 'skipped') return <span className="execution-result-status is-skipped">{t('organizeStages.execution.skipped')}</span>
   if (status === 'failed') return <span className="execution-result-status is-failed">{t('organizeStages.status.failed')}</span>
+  if (status === 'protected') return <span className="execution-result-status is-protected">{t('organizeStages.status.protected')}</span>
   return <span className="execution-result-status">{t(`organizeStages.status.${status}`)}</span>
 }
 

@@ -1,6 +1,16 @@
 use crate::{errors::AppError, models::project::*};
 
 #[tauri::command]
+pub async fn read_project_lock(path: String, agent_id: String) -> Result<Option<ProjectLock>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::project::read_lock(&path, &agent_id)).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn is_project_managed(path: String, agent_id: String) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::project::is_managed(&path, &agent_id)).await.map_err(|_| AppError::scan_failed())?
+}
+
+#[tauri::command]
 pub async fn prepare_project(request: ProjectInput) -> Result<ProjectSnapshot, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;

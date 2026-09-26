@@ -33,5 +33,7 @@ pub(crate) mod library;
 pub(crate) mod preset;
 
 pub(crate) mod project;
+pub(crate) mod project_history;
+pub(crate) mod session;
 
 pub(crate) mod organize_error;

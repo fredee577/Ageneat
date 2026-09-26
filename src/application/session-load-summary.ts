@@ -47,8 +47,8 @@ export function createSessionLoadSummaries(
     .filter((resource) => resource.kind === 'plugin' && resource.scope === 'user' && resource.enabled === true)
     .map((resource) => resource.name))
   const pluginDisabledCount = execution.resourceResult?.plugins
-    .filter((plugin) => enabledUserPluginNames.has(plugin.name)).length ?? 0
-  const mcpDisabledCount = execution.resourceResult?.mcps.length ?? 0
+    .filter((plugin) => plugin.userState === 'disabled' && enabledUserPluginNames.has(plugin.name)).length ?? 0
+  const mcpDisabledCount = execution.resourceResult?.mcps.filter((mcp) => mcp.userState === 'disabled').length ?? 0
 
   const summaries: SessionLoadSummary[] = [{
     agentId: report.agentId,
@@ -93,8 +93,8 @@ export function createBatchSessionLoadSummaries(
       agentId: report.agentId,
       instructionBaselineTokens: instructions.filter((resource) => allRemoved || resource.type === 'main').reduce((total, resource) => total + resource.fullLoadTokens, 0),
       instructionDeltaTokens: null,
-      mcpDisabledCount: execution.resourceResult?.mcps.filter((resource) => resource.agentId === report.agentId).length ?? 0,
-      pluginDisabledCount: execution.resourceResult?.plugins.filter((resource) => resource.agentId === report.agentId).length ?? 0,
+      mcpDisabledCount: execution.resourceResult?.mcps.filter((resource) => resource.agentId === report.agentId && resource.userState === 'disabled').length ?? 0,
+      pluginDisabledCount: execution.resourceResult?.plugins.filter((resource) => resource.agentId === report.agentId && resource.userState === 'disabled').length ?? 0,
       skillRemovedCount: removedSkills.get(report.agentId) ?? 0,
     }
   })

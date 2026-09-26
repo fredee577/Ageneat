@@ -3,18 +3,28 @@ import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
 import type { AppError } from '../../../contracts/app-error'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiKeyValue } from '../../components/api-key-value'
+import { AgentPicker } from '../../components/agent-picker'
+import { AgentPickerMini } from '../../components/agent-picker-mini'
 import { AppNavigation } from '../../components/app-navigation'
 import { AppTopBar } from '../../components/app-top-bar'
-import { Button } from '../../components/button'
+import { Button, IconTextButton } from '../../components/button'
+import { IconButton } from '../../components/icon-button'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { ConflictCheck, type ConflictCheckItem } from '../../components/conflict-check'
+import { Checkbox, FormField, Input, Select, Textarea } from '../../components/form-controls'
+import { HoverInfo } from '../../components/hover-info'
 import { LoadingDots } from '../../components/loading-dots'
+import { ListContainer } from '../../components/list-container'
 import { LocalFileActions } from '../../components/local-file-actions'
 import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
+import { SessionCard } from '../../components/session-card'
+import { ProjectManagementIndicator } from '../../components/project-management-indicator'
+import { ActionDialog } from '../../components/action-dialog'
+import { PresetControls } from '../projects/preset-controls'
 
 const previewConflictItems: readonly ConflictCheckItem[] = [{
   candidate: { name: 'demo-skill', path: '/Users/demo/.agents/skills/demo-skill', source: '/.agents' },
@@ -27,21 +37,39 @@ const previewConflictItems: readonly ConflictCheckItem[] = [{
 }]
 
 const previewError: AppError = { code: 'scanFailed', params: { path: '/Users/demo/.config/ageneat.json' } }
+const galleryAgentIcons = {
+  claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
+  codexCli: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
+  piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
+}
 
 interface ComponentGalleryProps {
   onClose: () => void
 }
 
-/** 调试页只渲染静态 Props，禁止接入扫描、整理和本地文件能力。 / This debug page renders static props only and never connects to scan, organize, or local-file capabilities. */
+/** 组件库仅使用演示数据和本地交互，不接入真实业务能力。 / Gallery uses fixture data and local interactions, never real business operations. */
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [galleryListActive, setGalleryListActive] = useState<string | null>('skill')
+  const [galleryAgent, setGalleryAgent] = useState('all')
+  const [galleryMiniAgent, setGalleryMiniAgent] = useState('claudeCli')
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [sessionBusy, setSessionBusy] = useState(false)
+  const [resourceCategory, setResourceCategory] = useState<string | null>('skill')
+  const [resourceQuery, setResourceQuery] = useState('')
+  const [resourceTag, setResourceTag] = useState('')
+  const [resourceSelection, setResourceSelection] = useState(new Set(['review']))
 
   return <main className="component-gallery">
     <StatusToast notification={notification} onDismiss={dismissToast} />
+    {dialogOpen && <ActionDialog title="确认操作示例" onClose={() => setDialogOpen(false)} footer={<>
+      <Button variant="secondary" onClick={() => setDialogOpen(false)}>取消</Button>
+      <Button onClick={() => { setDialogOpen(false); showToast('演示操作已确认') }}>确认</Button>
+    </>}><p>仅演示焦点管理、Escape 关闭和确认操作，不修改真实数据。</p></ActionDialog>}
     <header className="component-gallery__header">
       <div>
-        <p className="component-gallery__eyebrow">development / static preview</p>
+        <p className="component-gallery__eyebrow">development / component reference</p>
         <h1 className="component-gallery__title">Component gallery</h1>
       </div>
       <Button className="component-gallery__close" onClick={onClose} variant="secondary">{t('debug.closeComponentGallery')}</Button>
@@ -58,8 +86,22 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <Button disabled>Disabled</Button>
           </div>
         </ComponentRow>
+        <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用指令</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
+        <ComponentRow name="IconButton"><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
+        <ComponentRow name="HoverInfo" previewClassName="component-gallery__preview--overflow-visible">
+          <div className="component-gallery__hover-info-examples">
+            <HoverInfo content="黑色提示，向上弹出" direction="top"><Button variant="secondary">黑色 · 上</Button></HoverInfo>
+            <HoverInfo content="白色提示，向右弹出" direction="right" variant="white"><Button variant="secondary">白色 · 右</Button></HoverInfo>
+            <HoverInfo content="黑色提示，向下弹出" direction="bottom"><Button variant="secondary">黑色 · 下</Button></HoverInfo>
+            <HoverInfo content="白色提示，向左弹出" direction="left" variant="white"><Button variant="secondary">白色 · 左</Button></HoverInfo>
+          </div>
+        </ComponentRow>
         <ComponentRow name="Modal"><Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
-        <ComponentRow name="StatusToast"><Button onClick={() => showToast(t('preset.saved'))} variant="secondary">显示状态提示</Button></ComponentRow>
+        <ComponentRow name="ActionDialog"><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
+        <ComponentRow name="StatusToast"><div className="component-gallery__button-variants"><Button onClick={() => showToast(t('debug.statusToast.successMessage'), 'success')} variant="secondary">{t('debug.statusToast.showSuccess')}</Button><Button onClick={() => showToast(t('debug.statusToast.normalMessage'))} variant="secondary">{t('debug.statusToast.showNormal')}</Button><Button onClick={() => showToast(t('debug.statusToast.warningMessage'), 'warning')} variant="secondary">{t('debug.statusToast.showWarning')}</Button></div></ComponentRow>
+        <ComponentRow name="FormField / Input / Select / Textarea / Checkbox"><div className="component-gallery__form-showcase"><FormField label={t('form.workspaceName')}><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label={t('form.defaultAgent')}><Select defaultValue="claude"><option value="claude">{t('form.claudeCode')}</option><option value="codex">{t('form.codexCli')}</option><option value="pi">{t('form.piAgent')}</option></Select></FormField><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div><FormField label={t('form.description')}><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
+        <ComponentRow name="AgentPicker" previewClassName="component-gallery__preview--overflow-visible"><div style={{ width: 220 }}><AgentPicker label={t('projects.filter')} onChange={setGalleryAgent} options={[{ id: 'all', label: t('projects.all') }, ...(['claudeCli', 'codexCli', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={galleryAgent} /></div></ComponentRow>
+        <ComponentRow name="AgentPicker-mini" previewClassName="component-gallery__preview--overflow-visible"><AgentPickerMini label={t('projects.filter')} onChange={setGalleryMiniAgent} options={(['claudeCli', 'codexCli', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))} value={galleryMiniAgent} /></ComponentRow>
         <ComponentRow name="LoadingDots"><LoadingDots /></ComponentRow>
       </GallerySection>
 
@@ -69,17 +111,30 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="业务共享 UI">
+        <ComponentRow name="ProjectManagementIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
+          activeId={null} label="Project management indicator" onSelect={() => undefined}
+          items={[{ id: 'unmanaged', label: <span className="projects-project-label"><span>Ageneat</span><ProjectManagementIndicator managed={false} /></span> }, { id: 'managed', label: <span className="projects-project-label"><span>redbook</span><ProjectManagementIndicator managed /></span> }]}
+        /></div></ComponentRow>
+        <ComponentRow name="SessionCard"><div style={{ width: '100%', maxWidth: 560 }}>
+          <Button variant="secondary" onClick={() => setSessionBusy((value) => !value)}>{sessionBusy ? '显示可用状态' : '显示禁用状态'}</Button>
+          <SessionCard busy={sessionBusy} now={Date.parse('2026-08-05T02:00:00Z')} session={{ title: '解释插件缓存目录结构', projectPath: '/demo/ageneat', createdAt: '2026-08-05T00:00:00Z', updatedAt: '2026-08-05T01:00:00Z', preview: '加载个人中心页面，检查当前用户状态与控制台输出。', userMessageCount: 12, resumeCommand: 'claude --resume 12345678-1234-1234-1234-123456789012' }} onResume={() => showToast('恢复会话演示：不启动终端')} onDelete={() => setDialogOpen(true)} onCopy={() => showToast('复制命令演示')} />
+        </div></ComponentRow>
+        <ComponentRow name="PresetControls"><PresetControls current={null} agentIcons={galleryAgentIcons} modified={false} busy={false} canUpdate={false} canSave onUpdate={() => showToast('更新预设演示')} onSave={() => showToast('新建预设演示')} /></ComponentRow>
+        <ComponentRow name="ListContainer"><div style={{ height: 150, maxWidth: 560, width: '100%' }}><ListContainer
+          activeId={galleryListActive} label={t('resourceList.categories')} onSelect={setGalleryListActive}
+          items={[{ id: 'instruction', label: t('newProject.categories.instruction') }, { id: 'skill', label: t('newProject.categories.skill'), trailing: <span>× 6</span> }, { id: 'plugin', label: t('newProject.categories.plugin'), disabled: true }]}
+        /></div></ComponentRow>
         <ComponentRow name="ResourceList"><div style={{ height: 320, width: '100%', maxWidth: 560 }}><ResourceList
           title="Choose Resource" subtitle="Ageneat Library"
           categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
-          activeCategory="skill" onCategoryChange={() => undefined}
-          items={[{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]}
-          selectedIds={new Set(['review'])} onToggleItem={() => undefined}
-          tags={['engineering']} activeTag="" onTagChange={() => undefined}
-          query="" onQueryChange={() => undefined} emptyMessage="No resources"
+          activeCategory={resourceCategory} onCategoryChange={setResourceCategory}
+          items={(resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery))}
+          selectedIds={resourceSelection} onToggleItem={(id) => setResourceSelection((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
+          tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
+          query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"
         /></div></ComponentRow>
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
-        <ComponentRow name="ApiKeyValue"><ApiKeyValue maskedValue="sk••••••••••••••••••••••••1234" value={null} /></ComponentRow>
+        <ComponentRow name="ApiKeyValue"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /></ComponentRow>
         <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
       </GallerySection>
@@ -100,9 +155,9 @@ function GallerySection({ children, title }: { children: ReactNode, title: strin
   </section>
 }
 
-function ComponentRow({ children, name }: { children: ReactNode, name: string }) {
+function ComponentRow({ children, name, previewClassName = '' }: { children: ReactNode, name: string, previewClassName?: string }) {
   return <section className="component-gallery__row">
     <h3 className="component-gallery__name">{name}</h3>
-    <div className="component-gallery__preview">{children}</div>
+    <div className={`component-gallery__preview ${previewClassName}`}>{children}</div>
   </section>
 }

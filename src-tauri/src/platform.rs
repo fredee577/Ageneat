@@ -1,4 +1,5 @@
 use std::env;
+pub(crate) mod terminal;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 

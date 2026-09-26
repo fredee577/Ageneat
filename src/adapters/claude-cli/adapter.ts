@@ -1,4 +1,6 @@
 import { createProjectPlan, projectInstructionPath } from './project-plan'
+import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
+import { parseSession, sessionResumeCommand } from './project-session'
 import { planInstructionSources } from './instruction-plan'
 import { resourceSourceReferences, resolveResourceSources, createResourceWrites } from './resource-plan'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
@@ -20,6 +22,10 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   apiKey: ['.claude/settings.json'],
 }
 export class ClaudeCliAdapter implements AgentAdapter {
+  parseSession = parseSession
+  sessionResumeCommand = sessionResumeCommand
+  readonly projectHistoryRequest = projectHistoryRequest
+  interpretProjectHistory = interpretProjectHistory
   readonly projectInstructionPath = projectInstructionPath
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences

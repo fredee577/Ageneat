@@ -9,6 +9,10 @@ import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, N
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 
 export interface AgentAdapter {
+  parseSession?(reference: import('../../contracts/project-session').SessionReference, snapshot: import('../../contracts/project-session').SessionSnapshot): import('../../contracts/project-session').SessionSummary
+  sessionResumeCommand?(session: import('../../contracts/project-session').SessionSummary): import('../../contracts/project-session').TerminalCommand
+  readonly projectHistoryRequest?: import('../../contracts/project-discovery').ProjectHistoryRequest
+  interpretProjectHistory?(snapshot: import('../../contracts/project-discovery').ProjectHistorySnapshot): { projects: import('../../contracts/project-discovery').DiscoveredProject[]; incomplete: boolean }
   readonly projectInstructionPath?: string
   createProjectPlan?(snapshot: import('../../contracts/project-write').ProjectSnapshot): import('../../contracts/project-write').ProjectPlan
   supportsLibraryResource?(resource: import('../../contracts/library').LibraryResource): boolean

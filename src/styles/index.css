@@ -5,6 +5,14 @@
 @import './agents.css';
 @import './settings.css';
 
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter/inter-variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --background: #ffffff;
   --foreground: #202020;
@@ -13,7 +21,7 @@
   --foreground-placeholder: #a1a1a1;
   --surface-subtle: #f3f3f1;
   --surface-muted: #e5e6e3;
-  --surface-hover: #eeefed;
+  --surface-hover: #f6f6f6;
   --border: #c9cbc7;
   --border-soft: #e3e4e1;
   /* 内部子数据行分割线。 / Divider for nested data rows. */
@@ -36,6 +44,12 @@
 }
 
 * { box-sizing: border-box; }
+* { scrollbar-color: rgb(80 80 80 / 34%) transparent; scrollbar-width: thin; }
+*::-webkit-scrollbar { height: 6px; width: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: rgb(80 80 80 / 30%); background-clip: padding-box; border: 1px solid transparent; border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover, *::-webkit-scrollbar-thumb:active { background-color: rgb(80 80 80 / 52%); }
+*::-webkit-scrollbar-corner { background: transparent; }
 
 html, body, #root { height: 100%; overflow: hidden; }
 

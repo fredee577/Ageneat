@@ -12,6 +12,7 @@ export function ApiKeyValue({ maskedValue, value }: { maskedValue?: string; valu
       {value && <button
         aria-label={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
         className="api-key-toggle"
+        aria-pressed={revealed}
         onClick={() => setRevealed((current) => !current)}
         title={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
         type="button"

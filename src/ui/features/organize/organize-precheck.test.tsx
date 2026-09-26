@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import type { ComponentProps } from 'react'
 import '../../i18n'
 import * as workflows from '../../../application/organize-workflow'
 import { BackupStep } from './backup-step'
+import { organizeItem } from '../../../contracts/organize-report'
 
 // 服务端渲染读取真实工作流快照，避免挂载时触发副作用。 / Read real workflow snapshots during server rendering without mount effects.
 vi.mock('react', async (importOriginal) => ({
@@ -12,10 +14,11 @@ vi.mock('react', async (importOriginal) => ({
 
 afterEach(() => vi.restoreAllMocks())
 
-function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>) {
+function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>, protectedResources: ComponentProps<typeof BackupStep>['protectedResources'] = []) {
   vi.spyOn(workflows, 'createOrganizeWorkflow').mockReturnValue(workflow)
   return renderToStaticMarkup(<BackupStep
     agentIds={['claudeCli']} apiKeyValues={{}} onHeaderStatusChange={() => undefined}
+    protectedResources={protectedResources}
     onCreateBackup={async () => { throw new Error('unexpected backup') }}
     onRevealBackup={async () => ({ ok: true, value: undefined })}
     onRevealConflictPath={async () => ({ ok: true, value: undefined })}
@@ -24,6 +27,23 @@ function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>) {
 }
 
 describe('预检与备份展示', () => {
+  it('普通 Instruction 可勾选，软链接不可勾选，执行后锁定', async () => {
+    const candidate = { agentId: 'codexCli' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }
+    const workflow = workflows.createOrganizeWorkflow({
+      onPrepareInstructions: async () => ({ ok: true, value: { candidates: [candidate, { ...candidate, originalPath: '.codex/AGENTS.override.md', isSymlink: true }] } }),
+      onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
+    })
+    await workflow.start()
+    let html = render(workflow)
+    expect(html.match(/type="checkbox"/g)).toHaveLength(1)
+    expect(html).toContain('SKIP AGENTS.md')
+    workflow.changeUserSkip(organizeItem('instruction', candidate.agentId, candidate.originalPath).itemId, true)
+    html = render(workflow)
+    expect(html).toContain('checked=""')
+    expect(html).toContain('>userSkip</span>')
+    await workflow.startOrganize()
+    expect(render(workflow)).toMatch(/type="checkbox"[^>]*disabled=""/)
+  })
   it('预检转圈时备份等待且没有明细', () => {
     const workflow = workflows.createOrganizeWorkflow({ onCreateBackup: vi.fn() })
     const html = render(workflow)
@@ -46,6 +66,7 @@ describe('预检与备份展示', () => {
     expect(html).not.toContain('Skipped')
     expect(html).not.toContain('start organize')
     expect(html).toContain('new instruction')
+    expect(html).toContain('organize-action-footer')
   })
 
   it('阻断预检显示失败和错误数字，不显示备份转圈', async () => {
@@ -58,5 +79,20 @@ describe('预检与备份展示', () => {
     expect(html).toContain('organize-stage-failed')
     expect(html).toContain('failure-count')
     expect(html).not.toContain('backup-spinner')
+  })
+
+  it('策略保护的资源仅展示为 Protected，不进入工作流候选', () => {
+    const workflow = workflows.createOrganizeWorkflow({ onCreateBackup: vi.fn() })
+    const html = render(workflow, [{
+      agentId: 'codexCli',
+      resource: {
+        kind: 'mcp', id: 'mcp:computer-use', name: 'computer-use', description: null,
+        sourcePath: '/Users/test/.codex/config.toml', resolvedPath: '/Users/test/.codex/config.toml', transport: 'stdio',
+      },
+    }])
+
+    expect(html).toContain('computer-use')
+    expect(html).toContain('Protected')
+    expect(html).toContain('>—</span>')
   })
 })

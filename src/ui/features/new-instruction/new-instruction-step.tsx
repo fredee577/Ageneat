@@ -10,6 +10,7 @@ import type { NativeApplyNewInstructionResult, NativePrepareNewInstructionResult
 import type { AppError } from '../../../contracts/app-error'
 import type { NativeGateway } from '../../../application/ports/native-gateway'
 import { Button } from '../../components/button'
+import { Checkbox } from '../../components/form-controls'
 import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
@@ -124,7 +125,7 @@ export function NewInstructionStep({
       <p>{t('newInstruction.description')}</p>
     </header>
     <div className="new-instruction-layout">
-      <section className={`new-instruction-preview${editorMode === 'customEditing' ? ' is-editing' : ''}`}>
+      <section className={`new-instruction-preview${editorMode === 'customEditing' ? ' highlight-pulse' : ''}`}>
         {editorMode === 'customEditing'
           ? <textarea aria-label={t('newInstruction.customEditor')} onChange={(event) => setCustomContent(event.target.value)} ref={editorRef} value={customContent} />
           : editorMode === 'customAwaitingReset'
@@ -189,16 +190,12 @@ const tRequiredLabel = 'required'
 
 function OptionControl({ allowEmpty = false, checked, label, name, onChange, selectionMode }: { allowEmpty?: boolean, checked: boolean, label: string, name: string, onChange: () => void, selectionMode: 'single' | 'multiple' }) {
   return <label className={`new-instruction-option is-${selectionMode}${checked ? ' is-active' : ''}`}>
-    <input
-      checked={checked}
-      name={name}
-      onChange={onChange}
-      onClick={allowEmpty && checked && selectionMode === 'single' ? (event) => {
-        event.preventDefault()
-        onChange()
-      } : undefined}
-      type={selectionMode === 'single' ? 'radio' : 'checkbox'}
-    />
+    {selectionMode === 'single'
+      ? <input checked={checked} name={name} onChange={onChange} onClick={allowEmpty && checked ? (event) => {
+          event.preventDefault()
+          onChange()
+        } : undefined} type="radio" />
+      : <Checkbox checked={checked} name={name} onChange={onChange} />}
     <span>{label}</span>
   </label>
 }
@@ -229,7 +226,7 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
             ? t('newInstruction.confirm.empty')
             : formatSizeAndTokens(target.currentBytes, target.currentEstimatedTokens)
         return <label className="new-instruction-confirm-row" key={target.originalPath}>
-          <span><input checked={selected} onChange={() => setSelectedPaths(selected ? selectedPaths.filter((path) => path !== target.originalPath) : [...selectedPaths, target.originalPath])} type="checkbox" />{target.fileName}</span>
+          <span><Checkbox checked={selected} onChange={() => setSelectedPaths(selected ? selectedPaths.filter((path) => path !== target.originalPath) : [...selectedPaths, target.originalPath])} />{target.fileName}</span>
           <span>{target.agentId === 'claudeCli' ? 'claude-cli' : target.agentId}</span>
           <span>{target.state === 'present' ? t('newInstruction.confirm.replace') : t('newInstruction.confirm.new')}</span>
           <span>{current}</span>

@@ -1,4 +1,6 @@
 import { ProjectWriteControls } from './project-write-controls'
+import { ActionDialog } from '../../components/action-dialog'
+import { combineProjectResources, type PreparedProjectFolder } from '../../../application/project-folder'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { PresetControls } from './preset-controls'
 import { PresetDialog } from './preset-dialog'
@@ -10,6 +12,7 @@ import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServic
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
 import { agentDefinitions, type AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
+import { Input, Select, Textarea } from '../../components/form-controls'
 import { LoadingDots } from '../../components/loading-dots'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
@@ -36,12 +39,14 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
   const [reload, setReload] = useState(0)
-  const [chosenPresetId, setChosenPresetId] = useState('')
   const [appliedPreset, setAppliedPreset] = useState<LibraryResource | null>(null)
   const [pendingPreset, setPendingPreset] = useState<PreparedPreset | null>(null)
   const [presetBusy, setPresetBusy] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
-  const interactionBusy = presetBusy || projectBusy
+  const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
+  const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
+  const folderOperation = useRef(false)
+  const interactionBusy = presetBusy || projectBusy || isChoosingProjectFolder || Boolean(pendingFolder)
   const presetOperation = useRef(false)
   const mounted = useRef(true)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
@@ -50,7 +55,6 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
   const [presetError, setPresetError] = useState<AppError | null>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
 
   useEffect(() => {
     if (!agentId) return
@@ -74,21 +78,19 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
   }
   const tags = useMemo(() => [...new Set(resources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [resources, category])
   const visible = filterLibraryResources(resources, category ?? '', query, tag)
-  const presets = resources.filter((resource) => resource.kind === 'preset')
   const modified = isPresetModified(appliedPreset, agentId, selected)
   const references = presetReferences(selected)
   const canSavePreset = Boolean(agentId && references.ok && selected.length === selectedIds.size && state.status === 'ready')
-  const canUpdatePreset = canSavePreset && modified && chosenPresetId === appliedPreset?.id
+  const canUpdatePreset = canSavePreset && modified && Boolean(appliedPreset)
   const presetErrorMessage = presetError ? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
   const commitPreset = (prepared: PreparedPreset) => {
     setAgentId(prepared.resource.preset!.agentId)
     setState({ status: 'ready', catalog: prepared.catalog })
     setSelectedIds(new Set(prepared.selection.map((resource) => resource.id)))
     setAppliedPreset(prepared.resource)
-    setChosenPresetId(prepared.resource.id)
     setPendingPreset(null)
     setPresetError(null)
-    showToast(t('preset.applied'))
+    showToast(t('preset.applied'), 'success')
   }
   const applyPreset = async (id: string) => {
     if (presetOperation.current) return
@@ -113,15 +115,15 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
       if (!mounted.current) return
       if (!result.ok) { setPresetError(result.error); return }
       setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
-      setAppliedPreset(result.value); setChosenPresetId(result.value.id); setSaveDialogOpen(false)
-      showToast(t(update ? 'preset.updated' : 'preset.saved'))
+      setAppliedPreset(result.value); setSaveDialogOpen(false)
+      showToast(t(update ? 'preset.updated' : 'preset.saved'), 'success')
     } catch { if (mounted.current) setPresetError({ code: 'operationFailed', params: { reason: 'saveFailed' } }) }
     finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
   }
-  const cancelPreset = () => { setPendingPreset(null); setChosenPresetId(appliedPreset?.id ?? '') }
+  const cancelPreset = () => { setPendingPreset(null) }
   const chooseAgent = (id: AgentId) => {
     if (id === agentId || interactionBusy) return
-    setChosenPresetId(''); setAppliedPreset(null); setPresetError(null); dismissToast()
+    setAppliedPreset(null); setPresetError(null); dismissToast()
     setAgentId(id)
     setSelectedIds(new Set())
     setState({ status: 'loading' })
@@ -129,14 +131,31 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
     setQuery('')
   }
   const chooseProjectFolder = async () => {
-    if (isChoosingProjectFolder) return
+    if (folderOperation.current || interactionBusy || !agentId || state.status !== 'ready') return
+    folderOperation.current = true
     setChoosingProjectFolder(true)
     try {
       const selectedPath = await onChooseProjectFolder(path || undefined)
-      if (selectedPath) setPath(selectedPath)
+      if (!selectedPath || !mounted.current) return
+      const result = await services.prepareFolder(selectedPath, agentId, state.catalog)
+      if (!mounted.current) return
+      if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
+      if (!result.value) setPath(selectedPath)
+      else if (selectedIds.size) setPendingFolder(result.value)
+      else commitFolder(result.value, 'replace')
+    } catch {
+      if (mounted.current) showToast(t('newProject.folderReadFailed'), 'warning')
     } finally {
-      setChoosingProjectFolder(false)
+      folderOperation.current = false
+      if (mounted.current) setChoosingProjectFolder(false)
     }
+  }
+  const commitFolder = (folder: PreparedProjectFolder, mode: 'merge' | 'replace') => {
+    setPath(folder.path)
+    setSelectedIds(new Set(combineProjectResources(selected, folder.selection, mode).map((resource) => resource.id)))
+    if (mode === 'replace') setAppliedPreset(null)
+    setPendingFolder(null)
+    if (folder.skippedCount) showToast(t('newProject.folderSkipped', { count: folder.skippedCount }), 'warning')
   }
   const toggleResource = (id: string) => {
     if (interactionBusy) return
@@ -155,7 +174,7 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
 
   return <><StatusToast notification={notification} onDismiss={dismissToast} /><div className="new-project-layout">
     {!agentId && <div aria-hidden="true" className="project-agent-step__backdrop" />}
-    {!agentId ? <section className="project-agent-step is-highlighted" aria-labelledby="choose-project-agent">
+    {!agentId ? <section className="project-agent-step is-highlighted highlight-pulse highlight-pulse--double" aria-labelledby="choose-project-agent">
       <div className="project-agent-step__content"><p>{t('newProject.stepOne')}</p><h2 id="choose-project-agent">{t('newProject.chooseAgent')}</h2>
         <div className="project-agent-options">{availableProjectAgents.map((agent) => <button type="button" className="project-agent-option" key={agent.id}
           onClick={() => chooseAgent(agent.id)}>
@@ -175,18 +194,17 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
     />}
     <section className="project-preview" aria-labelledby="new-project-title">
       <header className="project-preview__header"><h1 id="new-project-title">{t('newProject.title')}</h1>
-        <PresetControls presets={presets} selectedId={chosenPresetId} agentIcons={agentIcons} modified={modified && chosenPresetId === appliedPreset?.id} busy={interactionBusy || state.status !== 'ready'}
-          canApply={Boolean(chosenPresetId)} canUpdate={canUpdatePreset} canSave={canSavePreset}
-          onSelect={(id) => { setChosenPresetId(id); setPresetError(null); dismissToast() }}
-          onApply={() => void applyPreset(chosenPresetId)} onUpdate={() => void saveCurrentPreset(true)}
+        <PresetControls current={appliedPreset} agentIcons={agentIcons} modified={modified} busy={interactionBusy || state.status !== 'ready'}
+          canUpdate={canUpdatePreset} canSave={canSavePreset}
+          onUpdate={() => void saveCurrentPreset(true)}
           onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setSaveDialogOpen(true) }} />
       </header>
       <div className="project-preview__fields">
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
-        <label className="project-field"><span>{t('newProject.agent')}</span><select disabled={interactionBusy} aria-label={t('newProject.agent')} value={agentId ?? ''} onChange={(event) => chooseAgent(event.target.value as AgentId)}>
+        <label className="project-field"><span>{t('newProject.agent')}</span><Select disabled={interactionBusy} aria-label={t('newProject.agent')} value={agentId ?? ''} onChange={(event) => chooseAgent(event.target.value as AgentId)}>
           <option disabled value="" />
           {availableProjectAgents.map((agent) => <option key={agent.id} value={agent.id}>{t(`initialization.agents.${agent.id}`)}</option>)}
-        </select></label>
+        </Select></label>
       </div>
       {presetError && !saveDialogOpen && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
@@ -210,11 +228,15 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row"><p className="project-token-estimate" title={t('newProject.tokenHint')}>{t('newProject.additionalToken')} <span>{projectTokenEstimate(selected).toLocaleString()}</span></p>
-          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder} services={services} onBusyChange={setProjectBusy} onSaved={() => showToast(t('projectWrite.saved'))} /></div>
+          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={() => showToast(t('projectWrite.saved'), 'success')} /></div>
         </div>
       </footer>
     </section>
   </div>
+    {pendingFolder && <ActionDialog title={t('newProject.folderConfigTitle')} onClose={() => setPendingFolder(null)}
+      footer={<><Button variant="secondary" onClick={() => setPendingFolder(null)}>{t('preset.cancel')}</Button><Button variant="secondary" onClick={() => commitFolder(pendingFolder, 'merge')}>{t('newProject.merge')}</Button><Button onClick={() => commitFolder(pendingFolder, 'replace')}>{t('newProject.replace')}</Button></>}>
+      <p>{t('newProject.folderConfigQuestion')}</p>
+    </ActionDialog>}
     {pendingPreset && <PresetDialog title={t('preset.apply')} onClose={cancelPreset}
       footer={<><Button variant="secondary" onClick={cancelPreset}>{t('preset.cancel')}</Button><Button onClick={() => commitPreset(pendingPreset)}>{t('preset.apply')}</Button></>}>
       <p>{t('preset.confirmApply', { name: pendingPreset.resource.name })}</p>
@@ -223,8 +245,8 @@ export function NewProjectPage({ onChooseProjectFolder, services, onCancel }: { 
     {saveDialogOpen && <PresetDialog title={t('preset.saveNew')} busy={presetBusy} onClose={() => setSaveDialogOpen(false)}
       footer={<><Button variant="secondary" disabled={interactionBusy} onClick={() => setSaveDialogOpen(false)}>{t('preset.cancel')}</Button><Button type="submit" form="save-preset-form" disabled={presetBusy || !presetName.trim()}>{t(presetBusy ? 'preset.saving' : 'preset.save')}</Button></>}>
       <form id="save-preset-form" onSubmit={(event) => { event.preventDefault(); void saveCurrentPreset(false) }}>
-        <label>{t('preset.name')}<input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
-        <label>{t('preset.description')}<textarea maxLength={2000} disabled={interactionBusy} value={presetDescription} onChange={(event) => setPresetDescription(event.target.value)} /></label>
+        <label>{t('preset.name')}<Input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
+        <label>{t('preset.description')}<Textarea maxLength={2000} disabled={interactionBusy} value={presetDescription} onChange={(event) => setPresetDescription(event.target.value)} /></label>
         {presetError && <p className="preset-feedback is-error" role="alert">{presetErrorMessage}</p>}
       </form>
     </PresetDialog>}

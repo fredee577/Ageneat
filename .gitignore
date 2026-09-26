@@ -4,3 +4,20 @@ node_modules/
 dist/
 src-tauri/gen/
 src-tauri/target/
+
+# 本机凭据与 Ageneat 用户数据 / Local credentials and Ageneat user data
+.env
+.env.*
+!.env.example
+.ageneat/
+
+# 签名、证书与密钥文件 / Signing certificates and key files
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.mobileprovision
+
+# 本地设计源文件 / Local design source files
+UI.ai

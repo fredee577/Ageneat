@@ -300,6 +300,7 @@ pub(crate) fn validate_instruction_sources(
 
 pub(crate) fn instruction_candidate(module: &PreparedInstruction) -> PreparedInstructionCandidate {
     PreparedInstructionCandidate {
+        is_symlink: false,
         checksum: module.source_checksum.clone(),
         module_file_name: module.module_file_name.clone(),
         original_path: module.original_path.clone(),
@@ -335,6 +336,7 @@ fn prepare_instruction_link_candidate(
     source: &InstructionOrganizeSource,
 ) -> Result<PreparedInstructionCandidate, AppError> {
     Ok(PreparedInstructionCandidate {
+        is_symlink: true,
         checksum: node_checksum(&user_home.join(&source.original_path))?,
         module_file_name: source.module_file_name.clone(),
         original_path: source.original_path.clone(),

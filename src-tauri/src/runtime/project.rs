@@ -149,6 +149,30 @@ fn lock_path(agent: &str) -> Result<String, AppError> {
         boundary(agent)?.directory
     ))
 }
+
+pub(crate) fn is_managed(path: &str, agent_id: &str) -> Result<bool, AppError> {
+    Ok(read_lock(path, agent_id)?.is_some())
+}
+
+pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock>, AppError> {
+    let root = Path::new(path);
+    if !root.is_absolute() { return Err(AppError::invalid_request()); }
+    if !root.exists() { return Ok(None); }
+    for ancestor in root.ancestors() {
+        if fs::symlink_metadata(ancestor).map_err(|_| AppError::scan_failed())?.file_type().is_symlink() {
+            return Err(AppError::path_out_of_bounds());
+        }
+    }
+    // 只读当前 Agent 的固定 lock 文件，不扫描项目内容。 / Read only the current Agent's fixed lock file, never scan project content.
+    let file = read_file(root, &lock_path(agent_id)?)?;
+    if file.bytes.is_none() { return Ok(None); }
+    let lock: ProjectLock = json(&file)?;
+    if lock.agent_id != agent_id { return Ok(None); }
+    if lock.schema_version != "1.0" || uuid::Uuid::parse_str(&lock.project_id).is_err() {
+        return Err(AppError::invalid_request());
+    }
+    Ok(Some(lock))
+}
 fn identity(home: &Path, root: &Path, create: bool) -> Result<Option<ProjectInfo>, AppError> {
     let path = root.to_string_lossy().into_owned();
     let directory = guard(home, ".ageneat/projects")?;

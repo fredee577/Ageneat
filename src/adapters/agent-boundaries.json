@@ -7,6 +7,12 @@
       ".claude.json"
     ],
     "scanRoot": ".claude",
+    "projectHistoryRoot": ".claude/projects",
+    "resumeExecutable": "claude",
+    "resumeArgs": [
+      "--resume",
+      "{sessionId}"
+    ],
     "skillRoot": ".claude/skills",
     "instructionFiles": [
       ".claude/CLAUDE.md"
@@ -42,9 +48,17 @@
       ".codex/AGENTS.md",
       ".codex/AGENTS.override.md",
       ".codex/skills",
-      ".codex/plugins/cache"
+      ".codex/plugins/cache",
+      ".codex/sessions",
+      ".codex/session_index.jsonl"
     ],
     "scanRoot": ".codex",
+    "projectHistoryRoot": ".codex/sessions",
+    "projectHistoryDepth": 3,
+    "sessionFilePattern": "^rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-(?P<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?\\.jsonl$",
+    "projectHistoryIndex": ".codex/session_index.jsonl",
+    "resumeExecutable": "codex",
+    "resumeArgs": ["resume", "{sessionId}"],
     "skillRoot": ".codex/skills",
     "instructionFiles": [
       ".codex/AGENTS.md",

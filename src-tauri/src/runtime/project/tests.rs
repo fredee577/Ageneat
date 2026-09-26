@@ -1,6 +1,25 @@
 use super::*;
 use crate::models::preset::PresetResourceReference;
 
+#[test]
+fn management_status_requires_valid_agent_lock() {
+    let f = Fixture::new();
+    let path = f.root.to_string_lossy();
+    assert!(!is_managed(&path, "claudeCli").unwrap());
+    apply(&f.home, &f.plan()).unwrap();
+    assert!(is_managed(&path, "claudeCli").unwrap());
+    let lock = f.root.join(".ageneat/claude-cli/project-lock.json");
+    fs::write(&lock, "{}").unwrap();
+    assert!(is_managed(&path, "claudeCli").is_err());
+    #[cfg(unix)]
+    {
+        fs::remove_file(&lock).unwrap();
+        std::os::unix::fs::symlink(f.root.join(".claude/CLAUDE.md"), &lock).unwrap();
+        assert!(is_managed(&path, "claudeCli").is_err());
+    }
+    assert!(!is_managed(&f.root.join("missing").to_string_lossy(), "claudeCli").unwrap());
+}
+
 struct Fixture {
     home: PathBuf,
     root: PathBuf,
@@ -343,4 +362,23 @@ fn rejects_git_indirection_and_inconsistent_recovery_lock() {
     .unwrap();
     assert!(resume(&f.home, &f.input().path).is_err());
     assert!(!f.root.join(".claude").exists());
+}
+#[test]
+fn reads_project_lock_without_writing_and_ignores_other_agent() {
+    let f = Fixture::new();
+    let path = f.root.to_str().unwrap();
+    assert!(read_lock(path, "claudeCli").unwrap().is_none());
+    assert!(!f.root.join(".ageneat").exists());
+    apply(&f.home, &f.plan()).unwrap();
+    let lock_file = f.root.join(lock_path("claudeCli").unwrap());
+    let original = fs::read(&lock_file).unwrap();
+    let mut lock = read_lock(path, "claudeCli").unwrap().unwrap();
+    assert_eq!(fs::read(&lock_file).unwrap(), original);
+    lock.agent_id = "codexCli".into();
+    fs::write(&lock_file, encode(&lock).unwrap()).unwrap();
+    assert!(read_lock(path, "claudeCli").unwrap().is_none());
+    lock.agent_id = "claudeCli".into();
+    lock.schema_version = "unknown".into();
+    fs::write(&lock_file, encode(&lock).unwrap()).unwrap();
+    assert!(read_lock(path, "claudeCli").is_err());
 }

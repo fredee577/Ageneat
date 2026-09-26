@@ -131,7 +131,7 @@ export async function organizeBatchResources(
         const adapter = adapterRegistry.get(report.agentId)
         if (!adapter) throw { code: 'unsupported', params: {} }
         const own = { mcps: selected.mcps.filter((item) => item.agentId === report.agentId), plugins: selected.plugins.filter((item) => item.agentId === report.agentId), apiKeys: selected.apiKeys.filter((item) => item.agentId === report.agentId), conflicts: selected.conflicts }
-        const writesSettings = own.mcps.length > 0 || own.plugins.some((candidate) => candidate.userEnabled || candidate.libraryAction === 'register')
+        const writesSettings = own.mcps.some((candidate) => !candidate.userSkip) || own.plugins.some((candidate) => !candidate.userSkip && (candidate.userEnabled || candidate.libraryAction === 'register'))
         return adapter.createResourceOrganizeRequest(report, selectedKinds, backup.backupId, own, decisions, writesSettings && deferredSettingsAgents.has(report.agentId) ? deferredSkills : undefined)
       })
       request = { ...selected, backupId: backup.backupId, prepared: selected, decisions: decisions.filter((decision) => selected.conflicts.some((conflict) => conflict.candidateKey === decision.candidateKey)), nativeWrites: requests.flatMap((request) => request.nativeWrites) }

@@ -12,6 +12,9 @@ pub enum ResourceConflictResolution {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeMcpOrganizeCandidate {
+    // 用户仅跳过来源修改，默认仍执行原动作。 / User skips only source changes; default behavior is preserved.
+    #[serde(default)]
+    pub user_skip: bool,
     pub source: Option<SourceSnapshot>,
     pub definition: serde_json::Value,
     pub definition_transport: String,
@@ -23,6 +26,8 @@ pub struct NativeMcpOrganizeCandidate {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePluginOrganizeCandidate {
+    #[serde(default)]
+    pub user_skip: bool,
     pub source: Option<SourceSnapshot>,
     pub settings: Option<SourceSnapshot>,
     pub manifest: Option<serde_json::Value>,

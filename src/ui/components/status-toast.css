@@ -1,0 +1,10 @@
+.status-toast { align-items: center; display: flex; inset: 0; justify-content: center; padding: 10px; pointer-events: none; position: fixed; z-index: 100; }
+.status-toast__content { align-items: center; animation: status-toast-disappear 1s linear forwards; background: rgb(0 0 0 / 72%); border: 1px solid transparent; border-radius: 999px; color: #fff; display: inline-flex; font-size: 12px; font-weight: 300; gap: 7px; line-height: 20px; max-width: min(560px, 100%); overflow-wrap: anywhere; padding: 8px 18px; text-align: center; }
+.status-toast__icon { background: currentcolor; flex: 0 0 16px; height: 16px; mask: center / contain no-repeat; width: 16px; -webkit-mask: center / contain no-repeat; }
+.status-toast__icon--success { mask-image: url('/asset/circle-check.svg'); -webkit-mask-image: url('/asset/circle-check.svg'); }
+.status-toast__icon--warning { mask-image: url('/asset/circle-alert.svg'); -webkit-mask-image: url('/asset/circle-alert.svg'); }
+.status-toast--success .status-toast__content { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-dark); }
+.status-toast--warning .status-toast__content { background: #fff7df; border-color: #e5bd52; color: #76550b; }
+
+@keyframes status-toast-disappear { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .status-toast__content { animation: none; } }

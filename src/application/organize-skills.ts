@@ -128,6 +128,7 @@ export async function organizeBatchSkills(
     if (failed) continue
     const result = await guardedCall(() => nativeGateway.organizeSkills!({ backupId: backup.backupId, candidates, decisions: decisions.filter((decision) => candidates.some((candidate) => candidate.originalPath === decision.originalPath)), nativeWrites: writes }))
     if (result.ok) {
+      ;(value.settingsWrites ??= []).push(...writes)
       value.skills.push(...result.value.skills); mergeReport(value, result.value)
       value.outcomes!.push(...items.map((item) => ({ ...item, status: 'done' as const })))
     } else failExecutionGroup(value, items, result.error)

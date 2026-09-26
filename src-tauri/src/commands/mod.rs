@@ -5,3 +5,4 @@ pub mod scan;
 pub mod preset;
 
 pub mod project;
+pub mod session;

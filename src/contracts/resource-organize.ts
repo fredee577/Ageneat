@@ -15,12 +15,15 @@ export interface ResourcePreparationIntent {
 }
 
 export interface NativeMcpOrganizeCandidate extends McpSource {
+  /** 仅保留用户配置，入库规则不变。 / Preserve user settings without changing ingestion rules. */
+  userSkip?: boolean
   source: SourceSnapshot
   definition: Record<string, unknown>
   definitionTransport: string
 }
 
 export interface NativePluginOrganizeCandidate extends PluginSource {
+  userSkip?: boolean
   source: SourceSnapshot
   settings: SourceSnapshot
   manifest: Record<string, unknown> | null
@@ -95,19 +98,19 @@ export interface NativeResourceOrganizeRequest extends NativePrepareResourceOrga
 }
 
 export interface OrganizedMcp {
-  action: 'remove' | 'userScopeDisable'
+  action: 'remove' | 'userScopeDisable' | 'userSkip'
   agentId: AgentId
   name: string
   resourceId: string
-  userState: 'disabled'
+  userState: 'disabled' | 'unchanged'
 }
 
 export interface OrganizedPlugin {
-  action: 'update' | 'userScopeDisable' | 'updateAndDisable'
+  action: 'update' | 'userScopeDisable' | 'updateAndDisable' | 'userSkip'
   agentId: AgentId
   name: string
   resourceId: string
-  userState: 'disabled'
+  userState: 'disabled' | 'unchanged'
 }
 
 export interface OrganizedApiKey {

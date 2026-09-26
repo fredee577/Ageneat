@@ -1,0 +1,46 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+
+export type HoverInfoVariant = 'black' | 'white'
+export type HoverInfoDirection = 'top' | 'right' | 'bottom' | 'left'
+
+export interface HoverInfoProps {
+  children: ReactNode
+  content: ReactNode
+  direction?: HoverInfoDirection
+  variant?: HoverInfoVariant
+}
+
+export function HoverInfo({ children, content, direction = 'top', variant = 'black' }: HoverInfoProps) {
+  const triggerRef = useRef<HTMLSpanElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [position, setPosition] = useState<CSSProperties | null>(null)
+  const updatePosition = useCallback(() => {
+    const bounds = triggerRef.current?.getBoundingClientRect()
+    if (!bounds) return
+    if (direction === 'top') setPosition({ left: bounds.left + bounds.width / 2, top: bounds.top - 7 })
+    if (direction === 'right') setPosition({ left: bounds.right + 7, top: bounds.top + bounds.height / 2 })
+    if (direction === 'bottom') setPosition({ left: bounds.left + bounds.width / 2, top: bounds.bottom + 7 })
+    if (direction === 'left') setPosition({ left: bounds.left - 7, top: bounds.top + bounds.height / 2 })
+  }, [direction])
+  const show = () => { updatePosition(); setVisible(true) }
+
+  useEffect(() => {
+    if (!visible) return
+    const reposition = () => updatePosition()
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)
+    return () => {
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
+    }
+  }, [updatePosition, visible])
+
+  return <span className={`hover-info hover-info--${variant}`} ref={triggerRef} onBlur={() => setVisible(false)} onFocus={show} onMouseEnter={show} onMouseLeave={() => setVisible(false)}>
+    {children}
+    {visible && position && typeof document !== 'undefined' && createPortal(
+      <span className={`hover-info__content hover-info__content--${variant}`} data-direction={direction} role="tooltip" style={position}>{content}</span>,
+      document.body,
+    )}
+  </span>
+}

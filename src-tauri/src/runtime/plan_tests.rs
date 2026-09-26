@@ -124,6 +124,109 @@ fn changed_native_source_stops_before_library_writes() {
 }
 
 #[test]
+fn user_skip_mcp_imports_without_changing_source_or_backup() {
+    let mut fixture = fixture();
+    let original = fs::read(fixture.home.join(".claude.json")).unwrap();
+    let backup_path = fixture.home.join(".ageneat/backups").join(&fixture.plan.backup_id);
+    let manifest = fs::read(backup_path.join("manifest.json")).unwrap();
+    fixture.plan.mcps[0].user_skip = true;
+    fixture.plan.prepared.mcps[0].candidate.user_skip = true;
+    fixture.plan.native_writes.clear();
+    let result = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap();
+    assert_eq!(result.mcps[0].action, "userSkip");
+    assert_eq!(result.mcps[0].user_state, "unchanged");
+    assert_eq!(fs::read(fixture.home.join(".claude.json")).unwrap(), original);
+    assert_eq!(fs::read(backup_path.join("manifest.json")).unwrap(), manifest);
+    let registry = fs::read_to_string(fixture.home.join(".ageneat/library/registry.json")).unwrap();
+    assert!(registry.contains(&result.mcps[0].resource_id));
+}
+
+#[test]
+fn user_skip_does_not_allow_unplanned_settings_write() {
+    let mut fixture = fixture();
+    fixture.plan.mcps[0].user_skip = true;
+    fixture.plan.prepared.mcps[0].candidate.user_skip = true;
+    assert!(organize_resources_at_home(&fixture.home, &fixture.plan).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn copying_a_skill_keeps_its_same_batch_link_unchanged() {
+    let fixture = fixture();
+    let original = ".agents/skills/demo";
+    fs::create_dir_all(fixture.home.join(original)).unwrap();
+    fs::write(fixture.home.join(original).join("SKILL.md"), "---\nname: demo\ndescription: demo\n---\nbody\n").unwrap();
+    fs::create_dir_all(fixture.home.join(".claude/skills")).unwrap();
+    let link = fixture.home.join(".claude/skills/demo");
+    let target = "../../.agents/skills/demo";
+    std::os::unix::fs::symlink(target, &link).unwrap();
+    let request = serde_json::from_value(serde_json::json!({"candidates": [
+        {"agentId": "agentsSharedSkills", "originalPath": original, "expectedEntryType": "directory", "sourceMode": "copy", "removeSource": false},
+        {"agentId": "claudeCli", "originalPath": ".claude/skills/demo", "expectedEntryType": "symlink", "sourceMode": "copy", "removeSource": false}
+    ]})).unwrap();
+    let prepared = super::skill::prepare_skills_at_home(&fixture.home, &request).unwrap();
+    let result = super::skill::organize_skills_at_home(&fixture.home, &crate::models::skill_organize::NativeOrganizeSkillsRequest {
+        backup_id: fixture.plan.backup_id.clone(), candidates: prepared.candidates, decisions: vec![], native_writes: vec![],
+    }).unwrap();
+    assert!(!result.skills.is_empty());
+    assert!(fixture.home.join(original).join("SKILL.md").exists());
+    assert!(fixture.home.join(".ageneat/library/skills/demo/SKILL.md").exists());
+    assert_eq!(fs::read_link(link).unwrap(), PathBuf::from(target));
+}
+
+#[test]
+fn user_skip_mixed_mcp_plan_keeps_selected_entry_and_imports_both() {
+    let mut fixture = fixture();
+    let mut other = fixture.plan.mcps[0].clone();
+    other.name = "keep".into();
+    other.definition = serde_json::json!({"url": "https://keep.example.test"});
+    other.definition_transport = "streamableHttp".into();
+    fixture.plan.mcps[0].user_skip = true;
+    fixture.plan.mcps.push(other);
+    fixture.plan.prepared = prepare_resources_at_home(&fixture.home, &NativePrepareResourceOrganizeRequest { mcps: fixture.plan.mcps.clone(), plugins: vec![], api_keys: fixture.plan.api_keys.clone() }).unwrap();
+    let mut config: serde_json::Value = serde_json::from_str(fixture.plan.mcps[0].source.as_ref().unwrap().content.as_ref().unwrap()).unwrap();
+    config["mcpServers"].as_object_mut().unwrap().remove("keep");
+    fixture.plan.native_writes[0].content = serde_json::to_string(&config).unwrap();
+    let result = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap();
+    assert_eq!(result.mcps.len(), 2);
+    assert_eq!(result.mcps[0].user_state, "unchanged");
+    assert_eq!(result.mcps[1].user_state, "disabled");
+    assert_eq!(fs::read_to_string(fixture.home.join(".claude.json")).unwrap(), serde_json::to_string(&config).unwrap());
+}
+
+#[test]
+fn user_skip_plugin_registers_and_updates_without_disabling() {
+    let mut fixture = fixture();
+    let path = ".claude/plugins/demo";
+    fs::create_dir_all(fixture.home.join(path)).unwrap();
+    fs::write(fixture.home.join(path).join("SKILL.md"), "demo").unwrap();
+    let read = |path: &str| read_source_at_home(&fixture.home, &SourceReference { agent_id: "claudeCli".into(), path: path.into(), allow_read_only_symlinks: false }).unwrap();
+    let settings = read(".claude/settings.json");
+    let original = settings.content.clone().unwrap();
+    let plugin = crate::models::resource_organize::NativePluginOrganizeCandidate {
+        user_skip: true, agent_id: "claudeCli".into(), original_path: path.into(), settings_path: settings.path.clone(), source: Some(read(path)), settings: Some(settings),
+        native_enabled: true, identifier: "demo".into(), name: "demo".into(), library_resource_id: "plugin/claude-cli/demo".into(),
+        catalog: serde_json::json!({"skills": [{"path": "SKILL.md"}]}), ..Default::default()
+    };
+    fixture.plan.mcps.clear();
+    fixture.plan.api_keys.clear();
+    fixture.plan.native_writes.clear();
+    fixture.plan.plugins = vec![plugin];
+    for revision in 0..2 {
+        if revision == 1 {
+            fs::write(fixture.home.join(path).join("SKILL.md"), "updated").unwrap();
+            fixture.plan.plugins[0].source = Some(read(path));
+            fixture.plan.plugins[0].manifest = Some(serde_json::json!({"version": "2"}));
+        }
+        fixture.plan.prepared = prepare_resources_at_home(&fixture.home, &NativePrepareResourceOrganizeRequest { mcps: vec![], api_keys: vec![], plugins: fixture.plan.plugins.clone() }).unwrap();
+        assert_eq!(fixture.plan.prepared.plugins[0].library_action, if revision == 0 { "register" } else { "update" });
+        let result = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap();
+        assert_eq!(result.plugins[0].user_state, "unchanged");
+        assert_eq!(fs::read_to_string(fixture.home.join(".claude/settings.json")).unwrap(), original);
+    }
+}
+
+#[test]
 fn unplanned_write_and_unknown_agent_cannot_expand_native_scope() {
     let mut fixture = fixture();
     fixture.plan.native_writes[0].original_path = ".claude/unselected.json".into();

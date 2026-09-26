@@ -20,6 +20,8 @@ describe('只读扫描结果展示', () => {
     expect(row.match(/class="scan-summary-empty">—/g)).toHaveLength(1)
     expect(row).not.toContain('<strong')
     expect(row.match(/is-waiting/g)).toHaveLength(1)
+    expect(html).toContain('scan-report-status')
+    expect(html).toContain('backup-spinner')
   })
 
   it('跳过与失败注明来源，使用页内提示', () => {
@@ -48,6 +50,7 @@ describe('只读扫描结果展示', () => {
   it('沿用原资源列展示 Codex，不增加状态或整理入口', () => {
     const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} reports={[{ report }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
     expect(html).toContain('codex-cli')
+    expect(html).toContain('You can view scan details')
     expect(html).toContain('openai.svg')
     expect(html).not.toContain('scan-warning')
     expect(html).not.toContain('Read-only scan complete')
@@ -119,7 +122,7 @@ describe('只读扫描结果展示', () => {
       onRevealLocalFile={reveal}
       onRevealSharedSkillFile={reveal}
     />)
-    expect(html).toContain('checking')
+    expect(html).toContain('Checking')
     expect(html).toContain('class="loading-dots"')
   })
 

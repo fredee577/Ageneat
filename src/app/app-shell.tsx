@@ -1,5 +1,6 @@
-import type { AgentId } from '../domain/agent'
+import type { AgentId, ExecutableAgentId } from '../domain/agent'
 import { createProjectWriteServices } from '../application/project-write'
+import { prepareProjectFolder } from '../application/project-folder'
 import { preparePreset, savePreset } from '../application/preset-workflow'
 import { loadProjectLibrary } from '../application/project-library'
 import { loadInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
@@ -29,6 +30,9 @@ import { BackupStep, type OrganizeHeaderStatus } from '../ui/features/organize/b
 import { NewInstructionStep } from '../ui/features/new-instruction/new-instruction-step'
 import { DoneStep } from '../ui/features/done/done-step'
 import { DailyShell } from '../ui/features/daily/daily-shell'
+import { createProjectDiscoveryServices } from '../application/project-discovery'
+import { createProjectSessionServices } from '../application/project-session'
+import { executableAgentIds } from '../domain/agent'
 import { DevelopmentTools } from '../ui/features/debug/development-tools'
 import { ComponentGallery } from '../ui/features/debug/component-gallery'
 import { LoadingDots } from '../ui/components/loading-dots'
@@ -79,7 +83,9 @@ export function AppShell() {
   const [dismissedInitializationError, setDismissedInitializationError] = useState<AppError | null>(null)
   const [isScopeTipsVisible, setScopeTipsVisible] = useState(true)
   const [isOrganizing, setOrganizing] = useState(false)
-  const [organizeHeaderStatus, setOrganizeHeaderStatus] = useState<OrganizeHeaderStatus>('checkingPlan')
+  const [isOrganizeReminderVisible, setOrganizeReminderVisible] = useState(false)
+  const [hasAcknowledgedOrganizeReminder, setOrganizeReminderAcknowledged] = useState(false)
+  const [organizeHeaderStatus, setOrganizeHeaderStatus] = useState<OrganizeHeaderStatus>('prechecking')
   const [newInstructionState, setNewInstructionState] = useState<'inactive' | 'active' | 'done'>('inactive')
   const [organizeSelections, setOrganizeSelections] = useState<OrganizeSelection[]>([])
   // 共享 Skill 独立选择，避免 Custom mode 将未选共享资源误判为迁移。 / Select shared Skills independently so Custom mode does not move unselected shared resources.
@@ -100,7 +106,14 @@ export function AppShell() {
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
   const scanAdapterRegistry = useMemo(() => createScanAdapterRegistry(), [])
+  const projectSessions = useMemo(() => createProjectSessionServices(adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
+  const projectDiscovery = useMemo(() => createProjectDiscoveryServices(
+    executableAgentIds.flatMap((id) => { const adapter = adapterRegistry.get(id); return adapter ? [adapter] : [] }),
+    (request) => nativeGateway.readProjectHistory(request),
+    (path, agentId) => nativeGateway.isProjectManaged(path, agentId),
+  ), [adapterRegistry, nativeGateway])
   const projectLibrary = useMemo(() => ({
+    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
     preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
@@ -159,7 +172,7 @@ export function AppShell() {
     void (async () => {
       const [discovery] = await Promise.all([
         discoverInitializationAgents(nativeGateway, scanAdapterRegistry),
-        waitFor(3_000),
+        waitFor(2_000),
       ])
       if (!active) return
       if (discovery.kind === 'stageError') {
@@ -212,7 +225,6 @@ export function AppShell() {
   const backupAgentIds = selectedOrganizeReports.length
     ? [...selectedOrganizeReports.map((item) => item.report.agentId), ...(sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
     : []
-
   const initializationHeaderStatus = initializationCompletionState === 'done'
     ? 'completed'
     : newInstructionState === 'active'
@@ -224,7 +236,7 @@ export function AppShell() {
           : scanStates.length > 0
             ? 'scanComplete'
             : 'findingAgents'
-  const isInitializationHeaderLoading = ['findingAgents', 'scanningResources', 'creatingBackup', 'checkingPlan', 'organizing', 'settingNewInstruction'].includes(initializationHeaderStatus)
+  const isInitializationHeaderLoading = ['findingAgents', 'scanningResources', 'prechecking', 'creatingBackup', 'organizing', 'settingNewInstruction'].includes(initializationHeaderStatus)
 
   const startScan = async () => {
     if (!canStartScan) return
@@ -234,7 +246,9 @@ export function AppShell() {
       return
     }
     setOrganizing(false)
-    setOrganizeHeaderStatus('checkingPlan')
+    setOrganizeReminderVisible(false)
+    setOrganizeReminderAcknowledged(false)
+    setOrganizeHeaderStatus('prechecking')
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
     setOrganizeSelections([])
@@ -300,7 +314,9 @@ export function AppShell() {
     setDiscoveryRunVersion((current) => current + 1)
     setApplicationMode('initialization')
     setOrganizing(false)
-    setOrganizeHeaderStatus('checkingPlan')
+    setOrganizeReminderVisible(false)
+    setOrganizeReminderAcknowledged(false)
+    setOrganizeHeaderStatus('prechecking')
     setNewInstructionState('inactive')
     setInitializationCompletionState('idle')
     setOrganizeSelections([])
@@ -360,7 +376,7 @@ export function AppShell() {
 
   if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">
@@ -374,6 +390,13 @@ export function AppShell() {
         onConfirm={() => void confirmOrganizeRecovery()}
         onReveal={() => void revealLocalFile({ boundary: 'ageneatBackup', path: interruptedOrganizeBackup.backupPath }, nativeGateway)}
       />}
+      {isOrganizeReminderVisible && <ActionDialog
+        footer={<Button onClick={() => { setOrganizeReminderAcknowledged(true); setOrganizeReminderVisible(false) }}>{t('scanReport.organizeReminder.confirm')}</Button>}
+        onClose={() => setOrganizeReminderVisible(false)}
+        title={t('scanReport.organizeReminder.title')}
+      >
+        <p>{t('scanReport.organizeReminder.description')}</p>
+      </ActionDialog>}
       <AppTopBar>
         <div className="initialization-status" role="status">
           {t(`initialization.headerStatuses.${initializationHeaderStatus}`)}{isInitializationHeaderLoading && <LoadingDots />}
@@ -440,12 +463,16 @@ export function AppShell() {
               onRevealSharedSkillFile={(path) => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)}
               onOrganize={(selections, selectedSharedSkills) => {
                 if (!selections.length || scanningAllAgents) return
+                if (!hasAcknowledgedOrganizeReminder) {
+                  setOrganizeReminderVisible(true)
+                  return
+                }
                 setOrganizeSelections(selections)
                 setSharedSkillsSelected(selectedSharedSkills)
                 setLastBackupId(null)
                 setSessionLoadSummaries([])
                 setNewInstructionState('inactive')
-                setOrganizeHeaderStatus('checkingPlan')
+                setOrganizeHeaderStatus('prechecking')
                 setOrganizing(true)
               }}
               onSkipOrganize={() => {
@@ -579,9 +606,6 @@ function FindingState() {
     <div className="discovery-content finding-content">
       <div className="finding-group">
         <h1>{t('initialization.finding')}<LoadingDots /></h1>
-        <div className="agent-card-list is-placeholder" aria-hidden="true">
-          {[0, 1, 2, 3].map((index) => <div className="agent-card placeholder-card" key={index} />)}
-        </div>
       </div>
       <FooterMark />
     </div>

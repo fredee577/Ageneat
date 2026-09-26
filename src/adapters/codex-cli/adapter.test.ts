@@ -100,7 +100,7 @@ describe('Codex 原有资源契约', () => {
     const skillReport = adapter.interpretUserScan('skill', scan(file('.codex/skills/demo/SKILL.md', '---\nname: demo\n---')))
     const content = '# keep\n[[skills.config]]\npath = "/home/test/.codex/skills/demo/SKILL.md"\nenabled = false\n\n[[skills.config]]\npath = "/home/test/.codex/skills/other/SKILL.md"\nenabled = true\n\n[mcp_servers.demo]\ncommand = "node"\n[mcp_servers.demo.env]\nTOKEN = "x"\n\n[mcp_servers.keep]\nurl = "https://example.test"\n'
     const source = { agentId: 'codexCli' as const, path: '.codex/config.toml', checksum: 'config-hash', content, textFiles: {}, files: [] }
-    const preparedSkills = { candidates: [{ agentId: 'codexCli', originalPath: '.codex/skills/demo' }], conflicts: [] } as unknown as NativePrepareSkillOrganizeResult
+    const preparedSkills = { candidates: [{ agentId: 'codexCli', originalPath: '.codex/skills/demo', removeSource: true }], conflicts: [] } as unknown as NativePrepareSkillOrganizeResult
     const skillWrites = adapter.createSkillOrganizeNativeWrites(skillReport, preparedSkills, [source])
     expect(skillWrites[0].content).not.toContain('skills/demo/SKILL.md')
     expect(skillWrites[0].content).toContain('skills/other/SKILL.md')

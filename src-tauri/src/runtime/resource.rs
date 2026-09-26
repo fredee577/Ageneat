@@ -181,6 +181,15 @@ pub(crate) fn organize_resources_at_home(
             return Err(AppError::precondition_failed());
         }
         let decisions = resource_decisions_by_key(&request.decisions, &recomputed.conflicts)?;
+        // 冲突项不得借用户跳过绕开已有决策。 / User skip cannot bypass conflict decisions.
+        if recomputed.mcps.iter().any(|item| {
+            item.candidate.user_skip && recomputed.conflicts.iter().any(|conflict| {
+                recomputed.mcps.iter().any(|peer| peer.resource_id == item.resource_id
+                    && conflict.candidate_key == mcp_candidate_key(&peer.candidate))
+            })
+        }) {
+            return Err(AppError::invalid_request());
+        }
         let backup_root = user_home.join(".ageneat/backups").join(&request.backup_id);
         progress.step("validateBackup", &backup_root, "", false, true);
         let manifest = read_backup_manifest(&backup_root, &request.backup_id)?;
@@ -199,6 +208,9 @@ pub(crate) fn organize_resources_at_home(
                 .source
                 .as_ref()
                 .ok_or_else(AppError::invalid_request)?;
+            if candidate.candidate.user_skip {
+                continue;
+            }
             expected_writes.insert(
                 (source.agent_id.clone(), source.path.clone()),
                 source.checksum.clone(),
@@ -219,7 +231,7 @@ pub(crate) fn organize_resources_at_home(
                 false,
                 false,
             );
-            if candidate.user_enabled || candidate.library_action == "register" {
+            if !candidate.candidate.user_skip && (candidate.user_enabled || candidate.library_action == "register") {
                 let source = candidate
                     .candidate
                     .settings
@@ -330,11 +342,11 @@ pub(crate) fn organize_resources_at_home(
                 )?;
             }
             organized_mcps.push(OrganizedMcp {
-                action: "userScopeDisable".to_owned(),
+                action: if candidate.candidate.user_skip { "userSkip" } else { "userScopeDisable" }.to_owned(),
                 agent_id: candidate.candidate.agent_id.clone(),
                 name: candidate.candidate.name.clone(),
                 resource_id,
-                user_state: "disabled".to_owned(),
+                user_state: if candidate.candidate.user_skip { "unchanged" } else { "disabled" }.to_owned(),
             });
         }
         for candidate in &recomputed.plugins {
@@ -372,7 +384,9 @@ pub(crate) fn organize_resources_at_home(
                 )?;
             }
             if needs_register || needs_update || candidate.user_enabled {
-                let action = if needs_update && candidate.user_enabled {
+                let action = if candidate.candidate.user_skip {
+                    "userSkip"
+                } else if needs_update && candidate.user_enabled {
                     "updateAndDisable"
                 } else if needs_update {
                     "update"
@@ -384,7 +398,7 @@ pub(crate) fn organize_resources_at_home(
                     agent_id: candidate.candidate.agent_id.clone(),
                     name: candidate.candidate.name.clone(),
                     resource_id,
-                    user_state: "disabled".to_owned(),
+                    user_state: if candidate.candidate.user_skip { "unchanged" } else { "disabled" }.to_owned(),
                 });
             }
         }

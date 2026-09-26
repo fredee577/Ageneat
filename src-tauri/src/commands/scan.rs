@@ -1,4 +1,11 @@
 use crate::errors::AppError;
+
+#[tauri::command]
+pub async fn read_project_history(request: crate::runtime::project_history::HistoryRequest) -> Result<crate::runtime::project_history::HistorySnapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::project_history::read_at_home(&crate::platform::current_user_home()?, &request)
+    }).await.map_err(|_| AppError::scan_failed())?
+}
 use crate::models::scan_result::{
     AgentDiscoveryRequest, AgentDiscoveryResult, AgentInstallation, NativeScanRequest,
     NativeScanResult, NativeSharedSkillScanResult,

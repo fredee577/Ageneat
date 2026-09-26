@@ -60,7 +60,7 @@ describe('getOrganizeHeaderStatus', () => {
   }
 
   it.each([
-    [{ ...base, preparationComplete: false }, 'checkingPlan'],
+    [{ ...base, preparationComplete: false }, 'prechecking'],
     [{ ...base, backupStatus: 'running' as const }, 'creatingBackup'],
     [{ ...base, hasUnresolvedConflicts: true }, 'resolvingConflicts'],
     [{ ...base, isOrganizeRunning: true }, 'organizing'],

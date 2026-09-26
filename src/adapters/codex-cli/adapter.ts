@@ -1,4 +1,6 @@
 import { parse } from 'smol-toml'
+import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
+import { parseSession, sessionResumeCommand } from './project-session'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanReport, ScanResource, ScanResourceKind, ScanSkill } from '../../contracts/scan-result'
@@ -13,6 +15,10 @@ const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexCliAdapter implements AgentAdapter {
+  readonly projectHistoryRequest = projectHistoryRequest
+  interpretProjectHistory = interpretProjectHistory
+  parseSession = parseSession
+  sessionResumeCommand = sessionResumeCommand
   readonly agentId = 'codexCli' as const
   readonly mergeSkillSettingsIntoResourceWrite = true
   readonly supportStatus = 'supported' as const
@@ -155,7 +161,7 @@ export class CodexCliAdapter implements AgentAdapter {
   }
 
   skillOrganizeSourceReferences(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): SourceReference[] {
-    return prepared.candidates.some((candidate) => candidate.agentId === this.agentId) && report.resources.some((resource) => resource.kind === 'skill' && codexSkillPath(resource.sourcePath))
+    return prepared.candidates.some((candidate) => candidate.agentId === this.agentId && candidate.removeSource) && report.resources.some((resource) => resource.kind === 'skill' && codexSkillPath(resource.sourcePath))
       ? [{ agentId: this.agentId, path: configPath }] : []
   }
 
@@ -335,7 +341,7 @@ function isHostManagedMcp(name: string, definition: Record<string, unknown>): bo
 }
 
 function codexSkillConfigPaths(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): Set<string> {
-  return new Set(prepared.candidates.filter((candidate) => candidate.agentId === 'codexCli').flatMap((candidate) => {
+  return new Set(prepared.candidates.filter((candidate) => candidate.agentId === 'codexCli' && candidate.removeSource).flatMap((candidate) => {
     const resource = report.resources.find((item) => item.kind === 'skill' && codexSkillPath(item.sourcePath) === candidate.originalPath)
     return resource ? [`${normalize(resource.sourcePath)}/SKILL.md`] : []
   }))
@@ -347,9 +353,9 @@ function createCodexResourceWrites(prepared: NativePrepareResourceOrganizeResult
   if (prepared.mcps.some((candidate) => candidate.source.path !== source.path || candidate.source.checksum !== source.checksum)
     || prepared.plugins.some((candidate) => candidate.settings.path !== source.path || candidate.settings.checksum !== source.checksum)) throw new Error('multiple config sources')
   let content = removeSkillsConfigEntries(source.content, deferredSkillPaths)
-  content = prepared.mcps.reduce((current, candidate) => removeTomlTable(current, 'mcp_servers', candidate.name), content)
+  content = prepared.mcps.reduce((current, candidate) => candidate.userSkip ? current : removeTomlTable(current, 'mcp_servers', candidate.name), content)
   for (const plugin of prepared.plugins) {
-    if (plugin.userEnabled || plugin.libraryAction === 'register') content = setTomlTableBoolean(content, 'plugins', plugin.identifier, 'enabled', false)
+    if (!plugin.userSkip && (plugin.userEnabled || plugin.libraryAction === 'register')) content = setTomlTableBoolean(content, 'plugins', plugin.identifier, 'enabled', false)
   }
   return content === source.content ? [] : [{ agentId: source.agentId, originalPath: source.path, expectedChecksum: source.checksum, content }]
 }

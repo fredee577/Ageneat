@@ -260,10 +260,11 @@ export function ScanReportView({
 
 function ScanStatusIndicator({ status }: { status: ScanStatus }) {
   const { t } = useTranslation()
+  const isWorking = status !== 'done'
 
   return (
     <div className="scan-report-status" role="status">
-      {t(`scanReport.${status}`)}{status !== 'done' && <LoadingDots />}
+      {t(`scanReport.${status}`)}{isWorking && <LoadingDots />}{isWorking && <span aria-label={t(`scanReport.${status}`)} className="backup-spinner" />}
     </div>
   )
 }
