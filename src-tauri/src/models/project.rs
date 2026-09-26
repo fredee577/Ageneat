@@ -15,6 +15,8 @@ pub struct ProjectFile {
     pub bytes: Option<Vec<u8>>,
     pub hash: Option<String>,
     pub executable: bool,
+    #[serde(default)]
+    pub directory: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -62,9 +64,18 @@ pub struct ProjectWrite {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectSkillWrite {
+    pub resource_id: Option<String>,
+    pub path: String,
+    pub replace: bool,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectPlan {
     pub snapshot: ProjectSnapshot,
     pub writes: Vec<ProjectWrite>,
+    pub skills: Vec<ProjectSkillWrite>,
+    pub resources: Vec<PresetResourceReference>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -85,4 +96,6 @@ pub struct PendingProject {
 pub struct ProjectWriteResult {
     pub project_id: String,
     pub path: String,
+    #[serde(default)]
+    pub skipped_skills: Vec<String>,
 }

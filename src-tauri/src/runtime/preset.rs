@@ -12,7 +12,7 @@ use crate::{
     },
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::json;
 use std::{collections::BTreeSet, fs, path::Path, sync::atomic::Ordering};
 
 const JOURNAL_PATH: &str = "preset-write.json";
@@ -111,9 +111,11 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
 struct PresetWriteJournal {
     resource_id: String,
     previous_preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     previous_registry: Option<String>,
     next_preset_checksum: String,
-    next_registry_checksum: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    next_registry_checksum: Option<String>,
 }
 
 fn read_optional(home: &Path, relative: &str) -> Result<Option<String>, AppError> {
@@ -132,7 +134,7 @@ fn checksum(contents: &Option<String>) -> Option<String> {
     contents.as_ref().map(|text| sha256(text.as_bytes()))
 }
 
-// 写入前保存两份旧内容；中断后只在文件仍匹配本事务时恢复。 / Snapshot both files before writing; recover only while files match this transaction.
+// 新事务仅恢复 Preset；旧双文件事务仍按原规则恢复。 / Recover only presets for new transactions; preserve legacy two-file recovery.
 pub(crate) fn recover_pending(home: &Path) -> Result<(), AppError> {
     let Some(text) = read_optional(home, JOURNAL_PATH)? else {
         return Ok(());
@@ -141,19 +143,27 @@ pub(crate) fn recover_pending(home: &Path) -> Result<(), AppError> {
         serde_json::from_str(&text).map_err(|_| failure("recoveryFailed"))?;
     let relative = preset_relative_path(&journal.resource_id)?;
     let preset = read_optional(home, &relative)?;
-    let registry = read_optional(home, "registry.json")?;
+    let registry = if journal.next_registry_checksum.is_some() {
+        read_optional(home, "registry.json")?
+    } else {
+        None
+    };
     let preset_done = checksum(&preset).as_deref() == Some(&journal.next_preset_checksum);
-    let registry_done = checksum(&registry).as_deref() == Some(&journal.next_registry_checksum);
+    let registry_done = journal
+        .next_registry_checksum
+        .as_ref()
+        .is_none_or(|expected| checksum(&registry).as_ref() == Some(expected));
     if (!preset_done && checksum(&preset) != checksum(&journal.previous_preset))
         || (!registry_done && checksum(&registry) != checksum(&journal.previous_registry))
     {
         return Err(failure("recoveryFailed"));
     }
     if !(preset_done && registry_done) {
-        for (path, previous) in [
-            (&relative[..], &journal.previous_preset),
-            ("registry.json", &journal.previous_registry),
-        ] {
+        let mut targets = vec![(&relative[..], &journal.previous_preset)];
+        if journal.next_registry_checksum.is_some() {
+            targets.push(("registry.json", &journal.previous_registry));
+        }
+        for (path, previous) in targets {
             let target = guarded_library_path(home, path)?;
             if let Some(contents) = previous {
                 replace_file_atomically(&target, contents.as_bytes())?;
@@ -180,14 +190,6 @@ pub(crate) fn save_preset_at_home(
     let preset = &request.preset;
     let relative = preset_relative_path(&preset.resource_id)?;
     let previous_preset = read_optional(home, &relative)?;
-    let previous_registry = read_optional(home, "registry.json")?;
-    let mut registry: Value = match &previous_registry {
-        Some(text) => serde_json::from_str(text).map_err(|_| AppError::precondition_failed())?,
-        None => json!({"schemaVersion":"1.0", "entries":{}}),
-    };
-    let entries = registry["entries"]
-        .as_object()
-        .ok_or_else(AppError::precondition_failed)?;
     if let Some(expected) = &request.expected_checksum {
         if checksum(&previous_preset).as_ref() != Some(expected) {
             return Err(failure("stalePreset"));
@@ -201,15 +203,10 @@ pub(crate) fn save_preset_at_home(
         if old.resource_id != preset.resource_id
             || old.name != preset.name
             || old.description != preset.description
-            || entries.get(&preset.resource_id).is_none_or(|entry| {
-                entry["path"].as_str() != Some(&relative)
-                    || entry["status"] != "active"
-                    || entry["type"] != "preset"
-            })
         {
             return Err(failure("stalePreset"));
         }
-    } else if previous_preset.is_some() || entries.contains_key(&preset.resource_id) {
+    } else if previous_preset.is_some() {
         return Err(failure("duplicateName"));
     }
     let catalog = read_library_at_home(home)?;
@@ -236,22 +233,18 @@ pub(crate) fn save_preset_at_home(
             return Err(failure("versionChanged"));
         }
     }
-    let entry = json!({"type":"preset", "path":relative, "description":preset.description.clone().unwrap_or_default(), "status":"active", "summary":{"name":preset.name, "agentId":preset.agent_id, "resourceCount":preset.resources.len()}});
-    registry["entries"][&preset.resource_id] = entry.clone();
-    registry["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
+    let entry = json!({"type":"preset", "path":relative, "status":"active"});
     let next_preset =
         serde_json::to_string_pretty(preset).map_err(|_| AppError::operation_failed())?;
-    let next_registry =
-        serde_json::to_string_pretty(&registry).map_err(|_| AppError::operation_failed())?;
     let journal = PresetWriteJournal {
         resource_id: preset.resource_id.clone(),
         previous_preset,
-        previous_registry,
+        previous_registry: None,
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: sha256(next_registry.as_bytes()),
+        next_registry_checksum: None,
     };
     let backup = serde_json::to_string(&journal).map_err(|_| AppError::operation_failed())?;
-    if [next_preset.len(), next_registry.len(), backup.len()]
+    if [next_preset.len(), backup.len()]
         .iter()
         .any(|size| *size as u64 > MAX_TEXT_FILE_BYTES)
     {
@@ -274,9 +267,7 @@ pub(crate) fn save_preset_at_home(
     if read_text(&backup_path, &mut backup_budget)? != backup {
         return Err(failure("backupFailed"));
     }
-    if read_optional(home, &relative)? != journal.previous_preset
-        || read_optional(home, "registry.json")? != journal.previous_registry
-    {
+    if read_optional(home, &relative)? != journal.previous_preset {
         return Err(failure("stalePreset"));
     }
     let journal_path = guarded_library_path(home, JOURNAL_PATH)?;
@@ -285,10 +276,6 @@ pub(crate) fn save_preset_at_home(
         replace_file_atomically(
             &guarded_library_path(home, &relative)?,
             next_preset.as_bytes(),
-        )?;
-        replace_file_atomically(
-            &guarded_library_path(home, "registry.json")?,
-            next_registry.as_bytes(),
         )?;
         Ok::<(), AppError>(())
     })();

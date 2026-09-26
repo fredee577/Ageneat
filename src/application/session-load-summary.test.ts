@@ -19,7 +19,7 @@ describe('session load summary', () => {
       skillResult: null,
     })
 
-    expect(applyNewInstructionToSessionLoad(summaries, 'claudeCli', 40)[0].instructionDeltaTokens).toBe(-160)
+    expect(applyNewInstructionToSessionLoad(summaries, 'claudeCli', 40)[0].instructionDeltaTokens).toBe(-185)
   })
 
   it('未完整整理 Instruction 时只比较主文件，并只统计实际移除或禁用的资源', () => {

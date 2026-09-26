@@ -20,6 +20,17 @@ fn management_status_requires_valid_agent_lock() {
     assert!(!is_managed(&f.root.join("missing").to_string_lossy(), "claudeCli").unwrap());
 }
 
+#[test]
+fn project_write_result_always_includes_skipped_skills() {
+    let value = serde_json::to_value(ProjectWriteResult {
+        project_id: "id".into(),
+        path: "/project".into(),
+        skipped_skills: vec![],
+    })
+    .unwrap();
+    assert_eq!(value["skippedSkills"], serde_json::json!([]));
+}
+
 struct Fixture {
     home: PathBuf,
     root: PathBuf,
@@ -60,6 +71,8 @@ impl Fixture {
                 executable: false,
                 owned_keys: vec![],
             }],
+            skills: vec![],
+            resources: self.input().resources,
         }
     }
     fn interrupted(&self) -> Operation {
@@ -93,6 +106,7 @@ impl Fixture {
                 after_hash: Some(sha256(b"Context\n")),
                 executable: false,
             }],
+            skills: vec![],
             lock: OperationFile {
                 path: lock_path("claudeCli").unwrap(),
                 before_hash: None,
@@ -164,6 +178,16 @@ fn preview_is_invalidated_by_library_or_project_changes() {
         fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(),
         "External"
     );
+}
+
+#[test]
+fn snapshot_cleans_unclaimed_skill_staging_directories() {
+    let f = Fixture::new();
+    let stage = f.root.join(".claude/skills/.ageneat-stage-abandoned/docx");
+    fs::create_dir_all(&stage).unwrap();
+    fs::write(stage.join("SKILL.md"), "stale").unwrap();
+    snapshot(&f.home, &f.input()).unwrap();
+    assert!(!stage.parent().unwrap().exists());
 }
 #[test]
 fn resumes_before_files_after_files_and_after_lock_commit() {
@@ -256,7 +280,7 @@ fn rejects_symlink_targets_and_library_sources() {
 }
 
 #[test]
-fn preserves_binary_skill_files_and_removes_only_managed_outputs() {
+fn preserves_binary_skill_files_and_refuses_modified_skill_directory() {
     let f = Fixture::new();
     let directory = f.home.join(".ageneat/library/skills/example");
     fs::create_dir_all(directory.join("bin")).unwrap();
@@ -289,28 +313,18 @@ fn preserves_binary_skill_files_and_removes_only_managed_outputs() {
         version: None,
     });
     let snap = snapshot(&f.home, &input).unwrap();
-    let mut writes = f.plan().writes;
-    for file in snap
-        .resources
-        .iter()
-        .find(|r| r.kind == "skill")
-        .unwrap()
-        .files
-        .iter()
-        .filter(|f| f.path != "resource-meta.json")
-    {
-        writes.push(ProjectWrite {
-            path: format!(".claude/skills/example/{}", file.path),
-            bytes: file.bytes.clone(),
-            executable: file.executable,
-            owned_keys: vec![],
-        });
-    }
+    let writes = f.plan().writes;
     apply(
         &f.home,
         &ProjectPlan {
             snapshot: snap,
             writes,
+            skills: vec![ProjectSkillWrite {
+                resource_id: Some("skill/example".into()),
+                path: ".claude/skills/example".into(),
+                replace: true,
+            }],
+            resources: input.resources.clone(),
         },
     )
     .unwrap();
@@ -322,24 +336,100 @@ fn preserves_binary_skill_files_and_removes_only_managed_outputs() {
     assert!(executable(
         &fs::metadata(f.root.join(".claude/skills/example/bin/tool")).unwrap()
     ));
+    let lock = read_lock(&f.root.to_string_lossy(), "claudeCli")
+        .unwrap()
+        .unwrap();
+    assert!(lock
+        .outputs
+        .iter()
+        .any(|output| output.path == ".claude/skills/example"));
+    assert!(!lock
+        .outputs
+        .iter()
+        .any(|output| output.path.ends_with("/SKILL.md")));
     fs::write(f.root.join(".claude/skills/example/keep.txt"), "User file").unwrap();
-    let mut next = f.plan();
-    for output in &next.snapshot.lock.as_ref().unwrap().outputs {
-        if output.path.contains("/skills/") {
-            next.writes.push(ProjectWrite {
-                path: output.path.clone(),
-                bytes: None,
-                executable: false,
-                owned_keys: vec![],
-            });
-        }
-    }
-    apply(&f.home, &next).unwrap();
-    assert!(!f.root.join(".claude/skills/example/SKILL.md").exists());
+    let next_snapshot = snapshot(&f.home, &input).unwrap();
+    let next = ProjectPlan {
+        snapshot: next_snapshot,
+        writes: f.plan().writes,
+        skills: vec![ProjectSkillWrite {
+            resource_id: Some("skill/example".into()),
+            path: ".claude/skills/example".into(),
+            replace: false,
+        }],
+        resources: input.resources,
+    };
+    let error = apply(&f.home, &next).unwrap_err();
+    assert_eq!(
+        error.params.get("reason"),
+        Some(&"skillReplaceRequired".into())
+    );
+    assert!(f.root.join(".claude/skills/example/SKILL.md").exists());
     assert_eq!(
         fs::read_to_string(f.root.join(".claude/skills/example/keep.txt")).unwrap(),
         "User file"
     );
+}
+
+#[test]
+fn streams_large_skill_directories_without_serializing_them_into_the_operation() {
+    let f = Fixture::new();
+    let directory = f.home.join(".ageneat/library/skills/large");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(
+        directory.join("resource-meta.json"),
+        br#"{"resourceId":"skill/large","type":"skill"}"#,
+    )
+    .unwrap();
+    fs::write(directory.join("SKILL.md"), "# Large").unwrap();
+    fs::write(directory.join("payload.bin"), vec![7_u8; MAX_BYTES + 1]).unwrap();
+    let registry_path = f.home.join(".ageneat/library/registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_slice(&fs::read(&registry_path).unwrap()).unwrap();
+    registry["entries"]["skill/large"] =
+        serde_json::json!({"type":"skill","status":"active","path":"skills/large"});
+    fs::write(registry_path, encode(&registry).unwrap()).unwrap();
+    let mut input = f.input();
+    input.resources.push(PresetResourceReference {
+        resource_id: "skill/large".into(),
+        order: None,
+        version: None,
+    });
+    let snapshot = snapshot(&f.home, &input).unwrap();
+    assert_eq!(
+        snapshot
+            .resources
+            .iter()
+            .find(|resource| resource.resource_id == "skill/large")
+            .unwrap()
+            .files[0]
+            .bytes,
+        None
+    );
+    let result = apply(
+        &f.home,
+        &ProjectPlan {
+            snapshot,
+            writes: f.plan().writes,
+            skills: vec![ProjectSkillWrite {
+                resource_id: Some("skill/large".into()),
+                path: ".claude/skills/large".into(),
+                replace: true,
+            }],
+            resources: input.resources,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        fs::metadata(f.root.join(".claude/skills/large/payload.bin"))
+            .unwrap()
+            .len(),
+        (MAX_BYTES + 1) as u64
+    );
+    assert!(!f
+        .home
+        .join(operation_path(&result.project_id).unwrap())
+        .exists());
 }
 
 #[test]

@@ -9,7 +9,7 @@ import type { NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult,
 import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult } from '../../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
-import type { NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
+import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -35,6 +35,7 @@ export interface NativeGateway {
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
+  discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>
   recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>
   completeInitialization?(): Promise<GatewayResult<void>>
   discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>>

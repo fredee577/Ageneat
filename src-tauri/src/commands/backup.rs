@@ -3,7 +3,8 @@ use crate::models::backup::{
     NativeBackupRequest, NativeBackupResult, NativeRestoreBackupRequest, NativeRestoreBackupResult,
 };
 use crate::models::initialization::{
-    NativeInitializationStatus, NativeSetInitializationStatusRequest,
+    NativeDiscardPreparedBackupRequest, NativeInitializationStatus,
+    NativeSetInitializationStatusRequest,
 };
 use crate::models::instruction_organize::{
     NativeInstructionOrganizeRequest, NativeInstructionOrganizeResult,
@@ -26,6 +27,7 @@ use crate::runtime::backup::{
 };
 use crate::runtime::initialization::{
     complete_initialization as complete_platform_initialization,
+    discard_prepared_backup as discard_platform_prepared_backup,
     get_initialization_status as get_platform_initialization_status,
     initialize_ageneat_data as initialize_platform_data,
     read_resource_policy as read_platform_resource_policy,
@@ -77,6 +79,17 @@ pub async fn set_initialization_status(
 ) -> Result<NativeInitializationStatus, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         crate::runtime::with_write_lock(|| set_platform_initialization_status(&request))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn discard_prepared_backup(
+    request: NativeDiscardPreparedBackupRequest,
+) -> Result<NativeInitializationStatus, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::with_write_lock(|| discard_platform_prepared_backup(&request))
     })
     .await
     .map_err(|_| AppError::operation_failed())?

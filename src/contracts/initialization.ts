@@ -10,3 +10,7 @@ export interface NativeSetInitializationStatusRequest {
   status: InitializationStatus
   backupId?: string
 }
+
+export interface NativeDiscardPreparedBackupRequest {
+  backupId: string
+}

@@ -13,6 +13,8 @@ use crate::models::new_instruction::{
 use crate::platform::{current_platform, current_user_home};
 use crate::runtime::filesystem::{replace_file_atomically, sha256};
 
+pub(crate) const TOKEN_ESTIMATE_BYTES_PER_TOKEN: u64 = 4;
+
 pub(crate) fn prepare_new_instruction(
     request: &NativePrepareNewInstructionRequest,
 ) -> Result<NativePrepareNewInstructionResult, AppError> {
@@ -148,5 +150,5 @@ pub(crate) fn validate_new_instruction_apply_target(
 }
 
 pub(crate) fn estimate_text_tokens(contents: &[u8]) -> u64 {
-    ((contents.len() as u64) + 3) / 4
+    (contents.len() as u64).div_ceil(TOKEN_ESTIMATE_BYTES_PER_TOKEN)
 }

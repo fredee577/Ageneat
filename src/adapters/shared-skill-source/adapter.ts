@@ -4,6 +4,7 @@ import type { SharedSkillScanReport, NativeSharedSkillScanResult } from '../../c
 import type { ScanSkill } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
 import type { NativePrepareSkillOrganizeRequest, SkillSourceMode } from '../../contracts/skill-organize'
+import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
 const textEncoder = new TextEncoder()
 
@@ -143,9 +144,7 @@ function byteLength(value: string): number {
   return textEncoder.encode(value).byteLength
 }
 
-function estimateTokens(value: string | null): number {
-  return value ? Math.ceil(byteLength(value) / 4) : 0
-}
+function estimateTokens(value: string | null): number { return estimateTokensFromBytes(byteLength(value ?? '')) }
 
 function frontmatterValue(content: string | null, key: string): string | null {
   const frontmatter = content?.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/u)?.[1]

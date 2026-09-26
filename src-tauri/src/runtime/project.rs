@@ -5,15 +5,17 @@ use super::{
 };
 use crate::{errors::AppError, models::project::*};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 
 const MAX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
+const SKILL_STAGE_PREFIX: &str = ".ageneat-stage-";
 
 pub(crate) fn failure(reason: &str, path: &str) -> AppError {
     let mut error = AppError::precondition_failed();
@@ -78,6 +80,7 @@ fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
             bytes: None,
             hash: None,
             executable: false,
+            directory: false,
         }),
         Err(_) => Err(failure("readFailed", relative)),
         Ok(meta) => {
@@ -98,6 +101,7 @@ fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
                 hash: Some(sha256(&bytes)),
                 bytes: Some(bytes),
                 executable: executable(&meta),
+                directory: false,
             })
         }
     }
@@ -156,18 +160,30 @@ pub(crate) fn is_managed(path: &str, agent_id: &str) -> Result<bool, AppError> {
 
 pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock>, AppError> {
     let root = Path::new(path);
-    if !root.is_absolute() { return Err(AppError::invalid_request()); }
-    if !root.exists() { return Ok(None); }
+    if !root.is_absolute() {
+        return Err(AppError::invalid_request());
+    }
+    if !root.exists() {
+        return Ok(None);
+    }
     for ancestor in root.ancestors() {
-        if fs::symlink_metadata(ancestor).map_err(|_| AppError::scan_failed())?.file_type().is_symlink() {
+        if fs::symlink_metadata(ancestor)
+            .map_err(|_| AppError::scan_failed())?
+            .file_type()
+            .is_symlink()
+        {
             return Err(AppError::path_out_of_bounds());
         }
     }
     // 只读当前 Agent 的固定 lock 文件，不扫描项目内容。 / Read only the current Agent's fixed lock file, never scan project content.
     let file = read_file(root, &lock_path(agent_id)?)?;
-    if file.bytes.is_none() { return Ok(None); }
+    if file.bytes.is_none() {
+        return Ok(None);
+    }
     let lock: ProjectLock = json(&file)?;
-    if lock.agent_id != agent_id { return Ok(None); }
+    if lock.agent_id != agent_id {
+        return Ok(None);
+    }
     if lock.schema_version != "1.0" || uuid::Uuid::parse_str(&lock.project_id).is_err() {
         return Err(AppError::invalid_request());
     }
@@ -253,50 +269,232 @@ fn allowed(agent: &str, path: &str) -> bool {
                     .is_some_and(|p| path.starts_with(&format!("{p}/")))
         })
 }
-fn walk(
-    root: &Path,
-    relative: &str,
-    output: &mut Vec<ProjectFile>,
-    budget: &mut usize,
-) -> Result<(), AppError> {
-    if Path::new(relative).components().count() > 64 {
-        return Err(failure("tooLarge", relative));
+fn skill_root(agent: &str, path: &str) -> Option<String> {
+    let root = boundary(agent).ok()?.project_skill_root.clone()?;
+    let name = path.strip_prefix(&format!("{root}/"))?.split('/').next()?;
+    (!name.is_empty()).then(|| format!("{root}/{name}"))
+}
+
+fn is_skill_directory_output(agent: &str, path: &str) -> bool {
+    skill_root(agent, path).as_deref() == Some(path)
+}
+
+fn cleanup_stale_skill_stages(root: &Path, agent: &str) -> Result<(), AppError> {
+    let Some(skill_root) = boundary(agent)?.project_skill_root.as_ref() else {
+        return Ok(());
+    };
+    let directory = guard(root, skill_root)?;
+    if !directory.exists() {
+        return Ok(());
     }
-    let path = guard(root, relative)?;
-    let meta = fs::metadata(&path).map_err(|_| failure("readFailed", relative))?;
-    if meta.is_dir() {
-        let mut entries = fs::read_dir(path)
-            .map_err(|_| AppError::operation_failed())?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| AppError::operation_failed())?;
-        if entries.len() > MAX_FILES {
-            return Err(failure("tooLarge", relative));
+    for entry in fs::read_dir(&directory)
+        .map_err(|_| failure("readFailed", skill_root))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| failure("readFailed", skill_root))?
+    {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(SKILL_STAGE_PREFIX) {
+            continue;
         }
-        entries.sort_by_key(|e| e.file_name());
-        for entry in entries {
-            walk(
-                root,
-                &format!(
-                    "{relative}/{}",
-                    entry
-                        .file_name()
-                        .to_str()
-                        .ok_or_else(AppError::invalid_request)?
-                ),
-                output,
-                budget,
-            )?;
+        let path = entry.path();
+        if fs::symlink_metadata(&path)
+            .map_err(|_| failure("readFailed", skill_root))?
+            .is_dir()
+        {
+            fs::remove_dir_all(path).map_err(|_| failure("writeFailed", skill_root))?;
         }
-    } else {
-        let file = read_file(root, relative)?;
-        let size = file.bytes.as_ref().map_or(0, Vec::len);
-        *budget = budget
-            .checked_sub(size)
-            .ok_or_else(|| failure("tooLarge", relative))?;
-        if output.len() >= MAX_FILES {
-            return Err(failure("tooLarge", relative));
+    }
+    Ok(())
+}
+
+fn add_skill_file_record(
+    records: &mut BTreeMap<String, String>,
+    relative: &str,
+    hash: &str,
+    executable: bool,
+) -> Result<(), AppError> {
+    let parts = Path::new(relative).components().collect::<Vec<_>>();
+    if parts.is_empty()
+        || parts
+            .iter()
+            .any(|part| !matches!(part, std::path::Component::Normal(_)))
+    {
+        return Err(AppError::invalid_request());
+    }
+    for index in 1..parts.len() {
+        let parent = parts[..index]
+            .iter()
+            .fold(PathBuf::new(), |mut path, part| {
+                path.push(part.as_os_str());
+                path
+            });
+        let parent = parent.to_string_lossy().into_owned();
+        records.insert(parent.clone(), format!("directory:{parent}"));
+    }
+    records.insert(
+        relative.into(),
+        format!("file:{relative}:{hash}:{}", u8::from(executable)),
+    );
+    Ok(())
+}
+
+fn skill_hash_from_entries(
+    root: &str,
+    entries: impl IntoIterator<Item = (String, String, bool)>,
+) -> Result<String, AppError> {
+    let prefix = format!("{root}/");
+    let mut records = BTreeMap::new();
+    for (path, hash, executable) in entries {
+        let relative = path
+            .strip_prefix(&prefix)
+            .ok_or_else(AppError::invalid_request)?;
+        add_skill_file_record(&mut records, relative, &hash, executable)?;
+    }
+    if records.is_empty() {
+        return Err(AppError::invalid_request());
+    }
+    Ok(sha256(
+        records
+            .into_values()
+            .collect::<Vec<_>>()
+            .join("\n")
+            .as_bytes(),
+    ))
+}
+
+fn collect_skill_hash_records(
+    root: &Path,
+    base: &str,
+    relative: &str,
+    records: &mut BTreeMap<String, String>,
+    exclude_resource_meta: bool,
+) -> Result<(), AppError> {
+    let directory = guard(root, relative)?;
+    let mut entries = fs::read_dir(&directory)
+        .map_err(|_| failure("readFailed", relative))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| failure("readFailed", relative))?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let name = entry
+            .file_name()
+            .to_str()
+            .ok_or_else(AppError::invalid_request)?
+            .to_owned();
+        let path = format!("{relative}/{name}");
+        if exclude_resource_meta && relative == base && name == "resource-meta.json" {
+            continue;
         }
-        output.push(file);
+        let absolute = guard(root, &path)?;
+        let metadata = fs::metadata(&absolute).map_err(|_| failure("readFailed", &path))?;
+        let child = path
+            .strip_prefix(&format!("{base}/"))
+            .ok_or_else(AppError::invalid_request)?;
+        if metadata.is_dir() {
+            records.insert(child.into(), format!("directory:{child}"));
+            collect_skill_hash_records(root, base, &path, records, exclude_resource_meta)?;
+        } else if metadata.is_file() {
+            let file_hash = hash_skill_file(&absolute, &path)?;
+            add_skill_file_record(records, child, &file_hash, executable(&metadata))?;
+        } else {
+            return Err(failure("invalidFile", &path));
+        }
+    }
+    Ok(())
+}
+
+fn hash_skill_file(path: &Path, relative: &str) -> Result<String, AppError> {
+    let mut file = fs::File::open(path).map_err(|_| failure("readFailed", relative))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|_| failure("readFailed", relative))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(format!("sha256:{:x}", hasher.finalize()))
+}
+
+fn skill_directory_hash(root: &Path, directory: &str) -> Result<Option<String>, AppError> {
+    let path = guard(root, directory)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    if !fs::metadata(&path)
+        .map_err(|_| failure("readFailed", directory))?
+        .is_dir()
+    {
+        return Err(failure("invalidFile", directory));
+    }
+    let mut records = BTreeMap::new();
+    collect_skill_hash_records(root, directory, directory, &mut records, false)?;
+    Ok(Some(sha256(
+        records
+            .into_values()
+            .collect::<Vec<_>>()
+            .join("\n")
+            .as_bytes(),
+    )))
+}
+
+fn skill_source_hash(root: &Path, directory: &str) -> Result<Option<String>, AppError> {
+    let path = guard(root, directory)?;
+    if !path.exists() {
+        return Ok(None);
+    }
+    if !fs::metadata(&path)
+        .map_err(|_| failure("readFailed", directory))?
+        .is_dir()
+    {
+        return Err(failure("invalidFile", directory));
+    }
+    let mut records = BTreeMap::new();
+    collect_skill_hash_records(root, directory, directory, &mut records, true)?;
+    if records.is_empty() {
+        return Err(failure("missingResource", directory));
+    }
+    Ok(Some(sha256(
+        records
+            .into_values()
+            .collect::<Vec<_>>()
+            .join("\n")
+            .as_bytes(),
+    )))
+}
+
+fn operation_skill_hash(
+    root: &str,
+    files: &[OperationFile],
+    agent: &str,
+) -> Result<String, AppError> {
+    skill_hash_from_entries(
+        root,
+        files.iter().filter_map(|file| {
+            (skill_root(agent, &file.path).as_deref() == Some(root)).then(|| {
+                file.after_hash
+                    .as_ref()
+                    .map(|hash| (file.path.clone(), hash.clone(), file.executable))
+            })?
+        }),
+    )
+}
+
+fn verify_skill_outputs(
+    root: &Path,
+    agent: &str,
+    outputs: &[ProjectOutput],
+) -> Result<(), AppError> {
+    for output in outputs
+        .iter()
+        .filter(|output| is_skill_directory_output(agent, &output.path))
+    {
+        if skill_directory_hash(root, &output.path)?.as_deref() != Some(&output.hash) {
+            return Err(failure("skillChanged", &output.path));
+        }
     }
     Ok(())
 }
@@ -314,6 +512,7 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
     {
         return Err(failure("pendingOperation", &input.path));
     }
+    cleanup_stale_skill_stages(&root, &input.agent_id)?;
     let mut input = input.clone();
     input.path = info.path;
     let lock_file = read_file(&root, &lock_path(&input.agent_id)?)?;
@@ -382,14 +581,22 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
         guarded_library_path(home, relative)?;
         let mut files = Vec::new();
         if resource.kind == "skill" {
-            walk(&library, relative, &mut files, &mut budget)?;
-            for file in &mut files {
-                file.path = file
-                    .path
-                    .strip_prefix(&format!("{relative}/"))
-                    .unwrap()
-                    .into();
+            let skill = guarded_library_path(home, relative)?;
+            let skill_md = skill.join("SKILL.md");
+            if !skill.is_dir()
+                || !fs::metadata(&skill_md)
+                    .map_err(|_| failure("missingResource", &resource.id))?
+                    .is_file()
+            {
+                return Err(failure("missingResource", &resource.id));
             }
+            files.push(ProjectFile {
+                path: String::new(),
+                bytes: None,
+                hash: skill_source_hash(&library, relative)?,
+                executable: false,
+                directory: true,
+            });
         } else {
             let path = if resource.kind == "instruction" {
                 relative.to_owned()
@@ -415,12 +622,17 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
         });
     }
     let mut paths: BTreeSet<String> = scope.project_files.iter().cloned().collect();
+    let mut skill_directories = BTreeSet::new();
     if let Some(lock) = &lock {
         for output in &lock.outputs {
             if !allowed(&input.agent_id, &output.path) {
                 return Err(AppError::path_out_of_bounds());
             }
-            paths.insert(output.path.clone());
+            if let Some(root) = skill_root(&input.agent_id, &output.path) {
+                skill_directories.insert(root);
+            } else {
+                paths.insert(output.path.clone());
+            }
         }
     }
     for resource in &resources {
@@ -436,18 +648,17 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
                     .strip_prefix("skill/")
                     .ok_or_else(AppError::invalid_request)?
             );
-            for file in &resource.files {
-                if file.path != "resource-meta.json" {
-                    paths.insert(format!("{prefix}/{}", file.path));
-                }
-            }
-            let dir = guard(&root, &prefix)?;
-            if dir.exists() {
-                let mut existing = Vec::new();
-                walk(&root, &prefix, &mut existing, &mut budget)?;
-                for file in existing {
-                    paths.insert(file.path);
-                }
+            skill_directories.insert(prefix.clone());
+        }
+    }
+    for directory in &skill_directories {
+        let dir = guard(&root, directory)?;
+        if dir.exists() {
+            if !fs::metadata(&dir)
+                .map_err(|_| failure("readFailed", directory))?
+                .is_dir()
+            {
+                return Err(failure("invalidFile", directory));
             }
         }
     }
@@ -466,6 +677,15 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
             .checked_sub(file.bytes.as_ref().map_or(0, Vec::len))
             .ok_or_else(|| failure("tooLarge", &path))?;
         files.push(file);
+    }
+    for directory in skill_directories {
+        files.push(ProjectFile {
+            path: directory.clone(),
+            bytes: None,
+            hash: skill_directory_hash(&root, &directory)?,
+            executable: false,
+            directory: true,
+        });
     }
     if files.len() > MAX_FILES {
         return Err(AppError::invalid_request());
@@ -493,6 +713,16 @@ struct OperationFile {
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OperationSkill {
+    resource_id: String,
+    path: String,
+    stage_path: String,
+    backup_path: String,
+    before_hash: Option<String>,
+    after_hash: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Operation {
     schema_version: String,
     project_id: String,
@@ -500,7 +730,41 @@ struct Operation {
     path: String,
     created_at: String,
     files: Vec<OperationFile>,
+    #[serde(default)]
+    skills: Vec<OperationSkill>,
     lock: OperationFile,
+}
+
+#[derive(Default)]
+struct StagedSkillDirectories {
+    parents: BTreeSet<PathBuf>,
+    retained: bool,
+}
+
+impl StagedSkillDirectories {
+    fn remember(&mut self, root: &Path, stage_path: &str) -> Result<(), AppError> {
+        let parent = guard(root, stage_path)?
+            .parent()
+            .map(Path::to_path_buf)
+            .ok_or_else(AppError::invalid_request)?;
+        self.parents.insert(parent);
+        Ok(())
+    }
+
+    fn retain_for_recovery(&mut self) {
+        self.retained = true;
+    }
+}
+
+impl Drop for StagedSkillDirectories {
+    fn drop(&mut self) {
+        if self.retained {
+            return;
+        }
+        for directory in &self.parents {
+            let _ = fs::remove_dir_all(directory);
+        }
+    }
 }
 
 fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
@@ -538,6 +802,16 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     if seen.len() > MAX_FILES + 2 {
         return Err(AppError::invalid_request());
     }
+    for skill in &op.skills {
+        if !is_skill_directory_output(&op.agent_id, &skill.path)
+            || !allowed(&op.agent_id, &skill.stage_path)
+            || !allowed(&op.agent_id, &skill.backup_path)
+            || skill.resource_id.is_empty()
+            || skill.after_hash.is_empty()
+        {
+            return Err(AppError::invalid_request());
+        }
+    }
     let lock: ProjectLock = serde_json::from_slice(
         op.lock
             .bytes
@@ -553,21 +827,28 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     }
     let mut output_paths = BTreeSet::new();
     for output in &lock.outputs {
-        if !allowed(&op.agent_id, &output.path)
-            || !output_paths.insert(&output.path)
-            || !op.files.iter().any(|file| {
+        let valid = if is_skill_directory_output(&op.agent_id, &output.path) {
+            op.skills
+                .iter()
+                .any(|skill| skill.path == output.path && skill.after_hash == output.hash)
+                || operation_skill_hash(&output.path, &op.files, &op.agent_id)
+                    .is_ok_and(|hash| hash == output.hash)
+        } else {
+            op.files.iter().any(|file| {
                 file.path == output.path
                     && file.after_hash.as_ref() == Some(&output.hash)
                     && file.executable == output.executable
             })
-        {
+        };
+        if !allowed(&op.agent_id, &output.path) || !output_paths.insert(&output.path) || !valid {
             return Err(AppError::invalid_request());
         }
     }
     if op.files.iter().any(|file| {
-        file.path != ".git/info/exclude"
-            && file.bytes.is_some()
-            && !output_paths.contains(&file.path)
+        let covered = output_paths.contains(&file.path)
+            || skill_root(&op.agent_id, &file.path)
+                .is_some_and(|root| output_paths.contains(&root));
+        file.path != ".git/info/exclude" && file.bytes.is_some() && !covered
     }) {
         return Err(AppError::invalid_request());
     }
@@ -582,6 +863,7 @@ pub(crate) fn pending(home: &Path, path: &str) -> Result<Option<PendingProject>,
             .files
             .into_iter()
             .map(|f| f.path)
+            .chain(op.skills.into_iter().map(|skill| skill.path))
             .chain(std::iter::once(op.lock.path))
             .collect(),
     }))
@@ -621,12 +903,198 @@ fn apply_file(root: &Path, file: &OperationFile) -> Result<(), AppError> {
     }
     Ok(())
 }
+fn copy_skill_tree(source: &Path, destination: &Path, relative: &str) -> Result<(), AppError> {
+    let metadata = fs::symlink_metadata(source).map_err(|_| failure("readFailed", relative))?;
+    if metadata.file_type().is_symlink() {
+        return Err(failure("unsafePath", relative));
+    }
+    if metadata.is_dir() {
+        fs::create_dir_all(destination).map_err(|_| failure("writeFailed", relative))?;
+        let mut entries = fs::read_dir(source)
+            .map_err(|_| failure("readFailed", relative))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| failure("readFailed", relative))?;
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let name = entry
+                .file_name()
+                .to_str()
+                .ok_or_else(AppError::invalid_request)?
+                .to_owned();
+            if relative.is_empty() && name == "resource-meta.json" {
+                continue;
+            }
+            let child = if relative.is_empty() {
+                name
+            } else {
+                format!("{relative}/{name}")
+            };
+            copy_skill_tree(
+                &entry.path(),
+                &destination.join(child.rsplit('/').next().unwrap()),
+                &child,
+            )?;
+        }
+        return Ok(());
+    }
+    if !metadata.is_file() {
+        return Err(failure("invalidFile", relative));
+    }
+    let mut input = fs::File::open(source).map_err(|_| failure("readFailed", relative))?;
+    let mut output = fs::File::create(destination).map_err(|_| failure("writeFailed", relative))?;
+    let mut buffer = [0_u8; 64 * 1024];
+    loop {
+        let count = input
+            .read(&mut buffer)
+            .map_err(|_| failure("readFailed", relative))?;
+        if count == 0 {
+            break;
+        }
+        output
+            .write_all(&buffer[..count])
+            .map_err(|_| failure("writeFailed", relative))?;
+    }
+    output
+        .sync_all()
+        .map_err(|_| failure("writeFailed", relative))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(
+            destination,
+            fs::Permissions::from_mode(metadata.permissions().mode()),
+        )
+        .map_err(|_| failure("writeFailed", relative))?;
+    }
+    Ok(())
+}
+
+fn stage_skill(
+    home: &Path,
+    root: &Path,
+    agent: &str,
+    resource_id: &str,
+    target: &str,
+    sequence: &str,
+) -> Result<(String, String), AppError> {
+    let catalog = read_library_at_home(home)?;
+    let resource = catalog
+        .resources
+        .iter()
+        .find(|resource| resource.id == resource_id && resource.kind == "skill")
+        .ok_or_else(|| failure("missingResource", resource_id))?;
+    let relative = resource
+        .path
+        .strip_prefix("~/.ageneat/library/")
+        .ok_or_else(AppError::invalid_request)?;
+    let source = guarded_library_path(home, relative)?;
+    let expected = skill_source_hash(&home.join(".ageneat/library"), relative)?
+        .ok_or_else(|| failure("missingResource", resource_id))?;
+    let name = target
+        .rsplit('/')
+        .next()
+        .ok_or_else(AppError::invalid_request)?;
+    let parent = target
+        .rsplit_once('/')
+        .map(|(parent, _)| parent)
+        .ok_or_else(AppError::invalid_request)?;
+    let stage_parent = format!("{parent}/.ageneat-stage-{sequence}");
+    let stage = format!("{stage_parent}/{name}");
+    let stage_path = guard(root, &stage)?;
+    if stage_path.exists() {
+        fs::remove_dir_all(&stage_path).map_err(|_| failure("writeFailed", &stage))?;
+    }
+    let prepared = (|| -> Result<(), AppError> {
+        copy_skill_tree(&source, &stage_path, "")?;
+        let actual =
+            skill_directory_hash(root, &stage)?.ok_or_else(|| failure("writeFailed", &stage))?;
+        if actual != expected {
+            return Err(failure("writeFailed", target));
+        }
+        Ok(())
+    })();
+    if let Err(error) = prepared {
+        let _ = fs::remove_dir_all(&stage_path);
+        if let Some(parent) = stage_path.parent() {
+            let _ = fs::remove_dir(parent);
+        }
+        return Err(error);
+    }
+    if !allowed(agent, &stage) {
+        return Err(AppError::path_out_of_bounds());
+    }
+    let backup = format!("{parent}/.ageneat-backup-{sequence}-{name}");
+    Ok((stage, backup))
+}
+
+fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
+    let current = skill_directory_hash(root, &skill.path)?;
+    if skill.resource_id == "__remove__" {
+        if current.is_none() {
+            return Ok(());
+        }
+        if current != skill.before_hash {
+            return Err(failure("skillChanged", &skill.path));
+        }
+        fs::remove_dir_all(guard(root, &skill.path)?)
+            .map_err(|_| failure("writeFailed", &skill.path))?;
+        return Ok(());
+    }
+    if current.as_deref() == Some(&skill.after_hash) {
+        let backup = guard(root, &skill.backup_path)?;
+        if backup.exists() {
+            fs::remove_dir_all(backup).map_err(|_| failure("writeFailed", &skill.backup_path))?;
+        }
+        let stage_parent = guard(root, &skill.stage_path)?
+            .parent()
+            .map(Path::to_path_buf);
+        if let Some(stage_parent) = stage_parent.filter(|path| path.exists()) {
+            let _ = fs::remove_dir(stage_parent);
+        }
+        return Ok(());
+    }
+    let backup = guard(root, &skill.backup_path)?;
+    if current != skill.before_hash {
+        if !(current.is_none()
+            && backup.exists()
+            && skill_directory_hash(root, &skill.backup_path)? == skill.before_hash)
+        {
+            return Err(failure("skillChanged", &skill.path));
+        }
+    }
+    let stage = guard(root, &skill.stage_path)?;
+    if skill_directory_hash(root, &skill.stage_path)?.as_deref() != Some(&skill.after_hash) {
+        return Err(failure("writeFailed", &skill.stage_path));
+    }
+    let target = guard(root, &skill.path)?;
+    if target.exists() {
+        if backup.exists() {
+            return Err(failure("writeFailed", &skill.backup_path));
+        }
+        fs::rename(&target, &backup).map_err(|_| failure("writeFailed", &skill.path))?;
+    }
+    fs::rename(&stage, &target).map_err(|_| failure("writeFailed", &skill.path))?;
+    sync_parent(&target)?;
+    if skill_directory_hash(root, &skill.path)?.as_deref() != Some(&skill.after_hash) {
+        return Err(failure("writeFailed", &skill.path));
+    }
+    if backup.exists() {
+        fs::remove_dir_all(&backup).map_err(|_| failure("writeFailed", &skill.backup_path))?;
+    }
+    if let Some(stage_parent) = stage.parent() {
+        let _ = fs::remove_dir(stage_parent);
+    }
+    Ok(())
+}
 // 只保存待写入内容；中断后向前完成，不备份、不回滚。 / Persist intended bytes only; resume forward without backup or rollback.
 pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> {
     let root = project_root(home, path)?;
     let op = operation(home, &root)?.ok_or_else(AppError::not_found)?;
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         check(&root, file)?;
+    }
+    for skill in &op.skills {
+        apply_skill(&root, skill)?;
     }
     for file in &op.files {
         apply_file(&root, file)?;
@@ -640,6 +1108,14 @@ pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppE
             return Err(failure("fileChanged", &file.path));
         }
     }
+    let lock: ProjectLock = serde_json::from_slice(
+        op.lock
+            .bytes
+            .as_deref()
+            .ok_or_else(AppError::invalid_request)?,
+    )
+    .map_err(|_| AppError::invalid_request())?;
+    verify_skill_outputs(&root, &op.agent_id, &lock.outputs)?;
     apply_file(&root, &op.lock)?;
     let journal = guard(home, &operation_path(&op.project_id)?)?;
     fs::remove_file(&journal).map_err(|_| AppError::operation_failed())?;
@@ -647,6 +1123,7 @@ pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppE
     Ok(ProjectWriteResult {
         project_id: op.project_id,
         path: op.path,
+        skipped_skills: vec![],
     })
 }
 
@@ -655,11 +1132,21 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
     if encode(&fresh)? != encode(&plan.snapshot)? {
         return Err(failure("previewExpired", &fresh.input.path));
     }
+    let root = project_root(home, &fresh.input.path)?;
     let mut seen = BTreeSet::new();
     let mut files = Vec::new();
-    let mut outputs = Vec::new();
+    let mut outputs = fresh
+        .lock
+        .as_ref()
+        .map(|lock| {
+            lock.outputs
+                .iter()
+                .map(|output| (output.path.clone(), output.clone()))
+                .collect::<BTreeMap<_, _>>()
+        })
+        .unwrap_or_default();
     let mut budget = MAX_BYTES;
-    if plan.writes.len() > MAX_FILES || plan.writes.is_empty() {
+    if plan.writes.len() > MAX_FILES || (plan.writes.is_empty() && plan.skills.is_empty()) {
         return Err(AppError::invalid_request());
     }
     for write in &plan.writes {
@@ -675,12 +1162,30 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             .lock
             .as_ref()
             .and_then(|l| l.outputs.iter().find(|o| o.path == write.path));
+        let skill_owned = skill_root(&fresh.input.agent_id, &write.path).and_then(|root| {
+            fresh
+                .lock
+                .as_ref()?
+                .outputs
+                .iter()
+                .find(|output| output.path == root)
+        });
         if let Some(owned) = owned {
             if old.hash.as_ref() != Some(&owned.hash) || old.executable != owned.executable {
                 return Err(failure("fileChanged", &write.path));
             }
         }
-        if write.bytes.is_none() && owned.is_none() {
+        if let Some(owned) = skill_owned {
+            let current = fresh
+                .files
+                .iter()
+                .find(|file| file.path == owned.path)
+                .ok_or_else(AppError::invalid_request)?;
+            if !current.directory || current.hash.as_deref() != Some(&owned.hash) {
+                return Err(failure("skillChanged", &owned.path));
+            }
+        }
+        if write.bytes.is_none() && owned.is_none() && skill_owned.is_none() {
             return Err(AppError::invalid_request());
         }
         budget = budget
@@ -688,12 +1193,19 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             .ok_or_else(AppError::invalid_request)?;
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
-            outputs.push(ProjectOutput {
-                path: write.path.clone(),
-                hash: hash.clone(),
-                executable: write.executable,
-                owned_keys: write.owned_keys.clone(),
-            });
+            if skill_root(&fresh.input.agent_id, &write.path).is_none() {
+                outputs.insert(
+                    write.path.clone(),
+                    ProjectOutput {
+                        path: write.path.clone(),
+                        hash: hash.clone(),
+                        executable: write.executable,
+                        owned_keys: write.owned_keys.clone(),
+                    },
+                );
+            }
+        } else {
+            outputs.remove(&write.path);
         }
         files.push(OperationFile {
             path: write.path.clone(),
@@ -704,12 +1216,115 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             executable: write.executable,
         });
     }
-    if fresh
-        .lock
-        .as_ref()
-        .is_some_and(|l| l.outputs.iter().any(|o| !seen.contains(&o.path)))
-    {
+    if fresh.lock.as_ref().is_some_and(|lock| {
+        lock.outputs.iter().any(|output| {
+            skill_root(&fresh.input.agent_id, &output.path).is_none()
+                && !seen.contains(&output.path)
+        })
+    }) {
         return Err(AppError::invalid_request());
+    }
+    let mut skills = Vec::new();
+    let mut skipped_skills = Vec::new();
+    let mut staged = StagedSkillDirectories::default();
+    let sequence = uuid::Uuid::new_v4().simple().to_string();
+    for action in &plan.skills {
+        if !is_skill_directory_output(&fresh.input.agent_id, &action.path) {
+            return Err(AppError::path_out_of_bounds());
+        }
+        let current = fresh
+            .files
+            .iter()
+            .find(|file| file.path == action.path)
+            .ok_or_else(AppError::invalid_request)?;
+        let managed = fresh.lock.as_ref().and_then(|lock| {
+            lock.outputs
+                .iter()
+                .find(|output| output.path == action.path)
+        });
+        let changed = current.hash.is_some()
+            && managed.map_or(true, |output| current.hash.as_deref() != Some(&output.hash));
+        if changed && !action.replace {
+            return Err(failure("skillReplaceRequired", &action.path));
+        }
+        if let Some(resource_id) = &action.resource_id {
+            let expected_path = format!(
+                "{}/{}",
+                boundary(&fresh.input.agent_id)?
+                    .project_skill_root
+                    .as_ref()
+                    .ok_or_else(AppError::unsupported)?,
+                resource_id
+                    .strip_prefix("skill/")
+                    .ok_or_else(AppError::invalid_request)?
+            );
+            if action.path != expected_path
+                || !fresh.resources.iter().any(|resource| {
+                    resource.resource_id == *resource_id && resource.kind == "skill"
+                })
+            {
+                return Err(AppError::invalid_request());
+            }
+            match stage_skill(
+                home,
+                &root,
+                &fresh.input.agent_id,
+                resource_id,
+                &action.path,
+                &sequence,
+            ) {
+                Ok((stage_path, backup_path)) => {
+                    staged.remember(&root, &stage_path)?;
+                    let after_hash = skill_directory_hash(&root, &stage_path)?
+                        .ok_or_else(AppError::operation_failed)?;
+                    outputs.retain(|path, _| {
+                        skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
+                    });
+                    outputs.insert(
+                        action.path.clone(),
+                        ProjectOutput {
+                            path: action.path.clone(),
+                            hash: after_hash.clone(),
+                            executable: false,
+                            owned_keys: vec![],
+                        },
+                    );
+                    skills.push(OperationSkill {
+                        resource_id: resource_id.clone(),
+                        path: action.path.clone(),
+                        stage_path,
+                        backup_path,
+                        before_hash: current.hash.clone(),
+                        after_hash,
+                    });
+                }
+                Err(_) => skipped_skills.push(resource_id.clone()),
+            }
+        } else {
+            outputs.retain(|path, _| {
+                skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
+            });
+            if current.hash.is_some() {
+                let parent = action
+                    .path
+                    .rsplit_once('/')
+                    .map(|(parent, _)| parent)
+                    .ok_or_else(AppError::invalid_request)?;
+                let name = action
+                    .path
+                    .rsplit('/')
+                    .next()
+                    .ok_or_else(AppError::invalid_request)?;
+                skills.push(OperationSkill {
+                    resource_id: "__remove__".into(),
+                    path: action.path.clone(),
+                    stage_path: format!("{parent}/.ageneat-empty-{sequence}/{name}"),
+                    backup_path: format!("{parent}/.ageneat-backup-{sequence}-{name}"),
+                    before_hash: current.hash.clone(),
+                    after_hash: sha256(b""),
+                });
+            }
+        }
     }
     let lock_path = lock_path(&fresh.input.agent_id)?;
     if fresh.git_exclude {
@@ -723,6 +1338,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         for path in seen
             .iter()
             .map(|p| p.as_str())
+            .chain(skills.iter().map(|skill| skill.path.as_str()))
             .chain(std::iter::once(lock_path.as_str()))
         {
             let pattern = format!(
@@ -758,13 +1374,36 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             },
         );
     }
+    let previous_resources = fresh
+        .lock
+        .as_ref()
+        .map(|lock| {
+            lock.resources
+                .iter()
+                .map(|resource| resource.resource_id.as_str())
+                .collect::<BTreeSet<_>>()
+        })
+        .unwrap_or_default();
+    let skipped = skipped_skills
+        .iter()
+        .map(String::as_str)
+        .collect::<BTreeSet<_>>();
+    let resources = plan
+        .resources
+        .iter()
+        .filter(|resource| {
+            !skipped.contains(resource.resource_id.as_str())
+                || previous_resources.contains(resource.resource_id.as_str())
+        })
+        .cloned()
+        .collect::<Vec<_>>();
     let lock = ProjectLock {
         schema_version: "1.0".into(),
         project_id: fresh.project_id.clone(),
         agent_id: fresh.input.agent_id.clone(),
         updated_at: chrono::Utc::now().to_rfc3339(),
-        resources: fresh.input.resources.clone(),
-        outputs,
+        resources,
+        outputs: outputs.into_values().collect(),
     };
     let bytes = encode(&lock)?;
     if bytes.len() > budget {
@@ -777,6 +1416,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         path: fresh.input.path.clone(),
         created_at: lock.updated_at.clone(),
         files,
+        skills,
         lock: OperationFile {
             path: lock_path,
             before_hash: fresh.lock_hash,
@@ -787,12 +1427,11 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         },
     };
     let journal = encode(&op)?;
-    // 数组编码有额外体积；写入前保证恢复记录仍能完整读取。 / Account for byte-array encoding before persisting a readable recovery record.
-    if journal.len() > MAX_BYTES {
-        return Err(failure("tooLarge", "operation.json"));
-    }
     store(home, &operation_path(&op.project_id)?, &journal)?;
-    resume(home, &fresh.input.path)
+    staged.retain_for_recovery();
+    let mut result = resume(home, &fresh.input.path)?;
+    result.skipped_skills = skipped_skills;
+    Ok(result)
 }
 
 #[cfg(test)]

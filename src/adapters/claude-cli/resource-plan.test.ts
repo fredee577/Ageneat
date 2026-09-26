@@ -27,7 +27,7 @@ describe('Claude 原生修改计划', () => {
     const plugin: SourceSnapshot = { agentId: 'claudeCli', path: '.claude/plugins/cache/example', checksum: 'package-hash', content: null, textFiles: {}, files: [{ path: 'skills/example/SKILL.md', sizeBytes: 21 }] }
     const settings: SourceSnapshot = { ...snapshots[1], content: JSON.stringify({ enabledPlugins: { 'example@market': false, keep: true }, unrelated: 1 }) }
     const resolved = resolveResourceSources({ apiKeys: [], mcps: [], plugins: [{ agentId: 'claudeCli', name: 'example', identifier: 'example@market', originalPath: plugin.path, settingsPath: settings.path }] }, [plugin, settings])
-    expect(resolved.plugins[0]).toMatchObject({ manifest: null, nativeEnabled: false, libraryResourceId: 'plugin/claude-cli/example', catalog: { skills: [{ path: 'skills/example/SKILL.md', sizeBytes: 21, estimatedTokens: 5 }] } })
+    expect(resolved.plugins[0]).toMatchObject({ manifest: null, nativeEnabled: false, libraryResourceId: 'plugin/claude-cli/example', catalog: { skills: [{ path: 'skills/example/SKILL.md', sizeBytes: 21, estimatedTokens: 6 }] } })
     const prepared: NativePrepareResourceOrganizeResult = { apiKeys: [], mcps: [], conflicts: [], plugins: [{ ...resolved.plugins[0], checksum: 'hash', libraryStatus: 'new', libraryAction: 'register', resourceId: 'plugin/claude-cli/example', userEnabled: false }] }
     expect(JSON.parse(createResourceWrites(prepared)[0].content)).toEqual({ enabledPlugins: { 'example@market': false, keep: true }, unrelated: 1 })
     prepared.plugins[0].libraryAction = 'update'

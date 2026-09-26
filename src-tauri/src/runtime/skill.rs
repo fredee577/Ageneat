@@ -8,6 +8,7 @@ use chrono::{SecondsFormat, Utc};
 
 use crate::errors::{AppError, FilesystemOperation};
 use crate::models::backup::{BackupEntryType, BackupManifest, BackupModule};
+use crate::models::library::SkillMetrics;
 use crate::models::skill_organize::{
     NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePrepareSkillOrganizeRequest,
     NativePrepareSkillOrganizeResult, NativeSkillConflict, OrganizedSkill, PreparedSkillCandidate,
@@ -666,9 +667,7 @@ pub(crate) fn organize_skills_at_home(
                 update_skill_registry(
                     &mut registry,
                     resource_id,
-                    candidate,
                     resource_id.trim_start_matches("skill/"),
-                    &final_path,
                 )?;
             }
             progress.step("writeRegistry", &registry_path, "", true, true);
@@ -868,15 +867,19 @@ pub(crate) fn write_skill_metadata(
     candidate: &PreparedSkillCandidate,
     checksum: &str,
 ) -> Result<(), AppError> {
+    let name = resource_id.trim_start_matches("skill/");
+    let metrics = skill_package_metrics(path, name, &candidate.description)?;
     let metadata = serde_json::json!({
         "schemaVersion": DATA_SCHEMA_VERSION,
         "resourceId": resource_id,
         "type": "skill",
+        "name": name,
         "description": candidate.description,
         "importOrigin": candidate.import_origin,
         "source": { "observedPath": candidate.original_path, "discoveredBy": candidate.agent_id },
         "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true),
-        "spec": { "resourceTotalChecksum": checksum }
+        "spec": { "resourceTotalChecksum": checksum },
+        "metrics": metrics
     });
     fs::write(
         path.join("resource-meta.json"),
@@ -894,30 +897,49 @@ pub(crate) fn write_skill_metadata(
 pub(crate) fn update_skill_registry(
     registry: &mut serde_json::Value,
     resource_id: &str,
-    candidate: &PreparedSkillCandidate,
     skill_name: &str,
-    final_path: &Path,
 ) -> Result<(), AppError> {
     let entries = registry
         .get_mut("entries")
         .and_then(serde_json::Value::as_object_mut)
         .ok_or_else(AppError::precondition_failed)?;
-    let size = skill_package_size(final_path)?;
     entries.insert(
         resource_id.to_owned(),
         serde_json::json!({
             "type": "skill",
             "path": format!("skills/{skill_name}"),
-            "description": candidate.description,
-            "status": "active",
-            "summary": { "resourceTotalBytes": size }
+            "status": "active"
         }),
     );
     Ok(())
 }
 
-pub(crate) fn skill_package_size(path: &Path) -> Result<u64, AppError> {
+pub(crate) fn skill_package_metrics(
+    path: &Path,
+    name: &str,
+    description: &str,
+) -> Result<SkillMetrics, AppError> {
+    let skill_path = path.join("SKILL.md");
+    let full_load_bytes = fs::metadata(&skill_path)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, &skill_path, &error))?
+        .len();
+    let (skill_total_bytes, extra_file_count) = skill_package_file_stats(path, path)?;
+    let preload = if description.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}\n{description}")
+    };
+    Ok(SkillMetrics {
+        skill_total_bytes,
+        preload_bytes: preload.len() as u64,
+        full_load_bytes,
+        extra_file_count,
+    })
+}
+
+fn skill_package_file_stats(path: &Path, root: &Path) -> Result<(u64, u64), AppError> {
     let mut total = 0;
+    let mut extra_file_count = 0;
     for child in fs::read_dir(path)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Read, path, &error))?
     {
@@ -932,13 +954,20 @@ pub(crate) fn skill_package_size(path: &Path) -> Result<u64, AppError> {
                     .map_err(|error| {
                         AppError::filesystem(FilesystemOperation::Read, &child.path(), &error)
                     })?
-                    .len()
+                    .len();
+                if child.path() != root.join("SKILL.md") {
+                    extra_file_count += 1;
+                }
             }
-            BackupEntryType::Directory => total += skill_package_size(&child.path())?,
+            BackupEntryType::Directory => {
+                let (child_total, child_count) = skill_package_file_stats(&child.path(), root)?;
+                total += child_total;
+                extra_file_count += child_count;
+            }
             BackupEntryType::Symlink => {}
         }
     }
-    Ok(total)
+    Ok((total, extra_file_count))
 }
 
 pub(crate) fn remove_skill_source(

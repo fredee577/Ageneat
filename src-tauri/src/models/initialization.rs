@@ -29,3 +29,9 @@ pub struct NativeSetInitializationStatusRequest {
     #[serde(default)]
     pub backup_id: Option<String>,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeDiscardPreparedBackupRequest {
+    pub backup_id: String,
+}

@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::Value;
 use std::path::PathBuf;
 
 struct Fixture(PathBuf);
@@ -62,12 +63,14 @@ fn reads_two_test_presets_and_creates_then_updates_only_library() {
             .count(),
         2
     );
+    let original_registry = fixture.read("registry.json");
     let mut request = fixture.request();
     let created = save_preset_at_home(&fixture.0, &request).unwrap();
     assert_eq!(created.preset.unwrap().name, "New Preset");
     request.expected_checksum = created.checksum;
     request.preset.resources.truncate(1);
     let updated = save_preset_at_home(&fixture.0, &request).unwrap();
+    assert_eq!(fixture.read("registry.json"), original_registry);
     assert_ne!(updated.checksum, request.expected_checksum);
     assert_eq!(updated.preset.unwrap().resources.len(), 1);
     assert!(!fixture.0.join(".claude").exists());
@@ -147,7 +150,7 @@ fn recovers_interrupted_pair_but_keeps_external_edits() {
         previous_preset: None,
         previous_registry: Some(previous_registry.clone()),
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: sha256(b"next-registry"),
+        next_registry_checksum: Some(sha256(b"next-registry")),
     };
     fixture.write(
         "preset-write.json",
@@ -211,7 +214,7 @@ fn finalizes_completed_transaction_and_rejects_empty_definition() {
         previous_preset: None,
         previous_registry: Some(registry.clone()),
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: sha256(registry.as_bytes()),
+        next_registry_checksum: Some(sha256(registry.as_bytes())),
     };
     fixture.write(
         "preset-write.json",
@@ -263,4 +266,104 @@ fn saves_updates_and_reads_plugins_without_versions() {
     request.expected_checksum = updated.checksum;
     request.preset.resources[0].version = Some("1.0".to_owned());
     assert!(save_preset_at_home(&fixture.0, &request).is_ok());
+}
+
+#[test]
+fn discovers_unregistered_files_without_registry_and_ignores_stale_entries() {
+    let fixture = Fixture::new();
+    let request = fixture.request();
+    fixture.write(
+        "presets/new-preset.json",
+        &serde_json::to_string(&request.preset).unwrap(),
+    );
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(
+        catalog
+            .resources
+            .iter()
+            .filter(|r| r.kind == "preset")
+            .count(),
+        3
+    );
+    fs::remove_file(fixture.0.join(".ageneat/library/registry.json")).unwrap();
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(catalog.resources.len(), 3);
+    fixture.write("registry.json", &json!({"entries": {"preset/missing": {"type":"preset", "status":"active", "path":"presets/missing.json"}}}).to_string());
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(catalog.resources.len(), 3);
+    assert_eq!(catalog.unavailable_count, 0);
+}
+
+#[test]
+fn isolates_invalid_files_and_does_not_recurse() {
+    let fixture = Fixture::new();
+    fixture.write("presets/broken.json", "{broken");
+    fixture.write(
+        "presets/wrong-id.json",
+        &fixture.read("presets/code-review.json"),
+    );
+    let nested = fixture.0.join(".ageneat/library/presets/nested");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("hidden.json"), "{broken").unwrap();
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(
+        catalog
+            .resources
+            .iter()
+            .filter(|r| r.kind == "preset")
+            .count(),
+        2
+    );
+    assert_eq!(catalog.unavailable_count, 2);
+}
+
+#[test]
+fn new_journal_recovery_does_not_read_or_restore_registry() {
+    let fixture = Fixture::new();
+    let next = serde_json::to_string(&fixture.request().preset).unwrap();
+    let journal = PresetWriteJournal {
+        resource_id: "preset/new-preset".into(),
+        previous_preset: None,
+        previous_registry: None,
+        next_preset_checksum: sha256(next.as_bytes()),
+        next_registry_checksum: None,
+    };
+    let text = serde_json::to_string(&journal).unwrap();
+    assert!(!text.contains("Registry"));
+    fixture.write("registry.json", "external registry change");
+    fixture.write("preset-write.json", &text);
+    recover_pending(&fixture.0).unwrap();
+    assert_eq!(fixture.read("registry.json"), "external registry change");
+    fixture.write("preset-write.json", &text);
+    fixture.write("presets/new-preset.json", &next);
+    recover_pending(&fixture.0).unwrap();
+    assert_eq!(fixture.read("presets/new-preset.json"), next);
+    fixture.write("preset-write.json", &text);
+    fixture.write("presets/new-preset.json", "external preset change");
+    assert!(recover_pending(&fixture.0).is_err());
+    assert_eq!(
+        fixture.read("presets/new-preset.json"),
+        "external preset change"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn directory_discovery_rejects_symlink_files() {
+    let fixture = Fixture::new();
+    std::os::unix::fs::symlink(
+        "code-review.json",
+        fixture.0.join(".ageneat/library/presets/link.json"),
+    )
+    .unwrap();
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(
+        catalog
+            .resources
+            .iter()
+            .filter(|r| r.kind == "preset")
+            .count(),
+        2
+    );
+    assert_eq!(catalog.unavailable_count, 1);
 }

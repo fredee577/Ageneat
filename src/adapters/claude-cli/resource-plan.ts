@@ -1,5 +1,6 @@
 import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult } from '../../contracts/resource-organize'
 import type { SourceReference, SourceSnapshot, NativeFileWrite } from '../../contracts/source-snapshot'
+import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Object.assign(new Error('invalid source object'), { code: 'preconditionFailed', params: { reason: 'invalid source object' } })
@@ -82,7 +83,7 @@ export function createResourceWrites(prepared: NativePrepareResourceOrganizeResu
 function pluginCatalog(snapshot: SourceSnapshot): Record<string, unknown[]> {
   const paths = (test: (path: string) => boolean) => snapshot.files.filter((file) => test(file.path)).map(({ path }) => ({ path }))
   return {
-    skills: snapshot.files.filter(({ path }) => path === 'SKILL.md' || path.endsWith('/SKILL.md')).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: Math.floor(sizeBytes / 4) })),
+    skills: snapshot.files.filter(({ path }) => path === 'SKILL.md' || path.endsWith('/SKILL.md')).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: estimateTokensFromBytes(sizeBytes) })),
     mcpServers: paths((path) => path.endsWith('.mcp.json')),
     lspServers: paths((path) => path.endsWith('.lsp.json')),
     hooks: paths((path) => path.startsWith('hooks/')),

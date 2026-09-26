@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyNewInstruction } from '../../../application/new-instruction-apply'
 import { formatFileSize } from '../../formatters/file-size'
+import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { composeNewInstruction } from '../../../application/new-instruction-compose'
 import { newInstructionPresets, type NewInstructionGroupId, type NewInstructionLanguage } from '../../../domain/new-instruction-preset'
 import type { PreparedNewInstructionTarget } from '../../../contracts/new-instruction'
@@ -71,7 +72,7 @@ export function NewInstructionStep({
   const isCustomMode = editorMode !== 'preset'
   const content = isCustomMode ? customContent : composition.content
   const bytes = new TextEncoder().encode(content).byteLength
-  const estimatedTokens = Math.ceil(bytes / 4)
+  const estimatedTokens = estimateTokensFromBytes(bytes)
   const meterState = estimatedTokens <= 1000 ? 'safe' : estimatedTokens <= 2000 ? 'warning' : 'danger'
 
   const requestPresetChange = (change: () => void) => {

@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     errors::AppError,
-    models::library::{LibraryCatalog, LibraryResource},
+    models::library::{LibraryCatalog, LibraryResource, SkillMetrics},
 };
 use serde_json::Value;
 use std::{
@@ -22,7 +22,7 @@ pub(crate) fn read_library() -> Result<LibraryCatalog, AppError> {
     })
 }
 
-// 仅按 Registry 读取库内已登记资源，不访问 Agent 原生目录或密钥库。 / Read registered Library resources only, never native Agent directories or secrets.
+// Preset 从目录读取，其他资源沿用 Registry。 / Read presets from their directory; other resources use the registry.
 pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppError> {
     let registry_path = guarded_library_path(home, "registry.json")?;
     let mut catalog = LibraryCatalog {
@@ -33,6 +33,7 @@ pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppErr
         .try_exists()
         .map_err(|_| AppError::operation_failed())?
     {
+        read_presets(home, &mut catalog)?;
         return Ok(catalog);
     }
     let mut budget = 16 * MAX_TEXT_FILE_BYTES;
@@ -50,7 +51,7 @@ pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppErr
         }
         if !matches!(
             entry["type"].as_str(),
-            Some("instruction" | "skill" | "plugin" | "mcp" | "preset")
+            Some("instruction" | "skill" | "plugin" | "mcp")
         ) {
             continue;
         }
@@ -59,7 +60,49 @@ pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppErr
             Err(_) => catalog.unavailable_count += 1,
         }
     }
+    read_presets(home, &mut catalog)?;
     Ok(catalog)
+}
+
+fn read_presets(home: &Path, catalog: &mut LibraryCatalog) -> Result<(), AppError> {
+    let directory = guarded_library_path(home, "presets")?;
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(AppError::operation_failed()),
+    };
+    let mut budget = 16 * MAX_TEXT_FILE_BYTES;
+    for (index, entry) in entries.enumerate() {
+        if index >= MAX_SCANNED_FILE_COUNT {
+            return Err(AppError::precondition_failed());
+        }
+        let result = (|| -> Result<Option<LibraryResource>, AppError> {
+            let entry = entry.map_err(|_| AppError::operation_failed())?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(slug) = name.strip_suffix(".json") else {
+                return Ok(None);
+            };
+            let kind = entry
+                .file_type()
+                .map_err(|_| AppError::operation_failed())?;
+            if kind.is_dir() {
+                return Ok(None);
+            }
+            if !kind.is_file() {
+                return Err(AppError::path_out_of_bounds());
+            }
+            let id = format!("preset/{slug}");
+            let relative = super::preset::preset_relative_path(&id)?;
+            let descriptor = serde_json::json!({"type": "preset", "path": relative});
+            read_resource(home, &id, &descriptor, &mut budget).map(Some)
+        })();
+        match result {
+            Ok(Some(resource)) => catalog.resources.push(resource),
+            Ok(None) => (),
+            Err(_) => catalog.unavailable_count += 1,
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn read_resource(
@@ -109,14 +152,16 @@ pub(crate) fn read_resource(
             tags: vec![],
             estimated_tokens: 0,
             version: None,
+            skill_metrics: None,
             checksum: Some(super::filesystem::sha256(text.as_bytes())),
             preset: Some(preset),
         });
     }
     let mut version = None;
-    let mut description = entry["description"].as_str().unwrap_or_default().to_owned();
+    let mut description = String::new();
     let mut tags = Vec::new();
     let mut estimated_tokens = 0;
+    let mut skill_metrics = None;
     let mut name = id.rsplit('/').next().unwrap_or(id).to_owned();
     if kind == "instruction" {
         let text = read_text(&path, budget)?;
@@ -160,6 +205,7 @@ pub(crate) fn read_resource(
                 .map(str::to_owned);
         }
         if kind == "skill" {
+            skill_metrics = parse_skill_metrics(&meta);
             let skill = read_text(
                 &guarded_library_path(home, &format!("{relative}/SKILL.md"))?,
                 budget,
@@ -178,8 +224,19 @@ pub(crate) fn read_resource(
         tags,
         estimated_tokens,
         version,
+        skill_metrics,
         preset: None,
         checksum: None,
+    })
+}
+
+fn parse_skill_metrics(meta: &Value) -> Option<SkillMetrics> {
+    let metrics = meta["metrics"].as_object()?;
+    Some(SkillMetrics {
+        skill_total_bytes: metrics.get("skillTotalBytes")?.as_u64()?,
+        preload_bytes: metrics.get("preloadBytes")?.as_u64()?,
+        full_load_bytes: metrics.get("fullLoadBytes")?.as_u64()?,
+        extra_file_count: metrics.get("extraFileCount")?.as_u64()?,
     })
 }
 

@@ -22,7 +22,7 @@ export function StatusToast({ notification, onDismiss }: { notification: StatusN
   useEffect(() => {
     if (!notification) return
     // 重复的同文案也重新计时，卸载时清理。 / Restart even for identical messages and clean up on unmount.
-    const timer = window.setTimeout(onDismiss, 1000)
+    const timer = window.setTimeout(onDismiss, 2000)
     return () => window.clearTimeout(timer)
   }, [notification, onDismiss])
 

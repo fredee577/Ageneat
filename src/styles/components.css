@@ -1,5 +1,5 @@
 /* 全局按钮只定义交互边界；页面类仅补充尺寸与布局。 / Global button variants own interaction states; page classes only add size and layout. */
-.button { align-items: center; border: 0; border-radius: 11px; cursor: pointer; display: inline-flex; font: inherit; font-size: 18px; font-weight: 300; justify-content: center; min-height: 38px; padding: 7px 10px; transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
+.button { align-items: center; border: 0; border-radius: 11px; cursor: pointer; display: inline-flex; font: inherit; font-size: 18px; font-weight: 300; justify-content: center; max-height: 38px; padding: 7px 10px; transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease; }
 .button:disabled { cursor: not-allowed; opacity: .38; }
 .button--primary { background: var(--primary); color: var(--primary-foreground); }
 .button--primary:hover:not(:disabled) { background: #303030; transform: translateY(-1px); }

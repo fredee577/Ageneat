@@ -139,7 +139,7 @@ fn reads_skill_tags_and_mcp_metadata_without_returning_connection_details() {
     let fixture = Fixture::new();
     fixture.write(
         "skills/review/resource-meta.json",
-        &json!({"resourceId":"skill/review","type":"skill","tags":["review"]}).to_string(),
+        &json!({"resourceId":"skill/review","type":"skill","tags":["review"],"metrics":{"skillTotalBytes":100,"preloadBytes":20,"fullLoadBytes":80,"extraFileCount":2}}).to_string(),
     );
     fixture.write(
         "skills/review/SKILL.md",
@@ -160,6 +160,16 @@ fn reads_skill_tags_and_mcp_metadata_without_returning_connection_details() {
             .unwrap()
             .tags,
         ["code", "review"]
+    );
+    assert_eq!(
+        catalog
+            .resources
+            .iter()
+            .find(|resource| resource.kind == "skill")
+            .and_then(|resource| resource.skill_metrics.as_ref())
+            .expect("Skill 应返回元数据统计")
+            .extra_file_count,
+        2
     );
     assert!(!serde_json::to_string(&catalog)
         .unwrap()

@@ -337,8 +337,6 @@ pub(crate) fn organize_resources_at_home(
                     &resource_id,
                     "mcp",
                     &mcp_library_path(&resource_id),
-                    "",
-                    serde_json::json!({ "transport": candidate.transport }),
                 )?;
             }
             organized_mcps.push(OrganizedMcp {
@@ -379,8 +377,6 @@ pub(crate) fn organize_resources_at_home(
                     &resource_id,
                     "plugin",
                     &plugin_library_path(&resource_id),
-                    "",
-                    serde_json::json!({}),
                 )?;
             }
             if needs_register || needs_update || candidate.user_enabled {
@@ -692,7 +688,7 @@ pub(crate) fn write_mcp_resource(
     fs::create_dir_all(&path)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &path, &error))?;
     let definition = &candidate.candidate.definition;
-    let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "mcp", "description": definition.get("description").and_then(serde_json::Value::as_str).unwrap_or(""), "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "connection": definition } });
+    let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "mcp", "name": candidate.candidate.name, "description": definition.get("description").and_then(serde_json::Value::as_str).unwrap_or(""), "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "connection": definition } });
     replace_file_atomically(
         &path.join("resource-meta.json"),
         &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
@@ -723,7 +719,7 @@ pub(crate) fn write_plugin_resource(
         .and_then(|value| value.get("description"))
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
-    let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "plugin", "description": description, "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "identifier": candidate.candidate.identifier, "manifestStatus": manifest_status, "plugin": manifest } });
+    let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "plugin", "name": candidate.candidate.name, "description": description, "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "identifier": candidate.candidate.identifier, "manifestStatus": manifest_status, "plugin": manifest } });
     replace_file_atomically(
         &path.join("resource-meta.json"),
         &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
@@ -739,14 +735,15 @@ pub(crate) fn update_resource_registry(
     resource_id: &str,
     kind: &str,
     path: &str,
-    description: &str,
-    summary: serde_json::Value,
 ) -> Result<(), AppError> {
     let entries = registry
         .get_mut("entries")
         .and_then(serde_json::Value::as_object_mut)
         .ok_or_else(AppError::precondition_failed)?;
-    entries.insert(resource_id.to_owned(), serde_json::json!({ "type": kind, "path": path, "description": description, "status": "active", "summary": summary }));
+    entries.insert(
+        resource_id.to_owned(),
+        serde_json::json!({ "type": kind, "path": path, "status": "active" }),
+    );
     Ok(())
 }
 

@@ -5,7 +5,8 @@ use chrono::{SecondsFormat, Utc};
 
 use crate::errors::AppError;
 use crate::models::initialization::{
-    InitializationStage, NativeInitializationStatus, NativeSetInitializationStatusRequest,
+    InitializationStage, NativeDiscardPreparedBackupRequest, NativeInitializationStatus,
+    NativeSetInitializationStatusRequest,
 };
 
 use crate::platform::{current_platform, current_user_home};
@@ -67,6 +68,14 @@ pub(crate) fn set_initialization_status(
     current_platform()?;
     let user_home = current_user_home()?;
     set_initialization_status_at_home(&user_home, request)
+}
+
+pub(crate) fn discard_prepared_backup(
+    request: &NativeDiscardPreparedBackupRequest,
+) -> Result<NativeInitializationStatus, AppError> {
+    current_platform()?;
+    let user_home = current_user_home()?;
+    discard_prepared_backup_at_home(&user_home, request)
 }
 
 pub(crate) fn recover_interrupted_initialization() -> Result<NativeInitializationStatus, AppError> {
@@ -336,6 +345,31 @@ pub(crate) fn recover_interrupted_initialization_at_home(
     }
 }
 
+pub(crate) fn discard_prepared_backup_at_home(
+    user_home: &Path,
+    request: &NativeDiscardPreparedBackupRequest,
+) -> Result<NativeInitializationStatus, AppError> {
+    if !is_safe_backup_id(&request.backup_id) {
+        return Err(AppError::invalid_request());
+    }
+    let status = get_initialization_status_at_home(user_home)?;
+    if !matches!(
+        status.status,
+        InitializationStage::Backup | InitializationStage::ConflictCheck
+    ) || status.backup_id.as_deref() != Some(request.backup_id.as_str())
+    {
+        return Err(AppError::precondition_failed());
+    }
+    remove_initialization_backup(user_home, &request.backup_id)?;
+    set_initialization_status_at_home(
+        user_home,
+        &NativeSetInitializationStatusRequest {
+            status: InitializationStage::Scan,
+            backup_id: None,
+        },
+    )
+}
+
 pub(crate) fn initialization_stage_from_setting(value: &str) -> Option<InitializationStage> {
     match value {
         "findAgent" | "uncompleted" => Some(InitializationStage::FindAgent),
@@ -404,16 +438,12 @@ pub(crate) fn registry_json() -> String {
     "instruction/ageneat-default-user": {{
       "type": "instruction",
       "path": "instructions/user/ageneat-default-user.md",
-      "description": "Ageneat 用户级预设 Instruction 示例",
-      "status": "active",
-      "summary": {{ "scope": "user" }}
+      "status": "active"
     }},
     "instruction/ageneat-default-project": {{
       "type": "instruction",
       "path": "instructions/project/ageneat-default-project.md",
-      "description": "Ageneat 项目级预设 Instruction 示例",
-      "status": "active",
-      "summary": {{ "scope": "project" }}
+      "status": "active"
     }}
   }}
 }}

@@ -10,6 +10,7 @@ import type { NativePrepareResourceOrganizeResult, NativeResourceOrganizeResult,
 import type { LocalFileReference } from '../../../contracts/local-file-action'
 import { createOrganizeWorkflow, organizeStageKeys, type OrganizeWorkflowOptions, type OrganizeStageKey, type OrganizeStageStatus, type ProtectedOrganizeResource } from '../../../application/organize-workflow'
 import { Button } from '../../components/button'
+import { ActionDialog } from '../../components/action-dialog'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { ConflictCheck, type ConflictCheckItem, type ConflictResolution } from '../../components/conflict-check'
@@ -96,14 +97,17 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   onHeaderStatusChange: (status: OrganizeHeaderStatus) => void
   onRevealBackup: (path: string) => Promise<GatewayResult<void>>
   onRevealConflictPath: (reference: LocalFileReference) => Promise<GatewayResult<void>>
+  onBackToScan: () => Promise<GatewayResult<void>>
   onContinueToNewInstruction: () => void
 }) {
   const { t } = useTranslation()
-  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onContinueToNewInstruction, protectedResources = [] } = props
+  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onBackToScan, onContinueToNewInstruction, protectedResources = [] } = props
   const [workflow] = useState(() => createOrganizeWorkflow(props))
   const { userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
   const [expanded, setExpanded] = useState(true)
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
+  const [isReturningToScan, setReturningToScan] = useState(false)
+  const [backError, setBackError] = useState<import('../../../contracts/app-error').AppError | null>(null)
   useEffect(() => { void workflow.start() }, [workflow])
   const eligibleUserSkips = userSkipItems(preparedInstructions, preparedSkills, preparedResources)
   const selectedPlan = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
@@ -154,6 +158,13 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const precheckIssues = issues.filter((issue) => issue.phase === 'preflight')
   const precheckStatus: OrganizeStageStatus = preparationComplete ? 'done' : finished ? 'failed' : 'running'
   const hasBackupDetails = status === 'running' || status === 'done' || status === 'failed'
+  const backToScan = async () => {
+    if (isReturningToScan) return
+    setReturningToScan(true)
+    const discarded = await onBackToScan()
+    setReturningToScan(false)
+    if (!discarded.ok) setBackError(discarded.error)
+  }
 
   return <div className="organize-flow" aria-busy={precheckStatus === 'running' || status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
     <CollapsibleStage
@@ -228,10 +239,20 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       })}
     </div>
     {issuesVisible && <OrganizeIssuesModal issues={issues} outcomes={outcomes} blocked={blocked} onClose={workflow.dismissError} />}
+    {backError && <ActionDialog
+      footer={<><Button disabled={isReturningToScan} onClick={() => void backToScan()}>{t('organizeStages.backRetry')}</Button><Button disabled={isReturningToScan} onClick={() => setBackError(null)} variant="secondary">{t('operationError.close')}</Button></>}
+      onClose={() => { if (!isReturningToScan) setBackError(null) }}
+      title={t('operationError.title')}
+    >
+      <p>{t('backup.discardFailed')}</p>
+    </ActionDialog>}
     {canStartOrganize && <div className="organize-action-footer-slot">
       <div className="organize-complete-footer organize-action-footer">
         <div className="organize-next-step">
-          <Button className="organize-next-button" onClick={() => void workflow.startOrganize()}>
+          <Button className="organize-back-button" disabled={isReturningToScan} onClick={() => void backToScan()} variant="secondary">
+            {t('organizeStages.back')}
+          </Button>
+          <Button className="organize-next-button" disabled={isReturningToScan} onClick={() => void workflow.startOrganize()}>
             {t('organizeStages.startOrganize')}
           </Button>
         </div>

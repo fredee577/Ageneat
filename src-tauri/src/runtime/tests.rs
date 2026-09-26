@@ -8,7 +8,9 @@ use crate::models::backup::{
     BackupEntryType, BackupModule, BackupPlannedOperation, NativeBackupRequest,
     NativeRestoreBackupRequest,
 };
-use crate::models::initialization::{InitializationStage, NativeSetInitializationStatusRequest};
+use crate::models::initialization::{
+    InitializationStage, NativeDiscardPreparedBackupRequest, NativeSetInitializationStatusRequest,
+};
 use crate::models::instruction_organize::{
     InstructionOrganizeSource, InstructionSourceType, NativeInstructionOrganizeRequest,
     NativePrepareInstructionOrganizeRequest,
@@ -34,9 +36,10 @@ use crate::runtime::backup::{
 };
 use crate::runtime::constants::MAX_TEXT_FILE_BYTES;
 use crate::runtime::initialization::{
-    complete_initialization_at_home, get_initialization_status_at_home,
-    initialize_ageneat_data_at_home, read_resource_policy_at_home,
-    recover_interrupted_initialization_at_home, set_initialization_status_at_home,
+    complete_initialization_at_home, discard_prepared_backup_at_home,
+    get_initialization_status_at_home, initialize_ageneat_data_at_home,
+    read_resource_policy_at_home, recover_interrupted_initialization_at_home,
+    set_initialization_status_at_home,
 };
 use crate::runtime::instruction::{organize_instructions_at_home, prepare_instructions_at_home};
 use crate::runtime::local_file::{is_dangling_symlink_node, resolve_local_file_at_home};
@@ -411,6 +414,23 @@ fn imports_a_claude_skill_and_restores_its_original_directory() {
     assert!(temporary_home
         .join(".ageneat/library/skills/example-skill/SKILL.md")
         .is_file());
+    let metadata: serde_json::Value = serde_json::from_slice(
+        &fs::read(
+            temporary_home.join(".ageneat/library/skills/example-skill/resource-meta.json"),
+        )
+        .expect("应读取 Skill 元数据"),
+    )
+    .expect("Skill 元数据应为 JSON");
+    assert_eq!(metadata["name"], "example-skill");
+    assert_eq!(metadata["metrics"]["skillTotalBytes"], metadata["metrics"]["fullLoadBytes"]);
+    assert_eq!(metadata["metrics"]["extraFileCount"], 0);
+    let registry: serde_json::Value = serde_json::from_slice(
+        &fs::read(temporary_home.join(".ageneat/library/registry.json")).expect("应读取注册表"),
+    )
+    .expect("注册表应为 JSON");
+    let entry = &registry["entries"]["skill/example-skill"];
+    assert!(entry.get("description").is_none());
+    assert!(entry.get("summary").is_none());
     restore_backup_at_home(
         &temporary_home,
         &NativeRestoreBackupRequest {
@@ -970,10 +990,10 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
         registry["entries"].as_object().map(|entries| entries.len()),
         Some(2)
     );
-    assert_eq!(
-        registry["entries"]["instruction/ageneat-default-user"]["summary"]["scope"],
-        "user"
-    );
+    let entry = &registry["entries"]["instruction/ageneat-default-user"];
+    assert_eq!(entry["status"], "active");
+    assert!(entry.get("description").is_none());
+    assert!(entry.get("summary").is_none());
 
     let user_module = data_root.join("library/instructions/user/ageneat-default-user.md");
     let project_module = data_root.join("library/instructions/project/ageneat-default-project.md");
@@ -1163,6 +1183,78 @@ fn restarts_non_mutating_stages_and_preserves_new_instruction_page() {
             .status,
         InitializationStage::NewInstruction
     );
+    fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+}
+
+#[test]
+fn discards_only_the_current_prepared_backup_and_returns_to_scan() {
+    let temporary_home = std::env::temp_dir().join(format!(
+        "ageneat-discard-prepared-backup-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+    let backup_id = "20260926-000000Z";
+    let backup_path = temporary_home.join(".ageneat/backups").join(backup_id);
+    fs::create_dir_all(&backup_path).expect("应创建待丢弃备份");
+    set_initialization_status_at_home(
+        &temporary_home,
+        &NativeSetInitializationStatusRequest {
+            status: InitializationStage::ConflictCheck,
+            backup_id: Some(backup_id.to_owned()),
+        },
+    )
+    .expect("应写入冲突检查状态");
+
+    let result = discard_prepared_backup_at_home(
+        &temporary_home,
+        &NativeDiscardPreparedBackupRequest {
+            backup_id: backup_id.to_owned(),
+        },
+    )
+    .expect("应丢弃待执行备份");
+
+    assert_eq!(result.status, InitializationStage::Scan);
+    assert!(result.backup_id.is_none());
+    assert!(!backup_path.exists(), "回退前的备份应被删除");
+    fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+}
+
+#[test]
+fn does_not_discard_backup_after_organization_has_started() {
+    let temporary_home = std::env::temp_dir().join(format!(
+        "ageneat-discard-organizing-backup-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("系统时间应有效")
+            .as_nanos()
+    ));
+    initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+    let backup_id = "20260926-000001Z";
+    let backup_path = temporary_home.join(".ageneat/backups").join(backup_id);
+    fs::create_dir_all(&backup_path).expect("应创建整理中备份");
+    set_initialization_status_at_home(
+        &temporary_home,
+        &NativeSetInitializationStatusRequest {
+            status: InitializationStage::Organize,
+            backup_id: Some(backup_id.to_owned()),
+        },
+    )
+    .expect("应写入整理中状态");
+
+    let result = discard_prepared_backup_at_home(
+        &temporary_home,
+        &NativeDiscardPreparedBackupRequest {
+            backup_id: backup_id.to_owned(),
+        },
+    );
+
+    assert!(result.is_err(), "开始整理后不得丢弃恢复备份");
+    assert!(backup_path.exists(), "开始整理后的备份必须保留");
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 

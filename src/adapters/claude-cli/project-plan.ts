@@ -21,12 +21,21 @@ function key(value: unknown, path: string): string {
 function body(bytes: number[]): string {
   return decoder.decode(new Uint8Array(bytes)).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()
 }
+function skillRoot(path: string): string | null {
+  const parts = path.split('/')
+  return parts.length >= 3 && parts[0] === '.claude' && parts[1] === 'skills' && parts[2] ? parts.slice(0, 3).join('/') : null
+}
+function skillRoots(snapshot: ProjectSnapshot): Set<string> {
+  return new Set((snapshot.lock?.outputs ?? []).map((output) => skillRoot(output.path)).filter((path): path is string => Boolean(path)))
+}
 
 export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
+  const previousSkillRoots = skillRoots(snapshot)
   for (const output of previous) {
+    if (skillRoot(output.path)) continue
     const file = current(output.path)
     if (file.hash !== output.hash || file.executable !== output.executable) fail('fileChanged', output.path)
   }
@@ -40,17 +49,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
     const path = projectInstructionPath
     if (current(path).bytes !== null && !previous.some((o) => o.path === path)) fail('unmanagedFile', path)
     write(path, [...encoder.encode(instructions.map((r) => body(r.files[0].bytes!)).join('\n\n') + '\n')])
-  }
-  for (const resource of snapshot.resources.filter((r) => r.kind === 'skill')) {
-    const prefix = `.claude/skills/${resource.resourceId.slice('skill/'.length)}/`
-    // 不接管现有 Skill 包，避免同名资源混合。 / Do not take over existing Skill packages or mix unrelated files.
-    for (const file of snapshot.files.filter((f) => f.path.startsWith(prefix) && f.bytes !== null)) {
-      if (!previous.some((o) => o.path === file.path)) fail('unmanagedFile', file.path)
-    }
-    if (!resource.files.some((f) => f.path === 'SKILL.md')) fail('missingResource', resource.resourceId)
-    for (const file of resource.files) {
-      if (file.path !== 'resource-meta.json') write(prefix + file.path, file.bytes, file.executable)
-    }
   }
   const nativeGroups = [
     { kind: 'plugin', path: '.claude/settings.json', field: 'enabledPlugins' },
@@ -82,6 +80,23 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
     document[field] = entries
     write(path, [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], false, kind === 'plugin' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys])
   }
-  for (const output of previous) if (!writes.has(output.path)) write(output.path, null)
-  return { snapshot, writes: [...writes.values()] }
+  const skills = [] as ProjectPlan['skills']
+  const selectedSkillRoots = new Set<string>()
+  for (const resource of snapshot.resources.filter((resource) => resource.kind === 'skill')) {
+    const root = `.claude/skills/${resource.resourceId.slice('skill/'.length)}`
+    selectedSkillRoots.add(root)
+    const target = current(root)
+    const managed = previousSkillRoots.has(root)
+    const lock = previous.find((output) => output.path === root)
+    const conflict = target.hash !== null && (!managed || !lock || target.hash !== lock.hash)
+    skills.push({ resourceId: resource.resourceId, path: root, replace: !conflict })
+  }
+  for (const root of previousSkillRoots) {
+    if (selectedSkillRoots.has(root)) continue
+    const target = current(root)
+    const lock = previous.find((output) => output.path === root)
+    skills.push({ resourceId: null, path: root, replace: target.hash === null || Boolean(lock && target.hash === lock.hash) })
+  }
+  for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path)) write(output.path, null)
+  return { snapshot, writes: [...writes.values()], skills, resources: snapshot.input.resources }
 }

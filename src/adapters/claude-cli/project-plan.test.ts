@@ -4,6 +4,7 @@ import type { ProjectSnapshot, ProjectFile } from '../../contracts/project-write
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)]
 const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : 'hash', executable: false })
+const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
 function snapshot(): ProjectSnapshot {
   return { input: { path: '/project', agentId: 'claudeCli', resources: [{ resourceId: 'instruction/context', order: 0 }] }, projectId: 'id', files: ['.claude/CLAUDE.md', '.claude/settings.json', '.mcp.json'].map((p) => file(p)), resources: [{ resourceId: 'instruction/context', kind: 'instruction', files: [file('content.md', '---\nresourceId: instruction/context\ntype: instruction\n---\nContext')] }], lock: null, lockHash: null, gitExclude: false }
 }
@@ -34,21 +35,26 @@ describe('Claude project planning', () => {
     source.files[1] = file('.claude/settings.json', '{broken')
     expect(() => createProjectPlan(source)).toThrow()
   })
-  it('copies binary Skill assets and executable flags, excluding Ageneat metadata', () => {
+  it('plans Skill directories without moving their contents into the renderer', () => {
     const source = snapshot()
-    source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [file('SKILL.md', '# Skill'), { path: 'bin/tool', bytes: [0, 255, 1], hash: 'hash', executable: true }, file('resource-meta.json', '{}')] })
+    source.files.push(directory('.claude/skills/example'))
+    source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
     const plan = createProjectPlan(source)
-    expect(plan.writes.find((w) => w.path.endsWith('bin/tool'))).toMatchObject({ bytes: [0, 255, 1], executable: true })
-    expect(plan.writes.some((w) => w.path.endsWith('resource-meta.json'))).toBe(false)
+    expect(plan.writes.some((write) => write.path.includes('.claude/skills/example'))).toBe(false)
+    expect(plan.skills).toEqual([{ resourceId: 'skill/example', path: '.claude/skills/example', replace: true }])
   })
-  it('removes only previously managed files and disables deselected Plugins', () => {
-    const source = snapshot(); source.files.push(file('.claude/skills/old/SKILL.md', 'Old'))
-    source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"old@market":true,"keep@market":true}}')
-    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [], outputs: [{ path: '.claude/skills/old/SKILL.md', hash: 'hash', executable: false, ownedKeys: [] }, { path: '.claude/settings.json', hash: 'hash', executable: false, ownedKeys: ['old@market'] }] }
-    const plan = createProjectPlan(source)
-    expect(plan.writes.find((w) => w.path.includes('old/SKILL.md'))!.bytes).toBeNull()
-    expect(JSON.parse(text(plan.writes.find((w) => w.path.endsWith('settings.json'))!.bytes)).enabledPlugins).toEqual({ 'old@market': false, 'keep@market': true })
-    source.files[1].hash = 'external'
-    expect(() => createProjectPlan(source)).toThrow()
+  it('requires confirmation before replacing unmanaged or modified Skill directories', () => {
+    const source = snapshot()
+    source.files.push(directory('.claude/skills/example', 'external-hash'))
+    source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
+    expect(createProjectPlan(source).skills[0]).toMatchObject({ path: '.claude/skills/example', replace: false })
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    expect(createProjectPlan(source).skills[0]).toMatchObject({ replace: false })
+  })
+  it('plans removal of deselected managed Skill directories', () => {
+    const source = snapshot()
+    source.files.push(directory('.claude/skills/old', 'managed-hash'))
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [{ resourceId: 'skill/old' }], outputs: [{ path: '.claude/skills/old', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    expect(createProjectPlan(source).skills).toEqual([{ resourceId: null, path: '.claude/skills/old', replace: true }])
   })
 })

@@ -16,6 +16,7 @@ pub fn run() {
             commands::backup::read_resource_policy,
             commands::backup::get_initialization_status,
             commands::backup::set_initialization_status,
+            commands::backup::discard_prepared_backup,
             commands::backup::recover_interrupted_initialization,
             commands::backup::complete_initialization,
             commands::backup::create_user_backup,

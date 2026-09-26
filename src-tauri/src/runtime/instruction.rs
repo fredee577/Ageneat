@@ -522,10 +522,7 @@ pub(crate) fn update_instruction_registry(
             serde_json::json!({
                 "type": "instruction",
                 "path": format!("instructions/user/migrated/{}", module.module_file_name),
-                "description": module.description,
                 "status": "active",
-                "sourceChecksum": module.source_checksum,
-                "summary": { "scope": "user" },
             }),
         );
     }

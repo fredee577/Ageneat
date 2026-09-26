@@ -15,6 +15,7 @@ import { revealLocalFile } from '../application/local-file-actions'
 import { runInstalledAgentScans, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { ActionDialog } from '../ui/components/action-dialog'
 import { restoreBackup } from '../application/restore-backup'
+import { discardPreparedBackup } from '../application/discard-prepared-backup'
 import { prepareBatchNewInstruction } from '../application/new-instruction-prepare'
 import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
 import type { AppError } from '../contracts/app-error'
@@ -352,6 +353,21 @@ export function AppShell() {
     setNewInstructionState('active')
   }
 
+  const backToScanResults = async () => {
+    if (!lastBackupId) return { ok: false as const, error: { code: 'preconditionFailed' as const, params: {} } }
+    const discarded = await discardPreparedBackup(lastBackupId, nativeGateway)
+    if (!discarded.ok) return discarded
+    setOrganizing(false)
+    setOrganizeSelections([])
+    setSharedSkillsSelected(false)
+    setLastBackupId(null)
+    setSessionLoadSummaries([])
+    setNewInstructionState('inactive')
+    setOrganizeHeaderStatus('prechecking')
+    setInitializationCompletionState('idle')
+    return { ok: true as const, value: undefined }
+  }
+
   const chooseProjectFolder = async (defaultPath?: string): Promise<string | null> => {
     try {
       const selectedPath = await openDialog({ defaultPath, directory: true, multiple: false })
@@ -436,6 +452,7 @@ export function AppShell() {
             onHeaderStatusChange={setOrganizeHeaderStatus}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
+            onBackToScan={backToScanResults}
             onContinueToNewInstruction={beginNewInstruction}
           /> : isOrganizing && newInstructionState === 'active' && selectedOrganizeReports.length ? <NewInstructionStep
             nativeGateway={nativeGateway}

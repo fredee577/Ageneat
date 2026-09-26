@@ -16,6 +16,9 @@ import { Input, Select, Textarea } from '../../components/form-controls'
 import { LoadingDots } from '../../components/loading-dots'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
+import { HoverInfo } from '../../components/hover-info'
+import { formatFileSize } from '../../formatters/file-size'
+import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 
 const agentIcons: Record<string, string> = {
   claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
@@ -33,6 +36,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
+  const [changeConfig, setChangeConfig] = useState(Boolean(initialProject))
   const [category, setCategory] = useState<string | null>('instruction')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
@@ -70,6 +74,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const resources = state.status === 'ready' ? state.catalog.resources : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
+  const skills = selected.filter((resource) => resource.kind === 'skill')
   const instructionPath = agentId ? services.instructionTarget(agentId) : undefined
   const instructionFile = instructionPath?.split('/').at(-1)
   const removeInstructions = () => {
@@ -153,6 +158,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   }
   const commitFolder = (folder: PreparedProjectFolder, mode: 'merge' | 'replace') => {
     setPath(folder.path)
+    setChangeConfig(true)
     setSelectedIds(new Set(combineProjectResources(selected, folder.selection, mode).map((resource) => resource.id)))
     if (mode === 'replace') setAppliedPreset(null)
     setPendingFolder(null)
@@ -203,7 +209,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
         : state.status === 'error' ? <div className="resource-list__message" role="alert"><p>{t('newProject.loadFailed')}</p><Button variant="secondary" onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
     />}
     <section className="project-preview" aria-labelledby="new-project-title">
-      <header className="project-preview__header"><h1 id="new-project-title">{t('newProject.title')}</h1>
+      <header className="project-preview__header"><h1 id="new-project-title">{t(changeConfig ? 'newProject.changeConfig' : 'newProject.title')}</h1>
         <PresetControls current={appliedPreset} agentIcons={agentIcons} modified={modified} busy={interactionBusy || state.status !== 'ready'}
           canUpdate={canUpdatePreset} canSave={canSavePreset}
           onUpdate={() => void saveCurrentPreset(true)}
@@ -233,12 +239,15 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
           </div>}
         </ResourcePreviewSection>
         {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
-          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy} resource={resource} key={resource.id} onRemove={() => toggleResource(resource.id)} />)}
+          {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header" aria-hidden="true">
+            <span /><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo><HoverInfo content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
+          </div>}
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
         </ResourcePreviewSection>)}
       </div>
       <footer className="project-preview__footer">
-        <div className="project-preview__footer-row"><p className="project-token-estimate" title={t('newProject.tokenHint')}>{t('newProject.additionalToken')} <span>{projectTokenEstimate(selected).toLocaleString()}</span></p>
-          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={() => showToast(t('projectWrite.saved'), 'success')} /></div>
+        <div className="project-preview__footer-row">
+          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')} changeConfig={changeConfig} /></div>
         </div>
       </footer>
     </section>
@@ -265,10 +274,12 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
 
 function PreviewResource({ resource, onRemove, disabled, showPath = true }: { resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
   const { t } = useTranslation()
+  const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
     <button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}</span>
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
+    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">{formatFileSize(metrics.preloadBytes)} ｜ ≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>
 }

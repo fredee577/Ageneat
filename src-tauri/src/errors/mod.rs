@@ -41,9 +41,13 @@ impl AppError {
     }
 
     pub fn organize_source(mut self, path: &str, operation: &str) -> Self {
-        self.params.entry("sourcePath".into()).or_insert(path.into());
+        self.params
+            .entry("sourcePath".into())
+            .or_insert(path.into());
         self.params.entry("path".into()).or_insert(path.into());
-        self.params.entry("operation".into()).or_insert(operation.into());
+        self.params
+            .entry("operation".into())
+            .or_insert(operation.into());
         self
     }
 

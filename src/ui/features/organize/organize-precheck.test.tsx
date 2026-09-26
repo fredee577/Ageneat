@@ -22,6 +22,7 @@ function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>, p
     onCreateBackup={async () => { throw new Error('unexpected backup') }}
     onRevealBackup={async () => ({ ok: true, value: undefined })}
     onRevealConflictPath={async () => ({ ok: true, value: undefined })}
+    onBackToScan={async () => ({ ok: true, value: undefined })}
     onContinueToNewInstruction={() => undefined}
   />)
 }
@@ -67,6 +68,18 @@ describe('预检与备份展示', () => {
     expect(html).not.toContain('start organize')
     expect(html).toContain('new instruction')
     expect(html).toContain('organize-action-footer')
+  })
+
+  it('备份与预检完成后显示返回扫描结果的按钮', async () => {
+    const workflow = workflows.createOrganizeWorkflow({
+      onPrepareInstructions: async () => ({ ok: true, value: { candidates: [{ agentId: 'codexCli' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }] } }),
+      onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
+    })
+    await workflow.start()
+
+    const html = render(workflow)
+    expect(html).toContain('>back</button>')
+    expect(html).toContain('start organize')
   })
 
   it('阻断预检显示失败和错误数字，不显示备份转圈', async () => {

@@ -4,6 +4,7 @@ import type { NativeResourceOrganizeResult } from '../contracts/resource-organiz
 import type { ScanReport } from '../contracts/scan-result'
 import type { NativeOrganizeSkillsResult, NativePrepareSkillOrganizeResult } from '../contracts/skill-organize'
 import type { AgentId } from '../domain/agent'
+import { estimateTokensFromBytes } from '../domain/token-estimate'
 
 export interface OrganizeExecutionSummaryInput {
   instructionResult: NativeInstructionOrganizeResult | null
@@ -32,9 +33,10 @@ export function createSessionLoadSummaries(
   // 全部主文件与规则已移除时，Instruction 基线采用扫描总量；否则只比较主文件。 / Use scan total only after every main/rule was removed; otherwise compare the main file only.
   const allInstructionsRemoved = removableInstructionCandidates.length > 0
     && removableInstructionCandidates.every((candidate) => completedInstructionPaths.has(candidate.originalPath))
-  const instructionBaselineTokens = instructionResources
+  const instructionBaselineBytes = instructionResources
     .filter((resource) => allInstructionsRemoved || resource.type === 'main')
-    .reduce((total, resource) => total + resource.fullLoadTokens, 0)
+    .reduce((total, resource) => total + resource.fullLoadBytes, 0)
+  const instructionBaselineTokens = estimateTokensFromBytes(instructionBaselineBytes)
 
   const completedSkills = new Set(execution.skillResult?.skills.map((skill) => `${skill.agentId}:${skill.originalPath}`) ?? [])
   const removedSkillsByAgent = new Map<AgentId, number>()
@@ -91,7 +93,7 @@ export function createBatchSessionLoadSummaries(
     const allRemoved = selected.length > 0 && selected.every((candidate) => completedInstructions.has(`${report.agentId}:${candidate.originalPath}`) || completedInstructions.has(`:${candidate.originalPath}`))
     return {
       agentId: report.agentId,
-      instructionBaselineTokens: instructions.filter((resource) => allRemoved || resource.type === 'main').reduce((total, resource) => total + resource.fullLoadTokens, 0),
+      instructionBaselineTokens: estimateTokensFromBytes(instructions.filter((resource) => allRemoved || resource.type === 'main').reduce((total, resource) => total + resource.fullLoadBytes, 0)),
       instructionDeltaTokens: null,
       mcpDisabledCount: execution.resourceResult?.mcps.filter((resource) => resource.agentId === report.agentId && resource.userState === 'disabled').length ?? 0,
       pluginDisabledCount: execution.resourceResult?.plugins.filter((resource) => resource.agentId === report.agentId && resource.userState === 'disabled').length ?? 0,

@@ -12,6 +12,7 @@ import type { InstructionSourceIntent, NativeInstructionOrganizeRequest, NativeP
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
 import type { ResourcePreparationIntent, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
+import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
 const textEncoder = new TextEncoder()
 const pathsByKind: Record<ScanResourceKind, string[]> = {
@@ -706,10 +707,7 @@ function byteLength(value: string): number {
   return textEncoder.encode(value).byteLength
 }
 
-function estimateTokens(value: string | null): number {
-  if (!value) return 0
-  return Math.ceil(byteLength(value) / 4)
-}
+function estimateTokens(value: string | null): number { return estimateTokensFromBytes(byteLength(value ?? '')) }
 
 function frontmatterValue(content: string | null, key: string): string | null {
   if (!content) return null

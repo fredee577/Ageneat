@@ -10,6 +10,7 @@ import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeResult, Ski
 import type { NativeFileWrite, SourceReference, SourceSnapshot } from '../../contracts/source-snapshot'
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, ResourceConflictDecision, ResourcePreparationIntent } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
+import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
 const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
@@ -275,7 +276,7 @@ function string(value: unknown): string | null { return typeof value === 'string
 function normalize(path: string): string { return path.replaceAll('\\', '/') }
 function basename(path: string): string { return normalize(path).split('/').at(-1) ?? path }
 function dirname(path: string): string { return path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))) }
-function tokens(content: string | null): number { return content ? Math.ceil(encoder.encode(content).byteLength / 4) : 0 }
+function tokens(content: string | null): number { return estimateTokensFromBytes(encoder.encode(content ?? '').byteLength) }
 
 function codexInstructionPath(sourcePath: string): string | null {
   const normalized = normalize(sourcePath)
@@ -373,7 +374,7 @@ function setTomlTableBoolean(content: string, root: string, name: string, key: s
 function codexPluginCatalog(snapshot: SourceSnapshot): Record<string, unknown[]> {
   const paths = (test: (path: string) => boolean) => snapshot.files.filter((file) => test(file.path)).map(({ path }) => ({ path }))
   return {
-    skills: snapshot.files.filter(({ path }) => /^skills\/[^/]+\/SKILL\.md$/u.test(path)).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: Math.floor(sizeBytes / 4) })),
+    skills: snapshot.files.filter(({ path }) => /^skills\/[^/]+\/SKILL\.md$/u.test(path)).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: estimateTokensFromBytes(sizeBytes) })),
     mcpServers: paths((path) => path === '.mcp.json'),
     hooks: paths((path) => path === 'hooks/hooks.json'),
     agents: paths((path) => /^agents\/[^/]+\.md$/u.test(path)),

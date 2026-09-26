@@ -7,6 +7,7 @@ import { Button } from '../../components/button'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { LoadingDots } from '../../components/loading-dots'
 import { formatFileSize } from '../../formatters/file-size'
+import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 import type { AgentId } from '../../../domain/agent'
@@ -118,7 +119,7 @@ export function ScanReportView({
                     onClick={() => setSelectedDetail({ kind, source: 'shared' })}
                     type="button"
                   >
-                    <ScanMetric active={sharedSkillScanning} count={resources.length} rootAvailable tokenTotal={resources.reduce((total, resource) => total + resource.preloadTokens, 0)} />
+                    <ScanMetric active={sharedSkillScanning} count={resources.length} rootAvailable tokenTotal={estimateTokensFromBytes(resources.reduce((total, resource) => total + resource.preloadBytes, 0))} />
                   </button>
                   {isCustomSelectable && (
                     <button
@@ -145,9 +146,9 @@ export function ScanReportView({
           const isVisible = (row.visibleKinds ?? resourceKinds).includes(kind)
           const resources = failure || !isVisible ? [] : row.report?.resources.filter((resource) => resource.kind === kind) ?? []
           const tokenTotal = kind === 'instruction'
-            ? resources.reduce((total, resource) => total + (resource.kind === 'instruction' ? resource.fullLoadTokens : 0), 0)
+            ? estimateTokensFromBytes(resources.reduce((total, resource) => total + (resource.kind === 'instruction' ? resource.fullLoadBytes : 0), 0))
             : kind === 'skill'
-              ? resources.reduce((total, resource) => total + (resource.kind === 'skill' ? resource.preloadTokens : 0), 0)
+              ? estimateTokensFromBytes(resources.reduce((total, resource) => total + (resource.kind === 'skill' ? resource.preloadBytes : 0), 0))
               : null
           const isOrganizeable = organizeAgentIds.includes(row.report.agentId) && !row.error && !failure
           const isCustomSelectable = isOrganizeable && activeOrganizeMode === 'custom' && resources.length > 0
@@ -391,8 +392,8 @@ function DetailRow({ onRevealLocalFile, resource }: {
     return (
       <div className="scan-detail-row">
         <ResourceName resource={resource} />
-        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: resource.preloadTokens })}</span>
-        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: estimateTokensFromBytes(resource.preloadBytes) })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: estimateTokensFromBytes(resource.fullLoadBytes) })}</span>
         <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatFileSize(resource.extraFileBytes) })}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
@@ -404,7 +405,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
       <div className="scan-detail-row">
         <span>{resource.name}</span>
         <span>{t(`scanReport.instructionTypes.${resource.type}`)}</span>
-        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: resource.fullLoadTokens })}</span>
+        <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: estimateTokensFromBytes(resource.fullLoadBytes) })}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
     )
