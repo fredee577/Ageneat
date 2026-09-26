@@ -34,7 +34,8 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
   useEffect(() => {
     let active = true
     setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false)
-    if (!path) return
+    // 新建配置尚未产生 Ageneat 操作记录，不应因预填会话目录触发恢复检查。 / A new configuration has no Ageneat operation to recover, so a prefilled session directory must not trigger the recovery check.
+    if (!path || !changeConfig) return
     setChecking(true)
     void services.pendingProject(path).then((result) => {
       if (!active) return
@@ -43,7 +44,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
       .finally(() => { if (active) setChecking(false) })
     return () => { active = false }
-  }, [path, services])
+  }, [changeConfig, path, services])
   useEffect(() => { onBusyChange(loading || checking || Boolean(plan) || recovering) }, [loading, checking, plan, recovering, onBusyChange])
   const prepare = async () => {
     if (!agentId || loading || checking) return
