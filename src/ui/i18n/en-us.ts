@@ -228,6 +228,8 @@ export const enUs = {
     componentCount: '{{count}} {{kind}}',
     chooseMode: 'choose mode:',
     neatMode: 'Neat mode',
+    excludeSmallInstructions: 'Exclude instruction < 1500 tokens',
+    excludeInstructions: 'Exclude instruction',
     recommendation: 'Recommend!!',
     customMode: 'Custom mode',
     organize: 'Organize',

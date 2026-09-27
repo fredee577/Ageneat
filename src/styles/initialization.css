@@ -278,10 +278,10 @@
 .scan-issues-list { margin: 12px 0 0; padding-left: 20px; }
 .scan-issues-list li + li { margin-top: 8px; }
 .scan-report-footer { align-items: flex-start; display: flex; justify-content: space-between; margin-top: auto; padding: 38px 0 10px; }
-.organize-mode-picker { align-items: center; display: flex; gap: 18px; }
+.organize-mode-picker { align-items: center; display: flex; gap: 18px; padding-bottom: 36px; }
 .organize-mode-picker > span { font-size: 14px; font-weight: 300; margin-right: 2px; }
 .organize-mode-recommendation { display: inline-flex; position: relative; }
-.organize-mode-recommendation > span { background: var(--foreground); border-radius: 4px; color: var(--background); font-size: 7px; font-weight: 300; line-height: 1; margin: 0; padding: 2px 7px; position: absolute; right: 10px; top: -6px; white-space: nowrap; z-index: 1; }
+.organize-mode-recommendation > span:not(.neat-mode-options) { background: var(--foreground); border-radius: 4px; color: var(--background); font-size: 7px; font-weight: 300; line-height: 1; margin: 0; padding: 2px 7px; position: absolute; right: 10px; top: -6px; white-space: nowrap; z-index: 1; }
 .organize-mode-option {
   background: var(--surface-subtle);
   border: 1.5px solid transparent;
@@ -502,3 +502,8 @@
 .organize-issues-list { padding-left: 1.5rem; }
 .organize-issues-list li { margin-bottom: 1rem; }
 .organize-issues-modal code { display: block; overflow-wrap: anywhere; }
+
+.neat-mode-options { display: flex; flex-direction: column; gap: 6px; left: 8px; position: absolute; top: calc(100% + 6px); }
+.neat-mode-options label { align-items: center; cursor: pointer; display: flex; font-size: 10px; gap: 4px; line-height: 14px; white-space: nowrap; }
+.neat-mode-options .form-checkbox { height: 10px; width: 10px; }
+.neat-mode-options label:hover { color: var(--foreground-muted); }

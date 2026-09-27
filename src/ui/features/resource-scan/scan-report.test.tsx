@@ -1,7 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../../i18n'
 import { ScanReportView } from './scan-report'
+
+const renderState = vi.hoisted(() => ({ index: 0, mode: null as 'neat' | 'custom' | null, options: undefined as { excludeSmallInstructions: boolean; excludeInstructions: boolean } | undefined }))
+vi.mock('react', async (importOriginal) => {
+  const react = await importOriginal<typeof import('react')>()
+  return { ...react, useState: (initial: unknown) => {
+    const index = renderState.index++
+    return react.useState(index === 1 && renderState.mode ? renderState.mode : index === 2 && renderState.options ? renderState.options : initial)
+  } }
+})
+afterEach(() => { renderState.index = 0; renderState.mode = null; renderState.options = undefined })
 
 const reveal = async () => ({ ok: true as const, value: undefined })
 const report = { agentId: 'codexCli' as const, rootAvailable: true, resources: [], skippedPaths: [] }
@@ -150,5 +160,35 @@ describe('只读扫描结果展示', () => {
     />)
     expect(html).toContain('Continue without organize')
     expect(html).not.toContain('organize-mode-picker')
+  })
+})
+
+
+describe('Neat 排除选项展示', () => {
+  const props = {
+    reports: [{ report: { ...report, resources: [{ kind: 'instruction' as const, id: 'instruction:test', name: 'Test', type: 'main' as const, importOrigin: null, sourcePath: '/test', resolvedPath: '/test', fullLoadBytes: 4000, fullLoadTokens: 1000 }] } }],
+    organizeAgentIds: ['codexCli' as const], onOrganize: vi.fn(), onRevealLocalFile: reveal, onRevealSharedSkillFile: reveal,
+  }
+  it('默认排除小 Instruction，保留选项并禁用下一步', () => {
+    renderState.mode = 'neat'
+    const html = renderToStaticMarkup(<ScanReportView {...props} />)
+    expect(html).toContain('neat-mode-options')
+    expect(html).toContain('Exclude instruction &lt; 1500 tokens')
+    expect(html.match(/type="checkbox" checked=""/g)).toHaveLength(1)
+    expect(html).not.toContain('scan-summary-card is-selected')
+    expect(html).toContain('organize-next-button" type="button" disabled=""')
+  })
+  it('两个都不选时保留 Instruction 并允许继续', () => {
+    renderState.mode = 'neat'
+    renderState.options = { excludeSmallInstructions: false, excludeInstructions: false }
+    const html = renderToStaticMarkup(<ScanReportView {...props} />)
+    expect(html).toContain('scan-summary-card is-selected')
+    expect(html).not.toContain('organize-next-button" type="button" disabled=""')
+  })
+  it('Custom 不展示排除选项，仍允许独立选择 Instruction', () => {
+    renderState.mode = 'custom'
+    const html = renderToStaticMarkup(<ScanReportView {...props} />)
+    expect(html).not.toContain('neat-mode-options')
+    expect(html).toContain('scan-summary-selection')
   })
 })

@@ -1,3 +1,5 @@
+import { Checkbox } from '../../components/form-controls'
+import { defaultNeatModeOptions, neatModeSelections } from '../../../application/neat-mode-selection'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScanKindFailure, ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
@@ -50,6 +52,7 @@ export function ScanReportView({
   const { t } = useTranslation()
   const [selectedDetail, setSelectedDetail] = useState<ScanDetailTarget | null>(null)
   const [organizeMode, setOrganizeMode] = useState<OrganizeMode | null>(null)
+  const [neatOptions, setNeatOptions] = useState(defaultNeatModeOptions)
   const [customSelectedKinds, setCustomSelectedKinds] = useState<Partial<Record<AgentId, ScanResourceKind[]>>>({})
   const [customSharedSkillsSelected, setCustomSharedSkillsSelected] = useState(false)
   const [dismissedIssueKey, setDismissedIssueKey] = useState<string | null>(null)
@@ -68,6 +71,7 @@ export function ScanReportView({
   useEffect(() => {
     if (!scanning) return
     setOrganizeMode(null)
+    setNeatOptions(defaultNeatModeOptions)
     setCustomSelectedKinds({})
     setCustomSharedSkillsSelected(false)
     setDismissedIssueKey(null)
@@ -86,7 +90,9 @@ export function ScanReportView({
   ] : []
   const scanIssueKey = scanIssues.map((issue) => `${issue.id}:${issue.message}`).join('|')
   const scanIssuesVisible = Boolean(scanIssueKey && scanIssueKey !== dismissedIssueKey)
-  const hasNeatSelection = reports.some((row) => organizeAgentIds.includes(row.report.agentId)
+  const neatSelections = neatModeSelections(reports, organizeAgentIds, neatOptions)
+  const hasNeatSelection = neatSelections.length > 0 || Boolean(sharedSkillReport?.resources.length)
+  const hasOrganizableResources = reports.some((row) => organizeAgentIds.includes(row.report.agentId)
     && !row.error
     && row.report.resources.some((resource) => !row.skippedKinds?.includes(resource.kind) && !row.failures?.some((failure) => failure.kind === resource.kind)))
     || Boolean(sharedSkillReport?.resources.length)
@@ -167,7 +173,7 @@ export function ScanReportView({
               : null
           const isOrganizeable = organizeAgentIds.includes(row.report.agentId) && !row.error && !failure
           const isCustomSelectable = isOrganizeable && activeOrganizeMode === 'custom' && resources.length > 0
-          const isNeatSelected = isOrganizeable && activeOrganizeMode === 'neat' && resources.length > 0
+          const isNeatSelected = activeOrganizeMode === 'neat' && resources.length > 0 && neatSelections.some((selection) => selection.agentId === row.report.agentId && selection.selectedKinds.includes(kind))
           const isCustomSelected = isOrganizeable && activeOrganizeMode === 'custom' && (customSelectedKinds[row.report.agentId] ?? []).includes(kind)
           // 共享 Skill 扫描借用首个 Agent 传递进度，不应激活该 Agent 的资源格。 / Shared Skill scan borrows the first Agent for progress delivery, but must not activate its resource cell.
           const isActiveScan = !sharedSkillScanning && row.activeKind === kind
@@ -199,7 +205,7 @@ export function ScanReportView({
       })}
         </div>)}
       </div>
-      {organizeAgentIds.length > 0 && !scanning && hasNeatSelection && (
+      {organizeAgentIds.length > 0 && !scanning && hasOrganizableResources && (
         <footer className="scan-report-footer">
           <div className="organize-mode-picker" role="group" aria-label={t('scanReport.chooseMode')}>
             <span>{t('scanReport.chooseMode')}</span>
@@ -213,6 +219,10 @@ export function ScanReportView({
               >
                 {t('scanReport.neatMode')}
               </button>
+              {activeOrganizeMode === 'neat' && <span className="neat-mode-options">
+                <label><Checkbox checked={neatOptions.excludeSmallInstructions} onChange={(event) => setNeatOptions((current) => ({ ...current, excludeSmallInstructions: event.target.checked }))} />{t('scanReport.excludeSmallInstructions')}</label>
+                <label><Checkbox checked={neatOptions.excludeInstructions} onChange={(event) => setNeatOptions((current) => ({ ...current, excludeInstructions: event.target.checked }))} />{t('scanReport.excludeInstructions')}</label>
+              </span>}
             </span>
             <button
               aria-pressed={activeOrganizeMode === 'custom'}
@@ -229,11 +239,9 @@ export function ScanReportView({
                 className="organize-next-button"
                 disabled={!activeOrganizeMode || (activeOrganizeMode === 'neat' ? !hasNeatSelection : Object.values(customSelectedKinds).every((kinds) => !kinds?.length) && !customSharedSkillsSelected)}
                 onClick={() => onOrganize(
-                  reports.flatMap((row) => !organizeAgentIds.includes(row.report.agentId) || row.error ? [] : [{
+                  activeOrganizeMode === 'neat' ? neatSelections : reports.flatMap((row) => !organizeAgentIds.includes(row.report.agentId) || row.error ? [] : [{
                     agentId: row.report.agentId,
-                    selectedKinds: activeOrganizeMode === 'neat'
-                      ? resourceKinds.filter((kind) => !row.skippedKinds?.includes(kind) && !row.failures?.some((failure) => failure.kind === kind) && row.report.resources.some((resource) => resource.kind === kind))
-                      : customSelectedKinds[row.report.agentId] ?? [],
+                    selectedKinds: customSelectedKinds[row.report.agentId] ?? [],
                   }]).filter((selection) => selection.selectedKinds.length > 0),
                   activeOrganizeMode === 'neat' ? (sharedSkillReport?.resources.length ?? 0) > 0 : customSharedSkillsSelected,
                 )}
@@ -246,7 +254,7 @@ export function ScanReportView({
           </div>
         </footer>
       )}
-      {organizeAgentIds.length > 0 && !scanning && !hasNeatSelection && onSkipOrganize && (
+      {organizeAgentIds.length > 0 && !scanning && !hasOrganizableResources && onSkipOrganize && (
         <footer className="scan-report-footer">
           <div />
           <div className="organize-next-step">
