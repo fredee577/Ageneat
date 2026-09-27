@@ -10,9 +10,10 @@ export const enUs = {
   projects: {
     managed: 'Managed by Ageneat', unmanaged: 'Not managed by Ageneat',
     title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit', new: 'New',
-    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects',
-    incomplete: 'Some project records could not be read.', failed: 'Could not load projects.',
+    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update',
+    incomplete: 'Some project records could not be read.', failed: 'Could not load projects.', revealFailed: 'Could not open the project folder.', ruleFilters: 'Project list filters', filterSaveFailed: 'Could not save project list filters.',
   },
+  projectFilters: { codexDesktopScratch: 'Hide Codex daily conversations' },
   projectWrite: {
     review: 'Update project configuration?', confirm: 'Apply configuration', apply: 'apply', resume: 'Resume write', working: 'Working…', replace: 'Replace',
     errorTitle: 'Project configuration could not be saved',
@@ -95,8 +96,8 @@ export const enUs = {
     preview: 'Selected resources', remove: 'Remove {{name}}', additionalToken: 'Additional Token',
     skillMetrics: {
       size: 'Size', preload: 'Preload',
-      sizeHint: 'Total size of all Skill files, excluding Ageneat metadata.',
-      preloadHint: 'The name and description summary available before the Agent reads the full Skill.',
+      sizeHint: 'Total size of all Skill files.',
+      preloadHint: ' [name]+[description]',
     },
     tokenHint: 'Estimated static Instruction tokens only. Dynamic Skill, MCP and Plugin loads are excluded.',
     cancel: 'cancel', create: 'create',

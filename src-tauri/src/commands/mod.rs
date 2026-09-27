@@ -5,4 +5,5 @@ pub mod scan;
 pub mod preset;
 
 pub mod project;
+pub mod project_filters;
 pub mod session;

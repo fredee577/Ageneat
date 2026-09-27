@@ -1,11 +1,18 @@
 import type { AgentId } from '../domain/agent'
 
 export interface ProjectHistoryRequest { agentId: AgentId; root: string }
+export interface ProjectListFilterDefinition {
+  id: string
+  labelKey: string
+  defaultEnabled: boolean
+  userConfigurable: boolean
+}
+export interface ProjectListFilterSettings { states: Record<string, boolean> }
 export interface ProjectHistorySnapshot {
   // 可选的原生标题索引，由 Adapter 解释。 / Optional native title index, interpreted by the adapter.
   indexContent?: string
   directories: string[]
-  files: { directory: string; name: string; content: string; truncated: boolean; modifiedAt?: number }[]
+  files: { directory: string; name: string; content: string; tailContent?: string; truncated: boolean; modifiedAt?: number }[]
   incomplete: boolean
 }
 export interface DiscoveredProject {
@@ -13,12 +20,15 @@ export interface DiscoveredProject {
   source: string
   path: string | null
   sessionIds: string[]
+  createdAt?: number
   updatedAt?: number
   sessionFiles?: { id: string; path: string; title?: string }[]
+  filterReasons?: string[]
 }
 export interface ProjectListItem extends DiscoveredProject { id: string; name: string; sessionCount: number; managed?: boolean }
 export interface ProjectDiscoveryResult { projects: ProjectListItem[]; incomplete: boolean }
 export interface ProjectDiscoveryServices {
   agentIds: AgentId[]
-  load(): Promise<ProjectDiscoveryResult>
+  filters: readonly ProjectListFilterDefinition[]
+  load(filterStates?: Readonly<Record<string, boolean>>, refresh?: boolean): Promise<ProjectDiscoveryResult>
 }

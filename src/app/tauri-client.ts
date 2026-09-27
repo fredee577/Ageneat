@@ -1,5 +1,6 @@
 import type { SourceReference, SourceSnapshot } from '../contracts/source-snapshot'
 import { invoke } from '@tauri-apps/api/core'
+import type { ProjectListFilterSettings } from '../contracts/project-discovery'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import type { NativeGateway, GatewayResult } from '../application/ports/native-gateway'
 import type { AgentDiscoveryRequest, AgentDiscoveryResult } from '../contracts/agent-discovery'
@@ -182,6 +183,16 @@ export class TauriNativeGateway implements NativeGateway {
 
   async readResourcePolicy(): Promise<GatewayResult<unknown>> {
     try { return { ok: true, value: await invoke<unknown>('read_resource_policy') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async readProjectListFilters(): Promise<GatewayResult<ProjectListFilterSettings>> {
+    try { return { ok: true, value: await invoke<ProjectListFilterSettings>('read_project_list_filters') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async saveProjectListFilters(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>> {
+    try { return { ok: true, value: await invoke<ProjectListFilterSettings>('save_project_list_filters', { settings }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 

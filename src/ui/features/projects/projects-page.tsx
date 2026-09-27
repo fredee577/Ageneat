@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectDiscoveryResult, ProjectDiscoveryServices, ProjectListItem } from '../../../contracts/project-discovery'
 import { Button } from '../../components/button'
 import { AgentPickerMini } from '../../components/agent-picker-mini'
+import { Checkbox } from '../../components/form-controls'
 import { ListContainer } from '../../components/list-container'
 import { ProjectManagementIndicator } from '../../components/project-management-indicator'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -18,17 +19,34 @@ const agentIcons: Record<string, string> = {
 const folderIcon = new URL('../../../../asset/folder-open.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 const refreshIcon = new URL('../../../../asset/rotate-cw.svg', import.meta.url).href
+const clockIcon = new URL('../../../../asset/clock.svg', import.meta.url).href
+const filterIcon = new URL('../../../../asset/funnel-plus.svg', import.meta.url).href
 const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 
-export function ProjectsPage({ cachedResult, onCache, onClearSessionCache, onSessionCache, services, sessionCache, sessionCacheVersion, sessions, onEditProject, onNewProject }: { cachedResult: ProjectDiscoveryResult | null; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void }) {
+function relativeTime(value?: number): string {
+  if (!value || !Number.isFinite(value)) return '—'
+  const elapsed = Math.max(0, Date.now() - value) / 1000
+  const unit = elapsed >= 86400 ? 'day' : elapsed >= 3600 ? 'hour' : elapsed >= 60 ? 'minute' : 'second'
+  return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-Math.floor(elapsed / ({ day: 86400, hour: 3600, minute: 60, second: 1 }[unit])), unit)
+}
+
+function localDate(value?: number): string {
+  if (!value || !Number.isFinite(value)) return '—'
+  const date = new Date(value)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onClearSessionCache, onSessionCache, services, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
-  const [loading, setLoading] = useState(!cachedResult)
+  const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady)
   const [filter, setFilter] = useState('all')
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const loaded = useRef(false)
   const mounted = useRef(true)
   const requestVersion = useRef(0)
+  const filterMenu = useRef<HTMLDivElement>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => {
     mounted.current = true
@@ -45,31 +63,52 @@ export function ProjectsPage({ cachedResult, onCache, onClearSessionCache, onSes
     if (clearSessionCache) onClearSessionCache()
     const currentRequest = ++requestVersion.current
     setLoading(true)
-    void services.load().then((result) => {
+    void services.load(filterStates, clearSessionCache).then((result) => {
       if (mounted.current && currentRequest === requestVersion.current) applyResult(result)
     }).catch(() => {
       if (mounted.current && currentRequest === requestVersion.current) showToast(t('projects.failed'))
     }).finally(() => {
       if (mounted.current && currentRequest === requestVersion.current) setLoading(false)
     })
-  }, [applyResult, onClearSessionCache, services, showToast, t])
+  }, [applyResult, filterStates, onClearSessionCache, services, showToast, t])
   useEffect(() => {
-    if (loaded.current) return
+    if (loaded.current || !filterSettingsReady) return
     loaded.current = true
     if (cachedResult) {
       applyResult(cachedResult)
       setLoading(false)
     } else refresh()
-  }, [applyResult, cachedResult, refresh])
+  }, [applyResult, cachedResult, filterSettingsReady, refresh])
+  const filterStateKey = JSON.stringify(Object.entries(filterStates).sort(([left], [right]) => left.localeCompare(right)))
+  const appliedFilterStateKey = useRef(filterStateKey)
+  useEffect(() => {
+    if (!loaded.current || appliedFilterStateKey.current === filterStateKey) return
+    appliedFilterStateKey.current = filterStateKey
+    refresh()
+  }, [filterStateKey, refresh])
+  useEffect(() => {
+    if (!filterMenuOpen) return
+    const outside = (event: PointerEvent) => { if (!filterMenu.current?.contains(event.target as Node)) setFilterMenuOpen(false) }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [filterMenuOpen])
   const visible = projects.filter((project) => filter === 'all' || project.agentId === filter)
   const currentProject = visible.find((project) => project.id === selected)
+  const selectableFilters = services.filters.filter((definition) => definition.userConfigurable)
+  const activeFilterCount = selectableFilters.filter((definition) => filterStates[definition.id] ?? definition.defaultEnabled).length
   return <section className="projects-layout" aria-label={t('navigation.projects')}>
     <aside className="projects-sidebar">
       <Button className="projects-create" onClick={onNewProject}><span className="projects-icon" style={mask(plusIcon)} />{t('newProject.title')}</Button>
       <section className="projects-list-panel">
         <header className="projects-list-header"><h1>{t('projects.title')}</h1>
-          <div className="projects-list-header__actions"><AgentPickerMini label={t('projects.filter')} onChange={setFilter} options={[{ id: 'all', iconText: 'All', label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={filter} />
-            <button aria-label={t('projects.refresh')} className="projects-refresh" disabled={loading} onClick={() => refresh(true)} type="button"><span aria-hidden="true" style={mask(refreshIcon)} /></button>
+          <div className="projects-list-header__actions">{selectableFilters.length > 0 && <div className="projects-rule-filter" ref={filterMenu}>
+            <button aria-expanded={filterMenuOpen} aria-label={t('projects.ruleFilters')} className={`projects-header-icon-button projects-rule-filter__trigger${activeFilterCount ? ' is-active' : ''}`} onClick={() => setFilterMenuOpen((open) => !open)} title={t('projects.ruleFilters')} type="button"><span aria-hidden="true" style={mask(filterIcon)} />{activeFilterCount > 0 && <span className="projects-rule-filter__count">{activeFilterCount}</span>}</button>
+            {filterMenuOpen && <div aria-label={t('projects.ruleFilters')} className="projects-rule-filter__menu">{selectableFilters.map((definition) => {
+              const enabled = filterStates[definition.id] ?? definition.defaultEnabled
+              return <label key={definition.id}><Checkbox checked={enabled} onChange={(event) => { const next = event.currentTarget.checked; void onFilterStateChange(definition.id, next).then((saved) => { if (!saved) showToast(t('projects.filterSaveFailed')) }) }} /><span>{t(definition.labelKey)}</span></label>
+            })}</div>}
+          </div>}<AgentPickerMini label={t('projects.filter')} onChange={setFilter} options={[{ id: 'all', iconText: 'All', label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={filter} />
+            <button aria-label={t('projects.refresh')} className="projects-header-icon-button projects-refresh" disabled={loading} onClick={() => refresh(true)} type="button"><span aria-hidden="true" style={mask(refreshIcon)} /></button>
           </div>
         </header>
         <ListContainer className="projects-list" label={t('projects.title')} activeId={selected} onSelect={setSelected} loading={loading}
@@ -86,7 +125,12 @@ export function ProjectsPage({ cachedResult, onCache, onClearSessionCache, onSes
       <section className="projects-session-panel" aria-label={t('projects.sessions')}><h2>{t('projects.sessions')}</h2>
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
-      <section aria-label={t('projects.overview')}><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header></section>
+      <section aria-label={t('projects.overview')}><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header>
+        {currentProject && <div className="projects-overview-summary">
+          <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
+          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{relativeTime(currentProject.updatedAt)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
+        </div>}
+      </section>
     </div>
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </section>

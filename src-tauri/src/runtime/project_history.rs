@@ -1,10 +1,11 @@
 use super::path_guard::{boundary, guarded_source};
 use crate::errors::AppError;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Read, path::Path};
+use std::{fs, io::{Read, Seek, SeekFrom}, path::Path};
 
 const MAX_HISTORY_FILE_BYTES: usize = 1024 * 1024;
 const MAX_HISTORY_PREFIX_BYTES: usize = 64 * 1024;
+const MAX_HISTORY_TAIL_BYTES: usize = 32 * 1024;
 const MAX_HISTORY_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -20,6 +21,7 @@ pub struct HistoryFile {
     directory: String,
     name: String,
     content: String,
+    tail_content: String,
     truncated: bool,
     modified_at: u64,
 }
@@ -167,7 +169,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                     .min(MAX_HISTORY_FILE_BYTES)
                     .min(MAX_HISTORY_PREFIX_BYTES);
                 let mut bytes = Vec::new();
-                let file = fs::File::open(path).map_err(|_| AppError::scan_failed())?;
+                let mut file = fs::File::open(&path).map_err(|_| AppError::scan_failed())?;
                 let metadata = file.metadata().map_err(|_| AppError::scan_failed())?;
                 let size = metadata.len();
                 let modified_at = metadata
@@ -177,7 +179,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                     .map(|duration| duration.as_millis() as u64)
                     .unwrap_or(0);
                 // 项目发现只传开头完整记录窗口，兼容不同 Agent 的元数据位置。 / Project discovery returns only an initial complete-record window to support metadata positions across Agents.
-                file.take(limit as u64)
+                (&mut file).take(limit as u64)
                     .read_to_end(&mut bytes)
                     .map_err(|_| AppError::scan_failed())?;
                 remaining -= bytes.len();
@@ -189,10 +191,34 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                         bytes.clear()
                     }
                 }
+                // 末尾窗口只供 Adapter 提取最新活动时间，不解析或传输完整会话。 / The tail window only lets adapters read the latest activity time, never full sessions.
+                let tail_content = if !truncated {
+                    String::from_utf8_lossy(&bytes).into_owned()
+                } else {
+                    let tail_limit = remaining.min(MAX_HISTORY_TAIL_BYTES);
+                    if tail_limit == 0 {
+                        String::new()
+                    } else {
+                        let mut tail = Vec::new();
+                        file.seek(SeekFrom::End(-(tail_limit as i64)))
+                            .map_err(|_| AppError::scan_failed())?;
+                        (&mut file).take(tail_limit as u64)
+                            .read_to_end(&mut tail)
+                            .map_err(|_| AppError::scan_failed())?;
+                        remaining -= tail.len();
+                        // 从窗口中的首个换行开始，避免将半条 JSONL 记录交给 Adapter。 / Drop the partial first JSONL record in the tail window.
+                        if let Some(start) = tail.iter().position(|byte| *byte == b'\n') {
+                            String::from_utf8_lossy(&tail[start + 1..]).into_owned()
+                        } else {
+                            String::new()
+                        }
+                    }
+                };
                 Ok(Some(HistoryFile {
                     directory: directory.clone(),
                     name,
                     content: String::from_utf8_lossy(&bytes).into_owned(),
+                    tail_content,
                     truncated,
                     modified_at,
                 }))
@@ -285,6 +311,8 @@ mod tests {
         assert!(result.files[0].truncated);
         assert!(result.files[0].content.len() <= 64 * 1024);
         assert!(result.files[0].content.ends_with('\n'));
+        assert!(result.files[0].tail_content.len() <= 32 * 1024);
+        assert!(result.files[0].tail_content.ends_with('\n'));
         fs::remove_dir_all(home).unwrap();
     }
     #[test]

@@ -13,6 +13,10 @@ describe('Claude project discovery', () => {
     ]))
     expect(result.projects[0].updatedAt).toBe(100)
   })
+  it('uses the newest timestamp from a valid session tail for project ordering', () => {
+    const result = interpretProjectHistory(snapshot([{ ...file(JSON.stringify({ sessionId: id, cwd: '/project', timestamp: '2026-09-20T10:00:00Z' })), modifiedAt: 100, tailContent: JSON.stringify({ timestamp: '2026-09-25T12:00:00Z' }) }]))
+    expect(result.projects[0]).toMatchObject({ createdAt: Date.parse('2026-09-20T10:00:00Z'), updatedAt: Date.parse('2026-09-25T12:00:00Z') })
+  })
   it('uses cwd without reversing ambiguous directory encoding and tolerates damaged lines', () => {
     const result = interpretProjectHistory(snapshot([file(`broken\n${JSON.stringify({ sessionId: id, cwd: '/Users/a/my-app' })}`)]))
     expect(result.projects[0].path).toBe('/Users/a/my-app')

@@ -27,6 +27,15 @@ it('discovers desktop continuation files with a trailing session suffix', () => 
   expect(result.projects).toHaveLength(1)
   expect(result.projects[0]).toMatchObject({ path: '/project', sessionIds: [id], updatedAt: 200 })
 })
+it('uses a bounded tail window for the latest activity without reading the full session', () => {
+  const content = JSON.stringify({ type: 'session_meta', payload: { id, cwd: '/project', timestamp: '2026-09-20T10:00:00Z' } })
+  const result = interpretProjectHistory({ directories: [], incomplete: false, files: [{ ...file(), content, modifiedAt: 100, tailContent: JSON.stringify({ timestamp: '2026-09-25T12:00:00Z' }) }] })
+  expect(result.projects[0]).toMatchObject({ createdAt: Date.parse('2026-09-20T10:00:00Z'), updatedAt: Date.parse('2026-09-25T12:00:00Z') })
+})
+it('marks Codex Desktop scratch directories for optional project-list filtering', () => {
+  const result = interpretProjectHistory({ directories: [], incomplete: false, files: [file(id, '/Users/example/Documents/Codex/2026-08-17/new-chat')] })
+  expect(result.projects[0].filterReasons).toEqual(['codexCli.desktopScratchPath'])
+})
 it('uses the existing discovery service to group sessions by cwd', async () => {
   const service = createProjectDiscoveryServices([new CodexCliAdapter()], async (request) => {
     expect(request.root).toBe('.codex/sessions')

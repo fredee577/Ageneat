@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml'
-import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
+import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand } from './project-session'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
@@ -17,6 +17,7 @@ const encoder = new TextEncoder()
 
 export class CodexCliAdapter implements AgentAdapter {
   readonly projectHistoryRequest = projectHistoryRequest
+  readonly projectListFilters = projectListFilters
   interpretProjectHistory = interpretProjectHistory
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand

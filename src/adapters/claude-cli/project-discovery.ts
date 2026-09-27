@@ -2,11 +2,24 @@ import type { DiscoveredProject, ProjectHistorySnapshot } from '../../contracts/
 
 export const projectHistoryRequest = { agentId: 'claudeCli' as const, root: '.claude/projects' }
 
+function timestampRange(content: string): { createdAt?: number; updatedAt?: number } {
+  const timestamps = content.split('\n').flatMap((line) => {
+    try {
+      const timestamp = JSON.parse(line)?.timestamp
+      const value = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN
+      return Number.isFinite(value) ? [value] : []
+    } catch { return [] }
+  })
+  return timestamps.length ? { createdAt: Math.min(...timestamps), updatedAt: Math.max(...timestamps) } : {}
+}
+
+type ProjectGroup = { ids: Set<string>; createdAt?: number; updatedAt?: number }
+
 export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { projects: DiscoveredProject[]; incomplete: boolean } {
   const projects: DiscoveredProject[] = []
   let incomplete = snapshot.incomplete
   for (const directory of snapshot.directories) {
-    const groups = new Map<string | null, Set<string>>()
+    const groups = new Map<string | null, ProjectGroup>()
     for (const file of snapshot.files.filter((file) => file.directory === directory)) {
       // 只统计顶层 UUID 主会话；子代理文件不算独立会话。 / Count top-level UUID sessions, not subagents.
       const id = file.name.match(/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i)?.[1]
@@ -26,12 +39,18 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       }
       if (sidechain) continue
       if (!path) incomplete = true
-      const ids = groups.get(path) ?? new Set<string>()
-      ids.add(id)
-      groups.set(path, ids)
+      const group = groups.get(path) ?? { ids: new Set<string>() }
+      group.ids.add(id)
+      const headTimes = timestampRange(file.content)
+      const tailTimes = timestampRange(file.tailContent ?? '')
+      const createdAt = headTimes.createdAt
+      const updatedAt = tailTimes.updatedAt ?? headTimes.updatedAt ?? file.modifiedAt
+      if (createdAt && (!group.createdAt || createdAt < group.createdAt)) group.createdAt = createdAt
+      if (updatedAt && (!group.updatedAt || updatedAt > group.updatedAt)) group.updatedAt = updatedAt
+      groups.set(path, group)
     }
-    if (!groups.size) groups.set(null, new Set())
-    for (const [path, ids] of groups) projects.push({ agentId: 'claudeCli', source: directory, path, sessionIds: [...ids], updatedAt: Math.max(0, ...snapshot.files.filter((file) => file.directory === directory && ids.has(file.name.replace(/\.jsonl$/, ''))).map((file) => file.modifiedAt ?? 0)), sessionFiles: [...ids].map((id) => ({ id, path: `.claude/projects/${directory}/${id}.jsonl` })) })
+    if (!groups.size) groups.set(null, { ids: new Set() })
+    for (const [path, group] of groups) projects.push({ agentId: 'claudeCli', source: directory, path, sessionIds: [...group.ids], createdAt: group.createdAt, updatedAt: group.updatedAt, sessionFiles: [...group.ids].map((id) => ({ id, path: `.claude/projects/${directory}/${id}.jsonl` })) })
   }
   return { projects, incomplete }
 }

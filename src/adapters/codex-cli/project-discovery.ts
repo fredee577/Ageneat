@@ -1,7 +1,19 @@
-import type { DiscoveredProject, ProjectHistorySnapshot } from '../../contracts/project-discovery'
+import type { DiscoveredProject, ProjectHistorySnapshot, ProjectListFilterDefinition } from '../../contracts/project-discovery'
 import { sessionFileId, sessionMetadata, sessionRecords } from './project-session'
 
 export const projectHistoryRequest = { agentId: 'codexCli' as const, root: '.codex/sessions' }
+export const projectListFilters: readonly ProjectListFilterDefinition[] = [{
+  id: 'codexCli.desktopScratchPath', labelKey: 'projectFilters.codexDesktopScratch', defaultEnabled: false, userConfigurable: true,
+}]
+
+function isDesktopScratchPath(path: string | null): boolean {
+  return Boolean(path && /(?:^|[\\/])Documents[\\/]Codex[\\/]\d{4}-\d{2}-\d{2}[\\/]/.test(path))
+}
+
+function timestampRange(content: string): { createdAt?: number; updatedAt?: number } {
+  const timestamps = sessionRecords(content).map((record) => typeof record.timestamp === 'string' ? Date.parse(record.timestamp) : NaN).filter(Number.isFinite)
+  return timestamps.length ? { createdAt: Math.min(...timestamps), updatedAt: Math.max(...timestamps) } : {}
+}
 
 export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { projects: DiscoveredProject[]; incomplete: boolean } {
   const titles = new Map<string, string>()
@@ -17,10 +29,18 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       const meta = sessionMetadata(file.content, id)
       if (!meta) continue
       if (!meta.path) incomplete = true
-      const project: DiscoveredProject = { agentId: 'codexCli', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], updatedAt: file.modifiedAt ?? (Date.parse(meta.timestamp) || 0),
+      const headTimes = timestampRange(file.content)
+      const tailTimes = timestampRange(file.tailContent ?? '')
+      const metaTime = typeof meta.timestamp === 'string' ? Date.parse(meta.timestamp) : NaN
+      const createdAt = headTimes.createdAt ?? (Number.isFinite(metaTime) ? metaTime : undefined)
+      const updatedAt = tailTimes.updatedAt ?? headTimes.updatedAt ?? (Number.isFinite(metaTime) ? metaTime : undefined) ?? file.modifiedAt
+      const project: DiscoveredProject = { agentId: 'codexCli', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdAt, updatedAt,
+        ...(isDesktopScratchPath(meta.path) ? { filterReasons: ['codexCli.desktopScratchPath'] } : {}),
         sessionFiles: [{ id, path: `${projectHistoryRequest.root}/${file.directory}/${file.name}`, ...(titles.has(id) ? { title: titles.get(id) } : {}) }] }
       const previous = sessions.get(id)
-      if (!previous || (project.updatedAt ?? 0) > (previous.updatedAt ?? 0)) sessions.set(id, project)
+      const earliestCreatedAt = [previous?.createdAt, project.createdAt].filter((value): value is number => typeof value === 'number' && value > 0)
+      const selected = !previous || (project.updatedAt ?? 0) > (previous.updatedAt ?? 0) ? project : previous
+      sessions.set(id, { ...selected, createdAt: earliestCreatedAt.length ? Math.min(...earliestCreatedAt) : undefined, updatedAt: Math.max(previous?.updatedAt ?? 0, project.updatedAt ?? 0) })
     } catch { incomplete = true }
   }
   return { projects: [...sessions.values()], incomplete }

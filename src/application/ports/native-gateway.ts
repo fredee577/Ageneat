@@ -10,6 +10,7 @@ import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePre
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
+import type { ProjectListFilterSettings } from '../../contracts/project-discovery'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -33,6 +34,8 @@ export interface NativeGateway {
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
+  readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
+  saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>

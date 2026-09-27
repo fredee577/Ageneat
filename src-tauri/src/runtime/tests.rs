@@ -1891,6 +1891,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     let shared_skill_file = temporary_directory.join(".agents/skills/example/SKILL.md");
     let library_file = temporary_directory.join(".ageneat/library/skill/example/SKILL.md");
     let backup_directory = temporary_directory.join(".ageneat/backups/20260908-010000/claude-cli");
+    let project_directory = temporary_directory.join("Documents/project");
     let outside_file = temporary_directory.join("private.txt");
     fs::create_dir_all(claude_file.parent().expect("应存在 Claude 父目录"))
         .expect("应创建 Claude 目录");
@@ -1899,6 +1900,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     fs::create_dir_all(library_file.parent().expect("应存在 Library 父目录"))
         .expect("应创建 Library 目录");
     fs::create_dir_all(&backup_directory).expect("应创建备份目录");
+    fs::create_dir_all(&project_directory).expect("应创建项目目录");
     fs::write(&claude_file, "# Claude").expect("应创建 Claude 文件");
     fs::write(&shared_skill_file, "# Shared skill").expect("应创建共享 Skill 文件");
     fs::write(&library_file, "# Skill").expect("应创建 Library 文件");
@@ -1924,11 +1926,16 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
         boundary: LocalFileBoundary::UserScan,
         path: outside_file.to_string_lossy().into_owned(),
     };
+    let project_reference = LocalFileReference {
+        boundary: LocalFileBoundary::ProjectFolder,
+        path: project_directory.to_string_lossy().into_owned(),
+    };
 
     assert!(resolve_local_file_at_home(&temporary_directory, &user_scan_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &shared_skill_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &library_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &backup_reference).is_ok());
+    assert!(resolve_local_file_at_home(&temporary_directory, &project_reference).is_ok());
     assert_eq!(
         resolve_local_file_at_home(&temporary_directory, &outside_reference)
             .expect_err("应拒绝边界外文件")

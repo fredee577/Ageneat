@@ -12,7 +12,8 @@ import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServic
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
 import { agentDefinitions, type AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
-import { Input, Select, Textarea } from '../../components/form-controls'
+import { Input, Textarea } from '../../components/form-controls'
+import { AgentPicker } from '../../components/agent-picker'
 import { LoadingDots } from '../../components/loading-dots'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
@@ -238,14 +239,12 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       </header>
       <div className="project-preview__fields">
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
-        <label className="project-field"><span>{t('newProject.agent')}</span><Select disabled={interactionBusy} aria-label={t('newProject.agent')} value={agentId ?? ''} onChange={(event) => chooseAgent(event.target.value as AgentId)}>
-          <option disabled value="" />
-          {availableProjectAgents.map((agent) => <option key={agent.id} value={agent.id}>{t(`initialization.agents.${agent.id}`)}</option>)}
-        </Select></label>
+        <div className="project-field"><span>{t('newProject.agent')}</span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
       </div>
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
-        <ResourcePreviewSection title="MODEL" />
-        <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+        <div className="project-preview__groups-content">
+          <ResourcePreviewSection title="MODEL" />
+          <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
           {instructions.length > 0 && instructionFile && <div className="project-instruction-tree">
             <div className="project-preview-resource project-instruction-tree__main">
               <button disabled={interactionBusy} className="project-preview-resource__remove" type="button" onClick={removeInstructions} aria-label={t('newProject.remove', { name: instructionFile })}>−</button>
@@ -256,17 +255,18 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
               <PreviewResource disabled={interactionBusy} resource={resource} showPath={false} onRemove={() => toggleResource(resource.id)} />
             </li>)}</ul>
           </div>}
-        </ResourcePreviewSection>
-        {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
+          </ResourcePreviewSection>
+          {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
           {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header" aria-hidden="true">
-            <span /><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo><HoverInfo content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
+            <span /><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
           </div>}
           {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
-        </ResourcePreviewSection>)}
+          </ResourcePreviewSection>)}
+        </div>
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row">
-          <div className="project-preview__actions"><Button variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')} changeConfig={changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')} changeConfig={changeConfig} /></div>
         </div>
       </footer>
     </section>

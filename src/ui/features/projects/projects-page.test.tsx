@@ -17,7 +17,7 @@ const cachedResult: ProjectDiscoveryResult = { projects: [], incomplete: false }
 function findByClass(node: unknown, className: string): { props: Record<string, unknown> } | undefined {
   if (!node || typeof node !== 'object') return undefined
   const element = node as { props?: Record<string, unknown> }
-  if (element.props?.className === className) return element as { props: Record<string, unknown> }
+  if (typeof element.props?.className === 'string' && element.props.className.split(/\s+/).includes(className)) return element as { props: Record<string, unknown> }
   const children = element.props?.children
   return Array.isArray(children) ? children.map((child) => findByClass(child, className)).find(Boolean) : findByClass(children, className)
 }
@@ -30,12 +30,16 @@ describe('项目列表缓存', () => {
     const onCache = vi.fn()
     ProjectsPage({
       cachedResult: null,
+      filterSettingsReady: true,
       onCache,
       onClearSessionCache: vi.fn(),
       onSessionCache: vi.fn(),
       onEditProject: vi.fn(),
       onNewProject: vi.fn(),
-      services: { agentIds: [], load },
+      onRevealProjectFolder: vi.fn(async () => true),
+      filterStates: {},
+      onFilterStateChange: vi.fn(async () => true),
+      services: { agentIds: [], filters: [], load },
       sessionCache: new Map(),
       sessionCacheVersion: 0,
       sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },
@@ -57,12 +61,16 @@ describe('项目列表缓存', () => {
     const load = vi.fn(async () => cachedResult)
     const page = ProjectsPage({
       cachedResult,
+      filterSettingsReady: true,
       onCache: vi.fn(),
       onClearSessionCache: vi.fn(),
       onSessionCache: vi.fn(),
       onEditProject: vi.fn(),
       onNewProject: vi.fn(),
-      services: { agentIds: [], load },
+      onRevealProjectFolder: vi.fn(async () => true),
+      filterStates: {},
+      onFilterStateChange: vi.fn(async () => true),
+      services: { agentIds: [], filters: [], load },
       sessionCache: new Map(),
       sessionCacheVersion: 0,
       sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },

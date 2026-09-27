@@ -7,6 +7,7 @@ pub enum LocalFileBoundary {
     SharedSkillSource,
     AgeneatLibrary,
     AgeneatBackup,
+    ProjectFolder,
 }
 
 #[derive(Debug, Deserialize)]

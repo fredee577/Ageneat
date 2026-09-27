@@ -42,6 +42,7 @@ import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
+import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './project-filter-settings'
 import { emptyResourcePolicies, isScanKindEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 
@@ -113,6 +114,10 @@ export function AppShell() {
     (request) => nativeGateway.readProjectHistory(request),
     (path, agentId) => nativeGateway.isProjectManaged(path, agentId),
   ), [adapterRegistry, nativeGateway])
+  const projectFilterSettings = useMemo(() => ({
+    load: () => loadProjectListFilterSettings(nativeGateway),
+    save: (settings: import('../contracts/project-discovery').ProjectListFilterSettings) => saveProjectListFilterSettings(settings, nativeGateway),
+  }), [nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
@@ -392,7 +397,7 @@ export function AppShell() {
 
   if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} projectFilterSettings={projectFilterSettings} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

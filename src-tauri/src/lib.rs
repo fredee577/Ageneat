@@ -43,6 +43,8 @@ pub fn run() {
             commands::project::apply_project,
             commands::project::pending_project,
             commands::project::resume_project,
+            commands::project_filters::read_project_list_filters,
+            commands::project_filters::save_project_list_filters,
             commands::scan::scan_user_resources,
             commands::scan::scan_shared_skills,
             commands::local_file::reveal_local_file,

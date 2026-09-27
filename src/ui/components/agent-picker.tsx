@@ -10,6 +10,7 @@ export interface AgentPickerOption {
 
 export interface AgentPickerProps {
   className?: string
+  disabled?: boolean
   label: string
   onChange: (id: string) => void
   options: readonly AgentPickerOption[]
@@ -17,7 +18,7 @@ export interface AgentPickerProps {
   variant?: 'default' | 'mini'
 }
 
-export function AgentPicker({ className = '', label, onChange, options, value, variant = 'default' }: AgentPickerProps) {
+export function AgentPicker({ className = '', disabled = false, label, onChange, options, value, variant = 'default' }: AgentPickerProps) {
   const [open, setOpen] = useState(false)
   const picker = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -33,7 +34,7 @@ export function AgentPicker({ className = '', label, onChange, options, value, v
   return <div className={`agent-picker${variant === 'mini' ? ' agent-picker--mini' : ''} ${className}`} ref={picker} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }} onKeyDown={(event) => {
     if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() }
   }}>
-    <button ref={trigger} type="button" aria-label={label} aria-expanded={open} className="agent-picker__trigger" onClick={() => setOpen((current) => !current)}>
+    <button ref={trigger} disabled={disabled} type="button" aria-label={label} aria-expanded={open} className="agent-picker__trigger" onClick={() => setOpen((current) => !current)}>
       {selected?.icon ? <img alt="" src={selected.icon} /> : selected?.iconText && <span aria-hidden="true" className="agent-picker__icon-text">{selected.iconText}</span>}<span className="agent-picker__value">{selected?.label}</span><span aria-hidden="true" className="agent-picker__chevron">⌄</span>
     </button>
     {open && <div className="agent-picker__options" aria-label={label}>
