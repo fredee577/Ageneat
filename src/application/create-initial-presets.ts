@@ -30,10 +30,14 @@ const presetSlug: Record<ExecutableAgentId, string> = {
 }
 
 const presetName: Record<ExecutableAgentId, string> = {
-  claudeCli: 'Initial user environment · Claude',
-  codexCli: 'Initial user environment · Codex',
-  hermesAgent: 'Initial user environment · Hermes',
-  piAgent: 'Initial user environment · Pi',
+  claudeCli: 'Previous setup · Claude',
+  codexCli: 'Previous setup · Codex',
+  hermesAgent: 'Previous setup · Hermes',
+  piAgent: 'Previous setup · Pi',
+}
+
+export function initialPresetResourceId(agentId: ExecutableAgentId): string {
+  return `preset/initial-${presetSlug[agentId]}`
 }
 
 /** 仅从本轮已确认可用的 Library 资源生成首次环境预设。 / Create initial presets only from Library resources confirmed by this run. */
@@ -63,7 +67,7 @@ export async function createInitialPresets(input: InitialPresetInput, gateway: N
   for (const agentId of targetAgentIds) {
     const resourceIds = selected.get(agentId) ?? []
     if (!resourceIds.length) continue
-    const resourceId = `preset/initial-${presetSlug[agentId]}`
+    const resourceId = initialPresetResourceId(agentId)
     if (catalog.value.resources.some((resource) => resource.id === resourceId && resource.kind === 'preset')) {
       summary.existingAgentIds.push(agentId)
       continue
@@ -126,7 +130,7 @@ function createRequest(agentId: ExecutableAgentId, resources: readonly LibraryRe
   return {
     expectedChecksum: null,
     preset: {
-      resourceId: `preset/initial-${presetSlug[agentId]}`,
+      resourceId: initialPresetResourceId(agentId),
       type: 'preset',
       name: presetName[agentId],
       agentId,

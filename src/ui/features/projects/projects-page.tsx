@@ -9,6 +9,8 @@ import { ProjectManagementIndicator } from '../../components/project-management-
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import type { ProjectSessionResult, ProjectSessionServices } from '../../../contracts/project-session'
 import { ProjectSessions } from './project-sessions'
+import { ProjectOverview } from './project-overview'
+import type { ProjectLibraryServices } from '../../../application/project-library'
 
 const agentIcons: Record<string, string> = {
   claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
@@ -36,7 +38,7 @@ function localDate(value?: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onClearSessionCache, onSessionCache, services, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
+export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onReusePreviousSetup, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onReusePreviousSetup?: (project: ProjectListItem, presetId: string) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady)
@@ -125,10 +127,18 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onCle
       <section className="projects-session-panel" aria-label={t('projects.sessions')}><h2>{t('projects.sessions')}</h2>
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
-      <section aria-label={t('projects.overview')}><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header>
+      <section aria-label={t('projects.overview')} className="projects-overview-panel"><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header>
         {currentProject && <div className="projects-overview-summary">
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
           <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{relativeTime(currentProject.updatedAt)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
+          {projectLibrary && <ProjectOverview
+            onCustomConfig={() => onEditProject(currentProject)}
+            onNotice={showToast}
+            onReusePreviousSetup={(presetId) => onReusePreviousSetup?.(currentProject, presetId)}
+            onSaved={() => refresh(true)}
+            project={currentProject}
+            services={projectLibrary}
+          />}
         </div>}
       </section>
     </div>

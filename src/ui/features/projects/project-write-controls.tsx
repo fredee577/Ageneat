@@ -19,9 +19,9 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ path, agentId, resources, disabled, services, onBusyChange, onSaved, changeConfig }: {
+export function ProjectWriteControls({ path, agentId, resources, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
-  services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (skippedSkills: string[]) => void; changeConfig: boolean
+  services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (skippedSkills: string[]) => void; changeConfig: boolean; checkPendingOnMount?: boolean
 }) {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
@@ -35,7 +35,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     let active = true
     setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false)
     // 新建配置尚未产生 Ageneat 操作记录，不应因预填会话目录触发恢复检查。 / A new configuration has no Ageneat operation to recover, so a prefilled session directory must not trigger the recovery check.
-    if (!path || !changeConfig) return
+    if (!path || !changeConfig || !checkPendingOnMount) return
     setChecking(true)
     void services.pendingProject(path).then((result) => {
       if (!active) return
@@ -44,7 +44,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
       .finally(() => { if (active) setChecking(false) })
     return () => { active = false }
-  }, [changeConfig, path, services])
+  }, [changeConfig, checkPendingOnMount, path, services])
   useEffect(() => { onBusyChange(loading || checking || Boolean(plan) || recovering) }, [loading, checking, plan, recovering, onBusyChange])
   const prepare = async () => {
     if (!agentId || loading || checking) return

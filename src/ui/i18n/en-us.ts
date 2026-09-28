@@ -10,7 +10,7 @@ export const enUs = {
   projects: {
     managed: 'Managed by Ageneat', unmanaged: 'Not managed by Ageneat',
     title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit', new: 'New',
-    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update',
+    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom Config', previousSetupHint: 'Apply your previous user setup to this project.', usePreviousSetup: 'Use Previous Setup',
     incomplete: 'Some project records could not be read.', failed: 'Could not load projects.', revealFailed: 'Could not open the project folder.', ruleFilters: 'Project list filters', filterSaveFailed: 'Could not save project list filters.',
   },
   projectFilters: { codexDesktopScratch: 'Hide Codex daily conversations' },

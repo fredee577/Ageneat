@@ -70,7 +70,7 @@ describe('首次环境预设', () => {
       preset: {
         resourceId: 'preset/initial-claude',
         type: 'preset',
-        name: 'Initial user environment · Claude',
+        name: 'Previous setup · Claude',
         agentId: 'claudeCli',
         resources: [
           { resourceId: 'instruction/claude-main', order: 0 },
@@ -85,7 +85,7 @@ describe('首次环境预设', () => {
       preset: {
         resourceId: 'preset/initial-codex',
         type: 'preset',
-        name: 'Initial user environment · Codex',
+        name: 'Previous setup · Codex',
         agentId: 'codexCli',
         resources: [
           { resourceId: 'skill/shared-workflow' },

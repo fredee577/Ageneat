@@ -27,6 +27,7 @@
   /* 内部子数据行分割线。 / Divider for nested data rows. */
   --border-subtle: #f2f2f2;
   --border-hover: #888888;
+  --dotted-divider-background: radial-gradient(circle, var(--foreground-muted) .7px, transparent .8px);
   --primary: #1b1b1b;
   --primary-foreground: #ffffff;
   --accent: #14dfae;
@@ -100,7 +101,7 @@ button:focus-visible, a:focus-visible {
 /* Mask 直接按状态着色，避免 filter 与缩放合成时闪烁 / Color the mask directly to avoid filter-transform flicker. */
 .nav-home.is-active .nav-home-icon { background: var(--accent); }
 .nav-item-label { display: inline-block; position: relative; }
-.nav-item.is-active .nav-item-label::after { border-bottom: 1px dotted var(--accent); bottom: -3px; content: ''; left: 0; position: absolute; width: 100%; }
+.nav-item.is-active .nav-item-label::after { background: radial-gradient(circle, var(--accent) .7px, transparent .8px) left center / 5px 1px repeat-x; bottom: -3px; content: ''; height: 1px; left: 0; position: absolute; width: 100%; }
 .daily-page { align-items: center; display: flex; justify-content: center; min-height: calc(100vh - 110px); }
 .daily-page-content { text-align: center; }
 .daily-page-content h1 { font-size: 32px; font-weight: 300; margin: 0; }

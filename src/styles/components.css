@@ -206,7 +206,7 @@
 .resource-preview-section { min-width: 0; padding: 0 0 22px; }
 .resource-preview-section__title { align-items: center; display: flex; font-size: 12px; font-weight: 600; gap: 9px; margin: 0; }
 .resource-preview-section__title img { flex: 0 0 9px; height: 14px; width: 9px; }
-.resource-preview-section__divider { background: radial-gradient(circle, var(--foreground-muted) .7px, transparent .8px) left center / 5px 1px repeat-x; flex: 1; height: 1px; margin-left: 5px; }
+.resource-preview-section__divider { background: var(--dotted-divider-background) left center / 5px 1px repeat-x; flex: 1; height: 1px; margin-left: 5px; }
 .resource-preview-section__content:not(:empty) { padding: 12px 0 0 16px; }
 .resource-list__item-icon { flex: 0 0 18px; height: 14px; object-fit: contain; width: 14px; }
 

@@ -18,7 +18,7 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
   const [activeItem, setActiveItem] = useState<NavigationItem>('home')
 
   const [isNewProjectOpen, setNewProjectOpen] = useState(false)
-  const [newProjectTarget, setNewProjectTarget] = useState<{ agentId: ProjectListItem['agentId']; path: string } | null>(null)
+  const [newProjectTarget, setNewProjectTarget] = useState<{ agentId: ProjectListItem['agentId']; path: string; presetId?: string } | null>(null)
   const [projectCache, setProjectCache] = useState<ProjectDiscoveryResult | null>(null)
   const [projectSessionCache, setProjectSessionCache] = useState<ReadonlyMap<string, ProjectSessionResult>>(() => new Map())
   const [projectSessionCacheVersion, setProjectSessionCacheVersion] = useState(0)
@@ -61,7 +61,7 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
 
   const pageLabelKey = activeItem === 'setting' ? 'navigation.settings' : `navigation.${activeItem}`
   const closeNewProject = () => { setNewProjectOpen(false); setNewProjectTarget(null) }
-  const openNewProject = (target: { agentId: ProjectListItem['agentId']; path: string } | null = null) => {
+  const openNewProject = (target: { agentId: ProjectListItem['agentId']; path: string; presetId?: string } | null = null) => {
     setNewProjectTarget(target)
     setNewProjectOpen(true)
   }
@@ -74,7 +74,7 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     <AppTopBar>
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
-    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
+    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onReusePreviousSetup={(project, presetId) => project.path && openNewProject({ agentId: project.agentId, path: project.path, presetId })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
       <div className="daily-page-content">
         <h1>{t(`daily.${activeItem}.title`)}</h1>
         <p>{t(`daily.${activeItem}.description`)}</p>

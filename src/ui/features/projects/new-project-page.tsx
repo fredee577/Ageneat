@@ -33,7 +33,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel }: { initialProject?: { agentId: AgentId; path: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
+export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
@@ -54,6 +54,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [dismissedUnavailableCatalog, setDismissedUnavailableCatalog] = useState<string | null>(null)
   const folderOperation = useRef(false)
   const initialProjectPrepared = useRef(false)
+  const initialPresetPrepared = useRef(false)
   const interactionBusy = presetBusy || projectBusy || isChoosingProjectFolder || Boolean(pendingFolder)
   const presetOperation = useRef(false)
   const mounted = useRef(true)
@@ -195,6 +196,15 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       else setChangeConfig(false)
     }).catch(() => { if (mounted.current) showToast(t('newProject.folderReadFailed'), 'warning') })
   }, [agentId, initialProject, services, showToast, state])
+  useEffect(() => {
+    if (!initialProject?.presetId || initialPresetPrepared.current || agentId !== initialProject.agentId || state.status !== 'ready') return
+    initialPresetPrepared.current = true
+    void services.preparePreset(initialProject.presetId).then((result) => {
+      if (!mounted.current) return
+      if (result.ok) commitPreset(result.value)
+      else showPresetError(result.error)
+    }).catch(() => { if (mounted.current) showPresetError({ code: 'operationFailed', params: { reason: 'readFailed' } }) })
+  }, [agentId, initialProject, services, state])
   const toggleResource = (id: string) => {
     if (interactionBusy) return
     dismissToast()
