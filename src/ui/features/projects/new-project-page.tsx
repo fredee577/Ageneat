@@ -33,7 +33,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void }) {
+export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel, onSaved }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void }) {
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
@@ -276,7 +276,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row">
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')} changeConfig={changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => { showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success'); if (agentId && path) onSaved({ agentId, path }) }} changeConfig={changeConfig} /></div>
         </div>
       </footer>
     </section>

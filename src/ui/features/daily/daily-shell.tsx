@@ -8,12 +8,14 @@ import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { ProjectListFilterSettings } from '../../../contracts/project-discovery'
 import type { ProjectSessionServices } from '../../../contracts/project-session'
 import type { ProjectSessionResult } from '../../../contracts/project-session'
+import { defaultProjectUiState, type ProjectUiState } from '../../../contracts/ui-state'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AppNavigation, type NavigationItem } from '../../components/app-navigation'
 import { AppTopBar } from '../../components/app-top-bar'
+import { ApiKeyLibraryPage } from '../library/api-key-library-page'
 
-export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDiscovery, projectSessions, onRevealProjectFolder, projectFilterSettings }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; projectLibrary: ProjectLibraryServices; projectDiscovery: ProjectDiscoveryServices; projectSessions: ProjectSessionServices; onRevealProjectFolder: (path: string) => Promise<boolean>; projectFilterSettings: { load: () => Promise<ProjectListFilterSettings>; save: (settings: ProjectListFilterSettings) => Promise<boolean> } }) {
+export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDiscovery, projectSessions, onCreateManualApiKey, onRevealProjectFolder, projectFilterSettings, projectUiStateSettings }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; projectLibrary: ProjectLibraryServices; projectDiscovery: ProjectDiscoveryServices; projectSessions: ProjectSessionServices; onCreateManualApiKey: (request: import('../../../contracts/api-key-registry').CreateManualApiKeyRequest) => Promise<import('../../../application/ports/native-gateway').GatewayResult<import('../../../contracts/api-key-registry').ApiKeyRegistryEntry>>; onRevealProjectFolder: (path: string) => Promise<boolean>; projectFilterSettings: { load: () => Promise<ProjectListFilterSettings>; save: (settings: ProjectListFilterSettings) => Promise<boolean> }; projectUiStateSettings: { load: () => Promise<ProjectUiState>; save: (state: ProjectUiState) => Promise<boolean> } }) {
   const { t } = useTranslation()
   const [activeItem, setActiveItem] = useState<NavigationItem>('home')
 
@@ -25,6 +27,9 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
   const [filterSettings, setFilterSettings] = useState<ProjectListFilterSettings>({ states: {} })
   const [filterSettingsReady, setFilterSettingsReady] = useState(false)
   const filterSettingsRef = useRef(filterSettings)
+  const [projectUiState, setProjectUiState] = useState<ProjectUiState>(defaultProjectUiState)
+  const [projectUiStateReady, setProjectUiStateReady] = useState(false)
+  const projectUiStateRef = useRef(projectUiState)
 
   useEffect(() => {
     let active = true
@@ -38,6 +43,19 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
       .finally(() => { if (active) setFilterSettingsReady(true) })
     return () => { active = false }
   }, [projectFilterSettings])
+
+  useEffect(() => {
+    let active = true
+    void projectUiStateSettings.load()
+      .then((state) => {
+        if (!active) return
+        projectUiStateRef.current = state
+        setProjectUiState(state)
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setProjectUiStateReady(true) })
+    return () => { active = false }
+  }, [projectUiStateSettings])
 
   const cacheProjectSessions = (projectId: string, result: ProjectSessionResult) => {
     setProjectSessionCache((current) => new Map(current).set(projectId, result))
@@ -58,6 +76,11 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     }
     return false
   }
+  const setPersistedProjectUiState = (state: ProjectUiState) => {
+    projectUiStateRef.current = state
+    setProjectUiState(state)
+    void projectUiStateSettings.save(state)
+  }
 
   const pageLabelKey = activeItem === 'setting' ? 'navigation.settings' : `navigation.${activeItem}`
   const closeNewProject = () => { setNewProjectOpen(false); setNewProjectTarget(null) }
@@ -69,12 +92,21 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     closeNewProject()
     setActiveItem(item)
   }
+  const completeProjectWrite = ({ agentId, path }: { agentId: ProjectListItem['agentId']; path: string }) => {
+    const previous = projectUiStateRef.current
+    // 保留兼容的筛选条件；仅在目标项目被隐藏时切换 Agent。 / Keep compatible filters; switch agents only when the target is hidden.
+    const agentFilter = previous.agentFilter === 'all' || previous.agentFilter === agentId ? previous.agentFilter : agentId
+    setPersistedProjectUiState({ agentFilter, selectedProjectId: `${agentId}:${path}` })
+    clearProjectSessionCache()
+    setProjectCache(null)
+    closeNewProject()
+  }
 
   return <main className="daily-shell">
     <AppTopBar>
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
-    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onReusePreviousSetup={(project, presetId) => project.path && openNewProject({ agentId: project.agentId, path: project.path, presetId })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
+    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onReusePreviousSetup={(project, presetId) => project.path && openNewProject({ agentId: project.agentId, path: project.path, presetId })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'library' ? <ApiKeyLibraryPage onCreateManualApiKey={onCreateManualApiKey} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
       <div className="daily-page-content">
         <h1>{t(`daily.${activeItem}.title`)}</h1>
         <p>{t(`daily.${activeItem}.description`)}</p>

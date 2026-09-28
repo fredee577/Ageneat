@@ -31,6 +31,9 @@ describe('项目列表缓存', () => {
     ProjectsPage({
       cachedResult: null,
       filterSettingsReady: true,
+      uiState: { agentFilter: 'all', selectedProjectId: null },
+      uiStateReady: true,
+      onUiStateChange: vi.fn(),
       onCache,
       onClearSessionCache: vi.fn(),
       onSessionCache: vi.fn(),
@@ -62,6 +65,9 @@ describe('项目列表缓存', () => {
     const page = ProjectsPage({
       cachedResult,
       filterSettingsReady: true,
+      uiState: { agentFilter: 'all', selectedProjectId: null },
+      uiStateReady: true,
+      onUiStateChange: vi.fn(),
       onCache: vi.fn(),
       onClearSessionCache: vi.fn(),
       onSessionCache: vi.fn(),

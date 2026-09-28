@@ -13,6 +13,10 @@ export function Input({ className, ...props }: ComponentPropsWithoutRef<'input'>
   return <input className={withClassName('form-control form-input', className)} {...props} />
 }
 
+export function SearchInput({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {
+  return <span className="search-input__wrapper"><input className={withClassName('form-control search-input', className)} type="search" {...props} /><span aria-hidden="true" className="search-input__icon" /></span>
+}
+
 export function Select({ children, className, ...props }: ComponentPropsWithoutRef<'select'>) {
   return <select className={withClassName('form-control form-select', className)} {...props}>{children}</select>
 }

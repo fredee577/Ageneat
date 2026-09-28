@@ -11,6 +11,7 @@ import type { ProjectSessionResult, ProjectSessionServices } from '../../../cont
 import { ProjectSessions } from './project-sessions'
 import { ProjectOverview } from './project-overview'
 import type { ProjectLibraryServices } from '../../../application/project-library'
+import type { ProjectUiState } from '../../../contracts/ui-state'
 
 const agentIcons: Record<string, string> = {
   claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
@@ -38,13 +39,16 @@ function localDate(value?: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onReusePreviousSetup, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onReusePreviousSetup?: (project: ProjectListItem, presetId: string) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
+function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: ProjectUiState['agentFilter'], selectedProjectId: string | null): string | null {
+  const visible = projects.filter((project) => filter === 'all' || project.agentId === filter)
+  return visible.some((project) => project.id === selectedProjectId) ? selectedProjectId : visible[0]?.id ?? null
+}
+
+export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onReusePreviousSetup, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => void; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onReusePreviousSetup?: (project: ProjectListItem, presetId: string) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
-  const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady)
-  const [filter, setFilter] = useState('all')
+  const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
   const loaded = useRef(false)
   const mounted = useRef(true)
   const requestVersion = useRef(0)
@@ -57,10 +61,11 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onCle
   const applyResult = useCallback((result: ProjectDiscoveryResult) => {
     setProjects(result.projects)
     // 首次进入选中第一项，刷新时保留有效选择。 / Select the first project initially; preserve a valid selection on refresh.
-    setSelected((current) => result.projects.some((project) => project.id === current) ? current : result.projects[0]?.id ?? null)
+    const selectedProjectId = selectedVisibleProjectId(result.projects, uiState.agentFilter, uiState.selectedProjectId)
+    if (selectedProjectId !== uiState.selectedProjectId) onUiStateChange({ ...uiState, selectedProjectId })
     onCache(result)
     if (result.incomplete) showToast(t('projects.incomplete'))
-  }, [onCache, showToast, t])
+  }, [onCache, onUiStateChange, showToast, t, uiState])
   const refresh = useCallback((clearSessionCache = false) => {
     if (clearSessionCache) onClearSessionCache()
     const currentRequest = ++requestVersion.current
@@ -74,13 +79,13 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onCle
     })
   }, [applyResult, filterStates, onClearSessionCache, services, showToast, t])
   useEffect(() => {
-    if (loaded.current || !filterSettingsReady) return
+    if (loaded.current || !filterSettingsReady || !uiStateReady) return
     loaded.current = true
     if (cachedResult) {
       applyResult(cachedResult)
       setLoading(false)
     } else refresh()
-  }, [applyResult, cachedResult, filterSettingsReady, refresh])
+  }, [applyResult, cachedResult, filterSettingsReady, refresh, uiStateReady])
   const filterStateKey = JSON.stringify(Object.entries(filterStates).sort(([left], [right]) => left.localeCompare(right)))
   const appliedFilterStateKey = useRef(filterStateKey)
   useEffect(() => {
@@ -94,8 +99,12 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onCle
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [filterMenuOpen])
-  const visible = projects.filter((project) => filter === 'all' || project.agentId === filter)
-  const currentProject = visible.find((project) => project.id === selected)
+  const visible = projects.filter((project) => uiState.agentFilter === 'all' || project.agentId === uiState.agentFilter)
+  const currentProject = visible.find((project) => project.id === uiState.selectedProjectId)
+  const changeAgentFilter = (agentFilter: ProjectUiState['agentFilter']) => {
+    const selectedProjectId = selectedVisibleProjectId(projects, agentFilter, uiState.selectedProjectId)
+    onUiStateChange({ agentFilter, selectedProjectId })
+  }
   const selectableFilters = services.filters.filter((definition) => definition.userConfigurable)
   const activeFilterCount = selectableFilters.filter((definition) => filterStates[definition.id] ?? definition.defaultEnabled).length
   return <section className="projects-layout" aria-label={t('navigation.projects')}>
@@ -109,11 +118,11 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, onCache, onCle
               const enabled = filterStates[definition.id] ?? definition.defaultEnabled
               return <label key={definition.id}><Checkbox checked={enabled} onChange={(event) => { const next = event.currentTarget.checked; void onFilterStateChange(definition.id, next).then((saved) => { if (!saved) showToast(t('projects.filterSaveFailed')) }) }} /><span>{t(definition.labelKey)}</span></label>
             })}</div>}
-          </div>}<AgentPickerMini label={t('projects.filter')} onChange={setFilter} options={[{ id: 'all', iconText: 'All', label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={filter} />
+          </div>}<AgentPickerMini label={t('projects.filter')} onChange={(id) => changeAgentFilter(id as ProjectUiState['agentFilter'])} options={[{ id: 'all', iconText: 'All', label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={uiState.agentFilter} />
             <button aria-label={t('projects.refresh')} className="projects-header-icon-button projects-refresh" disabled={loading} onClick={() => refresh(true)} type="button"><span aria-hidden="true" style={mask(refreshIcon)} /></button>
           </div>
         </header>
-        <ListContainer className="projects-list" label={t('projects.title')} activeId={selected} onSelect={setSelected} loading={loading}
+        <ListContainer className="projects-list" label={t('projects.title')} activeId={uiState.selectedProjectId} onSelect={(selectedProjectId) => onUiStateChange({ ...uiState, selectedProjectId })} loading={loading}
           placeholder={loading ? <p className="projects-empty">{t('projects.loading')}</p> : visible.length === 0 ? <p className="projects-empty">{t('projects.empty')}</p> : undefined}
           items={visible.map((project) => ({
             id: project.id,

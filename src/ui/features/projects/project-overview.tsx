@@ -13,6 +13,8 @@ import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 
+const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
+
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
 
 export function ProjectOverview({ project, services, onCustomConfig, onReusePreviousSetup, onSaved, onNotice }: {
@@ -82,7 +84,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
             services={services}
           />
         </div>
-        <Button className="projects-overview-custom" onClick={onCustomConfig}>{t('projects.newCustomConfig')}</Button>
+        <Button className="projects-overview-custom" onClick={onCustomConfig}><img alt="" src={plusIcon} />{t('projects.newCustomConfig')}</Button>
       </div>
       {previousSetupPreset && <div className="projects-overview-previous">
         <DottedDivider />

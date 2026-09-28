@@ -10,12 +10,12 @@ export const enUs = {
   projects: {
     managed: 'Managed by Ageneat', unmanaged: 'Not managed by Ageneat',
     title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit', new: 'New',
-    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom Config', previousSetupHint: 'Apply your previous user setup to this project.', usePreviousSetup: 'Use Previous Setup',
+    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom', previousSetupHint: 'Apply your previous setup to this project.', usePreviousSetup: 'Use Previous Setup',
     incomplete: 'Some project records could not be read.', failed: 'Could not load projects.', revealFailed: 'Could not open the project folder.', ruleFilters: 'Project list filters', filterSaveFailed: 'Could not save project list filters.',
   },
   projectFilters: { codexDesktopScratch: 'Hide Codex daily conversations' },
   projectWrite: {
-    review: 'Update project configuration?', confirm: 'Apply configuration', apply: 'apply', resume: 'Resume write', working: 'Working…', replace: 'Replace',
+    review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace',
     errorTitle: 'Project configuration could not be saved',
     saved: 'Project configuration saved.', before: 'Before', after: 'After',
     description: 'Apply these resource selections to this project?',
@@ -234,7 +234,7 @@ export const enUs = {
     customMode: 'Custom mode',
     organize: 'Organize',
     skipOrganize: 'Continue without organize',
-    organizeBackup: 'auto backup before organize',
+    organizeBackup: 'Auto backup before organize',
     organizeReminder: {
       title: 'Close active Agents',
       description: 'Close any running Agents before organizing resources to prevent locked files from causing failures.',
@@ -361,9 +361,9 @@ export const enUs = {
     resetCustomContent: 'Changing presets will discard your custom content. Continue?',
     continue: 'continue',
     estimatedTokens: '{{count}} tokens',
-    skip: 'skip',
-    apply: 'apply',
-    cancel: 'cancel',
+    skip: 'Skip',
+    apply: 'Apply',
+    cancel: 'Cancel',
     confirm: {
       title: 'The following files will receive the new instruction',
       fileName: 'FILE NAME',

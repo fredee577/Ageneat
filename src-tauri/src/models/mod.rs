@@ -8,6 +8,7 @@ pub mod resource_organize;
 pub mod scan_result;
 pub mod skill_organize;
 pub mod source_snapshot;
+pub mod window_settings;
 
 pub mod library;
 
@@ -15,3 +16,4 @@ pub mod preset;
 
 pub mod project;
 pub mod project_filters;
+pub mod ui_state;

@@ -11,6 +11,8 @@ import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganiz
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
 import type { ProjectListFilterSettings } from '../../contracts/project-discovery'
+import type { WindowSettings } from '../../contracts/window-settings'
+import type { ProjectUiState } from '../../contracts/ui-state'
 import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../../contracts/api-key-registry'
 
 export type GatewayResult<T> =
@@ -39,6 +41,10 @@ export interface NativeGateway {
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
+  readProjectUiState?(): Promise<GatewayResult<ProjectUiState>>
+  saveProjectUiState?(state: ProjectUiState): Promise<GatewayResult<ProjectUiState>>
+  readWindowSettings?(): Promise<GatewayResult<WindowSettings>>
+  saveWindowSettings?(settings: WindowSettings): Promise<GatewayResult<WindowSettings>>
   createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>

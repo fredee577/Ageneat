@@ -37,5 +37,7 @@ pub(crate) mod project;
 pub(crate) mod project_filters;
 pub(crate) mod project_history;
 pub(crate) mod session;
+pub(crate) mod ui_state;
+pub(crate) mod window_settings;
 
 pub(crate) mod organize_error;

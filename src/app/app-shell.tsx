@@ -44,8 +44,11 @@ import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
 import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './project-filter-settings'
+import { loadProjectUiState, saveProjectUiState } from './project-ui-state'
+import { loadWindowSettings, saveWindowSettings } from './window-settings'
 import { emptyResourcePolicies, isScanKindEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
+import type { NativeGateway } from '../application/ports/native-gateway'
 
 type DiscoveryState =
   | { kind: 'finding' }
@@ -106,8 +109,8 @@ export function AppShell() {
   const [initializationCompletionState, setInitializationCompletionState] = useState<'idle' | 'finishing' | 'done'>('idle')
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
-  const windowSize = useWindowSize()
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const windowSize = useWindowSize(nativeGateway)
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
   const scanAdapterRegistry = useMemo(() => createScanAdapterRegistry(), [])
   const projectSessions = useMemo(() => createProjectSessionServices(adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
@@ -119,6 +122,10 @@ export function AppShell() {
   const projectFilterSettings = useMemo(() => ({
     load: () => loadProjectListFilterSettings(nativeGateway),
     save: (settings: import('../contracts/project-discovery').ProjectListFilterSettings) => saveProjectListFilterSettings(settings, nativeGateway),
+  }), [nativeGateway])
+  const projectUiStateSettings = useMemo(() => ({
+    load: () => loadProjectUiState(nativeGateway),
+    save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
@@ -402,7 +409,7 @@ export function AppShell() {
 
   if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} projectFilterSettings={projectFilterSettings} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">
@@ -582,7 +589,7 @@ function InterruptedOrganizeRecoveryDialog({ backupPath, isConfirming, onConfirm
   </Modal>
 }
 
-function useWindowSize() {
+function useWindowSize(nativeGateway: NativeGateway) {
   const [windowSize, setWindowSize] = useState(() => ({ height: window.innerHeight, width: window.innerWidth }))
 
   useEffect(() => {
@@ -595,26 +602,44 @@ function useWindowSize() {
 
     let active = true
     let unlisten: (() => void) | undefined
+    let saveTimer: ReturnType<typeof setTimeout> | undefined
     const appWindow = getCurrentWindow()
 
     const updateNativeWindowSize = async () => {
-      const [physicalSize, scaleFactor] = await Promise.all([appWindow.outerSize(), appWindow.scaleFactor()])
-      const logicalSize = physicalSize.toLogical(scaleFactor)
-
-      if (active) setWindowSize({ height: logicalSize.height, width: logicalSize.width })
+      try {
+        const [physicalSize, scaleFactor] = await Promise.all([appWindow.outerSize(), appWindow.scaleFactor()])
+        const logicalSize = physicalSize.toLogical(scaleFactor)
+        const size = { height: logicalSize.height, width: logicalSize.width }
+        if (active) setWindowSize(size)
+        return size
+      } catch { return null }
     }
 
-    void updateNativeWindowSize()
-    void appWindow.onResized(() => void updateNativeWindowSize()).then((dispose) => {
+    const persistWidth = (width: number) => {
+      if (saveTimer) clearTimeout(saveTimer)
+      saveTimer = setTimeout(() => { void saveWindowSettings(Math.round(width), nativeGateway) }, 400)
+    }
+
+    void (async () => {
+      const [settings, currentSize] = await Promise.all([loadWindowSettings(nativeGateway), updateNativeWindowSize()])
+      if (!active) return
+      if (settings.width && currentSize && Math.round(currentSize.width) !== settings.width) {
+        await appWindow.setSize(new LogicalSize(settings.width, currentSize.height))
+        await updateNativeWindowSize()
+      }
+      const dispose = await appWindow.onResized(() => {
+        void updateNativeWindowSize().then((size) => { if (size) persistWidth(size.width) })
+      })
       if (active) unlisten = dispose
       else dispose()
-    })
+    })()
 
     return () => {
       active = false
+      if (saveTimer) clearTimeout(saveTimer)
       unlisten?.()
     }
-  }, [])
+  }, [nativeGateway])
 
   return windowSize
 }

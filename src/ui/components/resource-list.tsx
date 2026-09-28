@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListContainer } from './list-container'
-import { Input } from './form-controls'
+import { SearchInput } from './form-controls'
 
 const checkIcon = new URL('../../../asset/check.svg', import.meta.url).href
 const plusIcon = new URL('../../../asset/plus.svg', import.meta.url).href
@@ -42,7 +42,7 @@ export function ResourceList({ title, subtitle, categories, activeCategory, onCa
             {['', ...tags].map((tag) => <button type="button" key={tag} aria-pressed={activeTag === tag}
               className={`resource-list__tag${activeTag === tag ? ' is-active' : ''}`} onClick={() => onTagChange(tag)}>{tag || t('resourceList.allTags')}</button>)}
           </div>
-          <div className="resource-list__search"><Input type="search" value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
+          <div className="resource-list__search"><SearchInput value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
           <div className="resource-list__items">
             {status}
             {!loading && items.map((item) => <button type="button" key={item.id} disabled={item.disabled}

@@ -1,6 +1,8 @@
 import type { SourceReference, SourceSnapshot } from '../contracts/source-snapshot'
 import { invoke } from '@tauri-apps/api/core'
 import type { ProjectListFilterSettings } from '../contracts/project-discovery'
+import type { WindowSettings } from '../contracts/window-settings'
+import type { ProjectUiState } from '../contracts/ui-state'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import type { NativeGateway, GatewayResult } from '../application/ports/native-gateway'
 import type { AgentDiscoveryRequest, AgentDiscoveryResult } from '../contracts/agent-discovery'
@@ -198,6 +200,26 @@ export class TauriNativeGateway implements NativeGateway {
 
   async saveProjectListFilters(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>> {
     try { return { ok: true, value: await invoke<ProjectListFilterSettings>('save_project_list_filters', { settings }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async readProjectUiState(): Promise<GatewayResult<ProjectUiState>> {
+    try { return { ok: true, value: await invoke<ProjectUiState>('read_project_ui_state') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async saveProjectUiState(state: ProjectUiState): Promise<GatewayResult<ProjectUiState>> {
+    try { return { ok: true, value: await invoke<ProjectUiState>('save_project_ui_state', { state }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async readWindowSettings(): Promise<GatewayResult<WindowSettings>> {
+    try { return { ok: true, value: await invoke<WindowSettings>('read_window_settings') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async saveWindowSettings(settings: WindowSettings): Promise<GatewayResult<WindowSettings>> {
+    try { return { ok: true, value: await invoke<WindowSettings>('save_window_settings', { settings }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
