@@ -1,3 +1,11 @@
-/* Library 页面样式预留。 */
-
+.api-key-library-page .daily-page-content { align-items: flex-start; display: flex; flex-direction: column; gap: 20px; }
+.api-key-library-entry { align-items: center; border-top: 1px solid var(--border); display: flex; gap: 32px; justify-content: space-between; max-width: 640px; padding-top: 20px; width: 100%; }
+.api-key-library-entry h2 { font-size: 20px; margin: 0; }
+.api-key-library-entry p { margin: 8px 0 0; }
+.api-key-library-page__saved { color: var(--accent); }
+.api-key-entry-dialog { max-width: 440px; padding: 24px; }
+.api-key-entry-dialog form { display: grid; gap: 16px; margin-top: 20px; }
+.api-key-entry-dialog label { display: grid; font-size: 13px; gap: 7px; }
+.api-key-entry-dialog .modal__footer { gap: 10px; margin-top: 22px; }
+.api-key-entry-dialog__error { color: var(--danger); font-size: 13px; margin: 0; }
 

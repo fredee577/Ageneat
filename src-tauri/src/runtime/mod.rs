@@ -1,4 +1,5 @@
 pub(crate) mod backup;
+pub(crate) mod api_key_registry;
 pub(crate) mod constants;
 pub(crate) mod filesystem;
 pub(crate) mod initialization;

@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod api_key_registry;
 pub mod local_file;
 pub mod scan;
 

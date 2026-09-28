@@ -348,7 +348,8 @@ fn registers_resources_then_disables_only_their_native_entries() {
             .expect("应读取密钥注册表"),
     )
     .expect("密钥注册表应为 JSON");
-    assert_eq!(keys["entries"][0]["value"], "sk-test-secret");
+    assert!(keys["entries"][0].get("value").is_none(), "Registry 不得保存明文 Key");
+    assert_eq!(keys["entries"][0]["secretRef"]["store"], "macosKeychain");
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 

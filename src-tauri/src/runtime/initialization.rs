@@ -415,10 +415,7 @@ pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<()
     if library_root.exists() {
         fs::remove_dir_all(&library_root).map_err(|_| AppError::operation_failed())?;
     }
-    let api_registry = ageneat_root.join("secrets/api-registry.json");
-    if api_registry.exists() {
-        fs::remove_file(&api_registry).map_err(|_| AppError::operation_failed())?;
-    }
+    crate::runtime::api_key_registry::clear_api_key_registry(user_home)?;
     Ok(())
 }
 

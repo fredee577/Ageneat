@@ -14,6 +14,7 @@ import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePre
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../contracts/initialization'
+import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../contracts/api-key-registry'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -35,6 +36,10 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async createManualApiKey(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>> {
+    try { return { ok: true, value: await invoke<ApiKeyRegistryEntry>('create_manual_api_key', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   isProjectManaged(path: string, agentId: import('../domain/agent').AgentId): Promise<boolean> { return invoke('is_project_managed', { path, agentId }) }
   readSession(reference: import('../contracts/project-session').SessionReference): Promise<import('../contracts/project-session').SessionSnapshot> { return invoke('read_session', { reference }) }
   deleteSession(request: Parameters<import('../contracts/project-session').SessionGateway['deleteSession']>[0]): Promise<void> { return invoke('delete_session', { request }) }

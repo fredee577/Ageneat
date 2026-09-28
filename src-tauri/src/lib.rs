@@ -29,6 +29,7 @@ pub fn run() {
             commands::backup::organize_resources,
             commands::backup::prepare_new_instruction,
             commands::backup::apply_new_instruction,
+            commands::api_key_registry::create_manual_api_key,
             commands::scan::discover_agents,
             commands::scan::read_source_snapshots,
             commands::scan::read_library,

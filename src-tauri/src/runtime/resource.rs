@@ -10,7 +10,7 @@ use crate::models::resource_organize::{
     NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
     NativeResourceConflict, NativeResourceOrganizeRequest, NativeResourceOrganizeResult,
-    OrganizedApiKey, OrganizedMcp, OrganizedPlugin, PreparedApiKeyCandidate, PreparedMcpCandidate,
+    OrganizedMcp, OrganizedPlugin, PreparedApiKeyCandidate, PreparedMcpCandidate,
     PreparedPluginCandidate, ResourceConflictDecision, ResourceConflictResolution,
 };
 
@@ -413,7 +413,7 @@ pub(crate) fn organize_resources_at_home(
             !recomputed.api_keys.is_empty(),
             true,
         );
-        let organized_api_keys = collect_api_keys(user_home, &recomputed.api_keys)?;
+        let organized_api_keys = crate::runtime::api_key_registry::collect_scanned_api_keys(user_home, &recomputed.api_keys)?;
         progress.step(
             "writeSettings",
             user_home,
@@ -561,10 +561,7 @@ pub(crate) fn prepare_api_key_candidate(
     Ok(PreparedApiKeyCandidate {
         candidate: candidate.clone(),
         masked_value: mask_api_key(&candidate.value),
-        library_status: api_key_registered(
-            &user_home.join(".ageneat/secrets/api-registry.json"),
-            &candidate.value,
-        )?,
+        library_status: if crate::runtime::api_key_registry::scanned_api_key_exists(user_home, &candidate.value)? { "existing".to_owned() } else { "new".to_owned() },
     })
 }
 
@@ -745,91 +742,6 @@ pub(crate) fn update_resource_registry(
         serde_json::json!({ "type": kind, "path": path, "status": "active" }),
     );
     Ok(())
-}
-
-pub(crate) fn collect_api_keys(
-    user_home: &Path,
-    candidates: &[PreparedApiKeyCandidate],
-) -> Result<Vec<OrganizedApiKey>, AppError> {
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    let path = user_home.join(".ageneat/secrets/api-registry.json");
-    let parent = path.parent().ok_or_else(AppError::operation_failed)?;
-    fs::create_dir_all(parent)
-        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, parent, &error))?;
-    let mut registry = if path.exists() {
-        read_json_object(&path)?
-    } else {
-        serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "entries": [] })
-    };
-    let entries = registry
-        .get_mut("entries")
-        .and_then(serde_json::Value::as_array_mut)
-        .ok_or_else(AppError::precondition_failed)?;
-    let mut organized = Vec::new();
-    // 已登记密钥不在整理阶段重复收录或同步使用记录。 / Existing keys are neither re-collected nor usage-synced during organization.
-    for candidate in candidates
-        .iter()
-        .filter(|candidate| candidate.library_status == "new")
-    {
-        let value = candidate.candidate.value.as_str();
-        let base_url = candidate.candidate.base_url.clone();
-        // MVP 按明文值去重以合并跨 Agent 使用记录；前端结果始终只返回掩码。 / MVP deduplicates by plaintext value while UI results stay masked.
-        let existing = entries
-            .iter_mut()
-            .find(|entry| entry.get("value").and_then(serde_json::Value::as_str) == Some(value));
-        let entry = if let Some(entry) = existing {
-            entry
-        } else {
-            let record_id = format!("api-key-{:06}", entries.len() + 1);
-            entries
-                .push(serde_json::json!({ "recordId": record_id, "value": value, "usages": [] }));
-            entries.last_mut().ok_or_else(AppError::operation_failed)?
-        };
-        let record_id = entry
-            .get("recordId")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let usages = entry
-            .get_mut("usages")
-            .and_then(serde_json::Value::as_array_mut)
-            .ok_or_else(AppError::precondition_failed)?;
-        let usage = serde_json::json!({ "scope": "global", "agentId": candidate.candidate.agent_id, "originalPath": candidate.candidate.original_path, "keyName": candidate.candidate.key_name, "baseUrl": base_url });
-        if !usages.iter().any(|item| item == &usage) {
-            usages.push(usage);
-        }
-        organized.push(OrganizedApiKey {
-            base_url,
-            key_name: candidate.candidate.key_name.clone(),
-            masked_value: candidate.masked_value.clone(),
-            record_id,
-        });
-    }
-    registry["updatedAt"] =
-        serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-    replace_file_atomically(
-        &path,
-        &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-    )?;
-    Ok(organized)
-}
-
-pub(crate) fn api_key_registered(path: &Path, value: &str) -> Result<String, AppError> {
-    if !path.exists() {
-        return Ok("new".to_owned());
-    }
-    let registry = read_json_object(path)?;
-    let exists = registry
-        .get("entries")
-        .and_then(serde_json::Value::as_array)
-        .is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|entry| entry.get("value").and_then(serde_json::Value::as_str) == Some(value))
-        });
-    Ok(if exists { "existing" } else { "new" }.to_owned())
 }
 
 pub(crate) fn json_checksum(value: &serde_json::Value) -> Result<String, AppError> {

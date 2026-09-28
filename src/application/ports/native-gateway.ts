@@ -11,6 +11,7 @@ import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganiz
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../../contracts/initialization'
 import type { ProjectListFilterSettings } from '../../contracts/project-discovery'
+import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../../contracts/api-key-registry'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -38,6 +39,7 @@ export interface NativeGateway {
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
+  createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>

@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod api_key_registry;
 pub mod initialization;
 pub mod instruction_organize;
 pub mod local_file_action;
