@@ -313,6 +313,8 @@
   width: 21px;
 }
 .organize-next-step { align-items: center; display: flex; flex-direction: column; gap: 6px; }
+.initial-preset-result { color: var(--text-secondary); font-size: 13px; margin: 16px 30px 0 10px; }
+.initial-preset-result p { margin: 4px 0; }
 .organize-complete-footer { display: flex; justify-content: flex-end; padding: 20px 30px 25px 10px; }
 .organize-action-footer-slot { min-height: 87px; }
 .organize-action-footer { bottom: 41px; padding: 0; position: fixed; right: 46px; z-index: 2; }

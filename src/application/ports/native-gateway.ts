@@ -33,6 +33,8 @@ export interface NativeGateway {
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
+  readLibrary?(): Promise<GatewayResult<import('../../contracts/library').LibraryCatalog>>
+  savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>

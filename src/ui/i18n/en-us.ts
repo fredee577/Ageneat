@@ -313,6 +313,11 @@ export const enUs = {
     back: 'back',
     backRetry: 'Retry',
     startOrganize: 'start organize >',
+    initialPreset: {
+      created: 'Initial environment preset saved: {{agents}}',
+      existing: 'Initial environment preset already exists: {{agents}}',
+      failed: 'Initial environment preset could not be saved: {{agents}}',
+    },
     status: {
       pending: 'Waiting',
       running: 'Working',

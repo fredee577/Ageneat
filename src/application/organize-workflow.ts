@@ -214,7 +214,14 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
     if (!blocked) {
       const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
-      const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({ instructionResult, preparedInstructions, preparedSkills: selected.skills, resourceResult, skillResult })) : null
+      const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({
+        instructionResult,
+        preparedInstructions,
+        preparedSkills: selected.skills,
+        resourceResult,
+        skillResult,
+        userSkippedItemIds: Object.entries(userSkips).flatMap(([itemId, skipped]) => skipped ? [itemId] : []),
+      })) : null
       if (completion && !completion.ok) failure(completion.error, 'completion', 'persistCompletion')
       else setCompleted(true)
     }

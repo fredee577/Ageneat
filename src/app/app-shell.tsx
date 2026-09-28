@@ -18,6 +18,7 @@ import { restoreBackup } from '../application/restore-backup'
 import { discardPreparedBackup } from '../application/discard-prepared-backup'
 import { prepareBatchNewInstruction } from '../application/new-instruction-prepare'
 import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
+import type { InitialPresetSummary } from '../application/create-initial-presets'
 import type { AppError } from '../contracts/app-error'
 import type { InitializationStatus } from '../contracts/initialization'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
@@ -94,6 +95,7 @@ export function AppShell() {
   const [sharedSkillsSelected, setSharedSkillsSelected] = useState(false)
   const [lastBackupId, setLastBackupId] = useState<string | null>(null)
   const [sessionLoadSummaries, setSessionLoadSummaries] = useState<SessionLoadSummary[]>([])
+  const [initialPresetSummary, setInitialPresetSummary] = useState<InitialPresetSummary | null>(null)
   const [restoreError, setRestoreError] = useState<AppError | null>(null)
   const [initializationRecoveryError, setInitializationRecoveryError] = useState<AppError | null>(null)
   const [isRecoveryBlocked, setRecoveryBlocked] = useState(false)
@@ -261,6 +263,7 @@ export function AppShell() {
     setSharedSkillsSelected(false)
     setLastBackupId(null)
     setSessionLoadSummaries([])
+    setInitialPresetSummary(null)
     completionWriteStarted.current = false
     setRestoreError(null)
     setInitializationRecoveryError(null)
@@ -313,6 +316,7 @@ export function AppShell() {
 
   const returnToInitializationStep = () => {
     setSessionLoadSummaries([])
+    setInitialPresetSummary(null)
     scanRunId.current += 1
     completionWriteStarted.current = false
     // 调试入口需重新触发发现流程，模拟应用首次打开。 / The debug entry restarts discovery to simulate a first app launch.
@@ -367,6 +371,7 @@ export function AppShell() {
     setSharedSkillsSelected(false)
     setLastBackupId(null)
     setSessionLoadSummaries([])
+    setInitialPresetSummary(null)
     setNewInstructionState('inactive')
     setOrganizeHeaderStatus('prechecking')
     setInitializationCompletionState('idle')
@@ -453,7 +458,9 @@ export function AppShell() {
               resourcePolicies,
               onBackupCreated: (backup) => setLastBackupId(backup.backupId),
               onCompleted: setSessionLoadSummaries,
+              onInitialPresetsCreated: setInitialPresetSummary,
             })}
+            initialPresetSummary={initialPresetSummary}
             onHeaderStatusChange={setOrganizeHeaderStatus}
             onRevealBackup={(path) => revealLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)}
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
@@ -493,6 +500,7 @@ export function AppShell() {
                 setSharedSkillsSelected(selectedSharedSkills)
                 setLastBackupId(null)
                 setSessionLoadSummaries([])
+                setInitialPresetSummary(null)
                 setNewInstructionState('inactive')
                 setOrganizeHeaderStatus('prechecking')
                 setOrganizing(true)
@@ -502,6 +510,7 @@ export function AppShell() {
                 setSharedSkillsSelected(false)
                 setLastBackupId(null)
                 setSessionLoadSummaries([])
+                setInitialPresetSummary(null)
                 setNewInstructionState('done')
                 setOrganizing(true)
               }}

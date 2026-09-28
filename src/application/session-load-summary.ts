@@ -12,6 +12,7 @@ export interface OrganizeExecutionSummaryInput {
   preparedSkills: NativePrepareSkillOrganizeResult | null
   resourceResult: NativeResourceOrganizeResult | null
   skillResult: NativeOrganizeSkillsResult | null
+  userSkippedItemIds?: readonly string[]
 }
 
 export interface SessionLoadSummary {

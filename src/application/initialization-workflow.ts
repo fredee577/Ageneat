@@ -5,6 +5,7 @@ import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
 import type { InitializationStatus, NativeInitializationStatus } from '../contracts/initialization'
 import type { ScanReport, ScanResourceKind } from '../contracts/scan-result'
+import type { ExecutableAgentId } from '../domain/agent'
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { OrganizeWorkflowOptions, ProtectedOrganizeResource } from './organize-workflow'
@@ -13,6 +14,7 @@ import { prepareBatchInstructions, organizeBatchInstructions } from './organize-
 import { prepareBatchResources, organizeBatchResources } from './organize-resources'
 import { prepareSkillCandidates, organizeBatchSkills } from './organize-skills'
 import { createBatchSessionLoadSummaries, type SessionLoadSummary } from './session-load-summary'
+import { createInitialPresets, type InitialPresetSummary } from './create-initial-presets'
 import { emptyResourcePolicies, filterOrganizeDisabledReport, filterOrganizeDisabledSharedSkillReport, resolveResourcePolicy } from './resource-policy'
 
 export async function loadInitialization(gateway: NativeGateway): Promise<GatewayResult<NativeInitializationStatus>> {
@@ -42,6 +44,7 @@ export function initializationOrganizeOptions(input: {
   resourcePolicies?: ResourcePolicies
   onBackupCreated: NonNullable<OrganizeWorkflowOptions['onBackupCreated']>
   onCompleted: (summaries: SessionLoadSummary[]) => void
+  onInitialPresetsCreated?: (summary: InitialPresetSummary) => void
 }): OrganizeWorkflowOptions {
   const { sharedSkillsSelected, adapters, sources, gateway } = input
   const policies = input.resourcePolicies ?? emptyResourcePolicies
@@ -156,6 +159,11 @@ export function initializationOrganizeOptions(input: {
       return result
     } : undefined,
     onOrganizationComplete: async (execution) => {
+      const initialPresets = await createInitialPresets({
+        execution,
+        targetAgentIds: participants.map((participant) => participant.report.agentId).filter((agentId): agentId is ExecutableAgentId => agentId !== 'agentsSharedSkills'),
+      }, gateway)
+      input.onInitialPresetsCreated?.(initialPresets)
       const stage = await setInitializationStage(gateway, 'newInstruction')
       if (!stage.ok) return stage
       input.onCompleted(createBatchSessionLoadSummaries(participants.map((item) => item.report), execution))

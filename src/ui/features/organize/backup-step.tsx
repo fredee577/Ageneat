@@ -18,6 +18,7 @@ import { OrganizeIssuesModal } from './organize-issues-modal'
 import { FailureCount } from '../../components/failure-count'
 import { Checkbox } from '../../components/form-controls'
 import { organizeItem, type OrganizeItemOutcome } from '../../../contracts/organize-report'
+import type { InitialPresetSummary } from '../../../application/create-initial-presets'
 
 type ExecutionRowStatus = OrganizeStageStatus | 'skipped' | 'protected'
 
@@ -99,9 +100,10 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   onRevealConflictPath: (reference: LocalFileReference) => Promise<GatewayResult<void>>
   onBackToScan: () => Promise<GatewayResult<void>>
   onContinueToNewInstruction: () => void
+  initialPresetSummary?: InitialPresetSummary | null
 }) {
   const { t } = useTranslation()
-  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onBackToScan, onContinueToNewInstruction, protectedResources = [] } = props
+  const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onBackToScan, onContinueToNewInstruction, initialPresetSummary, protectedResources = [] } = props
   const [workflow] = useState(() => createOrganizeWorkflow(props))
   const { userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
   const [expanded, setExpanded] = useState(true)
@@ -258,6 +260,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
         </div>
       </div>
     </div>}
+    {completed && initialPresetSummary && <InitialPresetResult summary={initialPresetSummary} />}
     {completed && <div className="organize-action-footer-slot">
       <div className="organize-complete-footer organize-action-footer">
         <div className="organize-next-step">
@@ -267,6 +270,17 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
         </div>
       </div>
     </div>}
+  </div>
+}
+
+function InitialPresetResult({ summary }: { summary: InitialPresetSummary }) {
+  const { t } = useTranslation()
+  const agentNames = (agentIds: readonly AgentId[]) => agentIds.map((agentId) => t(`backup.agents.${agentId}`)).join(', ')
+  if (!summary.createdAgentIds.length && !summary.existingAgentIds.length && !summary.failed.length) return null
+  return <div className="initial-preset-result" role="status">
+    {summary.createdAgentIds.length > 0 && <p>{t('organizeStages.initialPreset.created', { agents: agentNames(summary.createdAgentIds) })}</p>}
+    {summary.existingAgentIds.length > 0 && <p>{t('organizeStages.initialPreset.existing', { agents: agentNames(summary.existingAgentIds) })}</p>}
+    {summary.failed.length > 0 && <p>{t('organizeStages.initialPreset.failed', { agents: agentNames(summary.failed.map((item) => item.agentId)) })}</p>}
   </div>
 }
 
