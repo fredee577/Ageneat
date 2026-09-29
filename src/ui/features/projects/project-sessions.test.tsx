@@ -26,7 +26,7 @@ describe('项目会话缓存', () => {
       onCache: vi.fn(),
       onDeleted: vi.fn(),
       project: { agentId: 'codexCli', id: 'codexCli:/project', name: 'project', path: '/project', sessionCount: 0, sessionIds: [], source: 'sessions' },
-      services: { load, remove: vi.fn(), resume: vi.fn() },
+      services: { load, remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
     })
 
     effects.at(-1)?.()

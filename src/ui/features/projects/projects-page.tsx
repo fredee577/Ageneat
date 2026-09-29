@@ -57,6 +57,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
   const [clearDialog, setClearDialog] = useState<ClearDialog | null>(null)
   const [clearFailures, setClearFailures] = useState<ClearFailures | null>(null)
   const [clearBusy, setClearBusy] = useState(false)
+  const [newSessionBusy, setNewSessionBusy] = useState(false)
   const loaded = useRef(false)
   const mounted = useRef(true)
   const requestVersion = useRef(0)
@@ -138,6 +139,15 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
       else showToast(t('projects.cleared'))
     } finally { setClearBusy(false) }
   }
+  const startNewSession = async () => {
+    if (!currentProject?.path || newSessionBusy) return
+    setNewSessionBusy(true)
+    try {
+      await sessions.startNew(currentProject)
+      showToast(t('session.launched'))
+    } catch { showToast(t('session.newFailed')) }
+    finally { setNewSessionBusy(false) }
+  }
   return <section className="projects-layout" aria-label={t('navigation.projects')}>
     <aside className="projects-sidebar">
       <Button className="projects-create" onClick={onNewProject}><span className="projects-icon" style={mask(plusIcon)} />{t('newProject.title')}</Button>
@@ -164,7 +174,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
       </section>
     </aside>
     <div className="projects-placeholders">
-      <section className="projects-session-panel" aria-label={t('projects.sessions')}><h2>{t('projects.sessions')}</h2>
+      <section className="projects-session-panel" aria-label={t('projects.sessions')}><header className="projects-sessions-header"><h2>{t('projects.sessions')}</h2><Button className="projects-new-session" disabled={!currentProject?.path || newSessionBusy} onClick={() => void startNewSession()} variant="ghost"><span aria-hidden="true" style={mask(plusIcon)} />{t('projects.newSession')}</Button></header>
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
       <section aria-label={t('projects.overview')} className="projects-overview-panel"><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><div className="projects-overview-actions">{currentProject?.path && currentProject.managed && projectLibrary && <Button aria-label={t('projects.clearConfiguration')} className="projects-overview-clear" disabled={clearBusy} onClick={() => void inspectProjectClear(currentProject)} title={t('projects.clearConfiguration')} variant="text"><span aria-hidden="true" style={mask(trashIcon)} /></Button>}<Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="ghost">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></div></header>

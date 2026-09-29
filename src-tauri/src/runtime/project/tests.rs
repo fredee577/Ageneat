@@ -47,6 +47,7 @@ fn clears_unmodified_project_outputs_and_lock() {
     assert!(!f.root.join(".claude/CLAUDE.md").exists());
     assert!(!f.root.join(".ageneat/claude-cli/project-lock.json").exists());
     assert!(!f.home.join(info_path(&result.project_id).unwrap()).exists());
+    assert!(!f.home.join(format!(".ageneat/projects/{}", result.project_id)).exists());
 }
 
 #[test]

@@ -21,6 +21,10 @@ pub(crate) struct AgentBoundary {
     #[serde(default)]
     pub resume_args: Vec<String>,
     #[serde(default)]
+    pub new_executable: Option<String>,
+    #[serde(default)]
+    pub new_args: Vec<String>,
+    #[serde(default)]
     pub initial_args: Vec<String>,
     // 未声明项目边界的 Adapter 不允许项目写入。 / Adapters without declared project boundaries cannot write project files.
     #[serde(default)]

@@ -176,6 +176,17 @@ pub(crate) fn launch_initial_session(home: &Path, path: &str, agent_id: &str) ->
     })
 }
 
+pub(crate) fn launch_new_session(home: &Path, request: &ProjectNewSessionRequest) -> Result<(), AppError> {
+    let root = project_root(home, &request.path)?;
+    let scope = boundary(&request.agent_id)?;
+    let executable = scope.new_executable.as_ref().ok_or_else(AppError::unsupported)?;
+    crate::platform::terminal::launch("system", &crate::runtime::session::TerminalCommand {
+        cwd: root.to_string_lossy().into_owned(),
+        executable: executable.clone(),
+        args: scope.new_args.clone(),
+    })
+}
+
 pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock>, AppError> {
     let root = Path::new(path);
     if !root.is_absolute() {
@@ -300,10 +311,16 @@ pub(crate) fn clear(home: &Path, request: &ProjectClearRequest, mode: ProjectCle
     }
     if !failed_paths.iter().any(|path| path == &lock_relative) && !any_project_lock(&root)? {
         let info = guard(home, &info_path(&lock.project_id)?)?;
+        let directory = info.parent().ok_or_else(AppError::operation_failed)?.to_path_buf();
         match fs::remove_file(&info) {
             Ok(()) => sync_parent(&info)?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(failure("writeFailed", &info_path(&lock.project_id)?)),
+        }
+        match fs::remove_dir(&directory) {
+            Ok(()) => sync_parent(&directory)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(failure("writeFailed", &directory.to_string_lossy())),
         }
     }
     failed_paths.sort();

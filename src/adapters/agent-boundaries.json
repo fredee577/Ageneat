@@ -13,6 +13,8 @@
       "--resume",
       "{sessionId}"
     ],
+    "newExecutable": "claude",
+    "newArgs": [],
     "initialArgs": ["hello"],
     "skillRoot": ".claude/skills",
     "instructionFiles": [
@@ -60,6 +62,8 @@
     "projectHistoryIndex": ".codex/session_index.jsonl",
     "resumeExecutable": "codex",
     "resumeArgs": ["resume", "{sessionId}"],
+    "newExecutable": "codex",
+    "newArgs": [],
     "initialArgs": ["hello"],
     "skillRoot": ".codex/skills",
     "instructionFiles": [

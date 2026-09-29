@@ -87,3 +87,13 @@ pub async fn launch_initial_session(path: String, agent_id: String) -> Result<()
     .await
     .map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn launch_new_project_session(request: ProjectNewSessionRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::launch_new_session(&home, &request)
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}

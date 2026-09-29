@@ -9,7 +9,7 @@ const project = { id: 'project', agentId: 'claudeCli' as const, source: 'project
 it('loads summaries and passes separate terminal parameters and deletion preconditions', async () => {
   const gateway: SessionGateway = {
     readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'user', uuid: 'one', sessionId: id, cwd: '/project', message: { content: 'Hello' } }), checksum: 'hash' })),
-    deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}),
+    deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}), launchNewProjectSession: vi.fn(async () => {}),
   }
   const service = createProjectSessionServices(createAdapterRegistry(), gateway, () => 'custom-terminal')
   const result = await service.load(project)
@@ -19,9 +19,11 @@ it('loads summaries and passes separate terminal parameters and deletion precond
   expect(gateway.launchSession).toHaveBeenCalledWith({ reference: { agentId: 'claudeCli', path }, command: { cwd: '/project', executable: 'claude', args: ['--resume', id] }, terminalId: 'custom-terminal' })
   await service.remove(result.sessions[0])
   expect(gateway.deleteSession).toHaveBeenCalledWith({ reference: { agentId: 'claudeCli', path }, checksum: 'hash' })
+  await service.startNew(project)
+  expect(gateway.launchNewProjectSession).toHaveBeenCalledWith({ path: '/project', agentId: 'claudeCli' })
 })
 it('does not attribute records to a different project and reports read failures without throwing away the list', async () => {
-  const gateway: SessionGateway = { readSession: async () => { throw new Error('missing') }, deleteSession: async () => {}, launchSession: async () => {} }
+  const gateway: SessionGateway = { readSession: async () => { throw new Error('missing') }, deleteSession: async () => {}, launchSession: async () => {}, launchNewProjectSession: async () => {} }
   const service = createProjectSessionServices(createAdapterRegistry(), gateway)
   expect(await service.load(project)).toEqual({ sessions: [], incomplete: true })
   gateway.readSession = async () => ({ checksum: 'hash', content: JSON.stringify({ sessionId: id, type: 'user', cwd: '/other', message: { content: 'Hello' } }) })
@@ -33,7 +35,7 @@ it('supports Codex titles, resume and deletion through the same service', async 
   const reference = { agentId: 'codexCli' as const, path, title: 'Saved title' }
   const gateway: SessionGateway = {
     readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'session_meta', payload: { id, cwd: '/project', source: 'cli' } }), checksum: 'hash' })),
-    deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}),
+    deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}), launchNewProjectSession: vi.fn(async () => {}),
   }
   const service = createProjectSessionServices(createAdapterRegistry(), gateway, () => 'system')
   const result = await service.load({ ...project, agentId: 'codexCli', sessionFiles: [{ id, path, title: 'Saved title' }] })

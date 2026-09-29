@@ -45,7 +45,7 @@ describe('项目列表缓存', () => {
       services: { agentIds: [], filters: [], load },
       sessionCache: new Map(),
       sessionCacheVersion: 0,
-      sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },
+      sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
     })
 
     const unmountGuard = effects[0]()
@@ -79,7 +79,7 @@ describe('项目列表缓存', () => {
       services: { agentIds: [], filters: [], load },
       sessionCache: new Map(),
       sessionCacheVersion: 0,
-      sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },
+      sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
     })
 
     effects.pop()?.()
@@ -104,7 +104,7 @@ describe('项目列表缓存', () => {
       filterStates: {}, onFilterStateChange: vi.fn(async () => true),
       services: { agentIds: [], filters: [], load: vi.fn(async () => ({ projects: [project], incomplete: false })) },
       projectLibrary: { inspectProjectClear: vi.fn(), clearProject: vi.fn() } as never,
-      sessionCache: new Map(), sessionCacheVersion: 0, sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },
+      sessionCache: new Map(), sessionCacheVersion: 0, sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
     })
     expect(findByClass(page, 'projects-overview-clear')).toBeDefined()
   })

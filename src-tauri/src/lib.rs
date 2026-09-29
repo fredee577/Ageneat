@@ -47,6 +47,7 @@ pub fn run() {
             commands::project::inspect_project_clear,
             commands::project::clear_project,
             commands::project::launch_initial_session,
+            commands::project::launch_new_project_session,
             commands::project_filters::read_project_list_filters,
             commands::project_filters::save_project_list_filters,
             commands::ui_state::read_project_ui_state,

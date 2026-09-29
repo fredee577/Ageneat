@@ -27,6 +27,10 @@ export function createProjectSessionServices(registry: AdapterRegistry, gateway:
       if (!command) throw new Error('Unsupported Agent')
       await gateway.launchSession({ reference: session.reference, command, terminalId: getTerminalId() })
     },
+    async startNew(project) {
+      if (!project.path) throw new Error('Missing project path')
+      await gateway.launchNewProjectSession({ path: project.path, agentId: project.agentId })
+    },
     async remove(session) { await gateway.deleteSession({ reference: session.reference, checksum: session.checksum }) },
   }
 }

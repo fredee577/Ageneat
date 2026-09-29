@@ -123,3 +123,9 @@ pub enum ProjectClearMode {
 pub struct ProjectClearResult {
     pub failed_paths: Vec<String>,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectNewSessionRequest {
+    pub path: String,
+    pub agent_id: String,
+}
