@@ -73,6 +73,16 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async inspectProjectClear(request: import('../contracts/project-write').ProjectClearRequest): Promise<GatewayResult<import('../contracts/project-write').ProjectClearCheck>> {
+    try { return { ok: true, value: await invoke('inspect_project_clear', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async clearProject(request: import('../contracts/project-write').ProjectClearRequest, mode: import('../contracts/project-write').ProjectClearMode): Promise<GatewayResult<import('../contracts/project-write').ProjectClearResult>> {
+    try { return { ok: true, value: await invoke('clear_project', { request, mode }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async savePreset(request: import('../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
     try { return { ok: true, value: await invoke('save_preset', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

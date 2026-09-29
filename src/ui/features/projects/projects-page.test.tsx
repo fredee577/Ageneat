@@ -91,4 +91,21 @@ describe('项目列表缓存', () => {
     await Promise.resolve()
     expect(load).toHaveBeenCalledTimes(1)
   })
+
+  it('仅为受 Ageneat 管理且具有路径的项目显示配置删除入口', () => {
+    const project = { id: 'claudeCli:/project', agentId: 'claudeCli' as const, source: 'test', path: '/project', sessionIds: [], name: 'project', sessionCount: 0, managed: true }
+    const page = ProjectsPage({
+      cachedResult: { projects: [project], incomplete: false },
+      filterSettingsReady: true,
+      uiState: { agentFilter: 'all', selectedProjectId: project.id },
+      uiStateReady: true,
+      onUiStateChange: vi.fn(), onCache: vi.fn(), onClearSessionCache: vi.fn(), onSessionCache: vi.fn(),
+      onEditProject: vi.fn(), onNewProject: vi.fn(), onRevealProjectFolder: vi.fn(async () => true),
+      filterStates: {}, onFilterStateChange: vi.fn(async () => true),
+      services: { agentIds: [], filters: [], load: vi.fn(async () => ({ projects: [project], incomplete: false })) },
+      projectLibrary: { inspectProjectClear: vi.fn(), clearProject: vi.fn() } as never,
+      sessionCache: new Map(), sessionCacheVersion: 0, sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn() },
+    })
+    expect(findByClass(page, 'projects-overview-clear')).toBeDefined()
+  })
 })

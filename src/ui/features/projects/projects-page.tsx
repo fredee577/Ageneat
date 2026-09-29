@@ -7,6 +7,7 @@ import { Checkbox } from '../../components/form-controls'
 import { ListContainer } from '../../components/list-container'
 import { ProjectManagementIndicator } from '../../components/project-management-indicator'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
+import { ActionDialog } from '../../components/action-dialog'
 import type { ProjectSessionResult, ProjectSessionServices } from '../../../contracts/project-session'
 import { ProjectSessions } from './project-sessions'
 import { ProjectOverview } from './project-overview'
@@ -24,7 +25,11 @@ const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 const refreshIcon = new URL('../../../../asset/rotate-cw.svg', import.meta.url).href
 const clockIcon = new URL('../../../../asset/clock.svg', import.meta.url).href
 const filterIcon = new URL('../../../../asset/funnel-plus.svg', import.meta.url).href
+const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
+
+type ClearDialog = { project: ProjectListItem; modifiedPaths: string[] }
+type ClearFailures = { project: ProjectListItem; paths: string[]; generic: boolean }
 
 function relativeTime(value?: number): string {
   if (!value || !Number.isFinite(value)) return '—'
@@ -49,6 +54,9 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
+  const [clearDialog, setClearDialog] = useState<ClearDialog | null>(null)
+  const [clearFailures, setClearFailures] = useState<ClearFailures | null>(null)
+  const [clearBusy, setClearBusy] = useState(false)
   const loaded = useRef(false)
   const mounted = useRef(true)
   const requestVersion = useRef(0)
@@ -107,6 +115,29 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
   }
   const selectableFilters = services.filters.filter((definition) => definition.userConfigurable)
   const activeFilterCount = selectableFilters.filter((definition) => filterStates[definition.id] ?? definition.defaultEnabled).length
+  const inspectProjectClear = async (project: ProjectListItem) => {
+    if (!project.path || !projectLibrary || clearBusy) return
+    setClearBusy(true)
+    try {
+      const result = await projectLibrary.inspectProjectClear({ path: project.path, agentId: project.agentId })
+      if (!result.ok) { showToast(t('projects.clearInspectFailed')); return }
+      setClearDialog({ project, modifiedPaths: result.value.modifiedPaths })
+    } finally { setClearBusy(false) }
+  }
+  const clearProject = async (mode: import('../../../contracts/project-write').ProjectClearMode) => {
+    const path = clearDialog?.project.path
+    if (!clearDialog || !path || !projectLibrary || clearBusy) return
+    setClearBusy(true)
+    const { project } = clearDialog
+    try {
+      const result = await projectLibrary.clearProject({ path, agentId: project.agentId }, mode)
+      setClearDialog(null)
+      if (!result.ok) { setClearFailures({ project, paths: [], generic: true }); return }
+      refresh(true)
+      if (result.value.failedPaths.length) setClearFailures({ project, paths: result.value.failedPaths, generic: false })
+      else showToast(t('projects.cleared'))
+    } finally { setClearBusy(false) }
+  }
   return <section className="projects-layout" aria-label={t('navigation.projects')}>
     <aside className="projects-sidebar">
       <Button className="projects-create" onClick={onNewProject}><span className="projects-icon" style={mask(plusIcon)} />{t('newProject.title')}</Button>
@@ -136,7 +167,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
       <section className="projects-session-panel" aria-label={t('projects.sessions')}><h2>{t('projects.sessions')}</h2>
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
-      <section aria-label={t('projects.overview')} className="projects-overview-panel"><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="text">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></header>
+      <section aria-label={t('projects.overview')} className="projects-overview-panel"><header className="projects-overview-header"><h2>{t('projects.overview')}<span>{t('projects.overviewHint')}</span></h2><div className="projects-overview-actions">{currentProject?.path && currentProject.managed && projectLibrary && <Button aria-label={t('projects.clearConfiguration')} className="projects-overview-clear" disabled={clearBusy} onClick={() => void inspectProjectClear(currentProject)} title={t('projects.clearConfiguration')} variant="text"><span aria-hidden="true" style={mask(trashIcon)} /></Button>}<Button className="projects-overview-edit" disabled={!currentProject?.path} onClick={() => currentProject && onEditProject(currentProject)} variant="ghost">{t(currentProject?.managed ? 'projects.edit' : 'projects.new')}</Button></div></header>
         {currentProject && <div className="projects-overview-summary">
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
           <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{relativeTime(currentProject.updatedAt)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
@@ -151,6 +182,8 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
         </div>}
       </section>
     </div>
+    {clearDialog && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('projects.clearWarning')}</span>} busy={clearBusy} onClose={() => setClearDialog(null)} footer={<><Button disabled={clearBusy} onClick={() => setClearDialog(null)} variant="secondary">{t('projects.clearCancel')}</Button>{clearDialog.modifiedPaths.length > 0 && <Button disabled={clearBusy} onClick={() => void clearProject('keepModified')} variant="secondary">{t('projects.keepAndDelete')}</Button>}<Button className="projects-clear-confirm" disabled={clearBusy} onClick={() => void clearProject('deleteAll')}>{clearDialog.modifiedPaths.length > 0 ? t('projects.deleteAll') : t('projects.clearDelete')}</Button></>}><p>{t('projects.clearDescription')}<br />{t('projects.clearIrreversible')}</p>{clearDialog.modifiedPaths.length > 0 && <><h3 className="projects-clear-dialog__subtitle">{t('projects.modifiedFiles')}</h3><p>{t('projects.modifiedFilesHint')}</p><ul className="projects-clear-dialog__paths">{clearDialog.modifiedPaths.map((path) => <li key={path}><button onClick={() => void onRevealProjectFolder(`${clearDialog.project.path ?? ''}/${path}`).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} type="button">{path}</button></li>)}</ul></>}</ActionDialog>}
+    {clearFailures && <ActionDialog title={t('projects.clearFailed')} onClose={() => setClearFailures(null)} footer={<Button onClick={() => setClearFailures(null)}>{t('operationError.close')}</Button>}>{clearFailures.generic ? <p>{t('projects.clearGenericFailed')}</p> : <><ul className="projects-clear-dialog__paths">{clearFailures.paths.map((path) => <li key={path}><button onClick={() => void onRevealProjectFolder(`${clearFailures.project.path}/${path}`).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} type="button">{path}</button></li>)}</ul><p>{t('projects.clearFailedHint')}</p></>}</ActionDialog>}
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </section>
 }

@@ -101,3 +101,25 @@ pub struct ProjectWriteResult {
     #[serde(default)]
     pub skipped_skills: Vec<String>,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectClearRequest {
+    pub path: String,
+    pub agent_id: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectClearCheck {
+    pub modified_paths: Vec<String>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectClearMode {
+    KeepModified,
+    DeleteAll,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectClearResult {
+    pub failed_paths: Vec<String>,
+}

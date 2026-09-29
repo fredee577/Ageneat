@@ -207,6 +207,109 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
     }
     Ok(Some(lock))
 }
+
+fn output_changed(root: &Path, agent: &str, output: &ProjectOutput) -> Result<bool, AppError> {
+    if !allowed(agent, &output.path) {
+        return Err(AppError::path_out_of_bounds());
+    }
+    if is_skill_directory_output(agent, &output.path) {
+        return Ok(skill_directory_hash(root, &output.path)?.as_deref() != Some(&output.hash));
+    }
+    let file = read_file(root, &output.path)?;
+    Ok(file.bytes.is_some()
+        && (file.hash.as_deref() != Some(&output.hash) || file.executable != output.executable))
+}
+
+fn remove_output(root: &Path, agent: &str, output: &ProjectOutput) -> Result<(), AppError> {
+    if !allowed(agent, &output.path) {
+        return Err(AppError::path_out_of_bounds());
+    }
+    let path = guard(root, &output.path)?;
+    let metadata = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(failure("writeFailed", &output.path)),
+    };
+    if is_skill_directory_output(agent, &output.path) {
+        if !metadata.is_dir() {
+            return Err(failure("invalidFile", &output.path));
+        }
+        fs::remove_dir_all(&path).map_err(|_| failure("writeFailed", &output.path))?;
+    } else {
+        if !metadata.is_file() {
+            return Err(failure("invalidFile", &output.path));
+        }
+        fs::remove_file(&path).map_err(|_| failure("writeFailed", &output.path))?;
+    }
+    sync_parent(&path)
+}
+
+fn remove_lock(root: &Path, agent: &str) -> Result<(), AppError> {
+    let relative = lock_path(agent)?;
+    let path = guard(root, &relative)?;
+    match fs::remove_file(&path) {
+        Ok(()) => sync_parent(&path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(failure("writeFailed", &relative)),
+    }
+}
+
+fn any_project_lock(root: &Path) -> Result<bool, AppError> {
+    for (agent, scope) in boundaries() {
+        if scope.project_files.is_empty() {
+            continue;
+        }
+        if read_file(root, &lock_path(agent)?)?.bytes.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub(crate) fn inspect_clear(home: &Path, request: &ProjectClearRequest) -> Result<ProjectClearCheck, AppError> {
+    let root = project_root(home, &request.path)?;
+    let path = root.to_string_lossy().into_owned();
+    let lock = read_lock(&path, &request.agent_id)?.ok_or_else(AppError::not_found)?;
+    let mut modified_paths = Vec::new();
+    for output in &lock.outputs {
+        if output_changed(&root, &request.agent_id, output)? {
+            modified_paths.push(output.path.clone());
+        }
+    }
+    modified_paths.sort();
+    Ok(ProjectClearCheck { modified_paths })
+}
+
+pub(crate) fn clear(home: &Path, request: &ProjectClearRequest, mode: ProjectClearMode) -> Result<ProjectClearResult, AppError> {
+    let root = project_root(home, &request.path)?;
+    let path = root.to_string_lossy().into_owned();
+    let lock = read_lock(&path, &request.agent_id)?.ok_or_else(AppError::not_found)?;
+    let mut failed_paths = Vec::new();
+    for output in &lock.outputs {
+        let changed = output_changed(&root, &request.agent_id, output)?;
+        if changed && matches!(mode, ProjectClearMode::KeepModified) {
+            continue;
+        }
+        if remove_output(&root, &request.agent_id, output).is_err() {
+            failed_paths.push(output.path.clone());
+        }
+    }
+    let lock_relative = lock_path(&request.agent_id)?;
+    if remove_lock(&root, &request.agent_id).is_err() {
+        failed_paths.push(lock_relative.clone());
+    }
+    if !failed_paths.iter().any(|path| path == &lock_relative) && !any_project_lock(&root)? {
+        let info = guard(home, &info_path(&lock.project_id)?)?;
+        match fs::remove_file(&info) {
+            Ok(()) => sync_parent(&info)?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(failure("writeFailed", &info_path(&lock.project_id)?)),
+        }
+    }
+    failed_paths.sort();
+    failed_paths.dedup();
+    Ok(ProjectClearResult { failed_paths })
+}
 fn identity(home: &Path, root: &Path, create: bool) -> Result<Option<ProjectInfo>, AppError> {
     let path = root.to_string_lossy().into_owned();
     let directory = guard(home, ".ageneat/projects")?;

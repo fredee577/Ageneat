@@ -59,6 +59,26 @@ pub async fn resume_project(path: String) -> Result<ProjectWriteResult, AppError
 }
 
 #[tauri::command]
+pub async fn inspect_project_clear(request: ProjectClearRequest) -> Result<ProjectClearCheck, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::inspect_clear(&home, &request))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn clear_project(request: ProjectClearRequest, mode: ProjectClearMode) -> Result<ProjectClearResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::clear(&home, &request, mode))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
 pub async fn launch_initial_session(path: String, agent_id: String) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;

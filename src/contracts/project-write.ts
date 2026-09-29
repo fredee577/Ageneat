@@ -46,3 +46,7 @@ export interface ProjectPlan {
 }
 export interface PendingProject { projectId: string; agentId: AgentId; paths: string[] }
 export interface ProjectWriteResult { projectId: string; path: string; skippedSkills: string[] }
+export interface ProjectClearRequest { path: string; agentId: AgentId }
+export interface ProjectClearCheck { modifiedPaths: string[] }
+export type ProjectClearMode = 'keepModified' | 'deleteAll'
+export interface ProjectClearResult { failedPaths: string[] }

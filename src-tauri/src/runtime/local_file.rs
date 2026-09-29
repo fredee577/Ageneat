@@ -57,7 +57,7 @@ pub(crate) fn resolve_local_file_at_home(
         }
         // 项目目录可位于用户目录外，但不能指向 Agent 或 Ageneat 的配置目录。 / Project folders may be outside home, but never Agent or Ageneat configuration directories.
         LocalFileBoundary::ProjectFolder => {
-            resolved_path.is_dir()
+            (resolved_path.is_dir() || resolved_path.is_file())
                 && resolved_path != canonical_home
                 && resolved_path.parent().is_some()
                 && !resolved_path.starts_with(canonical_home.join(".ageneat"))

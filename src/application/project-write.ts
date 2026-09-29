@@ -1,4 +1,4 @@
-import type { ProjectConflictResolution, ProjectInput, ProjectPlan, ProjectSnapshot, ProjectWriteResult, PendingProject } from '../contracts/project-write'
+import type { ProjectClearCheck, ProjectClearMode, ProjectClearRequest, ProjectClearResult, ProjectConflictResolution, ProjectInput, ProjectPlan, ProjectSnapshot, ProjectWriteResult, PendingProject } from '../contracts/project-write'
 import type { AppError } from '../contracts/app-error'
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
@@ -8,12 +8,16 @@ export interface ProjectWriteGateway {
   applyProject(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
   pendingProject(path: string): Promise<GatewayResult<PendingProject | null>>
   resumeProject(path: string): Promise<GatewayResult<ProjectWriteResult>>
+  inspectProjectClear(request: ProjectClearRequest): Promise<GatewayResult<ProjectClearCheck>>
+  clearProject(request: ProjectClearRequest, mode: ProjectClearMode): Promise<GatewayResult<ProjectClearResult>>
 }
 export interface ProjectWriteServices {
   prepareProject(input: ProjectInput): Promise<GatewayResult<ProjectPlan>>
   applyProject(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
   pendingProject(path: string): Promise<GatewayResult<PendingProject | null>>
   resumeProject(path: string): Promise<GatewayResult<ProjectWriteResult>>
+  inspectProjectClear(request: ProjectClearRequest): Promise<GatewayResult<ProjectClearCheck>>
+  clearProject(request: ProjectClearRequest, mode: ProjectClearMode): Promise<GatewayResult<ProjectClearResult>>
   resolveProjectConflicts(plan: ProjectPlan, decisions: Readonly<Record<string, ProjectConflictResolution>>): Promise<GatewayResult<ProjectPlan>>
 }
 export function createProjectWriteServices(adapters: AdapterRegistry, gateway: ProjectWriteGateway): ProjectWriteServices {
@@ -32,6 +36,8 @@ export function createProjectWriteServices(adapters: AdapterRegistry, gateway: P
     applyProject: (plan) => gateway.applyProject(plan),
     pendingProject: (path) => gateway.pendingProject(path),
     resumeProject: (path) => gateway.resumeProject(path),
+    inspectProjectClear: (request) => gateway.inspectProjectClear(request),
+    clearProject: (request, mode) => gateway.clearProject(request, mode),
     async resolveProjectConflicts(plan, decisions) {
       const adapter = adapters.get(plan.snapshot.input.agentId)
       if (!adapter?.createProjectPlan) return { ok: false, error: { code: 'unsupported', params: {} } }

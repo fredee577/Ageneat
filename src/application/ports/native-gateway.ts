@@ -46,6 +46,8 @@ export interface NativeGateway {
   readWindowSettings?(): Promise<GatewayResult<WindowSettings>>
   saveWindowSettings?(settings: WindowSettings): Promise<GatewayResult<WindowSettings>>
   launchInitialSession?(request: import('../../contracts/initial-session').InitialSessionRequest): Promise<GatewayResult<void>>
+  inspectProjectClear?(request: import('../../contracts/project-write').ProjectClearRequest): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearCheck>>
+  clearProject?(request: import('../../contracts/project-write').ProjectClearRequest, mode: import('../../contracts/project-write').ProjectClearMode): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearResult>>
   createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>

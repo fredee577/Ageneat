@@ -1931,12 +1931,19 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
         boundary: LocalFileBoundary::ProjectFolder,
         path: project_directory.to_string_lossy().into_owned(),
     };
+    let project_file = project_directory.join("AGENTS.md");
+    fs::write(&project_file, "# Project").expect("应创建项目文件");
+    let project_file_reference = LocalFileReference {
+        boundary: LocalFileBoundary::ProjectFolder,
+        path: project_file.to_string_lossy().into_owned(),
+    };
 
     assert!(resolve_local_file_at_home(&temporary_directory, &user_scan_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &shared_skill_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &library_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &backup_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &project_reference).is_ok());
+    assert!(resolve_local_file_at_home(&temporary_directory, &project_file_reference).is_ok());
     assert_eq!(
         resolve_local_file_at_home(&temporary_directory, &outside_reference)
             .expect_err("应拒绝边界外文件")

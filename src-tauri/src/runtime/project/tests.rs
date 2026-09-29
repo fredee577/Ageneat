@@ -31,6 +31,43 @@ fn project_write_result_always_includes_skipped_skills() {
     assert_eq!(value["skippedSkills"], serde_json::json!([]));
 }
 
+#[test]
+fn clears_unmodified_project_outputs_and_lock() {
+    let f = Fixture::new();
+    let result = apply(&f.home, &f.plan()).unwrap();
+    let request = ProjectClearRequest {
+        path: f.root.to_string_lossy().into_owned(),
+        agent_id: "claudeCli".into(),
+    };
+    assert!(inspect_clear(&f.home, &request).unwrap().modified_paths.is_empty());
+    assert!(clear(&f.home, &request, ProjectClearMode::DeleteAll)
+        .unwrap()
+        .failed_paths
+        .is_empty());
+    assert!(!f.root.join(".claude/CLAUDE.md").exists());
+    assert!(!f.root.join(".ageneat/claude-cli/project-lock.json").exists());
+    assert!(!f.home.join(info_path(&result.project_id).unwrap()).exists());
+}
+
+#[test]
+fn keeps_modified_project_outputs_when_requested() {
+    let f = Fixture::new();
+    apply(&f.home, &f.plan()).unwrap();
+    let output = f.root.join(".claude/CLAUDE.md");
+    fs::write(&output, "User edit\n").unwrap();
+    let request = ProjectClearRequest {
+        path: f.root.to_string_lossy().into_owned(),
+        agent_id: "claudeCli".into(),
+    };
+    assert_eq!(inspect_clear(&f.home, &request).unwrap().modified_paths, vec![".claude/CLAUDE.md"]);
+    assert!(clear(&f.home, &request, ProjectClearMode::KeepModified)
+        .unwrap()
+        .failed_paths
+        .is_empty());
+    assert_eq!(fs::read_to_string(output).unwrap(), "User edit\n");
+    assert!(!is_managed(&request.path, &request.agent_id).unwrap());
+}
+
 struct Fixture {
     home: PathBuf,
     root: PathBuf,
