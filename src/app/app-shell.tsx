@@ -34,6 +34,7 @@ import { DoneStep } from '../ui/features/done/done-step'
 import { DailyShell } from '../ui/features/daily/daily-shell'
 import { createProjectDiscoveryServices } from '../application/project-discovery'
 import { createProjectSessionServices } from '../application/project-session'
+import { createInitialSessionServices } from '../application/initial-session'
 import { executableAgentIds } from '../domain/agent'
 import { DevelopmentTools } from '../ui/features/debug/development-tools'
 import { ComponentGallery } from '../ui/features/debug/component-gallery'
@@ -114,6 +115,10 @@ export function AppShell() {
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
   const scanAdapterRegistry = useMemo(() => createScanAdapterRegistry(), [])
   const projectSessions = useMemo(() => createProjectSessionServices(adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
+  const initialSessions = useMemo(() => createInitialSessionServices(adapterRegistry, {
+    launchInitialSession: (request) => nativeGateway.launchInitialSession?.(request) ?? Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),
+    readProjectHistory: (request) => nativeGateway.readProjectHistory(request),
+  }), [adapterRegistry, nativeGateway])
   const projectDiscovery = useMemo(() => createProjectDiscoveryServices(
     executableAgentIds.flatMap((id) => { const adapter = adapterRegistry.get(id); return adapter ? [adapter] : [] }),
     (request) => nativeGateway.readProjectHistory(request),
@@ -409,7 +414,7 @@ export function AppShell() {
 
   if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

@@ -11,6 +11,14 @@ const config = (content: string | null) => file('.codex/config.toml', content)
 const manifest = (version = '1') => file(`.codex/plugins/cache/test/demo/${version}/.codex-plugin/plugin.json`, '{"name":"demo","version":"1"}')
 
 describe('Codex 原有资源契约', () => {
+  it('项目 Library 接受通用资源与 Codex Plugin，不接受其他 Agent Plugin', () => {
+    expect(adapter.supportsLibraryResource({ id: 'instruction/demo', kind: 'instruction' } as never)).toBe(true)
+    expect(adapter.supportsLibraryResource({ id: 'skill/demo', kind: 'skill' } as never)).toBe(true)
+    expect(adapter.supportsLibraryResource({ id: 'mcp/demo', kind: 'mcp' } as never)).toBe(true)
+    expect(adapter.supportsLibraryResource({ id: 'plugin/codex-cli/demo', kind: 'plugin' } as never)).toBe(true)
+    expect(adapter.supportsLibraryResource({ id: 'plugin/claude-cli/demo', kind: 'plugin' } as never)).toBe(false)
+  })
+
   it('发现两个主指令文件，不添加 active 或新 type', () => {
     const report = adapter.interpretUserScan('instruction', scan(file('.codex/AGENTS.md', '主指令'), file('.codex/AGENTS.override.md', '覆盖')))
     expect(report.resources).toHaveLength(2)

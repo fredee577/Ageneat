@@ -76,6 +76,8 @@ pub struct ProjectPlan {
     pub writes: Vec<ProjectWrite>,
     pub skills: Vec<ProjectSkillWrite>,
     pub resources: Vec<PresetResourceReference>,
+    #[serde(default)]
+    pub conflicts: Vec<serde_json::Value>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -9,5 +9,5 @@ it('does not execute writes during preparation and preserves native errors', asy
   expect(await service.prepareProject({ path: '/project', agentId: 'claudeCli', resources: [] })).toEqual({ ok: false, error })
   expect(gateway.applyProject).not.toHaveBeenCalled()
   expect((await service.prepareProject({ path: '/project', agentId: 'codexCli', resources: [] })).ok).toBe(false)
-  expect(gateway.prepareProject).toHaveBeenCalledTimes(1)
+  expect(gateway.prepareProject).toHaveBeenCalledTimes(2)
 })

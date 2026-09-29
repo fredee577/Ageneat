@@ -73,6 +73,7 @@ impl Fixture {
             }],
             skills: vec![],
             resources: self.input().resources,
+            conflicts: vec![],
         }
     }
     fn interrupted(&self) -> Operation {
@@ -157,6 +158,42 @@ fn creates_and_updates_without_backup_or_history() {
         .join(format!(".ageneat/projects/{}", result.project_id));
     assert_eq!(fs::read_dir(central).unwrap().count(), 1);
     assert!(!f.home.join(".ageneat/backups").exists());
+}
+
+#[test]
+fn codex_project_scope_allows_only_native_project_targets() {
+    let f = Fixture::new();
+    let mut input = f.input();
+    input.agent_id = "codexCli".into();
+    let snapshot = snapshot(&f.home, &input).unwrap();
+    let plan = ProjectPlan {
+        snapshot: snapshot.clone(),
+        writes: vec![
+            ProjectWrite {
+                path: "AGENTS.md".into(),
+                bytes: Some(b"Context\n".to_vec()),
+                executable: false,
+                owned_keys: vec![],
+            },
+            ProjectWrite {
+                path: ".codex/config.toml".into(),
+                bytes: Some(b"[plugins.\"demo@local\"]\nenabled = true\n".to_vec()),
+                executable: false,
+                owned_keys: vec![],
+            },
+        ],
+        skills: vec![],
+        resources: input.resources.clone(),
+        conflicts: vec![],
+    };
+    let mut unsafe_plan = plan.clone();
+    unsafe_plan.writes[0].path = ".codex/plugins/cache/demo".into();
+    assert!(apply(&f.home, &unsafe_plan).is_err());
+    assert!(!f.root.join(".codex/plugins/cache/demo").exists());
+
+    apply(&f.home, &plan).unwrap();
+    assert!(f.root.join("AGENTS.md").is_file());
+    assert!(f.root.join(".codex/config.toml").is_file());
 }
 #[test]
 fn preview_is_invalidated_by_library_or_project_changes() {
@@ -325,6 +362,7 @@ fn preserves_binary_skill_files_and_refuses_modified_skill_directory() {
                 replace: true,
             }],
             resources: input.resources.clone(),
+            conflicts: vec![],
         },
     )
     .unwrap();
@@ -358,6 +396,7 @@ fn preserves_binary_skill_files_and_refuses_modified_skill_directory() {
             replace: false,
         }],
         resources: input.resources,
+        conflicts: vec![],
     };
     let error = apply(&f.home, &next).unwrap_err();
     assert_eq!(
@@ -417,6 +456,7 @@ fn streams_large_skill_directories_without_serializing_them_into_the_operation()
                 replace: true,
             }],
             resources: input.resources,
+            conflicts: vec![],
         },
     )
     .unwrap();

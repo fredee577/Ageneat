@@ -8,6 +8,7 @@ import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { ProjectListFilterSettings } from '../../../contracts/project-discovery'
 import type { ProjectSessionServices } from '../../../contracts/project-session'
 import type { ProjectSessionResult } from '../../../contracts/project-session'
+import type { InitialSessionServices } from '../../../application/initial-session'
 import { defaultProjectUiState, type ProjectUiState } from '../../../contracts/ui-state'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,7 @@ import { AppNavigation, type NavigationItem } from '../../components/app-navigat
 import { AppTopBar } from '../../components/app-top-bar'
 import { ApiKeyLibraryPage } from '../library/api-key-library-page'
 
-export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDiscovery, projectSessions, onCreateManualApiKey, onRevealProjectFolder, projectFilterSettings, projectUiStateSettings }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; projectLibrary: ProjectLibraryServices; projectDiscovery: ProjectDiscoveryServices; projectSessions: ProjectSessionServices; onCreateManualApiKey: (request: import('../../../contracts/api-key-registry').CreateManualApiKeyRequest) => Promise<import('../../../application/ports/native-gateway').GatewayResult<import('../../../contracts/api-key-registry').ApiKeyRegistryEntry>>; onRevealProjectFolder: (path: string) => Promise<boolean>; projectFilterSettings: { load: () => Promise<ProjectListFilterSettings>; save: (settings: ProjectListFilterSettings) => Promise<boolean> }; projectUiStateSettings: { load: () => Promise<ProjectUiState>; save: (state: ProjectUiState) => Promise<boolean> } }) {
+export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDiscovery, projectSessions, initialSessions, onCreateManualApiKey, onRevealProjectFolder, projectFilterSettings, projectUiStateSettings }: { onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; projectLibrary: ProjectLibraryServices; projectDiscovery: ProjectDiscoveryServices; projectSessions: ProjectSessionServices; initialSessions: InitialSessionServices; onCreateManualApiKey: (request: import('../../../contracts/api-key-registry').CreateManualApiKeyRequest) => Promise<import('../../../application/ports/native-gateway').GatewayResult<import('../../../contracts/api-key-registry').ApiKeyRegistryEntry>>; onRevealProjectFolder: (path: string) => Promise<boolean>; projectFilterSettings: { load: () => Promise<ProjectListFilterSettings>; save: (settings: ProjectListFilterSettings) => Promise<boolean> }; projectUiStateSettings: { load: () => Promise<ProjectUiState>; save: (state: ProjectUiState) => Promise<boolean> } }) {
   const { t } = useTranslation()
   const [activeItem, setActiveItem] = useState<NavigationItem>('home')
 
@@ -92,13 +93,15 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     closeNewProject()
     setActiveItem(item)
   }
-  const completeProjectWrite = ({ agentId, path }: { agentId: ProjectListItem['agentId']; path: string }) => {
+  const completeProjectWrite = async ({ agentId, path }: { agentId: ProjectListItem['agentId']; path: string }) => {
     const previous = projectUiStateRef.current
     // 保留兼容的筛选条件；仅在目标项目被隐藏时切换 Agent。 / Keep compatible filters; switch agents only when the target is hidden.
     const agentFilter = previous.agentFilter === 'all' || previous.agentFilter === agentId ? previous.agentFilter : agentId
+    // 返回列表前刷新发现缓存，避免首个会话已落盘但仍渲染旧列表。 / Refresh discovery before returning so the first session is present in the rendered list.
+    const discovered = await projectDiscovery.load(filterSettingsRef.current.states, true)
     setPersistedProjectUiState({ agentFilter, selectedProjectId: `${agentId}:${path}` })
     clearProjectSessionCache()
-    setProjectCache(null)
+    setProjectCache(discovered)
     closeNewProject()
   }
 
@@ -106,7 +109,7 @@ export function DailyShell({ onChooseProjectFolder, projectLibrary, projectDisco
     <AppTopBar>
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
-    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onReusePreviousSetup={(project, presetId) => project.path && openNewProject({ agentId: project.agentId, path: project.path, presetId })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'library' ? <ApiKeyLibraryPage onCreateManualApiKey={onCreateManualApiKey} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
+    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} initialSessions={initialSessions} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onReusePreviousSetup={(project, presetId) => project.path && openNewProject({ agentId: project.agentId, path: project.path, presetId })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'library' ? <ApiKeyLibraryPage onCreateManualApiKey={onCreateManualApiKey} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
       <div className="daily-page-content">
         <h1>{t(`daily.${activeItem}.title`)}</h1>
         <p>{t(`daily.${activeItem}.description`)}</p>

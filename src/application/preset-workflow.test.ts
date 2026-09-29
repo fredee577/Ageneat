@@ -74,11 +74,11 @@ describe('Preset 流程', () => {
     expect(isPresetModified(saved, 'claudeCli', updated.resources.filter((resource) => resource.id === plugin.id))).toBe(false)
     expect(updated.resources.filter((resource) => resource.id === saved.id)).toHaveLength(1)
   })
-  it('does not write an empty or incompatible selection and preserves native failure', async () => {
+  it('does not write an empty selection, supports Codex resources, and preserves native failure', async () => {
     const write = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { reason: 'stalePreset' } } }))
     await savePreset({ agentId: 'claudeCli', selectedIds: [], name: 'Test' }, createAdapterRegistry(), read, write)
     await savePreset({ agentId: 'codexCli', selectedIds: [skill.id], name: 'Test' }, createAdapterRegistry(), read, write)
-    expect(write).not.toHaveBeenCalled()
+    expect(write).toHaveBeenCalledTimes(1)
     const result = await savePreset({ agentId: 'claudeCli', selectedIds: [instruction.id], name: 'Test' }, createAdapterRegistry(), read, write)
     expect(result).toMatchObject({ ok: false, error: { params: { reason: 'stalePreset' } } })
   })

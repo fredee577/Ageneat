@@ -27,11 +27,22 @@ export interface ProjectSkillWrite {
   path: string
   replace: boolean
 }
+export type ProjectConflictKind = 'instruction' | 'skill' | 'mcp'
+export type ProjectConflictResolution = 'replace' | 'append'
+export interface ProjectConflict {
+  id: string
+  kind: ProjectConflictKind
+  path: string
+  resourceId?: string
+  resolutions: ProjectConflictResolution[]
+}
 export interface ProjectPlan {
   snapshot: ProjectSnapshot
   writes: ProjectWrite[]
   skills: ProjectSkillWrite[]
   resources: PresetResourceReference[]
+  // Adapter 在计划阶段声明需人工处理的同名内容冲突。 / Adapters declare same-target conflicts requiring a user decision during planning.
+  conflicts?: ProjectConflict[]
 }
 export interface PendingProject { projectId: string; agentId: AgentId; paths: string[] }
 export interface ProjectWriteResult { projectId: string; path: string; skippedSkills: string[] }

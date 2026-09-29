@@ -1,4 +1,5 @@
 import { ProjectWriteControls } from './project-write-controls'
+import { InitialSessionCard } from './initial-session-card'
 import { ActionDialog } from '../../components/action-dialog'
 import { combineProjectResources, type PreparedProjectFolder } from '../../../application/project-folder'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -6,6 +7,7 @@ import { PresetControls } from './preset-controls'
 import { PresetDialog } from './preset-dialog'
 import { isPresetModified, mergeSavedPreset, presetReferences, type PreparedPreset } from '../../../application/preset-workflow'
 import type { AppError } from '../../../contracts/app-error'
+import type { InitialSessionServices } from '../../../application/initial-session'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServices } from '../../../application/project-library'
@@ -33,7 +35,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ initialProject, onChooseProjectFolder, services, onCancel, onSaved }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void }) {
+export function NewProjectPage({ initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
@@ -54,6 +56,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [dismissedUnavailableCatalog, setDismissedUnavailableCatalog] = useState<string | null>(null)
   const folderOperation = useRef(false)
   const initialProjectPrepared = useRef(false)
+  const finalizingInitialSession = useRef(false)
   const initialPresetPrepared = useRef(false)
   const interactionBusy = presetBusy || projectBusy || isChoosingProjectFolder || Boolean(pendingFolder)
   const presetOperation = useRef(false)
@@ -63,6 +66,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [presetDescription, setPresetDescription] = useState('')
   const [presetError, setPresetError] = useState<AppError | null>(null)
   const [returnToSaveDialog, setReturnToSaveDialog] = useState(false)
+  const [initialSessionState, setInitialSessionState] = useState<'running' | 'ready' | 'launchFailed' | 'timeout' | null>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
@@ -219,8 +223,24 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const emptyMessage = category === 'api'
     ? t(`newProject.empty.${category}`)
     : t(query || tag ? 'newProject.noMatches' : 'newProject.emptyResources')
+  const finishInitialSession = () => {
+    if (!agentId || !path || initialSessionState === 'running' || finalizingInitialSession.current) return
+    finalizingInitialSession.current = true
+    void Promise.resolve(onSaved({ agentId, path })).catch(() => { finalizingInitialSession.current = false })
+  }
+  const handleProjectSaved = async ({ skippedSkills, startInitialSession }: { skippedSkills: string[]; startInitialSession: boolean }) => {
+    if (!agentId || !path) return
+    if (!startInitialSession) {
+      showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')
+      onSaved({ agentId, path })
+      return
+    }
+    setInitialSessionState('running')
+    const outcome = await initialSessions.start({ agentId, path })
+    if (mounted.current) setInitialSessionState(outcome)
+  }
 
-  return <><StatusToast notification={notification} onDismiss={dismissToast} /><div className="new-project-layout">
+  return <>{initialSessionState && <InitialSessionCard state={initialSessionState} onClose={finishInitialSession} />}<StatusToast notification={notification} onDismiss={dismissToast} /><div className="new-project-layout">
     {!agentId && <div aria-hidden="true" className="project-agent-step__backdrop" />}
     {!agentId ? <section className="project-agent-step is-highlighted highlight-pulse highlight-pulse--double" aria-labelledby="choose-project-agent">
       <div className="project-agent-step__content"><p>{t('newProject.stepOne')}</p><h2 id="choose-project-agent">{t('newProject.chooseAgent')}</h2>
@@ -276,7 +296,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row">
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder)} services={services} onBusyChange={setProjectBusy} onSaved={(skippedSkills) => { showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success'); if (agentId && path) onSaved({ agentId, path }) }} changeConfig={changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={changeConfig} /></div>
         </div>
       </footer>
     </section>

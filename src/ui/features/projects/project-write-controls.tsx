@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppError } from '../../../contracts/app-error'
-import type { ProjectPlan, PendingProject } from '../../../contracts/project-write'
+import type { ProjectConflictResolution, ProjectPlan, PendingProject } from '../../../contracts/project-write'
 import type { ProjectWriteServices } from '../../../application/project-write'
 import type { PresetResourceReference } from '../../../contracts/preset'
 import type { AgentId } from '../../../domain/agent'
@@ -21,7 +21,7 @@ function preview(bytes: number[] | null): string {
 }
 export function ProjectWriteControls({ path, agentId, resources, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
-  services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (skippedSkills: string[]) => void; changeConfig: boolean; checkPendingOnMount?: boolean
+  services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; changeConfig: boolean; checkPendingOnMount?: boolean
 }) {
   const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
@@ -31,9 +31,10 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
   const [recovering, setRecovering] = useState(false)
   const [error, setError] = useState<AppError | null>(null)
   const [pendingNoticeDismissed, setPendingNoticeDismissed] = useState(false)
+  const [conflictDecisions, setConflictDecisions] = useState<Record<string, ProjectConflictResolution>>({})
   useEffect(() => {
     let active = true
-    setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false)
+    setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false); setConflictDecisions({})
     // 新建配置尚未产生 Ageneat 操作记录，不应因预填会话目录触发恢复检查。 / A new configuration has no Ageneat operation to recover, so a prefilled session directory must not trigger the recovery check.
     if (!path || !changeConfig || !checkPendingOnMount) return
     setChecking(true)
@@ -53,7 +54,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     try {
       const result = await services.prepareProject({ path, agentId, resources })
       if (result.ok) {
-        if (result.value.snapshot.lock || result.value.skills.some((skill) => !skill.replace)) setPlan(result.value)
+        if (result.value.snapshot.lock || result.value.skills.some((skill) => !skill.replace) || result.value.conflicts?.length) setPlan(result.value)
         else await apply(result.value)
       }
       else {
@@ -66,7 +67,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
   }
   const apply = async (nextPlan: ProjectPlan | null) => {
     const result = nextPlan ? await services.applyProject(nextPlan) : await services.resumeProject(path)
-    if (result.ok) { setPending(null); onSaved(result.value.skippedSkills ?? []) }
+    if (result.ok) { setPending(null); onSaved({ skippedSkills: result.value.skippedSkills ?? [], startInitialSession: Boolean(nextPlan && !nextPlan.snapshot.lock) }) }
     else setError(result.error)
     const interrupted = await services.pendingProject(path)
     if (interrupted.ok) { setPending(interrupted.value); setPendingNoticeDismissed(false) }
@@ -86,20 +87,20 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     removed: [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length,
     retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
   })).filter((change) => change.added || change.removed || change.retained)
-  const conflicts = plan?.skills.filter((skill) => !skill.replace) ?? []
-  const skipConflicts = () => setPlan((current) => {
-    if (!current) return current
-    const previous = new Set(current.snapshot.lock?.resources.map((resource) => resource.resourceId) ?? [])
-    const skipped = new Set(conflicts.map((skill) => skill.resourceId).filter((id): id is string => Boolean(id)))
-    const retained = conflicts.filter((skill) => skill.resourceId === null).map((skill) => `skill/${skill.path.split('/').at(-1)}`)
-      .map((resourceId) => current.snapshot.lock?.resources.find((resource) => resource.resourceId === resourceId)).filter((resource): resource is PresetResourceReference => Boolean(resource))
-    return {
-      ...current,
-      skills: current.skills.filter((skill) => skill.replace),
-      resources: [...current.resources.filter((resource) => !skipped.has(resource.resourceId) || previous.has(resource.resourceId)), ...retained.filter((resource) => !current.resources.some((currentResource) => currentResource.resourceId === resource.resourceId))],
-    }
-  })
-  const replaceConflicts = () => setPlan((current) => current ? { ...current, skills: current.skills.map((skill) => ({ ...skill, replace: true })) } : current)
+  const legacySkillConflicts = plan?.skills.filter((skill) => !skill.replace) ?? []
+  const conflicts = plan?.conflicts ?? []
+  const setConflictDecision = (id: string, decision: ProjectConflictResolution) => setConflictDecisions((current) => ({ ...current, [id]: decision }))
+  const resolveConflicts = async () => {
+    if (!plan || !services.resolveProjectConflicts || conflicts.some((conflict) => !conflictDecisions[conflict.id])) return
+    setLoading(true); setError(null)
+    try {
+      const result = await services.resolveProjectConflicts(plan, conflictDecisions)
+      if (result.ok) { setPlan(result.value); setConflictDecisions({}) }
+      else setError(result.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { setLoading(false) }
+  }
+  const replaceLegacySkills = () => setPlan((current) => current ? { ...current, skills: current.skills.map((skill) => ({ ...skill, replace: true })) } : current)
   const errorMessage = error ? t(`projectWrite.errors.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
   return <div className="project-write-controls">
     {error && createPortal(<ActionDialog title={t('projectWrite.errorTitle')} onClose={() => setError(null)}
@@ -107,10 +108,11 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t('projectWrite.interruptedTitle')} onClose={() => setPendingNoticeDismissed(true)}
       footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t('projectWrite.interrupted')}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && !resources.length)} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
-    {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : 'projectWrite.review')} busy={loading} onClose={() => { setPlan(null); setRecovering(false) }}
-      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={skipConflicts}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={replaceConflicts}>{t('projectWrite.replace')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
+    {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : 'projectWrite.review')} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
+      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.continue')}</Button></> : legacySkillConflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => setPlan(null)}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={replaceLegacySkills}>{t('projectWrite.replace')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
       <p className="project-write-path">{path}</p>
-      {conflicts.length > 0 && <><p>{t('projectWrite.skillExists')}</p><ul>{conflicts.map((skill) => <li key={skill.path}>{skill.path}</li>)}</ul></>}
+      {conflicts.length > 0 && <div className="project-write-conflicts"><p>{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span>{conflict.kind.toUpperCase()}: {conflict.path}</span><div>{conflict.resolutions.map((resolution) => <Button className={conflictDecisions[conflict.id] === resolution ? 'is-selected' : undefined} key={resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>)}</div></div>)}</div>}
+      {legacySkillConflicts.length > 0 && <><p>{t('projectWrite.skillExists')}</p><ul>{legacySkillConflicts.map((skill) => <li key={skill.path}>{skill.path}</li>)}</ul></>}
       <p>{t(recovering ? 'projectWrite.resumeDescription' : 'projectWrite.description')}</p>
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[

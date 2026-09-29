@@ -44,6 +44,7 @@ pub fn run() {
             commands::project::apply_project,
             commands::project::pending_project,
             commands::project::resume_project,
+            commands::project::launch_initial_session,
             commands::project_filters::read_project_list_filters,
             commands::project_filters::save_project_list_filters,
             commands::ui_state::read_project_ui_state,

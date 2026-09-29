@@ -11,11 +11,14 @@ import type { NativeFileWrite, SourceReference, SourceSnapshot } from '../../con
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, ResourceConflictDecision, ResourcePreparationIntent } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
+import { createProjectPlan, projectInstructionPath } from './project-plan'
 
 const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexCliAdapter implements AgentAdapter {
+  readonly projectInstructionPath = projectInstructionPath
+  createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest
   readonly projectListFilters = projectListFilters
   interpretProjectHistory = interpretProjectHistory
@@ -24,6 +27,11 @@ export class CodexCliAdapter implements AgentAdapter {
   readonly agentId = 'codexCli' as const
   readonly mergeSkillSettingsIntoResourceWrite = true
   readonly supportStatus = 'supported' as const
+
+  supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean {
+    if (resource.kind === 'preset') return resource.preset?.agentId === this.agentId
+    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/codex-cli/')
+  }
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     const paths: Record<ScanResourceKind, string[]> = {

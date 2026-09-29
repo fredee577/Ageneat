@@ -86,8 +86,8 @@ describe('Codex Finding → Scan 边界', () => {
     expect(f.touched).not.toHaveBeenCalled()
   })
 
-  it('Codex 从扫描注册提升为整理注册，但不扩展项目管理能力', () => {
+  it('Codex 从扫描注册提升为整理注册，并提供项目管理能力', () => {
     expect(writeAdapters.has('codexCli')).toBe(true)
-    expect(writeAdapters.get('codexCli')?.createProjectPlan).toBeUndefined()
+    expect(writeAdapters.get('codexCli')?.createProjectPlan).toBeTypeOf('function')
   })
 })

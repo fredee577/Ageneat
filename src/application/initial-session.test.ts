@@ -1,0 +1,52 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { createInitialSessionServices } from './initial-session'
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { AgentAdapter } from './ports/agent-adapter'
+
+const adapter = {
+  agentId: 'claudeCli',
+  projectHistoryRequest: { agentId: 'claudeCli', root: '.claude/projects' },
+  interpretProjectHistory: (snapshot: { files: { name: string }[] }) => ({
+    incomplete: false,
+    projects: snapshot.files.map((file) => ({ agentId: 'claudeCli' as const, source: 'fixture', path: file.name, sessionIds: ['session'] })),
+  }),
+} as unknown as AgentAdapter
+
+const registry = { get: (agentId: string) => agentId === 'claudeCli' ? adapter : undefined } as AdapterRegistry
+
+afterEach(() => { vi.useRealTimers() })
+
+it('does not launch when the project already has a session', async () => {
+  const launchInitialSession = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const service = createInitialSessionServices(registry, {
+    launchInitialSession,
+    readProjectHistory: async () => ({ directories: [], files: [{ name: '/project', directory: '', content: '', truncated: false }], incomplete: false }),
+  })
+  await expect(service.start({ agentId: 'claudeCli', path: '/project' })).resolves.toBe('ready')
+  expect(launchInitialSession).not.toHaveBeenCalled()
+})
+
+it('reports a launch failure without polling', async () => {
+  const readProjectHistory = vi.fn(async () => ({ directories: [], files: [], incomplete: false }))
+  const service = createInitialSessionServices(registry, {
+    launchInitialSession: async () => ({ ok: false as const, error: { code: 'operationFailed', params: {} } }),
+    readProjectHistory,
+  })
+  await expect(service.start({ agentId: 'claudeCli', path: '/project' })).resolves.toBe('launchFailed')
+  expect(readProjectHistory).toHaveBeenCalledTimes(1)
+})
+
+it('polls only the selected Agent until the first session is discovered', async () => {
+  vi.useFakeTimers()
+  const readProjectHistory = vi.fn()
+    .mockResolvedValueOnce({ directories: [], files: [], incomplete: false })
+    .mockResolvedValueOnce({ directories: [], files: [{ name: '/project', directory: '', content: '', truncated: false }], incomplete: false })
+  const launchInitialSession = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const service = createInitialSessionServices(registry, { launchInitialSession, readProjectHistory })
+  const result = service.start({ agentId: 'claudeCli', path: '/project' })
+  await vi.advanceTimersByTimeAsync(500)
+  await expect(result).resolves.toBe('ready')
+  expect(launchInitialSession).toHaveBeenCalledWith({ agentId: 'claudeCli', path: '/project' })
+  expect(readProjectHistory).toHaveBeenCalledTimes(2)
+  expect(readProjectHistory).toHaveBeenLastCalledWith({ agentId: 'claudeCli', root: '.claude/projects' })
+})

@@ -158,6 +158,24 @@ pub(crate) fn is_managed(path: &str, agent_id: &str) -> Result<bool, AppError> {
     Ok(read_lock(path, agent_id)?.is_some())
 }
 
+pub(crate) fn launch_initial_session(home: &Path, path: &str, agent_id: &str) -> Result<(), AppError> {
+    let root = project_root(home, path)?;
+    let root_path = root.to_string_lossy().into_owned();
+    if !is_managed(&root_path, agent_id)? {
+        return Err(AppError::precondition_failed());
+    }
+    let scope = boundary(agent_id)?;
+    let executable = scope.resume_executable.as_ref().ok_or_else(AppError::unsupported)?;
+    if scope.initial_args.is_empty() {
+        return Err(AppError::unsupported());
+    }
+    crate::platform::terminal::launch("system", &crate::runtime::session::TerminalCommand {
+        cwd: root_path,
+        executable: executable.clone(),
+        args: scope.initial_args.clone(),
+    })
+}
+
 pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock>, AppError> {
     let root = Path::new(path);
     if !root.is_absolute() {
@@ -1128,6 +1146,10 @@ pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppE
 }
 
 pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> {
+    // 前端必须先完成所有冲突决策，Rust 不接受带未决冲突的计划。 / The frontend must resolve every conflict before Rust accepts a plan.
+    if !plan.conflicts.is_empty() {
+        return Err(AppError::invalid_request());
+    }
     let fresh = snapshot(home, &plan.snapshot.input)?;
     if encode(&fresh)? != encode(&plan.snapshot)? {
         return Err(failure("previewExpired", &fresh.input.path));

@@ -13,10 +13,10 @@ describe('project Library', () => {
     expect(read).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ ok: true, value: { resources: [instruction, plugin('claude-cli')], unavailableCount: 2 } })
   })
-  it('does not read resources for unsupported agents', async () => {
-    const read = vi.fn()
-    expect(await loadProjectLibrary('codexCli', createAdapterRegistry(), read)).toMatchObject({ ok: false, error: { code: 'unsupported' } })
-    expect(read).not.toHaveBeenCalled()
+  it('loads Codex-compatible resources without scanning', async () => {
+    const read = vi.fn().mockResolvedValue({ ok: true, value: { resources: [instruction, plugin('claude-cli'), plugin('codex-cli')], unavailableCount: 0 } })
+    expect(await loadProjectLibrary('codexCli', createAdapterRegistry(), read)).toEqual({ ok: true, value: { resources: [instruction, plugin('codex-cli')], unavailableCount: 0 } })
+    expect(read).toHaveBeenCalledTimes(1)
   })
   it('preserves read failures and handles rejected calls', async () => {
     const error = { ok: false as const, error: { code: 'pathOutOfBounds' as const, params: {} } }

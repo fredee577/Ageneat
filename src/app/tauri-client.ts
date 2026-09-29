@@ -46,6 +46,10 @@ export class TauriNativeGateway implements NativeGateway {
   readSession(reference: import('../contracts/project-session').SessionReference): Promise<import('../contracts/project-session').SessionSnapshot> { return invoke('read_session', { reference }) }
   deleteSession(request: Parameters<import('../contracts/project-session').SessionGateway['deleteSession']>[0]): Promise<void> { return invoke('delete_session', { request }) }
   launchSession(request: Parameters<import('../contracts/project-session').SessionGateway['launchSession']>[0]): Promise<void> { return invoke('launch_session', { request }) }
+  async launchInitialSession(request: import('../contracts/initial-session').InitialSessionRequest): Promise<GatewayResult<void>> {
+    try { await invoke('launch_initial_session', { path: request.path, agentId: request.agentId }); return { ok: true, value: undefined } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   readProjectHistory(request: import('../contracts/project-discovery').ProjectHistoryRequest): Promise<import('../contracts/project-discovery').ProjectHistorySnapshot> {
     return invoke('read_project_history', { request })
   }

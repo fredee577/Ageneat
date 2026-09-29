@@ -13,6 +13,7 @@
       "--resume",
       "{sessionId}"
     ],
+    "initialArgs": ["hello"],
     "skillRoot": ".claude/skills",
     "instructionFiles": [
       ".claude/CLAUDE.md"
@@ -59,12 +60,18 @@
     "projectHistoryIndex": ".codex/session_index.jsonl",
     "resumeExecutable": "codex",
     "resumeArgs": ["resume", "{sessionId}"],
+    "initialArgs": ["hello"],
     "skillRoot": ".codex/skills",
     "instructionFiles": [
       ".codex/AGENTS.md",
       ".codex/AGENTS.override.md"
     ],
     "instructionRoots": [],
-    "nativeAgent": true
+    "nativeAgent": true,
+    "projectFiles": [
+      "AGENTS.md",
+      ".codex/config.toml"
+    ],
+    "projectSkillRoot": ".codex/skills"
   }
 }
