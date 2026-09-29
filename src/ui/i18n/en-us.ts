@@ -220,8 +220,8 @@ export const enUs = {
       done: 'Done',
     },
     agents: {
-      claudeCli: 'claude-cli',
-      codexCli: 'codex-cli',
+      claude: 'claude',
+      codex: 'codex',
       piAgent: 'Pi agent',
       hermesAgent: 'hermes agent',
     },
@@ -229,7 +229,7 @@ export const enUs = {
   scanReport: {
     title: 'SCAN RESULT OVERVIEW',
     subtitle: 'Click each result to view its detailed information',
-    agentName: 'claude-cli',
+    agentName: 'claude',
     sharedSkillSource: '/.agents',
     apiKey: 'API key',
     count: '×{{count}}',
@@ -309,7 +309,7 @@ export const enUs = {
     collapse: 'Collapse backup details',
     expand: 'Expand backup details',
     columns: { agent: 'AGENT', path: 'BACKUP PATH', status: 'STATUS' },
-    agents: { claudeCli: 'CLAUDE', codexCli: 'CODEX', piAgent: 'PI', hermesAgent: 'HERMES', agentsSharedSkills: '/.agents' },
+    agents: { claude: 'CLAUDE', codex: 'CODEX', piAgent: 'PI', hermesAgent: 'HERMES', agentsSharedSkills: '/.agents' },
     status: { pending: 'Waiting', running: 'Backing up', done: 'Done', failed: 'Failed' },
   },
   organizeStages: {
@@ -504,7 +504,7 @@ export const enUs = {
     searchPlaceholder: 'Enter a name or tag',
     defaultAgent: 'Default agent',
     claudeCode: 'Claude Code',
-    codexCli: 'Codex CLI',
+    codex: 'Codex CLI',
     piAgent: 'Pi Agent',
     scope: 'Scope',
     project: 'Project',

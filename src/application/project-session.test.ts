@@ -5,7 +5,7 @@ import type { SessionGateway } from '../contracts/project-session'
 
 const id = '12345678-1234-1234-1234-123456789012'
 const path = `.claude/projects/project/${id}.jsonl`
-const project = { id: 'project', agentId: 'claudeCli' as const, source: 'project', path: '/project', name: 'project', sessionIds: [id], sessionCount: 1, sessionFiles: [{ id, path }] }
+const project = { id: 'project', agentId: 'claude' as const, source: 'project', path: '/project', name: 'project', sessionIds: [id], sessionCount: 1, sessionFiles: [{ id, path }] }
 it('loads summaries and passes separate terminal parameters and deletion preconditions', async () => {
   const gateway: SessionGateway = {
     readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'user', uuid: 'one', sessionId: id, cwd: '/project', message: { content: 'Hello' } }), checksum: 'hash' })),
@@ -16,11 +16,11 @@ it('loads summaries and passes separate terminal parameters and deletion precond
   expect(result.incomplete).toBe(false)
   expect(result.sessions[0].userMessageCount).toBe(1)
   await service.resume(result.sessions[0])
-  expect(gateway.launchSession).toHaveBeenCalledWith({ reference: { agentId: 'claudeCli', path }, command: { cwd: '/project', executable: 'claude', args: ['--resume', id] }, terminalId: 'custom-terminal' })
+  expect(gateway.launchSession).toHaveBeenCalledWith({ reference: { agentId: 'claude', path }, command: { cwd: '/project', executable: 'claude', args: ['--resume', id] }, terminalId: 'custom-terminal' })
   await service.remove(result.sessions[0])
-  expect(gateway.deleteSession).toHaveBeenCalledWith({ reference: { agentId: 'claudeCli', path }, checksum: 'hash' })
+  expect(gateway.deleteSession).toHaveBeenCalledWith({ reference: { agentId: 'claude', path }, checksum: 'hash' })
   await service.startNew(project)
-  expect(gateway.launchNewProjectSession).toHaveBeenCalledWith({ path: '/project', agentId: 'claudeCli' })
+  expect(gateway.launchNewProjectSession).toHaveBeenCalledWith({ path: '/project', agentId: 'claude' })
 })
 it('does not attribute records to a different project and reports read failures without throwing away the list', async () => {
   const gateway: SessionGateway = { readSession: async () => { throw new Error('missing') }, deleteSession: async () => {}, launchSession: async () => {}, launchNewProjectSession: async () => {} }
@@ -32,13 +32,13 @@ it('does not attribute records to a different project and reports read failures 
 
 it('supports Codex titles, resume and deletion through the same service', async () => {
   const path = `.codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-${id}.jsonl`
-  const reference = { agentId: 'codexCli' as const, path, title: 'Saved title' }
+  const reference = { agentId: 'codex' as const, path, title: 'Saved title' }
   const gateway: SessionGateway = {
     readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'session_meta', payload: { id, cwd: '/project', source: 'cli' } }), checksum: 'hash' })),
     deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}), launchNewProjectSession: vi.fn(async () => {}),
   }
   const service = createProjectSessionServices(createAdapterRegistry(), gateway, () => 'system')
-  const result = await service.load({ ...project, agentId: 'codexCli', sessionFiles: [{ id, path, title: 'Saved title' }] })
+  const result = await service.load({ ...project, agentId: 'codex', sessionFiles: [{ id, path, title: 'Saved title' }] })
   expect(result.incomplete).toBe(false)
   expect(result.sessions[0].title).toBe('Saved title')
   expect(result.sessions[0].resumeCommand).toBe(`codex resume ${id}`)

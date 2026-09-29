@@ -9,7 +9,7 @@ import { isPresetModified, mergeSavedPreset, preparePreset, presetReferences, sa
 const instruction: LibraryResource = { id: 'instruction/review-guidelines', kind: 'instruction', name: 'Review', description: '', tags: [], estimatedTokens: 20, path: 'instructions/review-guidelines.md' }
 const context: LibraryResource = { ...instruction, id: 'instruction/project-context' }
 const skill: LibraryResource = { ...instruction, id: 'skill/code-review', kind: 'skill' }
-const plugin: LibraryResource = { ...instruction, id: 'plugin/claude-cli/example', kind: 'plugin', version: '2.0' }
+const plugin: LibraryResource = { ...instruction, id: 'plugin/claude/example', kind: 'plugin', version: '2.0' }
 const asResource = (preset: unknown): LibraryResource => ({ ...instruction, id: (preset as PresetDefinition).resourceId, kind: 'preset', name: (preset as PresetDefinition).name, preset: preset as PresetDefinition, checksum: 'read-checksum' })
 const reviewResource = asResource(review)
 const starterResource = asResource(starter)
@@ -38,48 +38,48 @@ describe('Preset 流程', () => {
     const resource = { ...reviewResource, preset: { ...reviewResource.preset!, resources: [{ resourceId: plugin.id, ...(savedVersion ? { version: savedVersion } : {}) }] } }
     const result = validatePresetSelection(resource.preset, { resources: [currentPlugin], unavailableCount: 0 })
     expect(result.ok && result.value.versionChanges).toEqual([])
-    expect(isPresetModified(resource, 'claudeCli', [currentPlugin])).toBe(false)
+    expect(isPresetModified(resource, 'claude', [currentPlugin])).toBe(false)
   })
   it('saves and updates a selection containing an unversioned Plugin', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
     const readUnknown = async () => ({ ok: true as const, value: { resources: [instruction, { ...plugin, version: undefined }], unavailableCount: 0 } })
     for (const current of [undefined, reviewResource]) {
-      const result = await savePreset({ agentId: 'claudeCli', selectedIds: [instruction.id, plugin.id], name: 'Unversioned', current }, createAdapterRegistry(), readUnknown, write)
+      const result = await savePreset({ agentId: 'claude', selectedIds: [instruction.id, plugin.id], name: 'Unversioned', current }, createAdapterRegistry(), readUnknown, write)
       expect(result.ok).toBe(true)
     }
     expect(write.mock.calls).toHaveLength(2)
     expect(presetReferences([{ ...plugin, version: undefined }])).toEqual({ ok: true, value: [{ resourceId: plugin.id }] })
   })
   it('detects modified selection, Instruction order and Agent but ignores other resource order', () => {
-    expect(isPresetModified(reviewResource, 'claudeCli', [instruction, skill])).toBe(false)
-    expect(isPresetModified(reviewResource, 'claudeCli', [skill, instruction])).toBe(false)
-    expect(isPresetModified(reviewResource, 'claudeCli', [instruction])).toBe(true)
-    expect(isPresetModified(starterResource, 'claudeCli', [instruction, context])).toBe(true)
-    expect(isPresetModified(reviewResource, 'codexCli', [instruction, skill])).toBe(true)
+    expect(isPresetModified(reviewResource, 'claude', [instruction, skill])).toBe(false)
+    expect(isPresetModified(reviewResource, 'claude', [skill, instruction])).toBe(false)
+    expect(isPresetModified(reviewResource, 'claude', [instruction])).toBe(true)
+    expect(isPresetModified(starterResource, 'claude', [instruction, context])).toBe(true)
+    expect(isPresetModified(reviewResource, 'codex', [instruction, skill])).toBe(true)
   })
   it('writes reference-only presets and restricts order/version to their resource kinds', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
-    await savePreset({ agentId: 'claudeCli', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', description: 'Description' }, createAdapterRegistry(), read, write)
-    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claudeCli', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id, version: '2.0' }] } }])
+    await savePreset({ agentId: 'claude', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', description: 'Description' }, createAdapterRegistry(), read, write)
+    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id, version: '2.0' }] } }])
   })
   it('updates with the read checksum while preserving identity and absent description', async () => {
     const current = { ...reviewResource, preset: { ...reviewResource.preset!, description: undefined } }
     const write = vi.fn(async () => ({ ok: true as const, value: current }))
-    await savePreset({ agentId: 'claudeCli', selectedIds: [instruction.id], name: 'Ignored', description: 'Ignored', current }, createAdapterRegistry(), read, write)
-    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'claudeCli', resources: [{ resourceId: instruction.id, order: 0 }] } }])
+    await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Ignored', description: 'Ignored', current }, createAdapterRegistry(), read, write)
+    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'claude', resources: [{ resourceId: instruction.id, order: 0 }] } }])
   })
   it('refreshes Plugin versions after save so the saved configuration is not marked modified', () => {
     const saved = { ...reviewResource, preset: { ...reviewResource.preset!, resources: [{ resourceId: plugin.id, version: '3.0' }] } }
     const updated = mergeSavedPreset(catalog, saved)
-    expect(isPresetModified(saved, 'claudeCli', updated.resources.filter((resource) => resource.id === plugin.id))).toBe(false)
+    expect(isPresetModified(saved, 'claude', updated.resources.filter((resource) => resource.id === plugin.id))).toBe(false)
     expect(updated.resources.filter((resource) => resource.id === saved.id)).toHaveLength(1)
   })
   it('does not write an empty selection, supports Codex resources, and preserves native failure', async () => {
     const write = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { reason: 'stalePreset' } } }))
-    await savePreset({ agentId: 'claudeCli', selectedIds: [], name: 'Test' }, createAdapterRegistry(), read, write)
-    await savePreset({ agentId: 'codexCli', selectedIds: [skill.id], name: 'Test' }, createAdapterRegistry(), read, write)
+    await savePreset({ agentId: 'claude', selectedIds: [], name: 'Test' }, createAdapterRegistry(), read, write)
+    await savePreset({ agentId: 'codex', selectedIds: [skill.id], name: 'Test' }, createAdapterRegistry(), read, write)
     expect(write).toHaveBeenCalledTimes(1)
-    const result = await savePreset({ agentId: 'claudeCli', selectedIds: [instruction.id], name: 'Test' }, createAdapterRegistry(), read, write)
+    const result = await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Test' }, createAdapterRegistry(), read, write)
     expect(result).toMatchObject({ ok: false, error: { params: { reason: 'stalePreset' } } })
   })
 })

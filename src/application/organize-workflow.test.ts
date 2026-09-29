@@ -6,7 +6,7 @@ import type { NativePrepareResourceOrganizeResult } from '../contracts/resource-
 const backup: NativeBackupResult = { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] }
 const error = { code: 'preconditionFailed' as const, params: {} }
 const resources: NativePrepareResourceOrganizeResult = { apiKeys: [], mcps: [], plugins: [], conflicts: [] }
-const instruction = { agentId: 'claudeCli' as const, originalPath: '.claude/CLAUDE.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }
+const instruction = { agentId: 'claude' as const, originalPath: '.claude/CLAUDE.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }
 function options(calls: string[]): OrganizeWorkflowOptions {
   return {
     onPrepareInstructions: async () => { calls.push('prepareInstruction'); return { ok: true, value: { candidates: [instruction] } } },
@@ -66,15 +66,15 @@ describe('独立整理流程', () => {
     const dependencies = options(calls)
     dependencies.onPrepareResources = async () => ({ ok: true, value: {
       ...resources,
-      mcps: [{ definition: { command: 'example' }, definitionTransport: 'stdio', source: { agentId: 'claudeCli', path: '.claude.json', checksum: 'file-hash', content: '{}', files: [], textFiles: {} }, agentId: 'claudeCli', name: 'example', originalPath: '.claude.json', checksum: 'hash', resourceId: 'mcp/example', transport: 'stdio', libraryStatus: 'existing' }],
-      conflicts: [{ kind: 'mcp', candidateKey: 'mcp:claudeCli:.claude.json:example', name: 'example', existingName: 'example', existingChecksum: 'old', existingPath: 'old', existingRevealPath: 'old', existingSource: 'library', candidateRevealPath: 'source' }],
+      mcps: [{ definition: { command: 'example' }, definitionTransport: 'stdio', source: { agentId: 'claude', path: '.claude.json', checksum: 'file-hash', content: '{}', files: [], textFiles: {} }, agentId: 'claude', name: 'example', originalPath: '.claude.json', checksum: 'hash', resourceId: 'mcp/example', transport: 'stdio', libraryStatus: 'existing' }],
+      conflicts: [{ kind: 'mcp', candidateKey: 'mcp:claude:.claude.json:example', name: 'example', existingName: 'example', existingChecksum: 'old', existingPath: 'old', existingRevealPath: 'old', existingSource: 'library', candidateRevealPath: 'source' }],
     } })
     const workflow = createOrganizeWorkflow(dependencies)
     await workflow.start()
     expect(calls).not.toContain('instruction')
     await workflow.startOrganize()
     expect(calls).not.toContain('instruction')
-    workflow.changeResolution('resource:mcp:claudeCli:.claude.json:example', 'replace')
+    workflow.changeResolution('resource:mcp:claude:.claude.json:example', 'replace')
     await Promise.all([workflow.startOrganize(), workflow.startOrganize()])
     expect(calls.filter((call) => call === 'resource')).toHaveLength(1)
     expect(workflow.getSnapshot().completed).toBe(true)
@@ -82,7 +82,7 @@ describe('独立整理流程', () => {
 })
 
 describe('整理错误延后反馈', () => {
-  const issue = { phase: 'execute' as const, operation: 'removeSource', agentId: 'claudeCli' as const, kind: 'skill' as const, itemId: 'bad', sourcePath: '.claude/skills/bad', error, effect: 'unchanged' as const }
+  const issue = { phase: 'execute' as const, operation: 'removeSource', agentId: 'claude' as const, kind: 'skill' as const, itemId: 'bad', sourcePath: '.claude/skills/bad', error, effect: 'unchanged' as const }
 
   it('局部错误继续后续阶段，结束前不弹窗，关闭后不能重跑', async () => {
     const calls: string[] = []
@@ -137,14 +137,14 @@ describe('整理错误延后反馈', () => {
 })
 
 describe('确定无操作时跳过备份', () => {
-  const source = { agentId: 'claudeCli' as const, path: '.claude/settings.json', checksum: 'hash', content: '{}', files: [], textFiles: {} }
+  const source = { agentId: 'claude' as const, path: '.claude/settings.json', checksum: 'hash', content: '{}', files: [], textFiles: {} }
   const plugin: NativePrepareResourceOrganizeResult['plugins'][number] = {
-    agentId: 'claudeCli', identifier: 'example', name: 'example', originalPath: '.claude/plugins/example',
+    agentId: 'claude', identifier: 'example', name: 'example', originalPath: '.claude/plugins/example',
     settingsPath: source.path, source, settings: source, manifest: {}, catalog: {}, libraryResourceId: 'plugin/example',
     nativeEnabled: false, checksum: 'hash', libraryAction: 'upToDate', libraryStatus: 'existing', resourceId: 'plugin/example', userEnabled: false,
   }
   const apiKey: NativePrepareResourceOrganizeResult['apiKeys'][number] = {
-    agentId: 'claudeCli', originalPath: source.path, keyName: 'KEY', source, value: 'fixture', baseUrl: null, libraryStatus: 'existing', maskedValue: '***',
+    agentId: 'claude', originalPath: source.path, keyName: 'KEY', source, value: 'fixture', baseUrl: null, libraryStatus: 'existing', maskedValue: '***',
   }
   function noOpOptions(calls: string[], prepared = resources): OrganizeWorkflowOptions {
     return { ...options(calls),

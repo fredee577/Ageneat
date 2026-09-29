@@ -539,8 +539,8 @@ function fileName(path: string): string {
 
 function skillSourceName(agentId: AgentId): string {
   if (agentId === 'agentsSharedSkills') return '/.agents'
-  if (agentId === 'claudeCli') return 'claude-cli'
-  if (agentId === 'codexCli') return 'codex-cli'
+  if (agentId === 'claude') return 'claude'
+  if (agentId === 'codex') return 'codex'
   if (agentId === 'piAgent') return 'pi'
   return 'hermes'
 }

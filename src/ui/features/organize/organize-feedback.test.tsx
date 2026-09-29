@@ -15,23 +15,23 @@ describe('整理反馈展示', () => {
   })
 
   it('同名资源按 Agent 隔离状态，预检失败行仍然可见', () => {
-    const claude = organizeItem('mcp', 'claudeCli', '.claude.json', 'same')
-    const codex = organizeItem('mcp', 'codexCli', '.codex/config.toml', 'same')
+    const claude = organizeItem('mcp', 'claude', '.claude.json', 'same')
+    const codex = organizeItem('mcp', 'codex', '.codex/config.toml', 'same')
     const rows = applyExecutionOutcomes([{ id: claude.itemId, cells: ['same'], status: 'done' }], [{ ...claude, status: 'done' }, { ...codex, status: 'failed' }], true)
     expect(rows.map((row) => row.status)).toEqual(['done', 'failed'])
     expect(rows[1].cells[0]).toBe('same')
   })
 
   it('不以结果 outcome 补回无操作的既有资源', () => {
-    const plugin = organizeItem('plugin', 'codexCli', '.codex/plugins/cache/openai/browser/1', 'browser@openai')
-    const apiKey = organizeItem('apiKey', 'codexCli', '.codex/config.toml', 'openai')
+    const plugin = organizeItem('plugin', 'codex', '.codex/plugins/cache/openai/browser/1', 'browser@openai')
+    const apiKey = organizeItem('apiKey', 'codex', '.codex/config.toml', 'openai')
     const rows = applyExecutionOutcomes([], [{ ...plugin, status: 'done' }, { ...apiKey, status: 'done' }], true, new Set([plugin.itemId, apiKey.itemId]))
 
     expect(rows).toEqual([])
   })
 
   it('部分修改说明出现在汇总中，不输出诊断里的敏感配置', () => {
-    const item = organizeItem('skill', 'codexCli', '.codex/skills/example')
+    const item = organizeItem('skill', 'codex', '.codex/skills/example')
     const html = renderToStaticMarkup(<OrganizeIssuesModal blocked outcomes={[]} onClose={() => undefined} issues={[{ ...item, phase: 'execute', operation: 'removeSource', effect: 'partial', error: { code: 'filePermissionDenied', params: {}, diagnostic: 'secret-token' } }]} />)
     expect(html).toContain('.codex/skills/example')
     expect(html).toContain('Some files may already have changed')

@@ -23,15 +23,15 @@ interface InitialPresetInput {
 }
 
 const presetSlug: Record<ExecutableAgentId, string> = {
-  claudeCli: 'claude',
-  codexCli: 'codex',
+  claude: 'claude',
+  codex: 'codex',
   hermesAgent: 'hermes',
   piAgent: 'pi',
 }
 
 const presetName: Record<ExecutableAgentId, string> = {
-  claudeCli: 'Previous setup · Claude',
-  codexCli: 'Previous setup · Codex',
+  claude: 'Previous setup · Claude',
+  codex: 'Previous setup · Codex',
   hermesAgent: 'Previous setup · Hermes',
   piAgent: 'Previous setup · Pi',
 }

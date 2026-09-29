@@ -38,13 +38,13 @@ describe('scanUserResourceStage', () => {
       },
     }
 
-    const result = await scanUserResourceStage('claudeCli', 'instruction', createAdapterRegistry(), gateway)
+    const result = await scanUserResourceStage('claude', 'instruction', createAdapterRegistry(), gateway)
 
     expect(result).toEqual(expect.objectContaining({ ok: true }))
     if (!result.ok) return
     expect(requests).toEqual([
-      { agentId: 'claudeCli', relativePaths: ['.claude/CLAUDE.md', '.claude/rules'] },
-      { agentId: 'claudeCli', exactFilePaths: ['/Users/example/.claude/additional.md'], relativePaths: [] },
+      { agentId: 'claude', relativePaths: ['.claude/CLAUDE.md', '.claude/rules'] },
+      { agentId: 'claude', exactFilePaths: ['/Users/example/.claude/additional.md'], relativePaths: [] },
     ])
     expect(result.value.resources.map((resource) => resource.name)).toEqual(['CLAUDE.md', 'additional.md'])
   })
@@ -64,12 +64,12 @@ describe('scanUserResourceStage', () => {
       }),
     }
 
-    const result = await scanUserResourceStage('claudeCli', 'skill', createAdapterRegistry(), gateway)
+    const result = await scanUserResourceStage('claude', 'skill', createAdapterRegistry(), gateway)
 
     expect(result).toEqual({
       ok: true,
       value: {
-        agentId: 'claudeCli',
+        agentId: 'claude',
         rootAvailable: false,
         resources: [],
         skippedPaths: [],
@@ -93,12 +93,12 @@ describe('scanUserResourceStage', () => {
       }),
     }
 
-    const result = await scanUserResourceStage('claudeCli', 'skill', createAdapterRegistry(), gateway)
+    const result = await scanUserResourceStage('claude', 'skill', createAdapterRegistry(), gateway)
 
     expect(result).toEqual({
       ok: true,
       value: {
-        agentId: 'claudeCli',
+        agentId: 'claude',
         rootAvailable: true,
         resources: [],
         skippedPaths: [],

@@ -16,11 +16,11 @@ import fixture from '../../test/fixtures/resource-plan.json'
 const ok = <T>(value: T) => ({ ok: true as const, value })
 const backup = { backupId: 'test', backupPath: '', agentIds: [], agentBackups: [], entries: [] }
 const adapters = createAdapterRegistry()
-const report: ScanReport = { agentId: 'claudeCli', rootAvailable: true, resources: [], skippedPaths: [] }
+const report: ScanReport = { agentId: 'claude', rootAvailable: true, resources: [], skippedPaths: [] }
 const failure = { code: 'filePermissionDenied' as const, params: { effect: 'unchanged', sourcePath: '.claude/rules/bad.md', operation: 'readSource' } }
 const instruction = (originalPath: string) => ({ originalPath, sourceType: 'rule' as const, checksum: 'hash', moduleFileName: 'rule.md', resourceId: `instruction/${originalPath}` })
 const skill = (name: string, overrides: Partial<PreparedSkillCandidate> = {}): PreparedSkillCandidate => ({
-  agentId: 'claudeCli', originalPath: `.claude/skills/${name}`, expectedEntryType: 'directory', sourceMode: 'move', removeSource: true,
+  agentId: 'claude', originalPath: `.claude/skills/${name}`, expectedEntryType: 'directory', sourceMode: 'move', removeSource: true,
   checksum: 'hash', description: '', entityScope: 'source', importOrigin: 'native', libraryStatus: 'new', resolvedEntityPath: `.claude/skills/${name}`, resourceId: `skill/${name}`, skillName: name, ...overrides,
 })
 
@@ -32,7 +32,7 @@ describe('整理局部失败隔离', () => {
   it('预检排除失败 Instruction，并保留成功候选', async () => {
     const gateway = { initializeAgeneatData: async () => ok(undefined), prepareInstructions: vi.fn(async (request) => request.sources[0].originalPath.includes('bad') ? { ok: false, error: failure } : ok({ candidates: [instruction(request.sources[0].originalPath)] })) } as unknown as NativeGateway
     const result = await prepareBatchInstructions([instructionReport()], adapters, gateway)
-    expect(result).toMatchObject({ ok: true, value: { candidates: [{ originalPath: '.claude/rules/good.md', agentId: 'claudeCli' }], issues: [{ sourcePath: '.claude/rules/bad.md', phase: 'preflight', effect: 'unchanged' }] } })
+    expect(result).toMatchObject({ ok: true, value: { candidates: [{ originalPath: '.claude/rules/good.md', agentId: 'claude' }], issues: [{ sourcePath: '.claude/rules/bad.md', phase: 'preflight', effect: 'unchanged' }] } })
   })
 
   it('执行失败的 Instruction 不阻断下一来源，也不丢失成功结果', async () => {
@@ -47,7 +47,7 @@ describe('整理局部失败隔离', () => {
   })
 
   it('配置内单个 MCP 无效时，仅排除该候选，快照只读取一次', async () => {
-    const adapter = adapters.get('claudeCli')!
+    const adapter = adapters.get('claude')!
     const own = { ...report, resources: ['bad', 'github'].map((name) => ({ kind: 'mcp', name, sourcePath: '/home/.claude.json', transport: 'stdio' })) } as ScanReport
     const readSourceSnapshots = vi.fn(async () => ok([fixture.snapshots[0]]))
     const gateway = { initializeAgeneatData: async () => ok(undefined), readSourceSnapshots,
@@ -73,7 +73,7 @@ describe('整理局部失败隔离', () => {
 
   it('共享配置中的 MCP 保持一次写入，失败不会继续提交该组配置', async () => {
     const source = fixture.snapshots[0] as import('../contracts/source-snapshot').SourceSnapshot
-    const prepared: NativePrepareResourceOrganizeResult = { mcps: ['one', 'two'].map((name) => ({ agentId: 'claudeCli', name, originalPath: source.path, source, definition: { command: 'test' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: `mcp/${name}`, transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }
+    const prepared: NativePrepareResourceOrganizeResult = { mcps: ['one', 'two'].map((name) => ({ agentId: 'claude', name, originalPath: source.path, source, definition: { command: 'test' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: `mcp/${name}`, transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }
     const organizeResources = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { effect: 'unchanged', sourcePath: source.path, itemName: 'two' } } }))
     const result = await organizeBatchResources([{ report, selectedKinds: ['mcp'] }], backup, prepared, [], adapters, { organizeResources } as unknown as NativeGateway)
     expect(organizeResources).toHaveBeenCalledTimes(1)
@@ -85,20 +85,20 @@ describe('整理局部失败隔离', () => {
     const gateway = { initializeAgeneatData: async () => ok(undefined), createUserBackup } as unknown as NativeGateway
     const own = { ...report, resources: [{ kind: 'plugin', name: 'bad', sourcePath: '/home/.claude/plugins/bad' }] } as ScanReport
     await createOrganizeBatchBackup([{ report: own, selectedKinds: ['plugin'] }], adapters, createResourceSourceRegistry(), gateway, 'move', [], [], undefined, { mcps: [], plugins: [], apiKeys: [], conflicts: [] })
-    expect(createUserBackup).toHaveBeenCalledWith({ plans: [{ agentId: 'claudeCli', entries: [] }] })
+    expect(createUserBackup).toHaveBeenCalledWith({ plans: [{ agentId: 'claude', entries: [] }] })
   })
 
   it('关联分组保持输入顺序，避免改变同批冲突的先后关系', () => {
     const items = [{ keys: ['a'] }, { keys: ['b'] }, { keys: ['a', 'b'] }, { keys: ['c'] }]
     expect(relatedGroups(items, (item) => item.keys)).toEqual([items.slice(0, 3), [items[3]]])
-    expect(organizeItem('mcp', 'claudeCli', '.claude.json', 'same').itemId).not.toBe(organizeItem('mcp', 'codexCli', '.codex/config.toml', 'same').itemId)
+    expect(organizeItem('mcp', 'claude', '.claude.json', 'same').itemId).not.toBe(organizeItem('mcp', 'codex', '.codex/config.toml', 'same').itemId)
   })
 })
 
 describe('延后配置写入边界', () => {
   async function fixtureOptions(skillFails: boolean, resourceFails: boolean) {
     const { initializationOrganizeOptions } = await import('./initialization-workflow')
-    const own = { agentId: 'codexCli', rootAvailable: true, skippedPaths: [], resources: [
+    const own = { agentId: 'codex', rootAvailable: true, skippedPaths: [], resources: [
       { kind: 'skill', id: 'skill/review', name: 'review', sourcePath: '/home/.codex/skills/review', resolvedPath: '/home/.codex/skills/review', description: '', extraFileBytes: 0, extraFileCount: 0, fullLoadBytes: 0, fullLoadTokens: 0, preloadBytes: 0, preloadTokens: 0 },
       { kind: 'mcp', id: 'mcp/demo', name: 'demo', origin: 'user', sourcePath: '/home/.codex/config.toml', resolvedPath: '/home/.codex/config.toml', description: '', transport: 'stdio' },
     ] } as ScanReport
@@ -106,10 +106,10 @@ describe('延后配置写入边界', () => {
     const organizeResources = vi.fn(async () => resourceFails ? { ok: false as const, error: { code: 'filePermissionDenied' as const, params: { effect: 'unchanged', sourcePath: '.codex/config.toml', itemName: 'demo' } } } : ok({ mcps: [], plugins: [], apiKeys: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined), setInitializationStatus: async () => ok({ status: 'organize' }),
-      prepareSkills: async () => ok({ candidates: [skill('review', { agentId: 'codexCli', originalPath: '.codex/skills/review', resolvedEntityPath: '.codex/skills/review' })], conflicts: [] }),
-      readSourceSnapshots: async () => ok([{ agentId: 'codexCli', path: '.codex/config.toml', checksum: 'hash', content, files: [], textFiles: {} }]),
+      prepareSkills: async () => ok({ candidates: [skill('review', { agentId: 'codex', originalPath: '.codex/skills/review', resolvedEntityPath: '.codex/skills/review' })], conflicts: [] }),
+      readSourceSnapshots: async () => ok([{ agentId: 'codex', path: '.codex/config.toml', checksum: 'hash', content, files: [], textFiles: {} }]),
       prepareResources: async (request: { mcps: object[] }) => ok({ mcps: request.mcps.map((candidate) => ({ ...candidate, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }),
-      organizeSkills: async () => skillFails ? { ok: false, error: { code: 'filePermissionDenied', params: { effect: 'unchanged', sourcePath: '.codex/skills/review' } } } : ok({ skills: [{ agentId: 'codexCli', originalPath: '.codex/skills/review', libraryPath: 'skills/review', resourceId: 'skill/review', sourceMode: 'move' }] }),
+      organizeSkills: async () => skillFails ? { ok: false, error: { code: 'filePermissionDenied', params: { effect: 'unchanged', sourcePath: '.codex/skills/review' } } } : ok({ skills: [{ agentId: 'codex', originalPath: '.codex/skills/review', libraryPath: 'skills/review', resourceId: 'skill/review', sourceMode: 'move' }] }),
       organizeResources,
     } as unknown as NativeGateway
     const options = initializationOrganizeOptions({ participants: [{ report: own, selectedKinds: ['skill', 'mcp'] }], sharedSkillsSelected: false, adapters, sources: createResourceSourceRegistry(), gateway, onBackupCreated: () => undefined, onCompleted: () => undefined })
@@ -139,7 +139,7 @@ it('API Key 在配置改写前独立收录，不把 MCP 与密钥登记合并为
   const apiSource = fixture.snapshots[1] as import('../contracts/source-snapshot').SourceSnapshot
   const prepared: NativePrepareResourceOrganizeResult = {
     mcps: [{ ...fixture.resolved.mcps[0], source, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/github', transport: 'stdio' }], plugins: [], conflicts: [],
-    apiKeys: [{ agentId: 'claudeCli', originalPath: apiSource.path, source: apiSource, keyName: 'KEY', value: 'secret', baseUrl: null, maskedValue: '***', libraryStatus: 'new' }],
+    apiKeys: [{ agentId: 'claude', originalPath: apiSource.path, source: apiSource, keyName: 'KEY', value: 'secret', baseUrl: null, maskedValue: '***', libraryStatus: 'new' }],
   } as NativePrepareResourceOrganizeResult
   const requests: { mcps: unknown[]; apiKeys: unknown[]; nativeWrites: unknown[] }[] = []
   const gateway = { organizeResources: async (request: typeof requests[number]) => { requests.push(request); return ok({ mcps: [], plugins: [], apiKeys: [] }) } } as unknown as NativeGateway

@@ -120,8 +120,8 @@ mod tests {
         )
         .unwrap();
         let state = ProjectUiState {
-            agent_filter: "claudeCli".into(),
-            selected_project_id: Some("claudeCli:/project".into()),
+            agent_filter: "claude".into(),
+            selected_project_id: Some("claude:/project".into()),
         };
         save_project_at_home(&home, &state).unwrap();
         let value: Value =

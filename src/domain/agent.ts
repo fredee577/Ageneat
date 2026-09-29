@@ -1,4 +1,4 @@
-export const executableAgentIds = ['claudeCli', 'codexCli', 'piAgent', 'hermesAgent'] as const
+export const executableAgentIds = ['claude', 'codex', 'piAgent', 'hermesAgent'] as const
 /** 共享 Skill 来源使用特殊 agentId 参与备份隔离，但不可被发现或执行。 / Shared Skill sources use a special agentId for backup isolation but are not discoverable or executable. */
 export const agentIds = [...executableAgentIds, 'agentsSharedSkills'] as const
 
@@ -14,8 +14,8 @@ export interface AgentDefinition {
 }
 
 export const agentDefinitions: readonly AgentDefinition[] = [
-  { id: 'claudeCli', commandNames: ['claude'], supportStatus: 'supported' },
-  { id: 'codexCli', commandNames: ['codex'], supportStatus: 'supported' },
+  { id: 'claude', commandNames: ['claude'], supportStatus: 'supported' },
+  { id: 'codex', commandNames: ['codex'], supportStatus: 'supported' },
   { id: 'piAgent', commandNames: ['pi'], supportStatus: 'unsupported' },
   { id: 'hermesAgent', commandNames: ['hermes'], supportStatus: 'unsupported' },
 ]

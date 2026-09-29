@@ -110,7 +110,7 @@ fn rejects_nested_presets_duplicate_order_and_foreign_plugin() {
     request.preset.resources[1].resource_id = "instruction/project-context".to_owned();
     request.preset.resources[1].order = Some(0);
     assert!(save_preset_at_home(&fixture.0, &request).is_err());
-    request.preset.resources[1].resource_id = "plugin/codex-cli/example".to_owned();
+    request.preset.resources[1].resource_id = "plugin/codex/example".to_owned();
     request.preset.resources[1].order = None;
     request.preset.resources[1].version = Some("1.0".to_owned());
     assert!(save_preset_at_home(&fixture.0, &request).is_err());
@@ -178,17 +178,17 @@ fn records_plugin_version_and_rejects_stale_version_or_metadata_updates() {
     fs::create_dir_all(
         fixture
             .0
-            .join(".ageneat/library/plugins/claude-cli/example"),
+            .join(".ageneat/library/plugins/claude/example"),
     )
     .unwrap();
-    fixture.write("plugins/claude-cli/example/resource-meta.json", &json!({"resourceId":"plugin/claude-cli/example","type":"plugin","spec":{"plugin":{"version":"2.0"}}}).to_string());
+    fixture.write("plugins/claude/example/resource-meta.json", &json!({"resourceId":"plugin/claude/example","type":"plugin","spec":{"plugin":{"version":"2.0"}}}).to_string());
     let mut registry: Value = serde_json::from_str(&fixture.read("registry.json")).unwrap();
-    registry["entries"]["plugin/claude-cli/example"] =
-        json!({"type":"plugin","path":"plugins/claude-cli/example","status":"active"});
+    registry["entries"]["plugin/claude/example"] =
+        json!({"type":"plugin","path":"plugins/claude/example","status":"active"});
     fixture.write("registry.json", &registry.to_string());
     let mut request = fixture.request();
     request.preset.resources = vec![crate::models::preset::PresetResourceReference {
-        resource_id: "plugin/claude-cli/example".to_owned(),
+        resource_id: "plugin/claude/example".to_owned(),
         version: Some("1.0".to_owned()),
         order: None,
     }];
@@ -234,21 +234,21 @@ fn saves_updates_and_reads_plugins_without_versions() {
     fs::create_dir_all(
         fixture
             .0
-            .join(".ageneat/library/plugins/claude-cli/example"),
+            .join(".ageneat/library/plugins/claude/example"),
     )
     .unwrap();
     fixture.write(
-        "plugins/claude-cli/example/resource-meta.json",
-        &json!({"resourceId":"plugin/claude-cli/example","type":"plugin","spec":{"plugin":{}}})
+        "plugins/claude/example/resource-meta.json",
+        &json!({"resourceId":"plugin/claude/example","type":"plugin","spec":{"plugin":{}}})
             .to_string(),
     );
     let mut registry: Value = serde_json::from_str(&fixture.read("registry.json")).unwrap();
-    registry["entries"]["plugin/claude-cli/example"] =
-        json!({"type":"plugin","path":"plugins/claude-cli/example","status":"active"});
+    registry["entries"]["plugin/claude/example"] =
+        json!({"type":"plugin","path":"plugins/claude/example","status":"active"});
     fixture.write("registry.json", &registry.to_string());
     let mut request = fixture.request();
     request.preset.resources = vec![crate::models::preset::PresetResourceReference {
-        resource_id: "plugin/claude-cli/example".to_owned(),
+        resource_id: "plugin/claude/example".to_owned(),
         version: None,
         order: None,
     }];

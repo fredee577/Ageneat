@@ -66,8 +66,8 @@ function isTauriWindow(): boolean {
 }
 
 const agentTranslationKeys = {
-  claudeCli: { name: 'initialization.agents.claudeCli', icon: '/asset/agentlogo/claude.svg' },
-  codexCli: { name: 'initialization.agents.codexCli', icon: '/asset/agentlogo/openai.svg' },
+  claude: { name: 'initialization.agents.claude', icon: '/asset/agentlogo/claude.svg' },
+  codex: { name: 'initialization.agents.codex', icon: '/asset/agentlogo/openai.svg' },
   piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/agentlogo/pi.svg' },
   hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/agentlogo/hermes.png' },
 } as const

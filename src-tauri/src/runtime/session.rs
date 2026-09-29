@@ -153,7 +153,7 @@ mod tests {
     #[test]
     fn nested_sessions_validate_resume_identity_and_delete_only_unchanged_transcripts() {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));
-        let reference = SessionReference { agent_id: "codexCli".into(), path: ".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012_22345678-1234-1234-1234-123456789012.jsonl".into() };
+        let reference = SessionReference { agent_id: "codex".into(), path: ".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012_22345678-1234-1234-1234-123456789012.jsonl".into() };
         fs::create_dir_all(home.join(".codex/sessions/2026/09/25")).unwrap();
         fs::write(home.join(&reference.path), "{}\n").unwrap();
         fs::write(home.join(".codex/session_index.jsonl"), "index").unwrap();
@@ -183,7 +183,7 @@ mod tests {
             assert!(read_at_home(
                 &home,
                 &SessionReference {
-                    agent_id: "codexCli".into(),
+                    agent_id: "codex".into(),
                     path
                 }
             )
@@ -204,7 +204,7 @@ mod tests {
     fn fixture() -> (PathBuf, SessionReference) {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));
         let reference = SessionReference {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             path: ".claude/projects/project/12345678-1234-1234-1234-123456789012.jsonl".into(),
         };
         fs::create_dir_all(home.join(".claude/projects/project")).unwrap();

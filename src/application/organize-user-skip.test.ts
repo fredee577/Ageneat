@@ -4,24 +4,24 @@ import { createOrganizeWorkflow } from './organize-workflow'
 import { organizeItem } from '../contracts/organize-report'
 import type { PreparedSkillCandidate } from '../contracts/skill-organize'
 import type { NativePrepareResourceOrganizeResult } from '../contracts/resource-organize'
-import { ClaudeCliAdapter } from '../adapters/claude-cli/adapter'
-import { CodexCliAdapter } from '../adapters/codex-cli/adapter'
+import { ClaudeAdapter } from '../adapters/claude/adapter'
+import { CodexAdapter } from '../adapters/codex/adapter'
 import { initializationOrganizeOptions } from './initialization-workflow'
 import { createAdapterRegistry } from '../app/adapter-registry'
 import { createResourceSourceRegistry } from '../app/resource-source-registry'
 import type { NativeGateway } from './ports/native-gateway'
 
-const skill: PreparedSkillCandidate = { agentId: 'codexCli', originalPath: '.codex/skills/demo', expectedEntryType: 'directory', sourceMode: 'move', removeSource: true, checksum: 'hash', description: 'demo', entityScope: 'source', importOrigin: 'native', libraryStatus: 'new', resolvedEntityPath: '.codex/skills/demo', resourceId: 'skill/demo', skillName: 'demo' }
-const instructions = { candidates: [{ agentId: 'codexCli' as const, originalPath: '.codex/AGENTS.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }] }
-const source = { agentId: 'claudeCli' as const, path: '.claude.json', checksum: 'hash', content: '{"mcpServers":{"demo":{"command":"node"},"keep":{"command":"node"}},"enabledPlugins":{"demo":true,"keep":true}}', files: [], textFiles: {} }
+const skill: PreparedSkillCandidate = { agentId: 'codex', originalPath: '.codex/skills/demo', expectedEntryType: 'directory', sourceMode: 'move', removeSource: true, checksum: 'hash', description: 'demo', entityScope: 'source', importOrigin: 'native', libraryStatus: 'new', resolvedEntityPath: '.codex/skills/demo', resourceId: 'skill/demo', skillName: 'demo' }
+const instructions = { candidates: [{ agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }] }
+const source = { agentId: 'claude' as const, path: '.claude.json', checksum: 'hash', content: '{"mcpServers":{"demo":{"command":"node"},"keep":{"command":"node"}},"enabledPlugins":{"demo":true,"keep":true}}', files: [], textFiles: {} }
 const resources: NativePrepareResourceOrganizeResult = { conflicts: [], apiKeys: [],
-  mcps: [{ agentId: 'claudeCli', originalPath: source.path, name: 'demo', source, definition: { command: 'node' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' }],
-  plugins: [{ agentId: 'claudeCli', originalPath: '.claude/plugins/demo', settingsPath: source.path, identifier: 'demo', name: 'demo', source, settings: source, manifest: {}, catalog: {}, libraryResourceId: 'plugin/demo', nativeEnabled: true, checksum: 'hash', libraryStatus: 'new', resourceId: 'plugin/demo', libraryAction: 'register', userEnabled: true }],
+  mcps: [{ agentId: 'claude', originalPath: source.path, name: 'demo', source, definition: { command: 'node' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' }],
+  plugins: [{ agentId: 'claude', originalPath: '.claude/plugins/demo', settingsPath: source.path, identifier: 'demo', name: 'demo', source, settings: source, manifest: {}, catalog: {}, libraryResourceId: 'plugin/demo', nativeEnabled: true, checksum: 'hash', libraryStatus: 'new', resourceId: 'plugin/demo', libraryAction: 'register', userEnabled: true }],
 }
-const instructionId = organizeItem('instruction', 'codexCli', '.codex/AGENTS.md').itemId
+const instructionId = organizeItem('instruction', 'codex', '.codex/AGENTS.md').itemId
 const skillId = organizeItem('skill', skill.agentId, skill.originalPath).itemId
-const mcpId = organizeItem('mcp', 'claudeCli', source.path, 'demo').itemId
-const pluginId = organizeItem('plugin', 'claudeCli', '.claude/plugins/demo', 'demo').itemId
+const mcpId = organizeItem('mcp', 'claude', source.path, 'demo').itemId
+const pluginId = organizeItem('plugin', 'claude', '.claude/plugins/demo', 'demo').itemId
 
 describe('用户主动跳过', () => {
   it('只排除 Instruction，Skill 改为 copy，Plugin/MCP 保留入库，原预检数据不变', () => {
@@ -38,12 +38,12 @@ describe('用户主动跳过', () => {
     expect(userSkipItems({ candidates: [{ ...instructions.candidates[0], isSymlink: true }] }, null, null).has(instructionId)).toBe(false)
     const link = { ...skill, originalPath: '.codex/skills/link', expectedEntryType: 'symlink' as const, entityScope: 'scannedTarget' as const }
     const skills = { candidates: [skill, link], conflicts: [{ candidate: skill, existingName: 'demo', existingPath: 'demo', existingRevealPath: 'demo', existingChecksum: 'old', existingResourceId: skill.resourceId, existingSource: 'library', candidateRevealPath: 'demo' }] }
-    const conflictResources = { ...resources, mcps: [...resources.mcps, { ...resources.mcps[0], agentId: 'codexCli' as const }], conflicts: [{ candidateKey: 'mcp:claudeCli:.claude.json:demo', existingChecksum: 'old', existingName: 'demo', existingPath: 'demo', existingRevealPath: 'demo', existingSource: 'library', candidateRevealPath: 'demo', kind: 'mcp' as const, name: 'demo' }] }
+    const conflictResources = { ...resources, mcps: [...resources.mcps, { ...resources.mcps[0], agentId: 'codex' as const }], conflicts: [{ candidateKey: 'mcp:claude:.claude.json:demo', existingChecksum: 'old', existingName: 'demo', existingPath: 'demo', existingRevealPath: 'demo', existingSource: 'library', candidateRevealPath: 'demo', kind: 'mcp' as const, name: 'demo' }] }
     const eligible = userSkipItems(null, skills, conflictResources)
     expect(eligible.has(skillId)).toBe(false)
     expect(eligible.has(organizeItem('skill', link.agentId, link.originalPath).itemId)).toBe(false)
     expect(eligible.has(mcpId)).toBe(false)
-    expect(eligible.has(organizeItem('mcp', 'codexCli', source.path, 'demo').itemId)).toBe(false)
+    expect(eligible.has(organizeItem('mcp', 'codex', source.path, 'demo').itemId)).toBe(false)
     expect(applyUserSkips(null, skills, conflictResources, { [skillId]: true, [mcpId]: true }).skills?.candidates[0].sourceMode).toBe('move')
   })
 
@@ -72,17 +72,17 @@ describe('用户主动跳过', () => {
       mcps: [{ ...resources.mcps[0], userSkip: true }, { ...resources.mcps[0], name: 'keep' }],
       plugins: [{ ...resources.plugins[0], userSkip: true }, { ...resources.plugins[0], identifier: 'keep' }],
     }
-    const request = new ClaudeCliAdapter().createResourceOrganizeRequest({ agentId: 'claudeCli', resources: [], rootAvailable: true, skippedPaths: [] }, [], 'backup', prepared, [])
+    const request = new ClaudeAdapter().createResourceOrganizeRequest({ agentId: 'claude', resources: [], rootAvailable: true, skippedPaths: [] }, [], 'backup', prepared, [])
     expect(request.mcps).toHaveLength(2)
     expect(JSON.parse(request.nativeWrites[0].content)).toEqual({ mcpServers: { demo: { command: 'node' } }, enabledPlugins: { demo: true, keep: false } })
   })
 
   it('Codex copy 保留 Skill 配置，userSkip 保留 MCP/Plugin 配置', () => {
-    const adapter = new CodexCliAdapter()
-    const report = { agentId: 'codexCli' as const, resources: [], rootAvailable: true, skippedPaths: [] }
+    const adapter = new CodexAdapter()
+    const report = { agentId: 'codex' as const, resources: [], rootAvailable: true, skippedPaths: [] }
     expect(adapter.skillOrganizeSourceReferences(report, { candidates: [{ ...skill, sourceMode: 'copy', removeSource: false }], conflicts: [] })).toEqual([])
-    const config = { ...source, agentId: 'codexCli' as const, path: '.codex/config.toml', content: '[mcp_servers.demo]\ncommand = "node"\n[plugins.demo]\nenabled = true\n' }
-    const prepared = { ...resources, mcps: [{ ...resources.mcps[0], source: config, agentId: 'codexCli' as const, userSkip: true }], plugins: [{ ...resources.plugins[0], settings: config, agentId: 'codexCli' as const, userSkip: true }] }
+    const config = { ...source, agentId: 'codex' as const, path: '.codex/config.toml', content: '[mcp_servers.demo]\ncommand = "node"\n[plugins.demo]\nenabled = true\n' }
+    const prepared = { ...resources, mcps: [{ ...resources.mcps[0], source: config, agentId: 'codex' as const, userSkip: true }], plugins: [{ ...resources.plugins[0], settings: config, agentId: 'codex' as const, userSkip: true }] }
     expect(adapter.createResourceOrganizeRequest(report, [], 'backup', prepared, []).nativeWrites).toEqual([])
   })
 
@@ -95,7 +95,7 @@ describe('用户主动跳过', () => {
 
   it.each([false, true])('Skill 配置先写入时，仅接受本轮已知的后续配置快照（外部变更=%s）', async (externalChange) => {
     const content = '[[skills.config]]\npath = "/home/test/.codex/skills/demo/SKILL.md"\nenabled = true\n[mcp_servers.demo]\ncommand = "node"\n'
-    const config = { ...source, agentId: 'codexCli' as const, path: '.codex/config.toml', content }
+    const config = { ...source, agentId: 'codex' as const, path: '.codex/config.toml', content }
     let current = config
     const organizeResources = vi.fn(async () => ({ ok: true as const, value: { mcps: [], plugins: [], apiKeys: [] } }))
     const gateway = {
@@ -109,10 +109,10 @@ describe('用户主动跳过', () => {
       organizeResources,
     } as unknown as NativeGateway
     const options = initializationOrganizeOptions({
-      report: { agentId: 'codexCli', rootAvailable: true, skippedPaths: [], resources: [{ kind: 'skill', id: 'skill:demo', name: 'demo', description: null, sourcePath: '/home/test/.codex/skills/demo', resolvedPath: '/home/test/.codex/skills/demo', preloadBytes: 1, preloadTokens: 1, extraFileBytes: 0, extraFileCount: 0, fullLoadBytes: 1, fullLoadTokens: 1 }] },
+      report: { agentId: 'codex', rootAvailable: true, skippedPaths: [], resources: [{ kind: 'skill', id: 'skill:demo', name: 'demo', description: null, sourcePath: '/home/test/.codex/skills/demo', resolvedPath: '/home/test/.codex/skills/demo', preloadBytes: 1, preloadTokens: 1, extraFileBytes: 0, extraFileCount: 0, fullLoadBytes: 1, fullLoadTokens: 1 }] },
       selectedKinds: ['skill', 'mcp'], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway, onBackupCreated: vi.fn(), onCompleted: vi.fn(),
     })
-    const preparedResources = { ...resources, plugins: [], mcps: [{ ...resources.mcps[0], source: config, originalPath: config.path, agentId: 'codexCli' as const, userSkip: true }] }
+    const preparedResources = { ...resources, plugins: [], mcps: [{ ...resources.mcps[0], source: config, originalPath: config.path, agentId: 'codex' as const, userSkip: true }] }
     const backup = { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] }
     await options.onOrganizeSkills!(backup, { candidates: [skill], conflicts: [] }, [], preparedResources)
     const result = await options.onOrganizeResources!(backup, preparedResources, [])

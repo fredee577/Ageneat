@@ -2,7 +2,7 @@
   "intent": {
     "mcps": [
       {
-        "agentId": "claudeCli",
+        "agentId": "claude",
         "name": "github",
         "originalPath": ".claude.json"
       }
@@ -10,7 +10,7 @@
     "plugins": [],
     "apiKeys": [
       {
-        "agentId": "claudeCli",
+        "agentId": "claude",
         "keyName": "ANTHROPIC_AUTH_TOKEN",
         "baseUrlKey": "ANTHROPIC_BASE_URL",
         "originalPath": ".claude/settings.json"
@@ -19,7 +19,7 @@
   },
   "snapshots": [
     {
-      "agentId": "claudeCli",
+      "agentId": "claude",
       "path": ".claude.json",
       "checksum": "sha256:8926e9632e6af61fd3c61339b198d71e1e588005f7ed8bd0e55df993bd332e6b",
       "content": "{\"mcpServers\":{\"github\":{\"command\":\"github-mcp\",\"args\":[\"serve\"]},\"keep\":{\"url\":\"https://keep.example.test\"}},\"unrelated\":true}",
@@ -27,7 +27,7 @@
       "textFiles": {}
     },
     {
-      "agentId": "claudeCli",
+      "agentId": "claude",
       "path": ".claude/settings.json",
       "checksum": "sha256:4f2baf88d79b67a5efcdc730967d7e393dbc6d39012f9b5cc9e9ffd881c1801c",
       "content": "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"fixture-secret-only\",\"ANTHROPIC_BASE_URL\":\"https://api.example.test\"},\"unrelated\":{\"theme\":\"dark\"}}",
@@ -38,11 +38,11 @@
   "resolved": {
     "mcps": [
       {
-        "agentId": "claudeCli",
+        "agentId": "claude",
         "name": "github",
         "originalPath": ".claude.json",
         "source": {
-          "agentId": "claudeCli",
+          "agentId": "claude",
           "path": ".claude.json",
           "checksum": "sha256:8926e9632e6af61fd3c61339b198d71e1e588005f7ed8bd0e55df993bd332e6b",
           "content": "{\"mcpServers\":{\"github\":{\"command\":\"github-mcp\",\"args\":[\"serve\"]},\"keep\":{\"url\":\"https://keep.example.test\"}},\"unrelated\":true}",
@@ -61,12 +61,12 @@
     "plugins": [],
     "apiKeys": [
       {
-        "agentId": "claudeCli",
+        "agentId": "claude",
         "keyName": "ANTHROPIC_AUTH_TOKEN",
         "baseUrlKey": "ANTHROPIC_BASE_URL",
         "originalPath": ".claude/settings.json",
         "source": {
-          "agentId": "claudeCli",
+          "agentId": "claude",
           "path": ".claude/settings.json",
           "checksum": "sha256:4f2baf88d79b67a5efcdc730967d7e393dbc6d39012f9b5cc9e9ffd881c1801c",
           "content": "{\"env\":{\"ANTHROPIC_AUTH_TOKEN\":\"fixture-secret-only\",\"ANTHROPIC_BASE_URL\":\"https://api.example.test\"},\"unrelated\":{\"theme\":\"dark\"}}",
@@ -80,7 +80,7 @@
   },
   "nativeWrites": [
     {
-      "agentId": "claudeCli",
+      "agentId": "claude",
       "originalPath": ".claude.json",
       "expectedChecksum": "sha256:8926e9632e6af61fd3c61339b198d71e1e588005f7ed8bd0e55df993bd332e6b",
       "content": "{\n  \"mcpServers\": {\n    \"keep\": {\n      \"url\": \"https://keep.example.test\"\n    }\n  },\n  \"unrelated\": true\n}"

@@ -22,7 +22,7 @@ describe('Codex Finding → Scan 边界', () => {
     const f = fixture(false)
     const prepareSkills = vi.fn(async () => ok({ candidates: [] }))
     const gateway = { scanUserResources: f.read, scanSharedSkills: f.shared, prepareSkills } as unknown as NativeGateway
-    await runInstalledAgentScans(['claudeCli', 'codexCli'], adapters, sources, gateway, () => {})
+    await runInstalledAgentScans(['claude', 'codex'], adapters, sources, gateway, () => {})
     expect(prepareSkills).toHaveBeenCalledTimes(1)
     expect(f.shared).toHaveBeenCalledTimes(1)
   })
@@ -32,12 +32,12 @@ describe('Codex Finding → Scan 边界', () => {
     f.read.mockImplementationOnce(async () => { throw new Error('read failed') })
     const completed: Array<{ agentId: string, failures: number }> = []
     const errors = vi.fn()
-    const result = await runInstalledAgentScans(['claudeCli', 'codexCli'], adapters, sources, f.gateway, (id, state) => {
+    const result = await runInstalledAgentScans(['claude', 'codex'], adapters, sources, f.gateway, (id, state) => {
       if (state.kind === 'ready') completed.push({ agentId: id, failures: state.failures.length })
     }, () => false, errors)
     expect(result.ok).toBe(true)
     expect(errors).not.toHaveBeenCalled()
-    expect(completed).toEqual([{ agentId: 'claudeCli', failures: 1 }, { agentId: 'codexCli', failures: 0 }])
+    expect(completed).toEqual([{ agentId: 'claude', failures: 1 }, { agentId: 'codex', failures: 0 }])
     expect(f.read).toHaveBeenCalledTimes(3)
     expect(f.shared).toHaveBeenCalledTimes(1)
   })
@@ -46,14 +46,14 @@ describe('Codex Finding → Scan 边界', () => {
     const f = fixture(false)
     const completed: string[] = []
     const sharedAnimations: string[] = []
-    const result = await runInstalledAgentScans(['claudeCli', 'codexCli', 'codexCli'], adapters, sources, f.gateway, (id, state) => {
+    const result = await runInstalledAgentScans(['claude', 'codex', 'codex'], adapters, sources, f.gateway, (id, state) => {
       if (state.kind === 'ready') completed.push(id)
       if (state.kind === 'scanning' && state.activeSharedSkillSource) sharedAnimations.push(id)
     })
     expect(result.ok).toBe(true)
-    expect(completed).toEqual(['claudeCli', 'codexCli'])
-    expect(sharedAnimations).toEqual(['claudeCli'])
-    expect(f.read.mock.calls.map(([request]) => request.agentId)).toEqual(['claudeCli', 'codexCli'])
+    expect(completed).toEqual(['claude', 'codex'])
+    expect(sharedAnimations).toEqual(['claude'])
+    expect(f.read.mock.calls.map(([request]) => request.agentId)).toEqual(['claude', 'codex'])
     expect(f.shared).toHaveBeenCalledTimes(1)
     expect(f.touched).not.toHaveBeenCalled()
   })
@@ -61,33 +61,33 @@ describe('Codex Finding → Scan 边界', () => {
   it('取消后不继续扫描下一个 Agent', async () => {
     const f = fixture(false)
     let cancelled = false
-    await runInstalledAgentScans(['claudeCli', 'codexCli'], adapters, sources, f.gateway, (_id, state) => {
+    await runInstalledAgentScans(['claude', 'codex'], adapters, sources, f.gateway, (_id, state) => {
       if (state.kind === 'ready') cancelled = true
     }, () => cancelled)
-    expect(f.read.mock.calls.map(([request]) => request.agentId)).toEqual(['claudeCli'])
+    expect(f.read.mock.calls.map(([request]) => request.agentId)).toEqual(['claude'])
   })
   it('完整扫描只读取资源，共享来源只扫描一次，保持原报告字段', async () => {
     const f = fixture()
     const states: ScanState[] = []
-    expect(await runResourceScan('codexCli', adapters, sources, f.gateway, (state) => { states.push(state) })).toEqual(ok(undefined))
+    expect(await runResourceScan('codex', adapters, sources, f.gateway, (state) => { states.push(state) })).toEqual(ok(undefined))
     expect(f.read).toHaveBeenCalledTimes(5)
     expect(f.shared).toHaveBeenCalledTimes(1)
     expect(f.touched).not.toHaveBeenCalled()
     const last = states.at(-1)
-    expect(last).toMatchObject({ kind: 'ready', report: { agentId: 'codexCli', resources: [{ kind: 'mcp', name: 'demo' }] }, sharedSkillReport: { resources: [{ name: 'demo' }] } })
+    expect(last).toMatchObject({ kind: 'ready', report: { agentId: 'codex', resources: [{ kind: 'mcp', name: 'demo' }] }, sharedSkillReport: { resources: [{ name: 'demo' }] } })
     if (last?.kind === 'ready') expect(last.report).not.toHaveProperty('diagnostics')
   })
 
   it('Codex 根目录不存在时，共享 Skill 仍保留', async () => {
     const f = fixture(false)
     const states: ScanState[] = []
-    await runResourceScan('codexCli', adapters, sources, f.gateway, (state) => { states.push(state) })
+    await runResourceScan('codex', adapters, sources, f.gateway, (state) => { states.push(state) })
     expect(states.at(-1)).toMatchObject({ kind: 'ready', report: { rootAvailable: false, resources: [] }, sharedSkillReport: { resources: [{ name: 'demo' }] } })
     expect(f.touched).not.toHaveBeenCalled()
   })
 
   it('Codex 从扫描注册提升为整理注册，并提供项目管理能力', () => {
-    expect(writeAdapters.has('codexCli')).toBe(true)
-    expect(writeAdapters.get('codexCli')?.createProjectPlan).toBeTypeOf('function')
+    expect(writeAdapters.has('codex')).toBe(true)
+    expect(writeAdapters.get('codex')?.createProjectPlan).toBeTypeOf('function')
   })
 })

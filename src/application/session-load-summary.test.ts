@@ -6,8 +6,8 @@ describe('session load summary', () => {
   it('全部整理主文件与规则时，以扫描到的 Instruction 总 tokens 作为新提示词对比基线', () => {
     const summaries = createSessionLoadSummaries(report(), {
       instructionResult: { modules: [
-        { moduleFileName: 'claude-cli-main-CLAUDE.md', originalPath: '.claude/CLAUDE.md', resourceId: 'instruction/claude-cli-main-claude', sourceAction: 'remove', sourceType: 'main' },
-        { moduleFileName: 'claude-cli-rule-style.md', originalPath: '.claude/rules/style.md', resourceId: 'instruction/claude-cli-rule-style', sourceAction: 'remove', sourceType: 'rule' },
+        { moduleFileName: 'claude-main-CLAUDE.md', originalPath: '.claude/CLAUDE.md', resourceId: 'instruction/claude-main-claude', sourceAction: 'remove', sourceType: 'main' },
+        { moduleFileName: 'claude-rule-style.md', originalPath: '.claude/rules/style.md', resourceId: 'instruction/claude-rule-style', sourceAction: 'remove', sourceType: 'rule' },
       ] },
       preparedInstructions: { candidates: [
         candidate('.claude/CLAUDE.md', 'main'),
@@ -19,7 +19,7 @@ describe('session load summary', () => {
       skillResult: null,
     })
 
-    expect(applyNewInstructionToSessionLoad(summaries, 'claudeCli', 40)[0].instructionDeltaTokens).toBe(-185)
+    expect(applyNewInstructionToSessionLoad(summaries, 'claude', 40)[0].instructionDeltaTokens).toBe(-185)
   })
 
   it('未完整整理 Instruction 时只比较主文件，并只统计实际移除或禁用的资源', () => {
@@ -27,27 +27,27 @@ describe('session load summary', () => {
       instructionResult: null,
       preparedInstructions: null,
       preparedSkills: { candidates: [
-        { agentId: 'claudeCli', checksum: 'sha256:a', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/moved', removeSource: true, resolvedEntityPath: '.claude/skills/moved', resourceId: 'skill/moved', skillName: 'moved', sourceMode: 'move' },
+        { agentId: 'claude', checksum: 'sha256:a', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/moved', removeSource: true, resolvedEntityPath: '.claude/skills/moved', resourceId: 'skill/moved', skillName: 'moved', sourceMode: 'move' },
         { agentId: 'agentsSharedSkills', checksum: 'sha256:b', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'shared', libraryStatus: 'new', originalPath: '.agents/skills/shared', removeSource: true, resolvedEntityPath: '.agents/skills/shared', resourceId: 'skill/shared', skillName: 'shared', sourceMode: 'move' },
-        { agentId: 'claudeCli', checksum: 'sha256:c', description: '', entityScope: 'externalTarget', expectedEntryType: 'symlink', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/link', removeSource: false, resolvedEntityPath: '.other/skill', resourceId: 'skill/link', skillName: 'link', sourceMode: 'copy' },
+        { agentId: 'claude', checksum: 'sha256:c', description: '', entityScope: 'externalTarget', expectedEntryType: 'symlink', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/link', removeSource: false, resolvedEntityPath: '.other/skill', resourceId: 'skill/link', skillName: 'link', sourceMode: 'copy' },
       ], conflicts: [] },
       skillResult: { skills: [
-        { agentId: 'claudeCli', libraryPath: 'skills/moved', originalPath: '.claude/skills/moved', resourceId: 'skill/moved', sourceMode: 'move' },
+        { agentId: 'claude', libraryPath: 'skills/moved', originalPath: '.claude/skills/moved', resourceId: 'skill/moved', sourceMode: 'move' },
         { agentId: 'agentsSharedSkills', libraryPath: 'skills/shared', originalPath: '.agents/skills/shared', resourceId: 'skill/shared', sourceMode: 'move' },
-        { agentId: 'claudeCli', libraryPath: 'skills/link', originalPath: '.claude/skills/link', resourceId: 'skill/link', sourceMode: 'copy' },
+        { agentId: 'claude', libraryPath: 'skills/link', originalPath: '.claude/skills/link', resourceId: 'skill/link', sourceMode: 'copy' },
       ] },
       resourceResult: {
         apiKeys: [],
-        mcps: [{ action: 'userScopeDisable', agentId: 'claudeCli', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
+        mcps: [{ action: 'userScopeDisable', agentId: 'claude', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
         plugins: [
-          { action: 'userScopeDisable', agentId: 'claudeCli', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },
-          { action: 'update', agentId: 'claudeCli', name: 'already-disabled', resourceId: 'plugin/already-disabled', userState: 'disabled' },
+          { action: 'userScopeDisable', agentId: 'claude', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },
+          { action: 'update', agentId: 'claude', name: 'already-disabled', resourceId: 'plugin/already-disabled', userState: 'disabled' },
         ],
       },
     })
 
     expect(summaries).toEqual(expect.arrayContaining([
-      expect.objectContaining({ agentId: 'claudeCli', instructionBaselineTokens: 100, mcpDisabledCount: 1, pluginDisabledCount: 1, skillRemovedCount: 1 }),
+      expect.objectContaining({ agentId: 'claude', instructionBaselineTokens: 100, mcpDisabledCount: 1, pluginDisabledCount: 1, skillRemovedCount: 1 }),
       expect.objectContaining({ agentId: 'agentsSharedSkills', skillRemovedCount: 1 }),
     ]))
   })
@@ -55,7 +55,7 @@ describe('session load summary', () => {
 
 function report(): ScanReport {
   return {
-    agentId: 'claudeCli',
+    agentId: 'claude',
     rootAvailable: true,
     resources: [
       { fullLoadBytes: 400, fullLoadTokens: 100, id: 'main', importOrigin: null, kind: 'instruction', name: 'CLAUDE.md', resolvedPath: '/Users/example/.claude/CLAUDE.md', sourcePath: '/Users/example/.claude/CLAUDE.md', type: 'main' },

@@ -16,7 +16,7 @@ import { createProjectPlan, projectInstructionPath } from './project-plan'
 const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
-export class CodexCliAdapter implements AgentAdapter {
+export class CodexAdapter implements AgentAdapter {
   readonly projectInstructionPath = projectInstructionPath
   createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest
@@ -24,13 +24,13 @@ export class CodexCliAdapter implements AgentAdapter {
   interpretProjectHistory = interpretProjectHistory
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand
-  readonly agentId = 'codexCli' as const
+  readonly agentId = 'codex' as const
   readonly mergeSkillSettingsIntoResourceWrite = true
   readonly supportStatus = 'supported' as const
 
   supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean {
     if (resource.kind === 'preset') return resource.preset?.agentId === this.agentId
-    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/codex-cli/')
+    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/codex/')
   }
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
@@ -234,7 +234,7 @@ export class CodexCliAdapter implements AgentAdapter {
       if (!manifest) throw Object.assign(new Error('missing plugin manifest'), { code: 'preconditionFailed', params: { reason: 'missing plugin manifest' } })
       const setting = object(object(config.plugins)?.[candidate.identifier])
       if (typeof setting?.enabled !== 'boolean') throw Object.assign(new Error('missing plugin setting'), { code: 'preconditionFailed', params: { reason: 'missing plugin setting' } })
-      return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex-cli/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
+      return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
     }), apiKeys: request.apiKeys.map((candidate) => {
       const provider = object(object(config.model_providers)?.[candidate.keyName])
       const value = string(provider?.experimental_bearer_token)
@@ -312,7 +312,7 @@ function codexInstructionSource(source: { originalPath: string, sourceType: 'mai
   return {
     ...source,
     description: '从 Codex 迁移的用户级 Instruction',
-    moduleFileName: `codex-cli-main-${source.originalPath.split('/').at(-1)}`,
+    moduleFileName: `codex-main-${source.originalPath.split('/').at(-1)}`,
     removeSource: true,
   }
 }
@@ -351,7 +351,7 @@ function isHostManagedMcp(name: string, definition: Record<string, unknown>): bo
 }
 
 function codexSkillConfigPaths(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): Set<string> {
-  return new Set(prepared.candidates.filter((candidate) => candidate.agentId === 'codexCli' && candidate.removeSource).flatMap((candidate) => {
+  return new Set(prepared.candidates.filter((candidate) => candidate.agentId === 'codex' && candidate.removeSource).flatMap((candidate) => {
     const resource = report.resources.find((item) => item.kind === 'skill' && codexSkillPath(item.sourcePath) === candidate.originalPath)
     return resource ? [`${normalize(resource.sourcePath)}/SKILL.md`] : []
   }))

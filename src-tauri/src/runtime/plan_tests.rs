@@ -54,7 +54,7 @@ fn fixture() -> Fixture {
         &home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 entries: native_writes
                     .iter()
                     .map(|write| BackupPlanEntry {
@@ -95,7 +95,7 @@ fn executes_the_typescript_fixture_without_interpreting_native_fields() {
     let source = read_source_at_home(
         &fixture.home,
         &SourceReference {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             allow_read_only_symlinks: false,
             path: ".claude/settings.json".into(),
         },
@@ -175,7 +175,7 @@ fn copying_a_skill_keeps_its_same_batch_link_unchanged() {
     std::os::unix::fs::symlink(target, &link).unwrap();
     let request = serde_json::from_value(serde_json::json!({"candidates": [
         {"agentId": "agentsSharedSkills", "originalPath": original, "expectedEntryType": "directory", "sourceMode": "copy", "removeSource": false},
-        {"agentId": "claudeCli", "originalPath": ".claude/skills/demo", "expectedEntryType": "symlink", "sourceMode": "copy", "removeSource": false}
+        {"agentId": "claude", "originalPath": ".claude/skills/demo", "expectedEntryType": "symlink", "sourceMode": "copy", "removeSource": false}
     ]})).unwrap();
     let prepared = super::skill::prepare_skills_at_home(&fixture.home, &request).unwrap();
     let result = super::skill::organize_skills_at_home(
@@ -247,7 +247,7 @@ fn user_skip_plugin_registers_and_updates_without_disabling() {
         read_source_at_home(
             &fixture.home,
             &SourceReference {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 path: path.into(),
                 allow_read_only_symlinks: false,
             },
@@ -258,7 +258,7 @@ fn user_skip_plugin_registers_and_updates_without_disabling() {
     let original = settings.content.clone().unwrap();
     let plugin = crate::models::resource_organize::NativePluginOrganizeCandidate {
         user_skip: true,
-        agent_id: "claudeCli".into(),
+        agent_id: "claude".into(),
         original_path: path.into(),
         settings_path: settings.path.clone(),
         source: Some(read(path)),
@@ -266,7 +266,7 @@ fn user_skip_plugin_registers_and_updates_without_disabling() {
         native_enabled: true,
         identifier: "demo".into(),
         name: "demo".into(),
-        library_resource_id: "plugin/claude-cli/demo".into(),
+        library_resource_id: "plugin/claude/demo".into(),
         catalog: serde_json::json!({"skills": [{"path": "SKILL.md"}]}),
         ..Default::default()
     };
@@ -323,7 +323,7 @@ fn unplanned_write_and_unknown_agent_cannot_expand_native_scope() {
     assert!(read_source_at_home(
         &fixture.home,
         &SourceReference {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             allow_read_only_symlinks: false,
             path: ".claude/../private.json".into()
         }
@@ -342,7 +342,7 @@ fn source_snapshots_reject_ancestor_symlink_escape() {
     let error = read_source_at_home(
         &fixture.home,
         &SourceReference {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             allow_read_only_symlinks: false,
             path: ".claude/linked/settings.json".into(),
         },
@@ -366,7 +366,7 @@ fn source_snapshots_allow_bounded_read_only_symlink() {
     let snapshot = read_source_at_home(
         &fixture.home,
         &SourceReference {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             allow_read_only_symlinks: true,
             path: ".claude/plugin-alias.json".into(),
         },
@@ -480,7 +480,7 @@ fn independent_skill_groups_preserve_all_recovery_entries() {
         super::skill::write_skill_operation_record(
             &backup,
             &[OrganizedSkill {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 original_path: format!(".claude/skills/{name}"),
                 library_path: format!("skills/{name}"),
                 resource_id: format!("skill/{name}"),
@@ -492,8 +492,8 @@ fn independent_skill_groups_preserve_all_recovery_entries() {
     }
     let entries = super::backup::read_skill_operation_record(&backup).unwrap();
     assert_eq!(entries.len(), 2);
-    assert_eq!(entries["claudeCli:.claude/skills/first"], "skills/first");
-    assert_eq!(entries["claudeCli:.claude/skills/second"], "skills/second");
+    assert_eq!(entries["claude:.claude/skills/first"], "skills/first");
+    assert_eq!(entries["claude:.claude/skills/second"], "skills/second");
 }
 
 #[test]
@@ -503,7 +503,7 @@ fn backup_failure_identifies_agent_and_source() {
         &fixture.home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 entries: vec![BackupPlanEntry {
                     original_path: ".claude/CLAUDE.md".into(),
                     modules: vec![BackupModule::Instruction],
@@ -514,7 +514,7 @@ fn backup_failure_identifies_agent_and_source() {
         },
     )
     .unwrap_err();
-    assert_eq!(error.params["agentId"], "claudeCli");
+    assert_eq!(error.params["agentId"], "claude");
     assert_eq!(error.params["sourcePath"], ".claude/CLAUDE.md");
 }
 
@@ -542,7 +542,7 @@ fn skill_preflight_keeps_valid_candidates_and_precise_failures() {
             candidates: ["bad", "good"]
                 .iter()
                 .map(|name| NativeSkillOrganizeCandidate {
-                    agent_id: "claudeCli".into(),
+                    agent_id: "claude".into(),
                     original_path: format!(".claude/skills/{name}"),
                     expected_entry_type: BackupEntryType::Directory,
                     source_mode: SkillSourceMode::Move,

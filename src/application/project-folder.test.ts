@@ -5,10 +5,10 @@ import type { ProjectLock } from '../contracts/project-write'
 
 const a: LibraryResource = { id: 'instruction/a', kind: 'instruction', name: 'A', description: '', path: '', tags: [], estimatedTokens: 1 }
 const b = { ...a, id: 'instruction/b' }
-const plugin: LibraryResource = { ...a, id: 'plugin/claude-cli/test', kind: 'plugin', version: '2' }
+const plugin: LibraryResource = { ...a, id: 'plugin/claude/test', kind: 'plugin', version: '2' }
 const catalog = { resources: [a, b, plugin], unavailableCount: 0 }
-const lock: ProjectLock = { schemaVersion: '1.0', projectId: 'test', agentId: 'claudeCli', updatedAt: '', outputs: [], resources: [{ resourceId: b.id, order: 1 }, { resourceId: a.id, order: 0 }] }
-const prepare = (value: ProjectLock | null) => prepareProjectFolder('/project', 'claudeCli', catalog, async () => ({ ok: true, value }))
+const lock: ProjectLock = { schemaVersion: '1.0', projectId: 'test', agentId: 'claude', updatedAt: '', outputs: [], resources: [{ resourceId: b.id, order: 1 }, { resourceId: a.id, order: 0 }] }
+const prepare = (value: ProjectLock | null) => prepareProjectFolder('/project', 'claude', catalog, async () => ({ ok: true, value }))
 
 it('loads instruction references in saved order without mutating the lock', async () => {
   expect(await prepare(lock)).toMatchObject({ ok: true, value: { path: '/project', selection: [a, b], skippedCount: 0 } })
@@ -16,7 +16,7 @@ it('loads instruction references in saved order without mutating the lock', asyn
 })
 it('ignores absent or other-agent configuration', async () => {
   expect(await prepare(null)).toEqual({ ok: true, value: null })
-  expect(await prepare({ ...lock, agentId: 'codexCli' })).toEqual({ ok: true, value: null })
+  expect(await prepare({ ...lock, agentId: 'codex' })).toEqual({ ok: true, value: null })
 })
 it('skips missing and incompatible resources', async () => {
   expect(await prepare({ ...lock, resources: [...lock.resources, { resourceId: 'skill/missing' }, { resourceId: plugin.id, version: '1' }] })).toMatchObject({ ok: true, value: { selection: [a, b], skippedCount: 2 } })
@@ -31,5 +31,5 @@ it('preserves current choices and order on merge, replaces on replace', () => {
   expect(combineProjectResources([existing], [a, b], 'replace')).toEqual([a, b])
 })
 it('returns read failure without a prepared change', async () => {
-  expect((await prepareProjectFolder('/project', 'claudeCli', catalog, async () => { throw Error('read failed') })).ok).toBe(false)
+  expect((await prepareProjectFolder('/project', 'claude', catalog, async () => { throw Error('read failed') })).ok).toBe(false)
 })

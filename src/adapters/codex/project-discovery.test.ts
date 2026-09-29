@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { interpretProjectHistory } from './project-discovery'
-import { CodexCliAdapter } from './adapter'
+import { CodexAdapter } from './adapter'
 import { createProjectDiscoveryServices } from '../../application/project-discovery'
 
 const id = '12345678-1234-1234-1234-123456789012'
@@ -9,7 +9,7 @@ it('discovers normal sessions with saved titles and excludes subagents and unrel
   const result = interpretProjectHistory({ directories: [], incomplete: false, indexContent: JSON.stringify({ id, thread_name: 'Saved' }), files: [file(), file('22345678-1234-1234-1234-123456789012', '/project', { subagent: {} }), { ...file(), name: 'other.jsonl' }, { ...file(), directory: 'archived_sessions' }] })
   expect(result.incomplete).toBe(false)
   expect(result.projects).toHaveLength(1)
-  expect(result.projects[0]).toMatchObject({ agentId: 'codexCli', path: '/project', sessionIds: [id], sessionFiles: [{ title: 'Saved' }] })
+  expect(result.projects[0]).toMatchObject({ agentId: 'codex', path: '/project', sessionIds: [id], sessionFiles: [{ title: 'Saved' }] })
 })
 it('reports damaged metadata without losing readable sessions', () => {
   const result = interpretProjectHistory({ directories: [], incomplete: false, files: [file(), { ...file(), content: 'broken' }] })
@@ -34,15 +34,15 @@ it('uses a bounded tail window for the latest activity without reading the full 
 })
 it('marks Codex Desktop scratch directories for optional project-list filtering', () => {
   const result = interpretProjectHistory({ directories: [], incomplete: false, files: [file(id, '/Users/example/Documents/Codex/2026-08-17/new-chat')] })
-  expect(result.projects[0].filterReasons).toEqual(['codexCli.desktopScratchPath'])
+  expect(result.projects[0].filterReasons).toEqual(['codex.desktopScratchPath'])
 })
 it('uses the existing discovery service to group sessions by cwd', async () => {
-  const service = createProjectDiscoveryServices([new CodexCliAdapter()], async (request) => {
+  const service = createProjectDiscoveryServices([new CodexAdapter()], async (request) => {
     expect(request.root).toBe('.codex/sessions')
     return { directories: [], incomplete: false, files: [file(), file('22345678-1234-1234-1234-123456789012'), file('32345678-1234-1234-1234-123456789012', '/other/project')] }
   })
   const result = await service.load()
-  expect(service.agentIds).toEqual(['codexCli'])
+  expect(service.agentIds).toEqual(['codex'])
   expect(result.projects).toHaveLength(2)
   expect(result.projects.find((project) => project.path === '/project')?.sessionCount).toBe(2)
 })

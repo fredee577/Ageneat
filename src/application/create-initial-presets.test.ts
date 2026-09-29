@@ -21,7 +21,7 @@ const catalog: LibraryCatalog = {
     resource('skill/claude-review', 'skill'),
     resource('skill/shared-workflow', 'skill'),
     resource('mcp/claude-docs', 'mcp'),
-    resource('plugin/codex-cli/browser', 'plugin'),
+    resource('plugin/codex/browser', 'plugin'),
   ],
   unavailableCount: 0,
 }
@@ -30,29 +30,29 @@ function execution(): OrganizeExecutionSummaryInput {
   const skippedSkillPath = '.claude/skills/keep-local'
   return {
     instructionResult: {
-      modules: [{ agentId: 'claudeCli', originalPath: '.claude/CLAUDE.md', moduleFileName: 'claude-main.md', resourceId: 'instruction/claude-main', sourceAction: 'remove', sourceType: 'main' }],
+      modules: [{ agentId: 'claude', originalPath: '.claude/CLAUDE.md', moduleFileName: 'claude-main.md', resourceId: 'instruction/claude-main', sourceAction: 'remove', sourceType: 'main' }],
     },
     preparedInstructions: null,
     preparedSkills: null,
     skillResult: {
       skills: [
-        { agentId: 'claudeCli', originalPath: '.claude/skills/review', libraryPath: 'skills/claude-review', resourceId: 'skill/claude-review', sourceMode: 'move' },
-        { agentId: 'claudeCli', originalPath: skippedSkillPath, libraryPath: 'skills/keep-local', resourceId: 'skill/keep-local', sourceMode: 'copy' },
+        { agentId: 'claude', originalPath: '.claude/skills/review', libraryPath: 'skills/claude-review', resourceId: 'skill/claude-review', sourceMode: 'move' },
+        { agentId: 'claude', originalPath: skippedSkillPath, libraryPath: 'skills/keep-local', resourceId: 'skill/keep-local', sourceMode: 'copy' },
         { agentId: 'agentsSharedSkills', originalPath: '.agents/skills/workflow', libraryPath: 'skills/shared-workflow', resourceId: 'skill/shared-workflow', sourceMode: 'copy' },
       ],
     },
     resourceResult: {
       apiKeys: [{ keyName: 'TOKEN', baseUrl: null, maskedValue: '***', recordId: 'key/ignored' }],
       mcps: [
-        { agentId: 'claudeCli', name: 'docs', resourceId: 'mcp/claude-docs', action: 'userScopeDisable', userState: 'disabled' },
-        { agentId: 'claudeCli', name: 'kept', resourceId: 'mcp/kept', action: 'userSkip', userState: 'unchanged' },
+        { agentId: 'claude', name: 'docs', resourceId: 'mcp/claude-docs', action: 'userScopeDisable', userState: 'disabled' },
+        { agentId: 'claude', name: 'kept', resourceId: 'mcp/kept', action: 'userSkip', userState: 'unchanged' },
       ],
       plugins: [
-        { agentId: 'codexCli', name: 'browser', resourceId: 'plugin/codex-cli/browser', action: 'userScopeDisable', userState: 'disabled' },
-        { agentId: 'codexCli', name: 'kept', resourceId: 'plugin/codex-cli/kept', action: 'userSkip', userState: 'unchanged' },
+        { agentId: 'codex', name: 'browser', resourceId: 'plugin/codex/browser', action: 'userScopeDisable', userState: 'disabled' },
+        { agentId: 'codex', name: 'kept', resourceId: 'plugin/codex/kept', action: 'userSkip', userState: 'unchanged' },
       ],
     },
-    userSkippedItemIds: [organizeItem('skill', 'claudeCli', skippedSkillPath).itemId],
+    userSkippedItemIds: [organizeItem('skill', 'claude', skippedSkillPath).itemId],
   }
 }
 
@@ -61,9 +61,9 @@ describe('首次环境预设', () => {
     const savePreset = vi.fn(async (request) => ({ ok: true as const, value: resource(request.preset.resourceId, 'preset') }))
     const gateway = { readLibrary: async () => ({ ok: true as const, value: catalog }), savePreset } as unknown as NativeGateway
 
-    const summary = await createInitialPresets({ execution: execution(), targetAgentIds: ['claudeCli', 'codexCli'] }, gateway)
+    const summary = await createInitialPresets({ execution: execution(), targetAgentIds: ['claude', 'codex'] }, gateway)
 
-    expect(summary).toEqual({ createdAgentIds: ['claudeCli', 'codexCli'], existingAgentIds: [], failed: [] })
+    expect(summary).toEqual({ createdAgentIds: ['claude', 'codex'], existingAgentIds: [], failed: [] })
     expect(savePreset).toHaveBeenCalledTimes(2)
     expect(savePreset.mock.calls[0][0]).toEqual({
       expectedChecksum: null,
@@ -71,7 +71,7 @@ describe('首次环境预设', () => {
         resourceId: 'preset/initial-claude',
         type: 'preset',
         name: 'Previous setup · Claude',
-        agentId: 'claudeCli',
+        agentId: 'claude',
         resources: [
           { resourceId: 'instruction/claude-main', order: 0 },
           { resourceId: 'skill/claude-review' },
@@ -86,17 +86,17 @@ describe('首次环境预设', () => {
         resourceId: 'preset/initial-codex',
         type: 'preset',
         name: 'Previous setup · Codex',
-        agentId: 'codexCli',
+        agentId: 'codex',
         resources: [
           { resourceId: 'skill/shared-workflow' },
-          { resourceId: 'plugin/codex-cli/browser' },
+          { resourceId: 'plugin/codex/browser' },
         ],
       },
     })
   })
 
   it('不覆盖已有首次预设，并让单个保存失败不影响其他 Agent', async () => {
-    const savePreset = vi.fn(async (request) => request.preset.agentId === 'codexCli'
+    const savePreset = vi.fn(async (request) => request.preset.agentId === 'codex'
       ? { ok: false as const, error: { code: 'operationFailed' as const, params: { reason: 'diskFull' } } }
       : { ok: true as const, value: resource(request.preset.resourceId, 'preset') })
     const gateway = {
@@ -104,11 +104,11 @@ describe('首次环境预设', () => {
       savePreset,
     } as unknown as NativeGateway
 
-    const summary = await createInitialPresets({ execution: execution(), targetAgentIds: ['claudeCli', 'codexCli'] }, gateway)
+    const summary = await createInitialPresets({ execution: execution(), targetAgentIds: ['claude', 'codex'] }, gateway)
 
-    expect(summary.existingAgentIds).toEqual(['claudeCli'])
+    expect(summary.existingAgentIds).toEqual(['claude'])
     expect(summary.createdAgentIds).toEqual([])
-    expect(summary.failed).toEqual([{ agentId: 'codexCli', error: { code: 'operationFailed', params: { reason: 'diskFull' } } }])
+    expect(summary.failed).toEqual([{ agentId: 'codex', error: { code: 'operationFailed', params: { reason: 'diskFull' } } }])
     expect(savePreset).toHaveBeenCalledTimes(1)
   })
 })

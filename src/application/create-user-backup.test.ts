@@ -14,7 +14,7 @@ describe('createUserBackup', () => {
       },
       createUserBackup: async () => {
         calls.push('backup')
-        return { ok: true, value: { agentBackups: [], agentIds: ['claudeCli'], backupId: 'test', backupPath: '', entries: [] } }
+        return { ok: true, value: { agentBackups: [], agentIds: ['claude'], backupId: 'test', backupPath: '', entries: [] } }
       },
       restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
       organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
@@ -24,8 +24,8 @@ describe('createUserBackup', () => {
       scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
-    const result = await createUserBackup('claudeCli', {
-      agentId: 'claudeCli',
+    const result = await createUserBackup('claude', {
+      agentId: 'claude',
       rootAvailable: true,
       resources: [],
       skippedPaths: [],
@@ -51,8 +51,8 @@ describe('createUserBackup', () => {
       scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: [] } }),
     }
 
-    await expect(createUserBackup('claudeCli', {
-      agentId: 'claudeCli',
+    await expect(createUserBackup('claude', {
+      agentId: 'claude',
       rootAvailable: true,
       resources: [],
       skippedPaths: [],
@@ -69,7 +69,7 @@ describe('createUserBackup', () => {
       initializeAgeneatData: async () => ({ ok: true, value: undefined }),
       createUserBackup: async (request) => {
         plans = request.plans
-        return { ok: true, value: { agentBackups: [], agentIds: ['claudeCli', 'agentsSharedSkills'], backupId: 'test', backupPath: '', entries: [] } }
+        return { ok: true, value: { agentBackups: [], agentIds: ['claude', 'agentsSharedSkills'], backupId: 'test', backupPath: '', entries: [] } }
       },
       restoreBackup: async () => ({ ok: true, value: { backupId: 'test', restoredEntryCount: 0 } }),
       organizeInstructions: async () => ({ ok: true, value: { modules: [] } }),
@@ -80,7 +80,7 @@ describe('createUserBackup', () => {
     }
 
     await createOrganizeBackup(
-      { agentId: 'claudeCli', rootAvailable: true, resources: [], skippedPaths: [] },
+      { agentId: 'claude', rootAvailable: true, resources: [], skippedPaths: [] },
       [],
       createAdapterRegistry(),
       createResourceSourceRegistry(),
@@ -111,7 +111,7 @@ describe('createUserBackup', () => {
     )
 
     expect(plans).toEqual([
-      { agentId: 'claudeCli', entries: [] },
+      { agentId: 'claude', entries: [] },
       { agentId: 'agentsSharedSkills', entries: [{ modules: ['skill'], originalPath: '.agents/skills/review', plannedOperation: 'move' }] },
     ])
   })

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { ScanInstruction } from '../../contracts/scan-result'
-import { ClaudeCliAdapter } from './adapter'
+import { ClaudeAdapter } from './adapter'
 
-describe('ClaudeCliAdapter', () => {
+describe('ClaudeAdapter', () => {
   it('creates user-level skill, MCP, plugin and instruction details without MCP or plugin token fields', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const scanResult = {
       files: [
         file('/Users/example/.claude/CLAUDE.md', '# User instruction'),
@@ -70,7 +70,7 @@ describe('ClaudeCliAdapter', () => {
       files: scanResult.files.filter((item) => item.sourcePath.endsWith('settings.json') || item.sourcePath.endsWith('installed_plugins.json')),
       rootAvailable: true,
       skippedPaths: [],
-    })).toEqual({ agentId: 'claudeCli', relativePaths: ['.claude/plugins/cache/marketplace/superpowers/1.0'] })
+    })).toEqual({ agentId: 'claude', relativePaths: ['.claude/plugins/cache/marketplace/superpowers/1.0'] })
 
     expect(report.resources).toEqual(expect.arrayContaining([
       expect.objectContaining({ kind: 'instruction', name: 'CLAUDE.md', type: 'main', fullLoadTokens: expect.any(Number) }),
@@ -85,7 +85,7 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('仅索引主 CLAUDE.md 的一级 @ 引用，并允许精确读取根目录外文件', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const files = [
       file('/Users/example/.claude/CLAUDE.md', '@additional.md\n@/tmp/outside.md'),
       file('/Users/example/.claude/rules/style.md', '# Style rules'),
@@ -95,7 +95,7 @@ describe('ClaudeCliAdapter', () => {
     ]
 
     expect(adapter.createFollowUpUserScanRequest('instruction', { rootAvailable: true, files: [files[0]], skippedPaths: [] })).toEqual({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       exactFilePaths: ['/Users/example/.claude/additional.md', '/tmp/outside.md'],
       relativePaths: [],
     })
@@ -113,7 +113,7 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('将无 manifest 但含合法组件的安装登记识别为 Plugin，并按稳定标识去重缓存版本', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const report = adapter.interpretUserScan('plugin', {
       rootAvailable: true,
       files: [
@@ -147,7 +147,7 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('不会扫描 @ 目标目录，且仍拒绝 Claude 插件目录外的安装路径', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const instruction = file('/Users/example/.claude/CLAUDE.md', '@~/Documents')
     const pluginConfigFiles = [
       file('/Users/example/.claude/settings.json', '{}'),
@@ -162,7 +162,7 @@ describe('ClaudeCliAdapter', () => {
     ]
 
     expect(adapter.createFollowUpUserScanRequest('instruction', { rootAvailable: true, files: [instruction], skippedPaths: [] })).toEqual({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       exactFilePaths: ['/Users/example/Documents'],
       relativePaths: [],
     })
@@ -170,7 +170,7 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('不递归解析被引用文件中的 @', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const files = [file('/Users/example/.claude/CLAUDE.md', '@import-1.md')]
     for (let depth = 1; depth <= 6; depth += 1) {
       files.push(file(
@@ -187,9 +187,9 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('根据软链接元数据生成安全的用户级 Skill 备份计划', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const plan = adapter.createUserBackupPlan({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       rootAvailable: true,
       skippedPaths: [],
       symlinkPaths: ['/Users/example/.claude/skills/external-skill'],
@@ -204,7 +204,7 @@ describe('ClaudeCliAdapter', () => {
     }, ['instruction', 'skill', 'plugin', 'mcp', 'apiKey'])
 
     expect(plan).toEqual({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       entries: [
         { modules: ['mcp'], originalPath: '.claude.json', plannedOperation: 'modify' },
         { modules: ['instruction'], originalPath: '.claude/CLAUDE.md', plannedOperation: 'remove' },
@@ -217,7 +217,7 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('将悬空的用户级 Skill 软链接作为不可用资源返回', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
 
     const report = adapter.interpretUserScan('skill', {
       danglingLinks: [{
@@ -240,9 +240,9 @@ describe('ClaudeCliAdapter', () => {
   })
 
   it('仅将 Claude 根目录内的 Instruction 与一级引用转换为整理请求', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const request = adapter.createInstructionOrganizePreparationRequest({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       rootAvailable: true,
       skippedPaths: [],
       resources: [
@@ -254,19 +254,19 @@ describe('ClaudeCliAdapter', () => {
     })
 
     expect(request).toEqual({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       sources: [
-        { originalPath: '.claude/additional.md', sourceType: 'included', moduleFileName: 'claude-cli-included-additional.md', removeSource: false, description: '从 Claude Code 迁移的用户级 Instruction' },
-        { originalPath: '.claude/CLAUDE.md', sourceType: 'main', moduleFileName: 'claude-cli-main-CLAUDE.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
-        { originalPath: '.claude/rules/style.md', sourceType: 'rule', moduleFileName: 'claude-cli-rule-style.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/additional.md', sourceType: 'included', moduleFileName: 'claude-included-additional.md', removeSource: false, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/CLAUDE.md', sourceType: 'main', moduleFileName: 'claude-main-CLAUDE.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/rules/style.md', sourceType: 'rule', moduleFileName: 'claude-rule-style.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
       ],
     })
   })
 
   it('保留空主文件的扫描结果，但不将其纳入备份或整理请求', () => {
-    const adapter = new ClaudeCliAdapter()
+    const adapter = new ClaudeAdapter()
     const report = {
-      agentId: 'claudeCli' as const,
+      agentId: 'claude' as const,
       rootAvailable: true,
       skippedPaths: [],
       resources: [{

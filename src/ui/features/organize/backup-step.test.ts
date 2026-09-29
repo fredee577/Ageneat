@@ -14,7 +14,7 @@ describe('buildSkillExecutionRows', () => {
   it('将同批迁移本体的未选软链接展示为 relink 和 Done', () => {
     const candidates = [
       candidate({
-        agentId: 'claudeCli',
+        agentId: 'claude',
         entityScope: 'scannedTarget',
         expectedEntryType: 'symlink',
         originalPath: '.claude/skills/shared-skill',
@@ -43,7 +43,7 @@ describe('buildSkillExecutionRows', () => {
     }
 
     const rows = buildSkillExecutionRows(candidates, {}, [], result, 'done')
-    const linkRow = rows.find((row) => row.id === organizeItem('skill', 'claudeCli', '.claude/skills/shared-skill').itemId)
+    const linkRow = rows.find((row) => row.id === organizeItem('skill', 'claude', '.claude/skills/shared-skill').itemId)
 
     expect(linkRow).toMatchObject({ cells: expect.arrayContaining(['relink']), status: 'done' })
   })
@@ -73,7 +73,7 @@ describe('getOrganizeHeaderStatus', () => {
 
 function candidate(overrides: Partial<PreparedSkillCandidate>): PreparedSkillCandidate {
   return {
-    agentId: 'claudeCli',
+    agentId: 'claude',
     checksum: 'sha256:test',
     description: 'Test skill',
     entityScope: 'source',

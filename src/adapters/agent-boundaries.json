@@ -1,6 +1,6 @@
 {
-  "claudeCli": {
-    "directory": "claude-cli",
+  "claude": {
+    "directory": "claude",
     "label": "Claude Code",
     "roots": [
       ".claude",
@@ -43,8 +43,8 @@
     "instructionRoots": [],
     "nativeAgent": false
   },
-  "codexCli": {
-    "directory": "codex-cli",
+  "codex": {
+    "directory": "codex",
     "label": "Codex CLI",
     "roots": [
       ".codex/config.toml",

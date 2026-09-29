@@ -22,7 +22,7 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
   apiKey: ['.claude/settings.json'],
 }
-export class ClaudeCliAdapter implements AgentAdapter {
+export class ClaudeAdapter implements AgentAdapter {
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand
   readonly projectHistoryRequest = projectHistoryRequest
@@ -31,12 +31,12 @@ export class ClaudeCliAdapter implements AgentAdapter {
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources
-  readonly agentId = 'claudeCli' as const
+  readonly agentId = 'claude' as const
   readonly supportStatus = 'supported' as const
 
   supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean {
     if (resource.kind === 'preset') return resource.preset?.agentId === this.agentId
-    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/claude-cli/')
+    return resource.kind !== 'plugin' || resource.id.startsWith('plugin/claude/')
   }
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {

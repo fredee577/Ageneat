@@ -7,7 +7,7 @@ export function planInstructionSources(sources: readonly InstructionSourceIntent
     const parts = relative.split('/')
     const file = parts.pop() ?? 'instruction.md'
     const parent = qualify && parts.length ? `${parts.join('-')}-` : ''
-    return `claude-cli-${source.sourceType}-${parent}${file}`
+    return `claude-${source.sourceType}-${parent}${file}`
   }
   const counts = new Map<string, number>()
   for (const source of sources) counts.set(name(source, false), (counts.get(name(source, false)) ?? 0) + 1)

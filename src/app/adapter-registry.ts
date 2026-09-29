@@ -1,6 +1,6 @@
-import { CodexCliAdapter } from '../adapters/codex-cli/adapter'
+import { CodexAdapter } from '../adapters/codex/adapter'
 import type { AgentAdapter } from '../application/ports/agent-adapter'
-import { ClaudeCliAdapter } from '../adapters/claude-cli/adapter'
+import { ClaudeAdapter } from '../adapters/claude/adapter'
 import type { AgentId } from '../domain/agent'
 
 export class AdapterRegistry {
@@ -21,8 +21,8 @@ export class AdapterRegistry {
 
 export function createAdapterRegistry(): AdapterRegistry {
   const registry = new AdapterRegistry()
-  registry.register(new ClaudeCliAdapter())
-  registry.register(new CodexCliAdapter())
+  registry.register(new ClaudeAdapter())
+  registry.register(new CodexAdapter())
   return registry
 }
 

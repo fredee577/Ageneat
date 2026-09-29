@@ -2,35 +2,35 @@
   "schemaVersion": 1,
   "topRules": [
     {
-      "agentId": "codexCli",
+      "agentId": "codex",
       "kind": "mcp",
       "resourceId": "mcp:computer-use",
       "scan": true,
       "organize": false
     },
     {
-      "agentId": "codexCli",
+      "agentId": "codex",
       "kind": "plugin",
       "resourceId": "plugin:unified-computer-use@openai-bundled",
       "scan": true,
       "organize": false
     },
     {
-      "agentId": "codexCli",
+      "agentId": "codex",
       "kind": "plugin",
       "resourceId": "plugin:codex-app-tools@openai-bundled",
       "scan": true,
       "organize": false
     },
     {
-      "agentId": "codexCli",
+      "agentId": "codex",
       "kind": "mcp",
       "resourceId": "mcp:node_repl",
       "scan": true,
       "organize": false
     },
     {
-      "agentId": "codexCli",
+      "agentId": "codex",
       "kind": "plugin",
       "resourceId": "plugin:browser@openai-bundled",
       "scan": true,

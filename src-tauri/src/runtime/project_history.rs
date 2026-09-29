@@ -254,7 +254,7 @@ mod tests {
         fs::write(home.join(".codex/archived_sessions").join(name), "private").unwrap();
         fs::write(home.join(".codex/session_index.jsonl"), "index").unwrap();
         let request = HistoryRequest {
-            agent_id: "codexCli".into(),
+            agent_id: "codex".into(),
             root: ".codex/sessions".into(),
         };
         let result = read_at_home(&home, &request).unwrap();
@@ -283,7 +283,7 @@ mod tests {
         let result = read_at_home(
             &home,
             &HistoryRequest {
-                agent_id: "codexCli".into(),
+                agent_id: "codex".into(),
                 root: ".codex/sessions".into(),
             },
         )
@@ -297,7 +297,7 @@ mod tests {
     fn missing_history_is_empty_and_large_files_are_bounded() {
         let home = std::env::temp_dir().join(format!("ageneat-history-{}", uuid::Uuid::new_v4()));
         let request = HistoryRequest {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             root: ".claude/projects".into(),
         };
         assert!(read_at_home(&home, &request)
@@ -332,7 +332,7 @@ mod tests {
         let result = read_at_home(
             &home,
             &HistoryRequest {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 root: ".claude/projects".into(),
             },
         )
@@ -349,7 +349,7 @@ mod tests {
         fs::write(root.join("session.jsonl"), "{}\n").unwrap();
         fs::write(root.join("session/subagents/agent.jsonl"), "secret").unwrap();
         let mut request = HistoryRequest {
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             root: ".claude/projects".into(),
         };
         let result = read_at_home(&home, &request).unwrap();
@@ -370,7 +370,7 @@ mod tests {
         let result = read_at_home(
             &home,
             &HistoryRequest {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 root: ".claude/projects".into(),
             },
         )

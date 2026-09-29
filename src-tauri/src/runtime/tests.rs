@@ -74,7 +74,7 @@ fn writes_only_the_selected_claude_main_instruction() {
     fs::write(claude_root.join("CLAUDE.md"), "原始主提示词").expect("应写入主提示词");
     fs::write(claude_root.join("rules/keep.md"), "保留规则").expect("应写入规则");
     let target = NewInstructionTarget {
-        agent_id: "claudeCli".to_owned(),
+        agent_id: "claude".to_owned(),
         file_name: "CLAUDE.md".to_owned(),
         original_path: ".claude/CLAUDE.md".to_owned(),
     };
@@ -91,7 +91,7 @@ fn writes_only_the_selected_claude_main_instruction() {
         &NativeApplyNewInstructionRequest {
             content: "新的最小提示词".to_owned(),
             targets: vec![NativeApplyNewInstructionTarget {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 expected_checksum: prepared.targets[0].current_checksum.clone(),
                 file_name: "CLAUDE.md".to_owned(),
                 original_path: ".claude/CLAUDE.md".to_owned(),
@@ -157,21 +157,21 @@ fn registers_resources_then_disables_only_their_native_entries() {
 
     let preparation_request = NativePrepareResourceOrganizeRequest {
         api_keys: vec![NativeApiKeyOrganizeCandidate {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             base_url_key: Some("ANTHROPIC_BASE_URL".to_owned()),
             key_name: "ANTHROPIC_AUTH_TOKEN".to_owned(),
             original_path: ".claude/settings.json".to_owned(),
             ..Default::default()
         }],
         mcps: vec![NativeMcpOrganizeCandidate {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             name: "github".to_owned(),
             original_path: ".claude.json".to_owned(),
             ..Default::default()
         }],
         plugins: vec![
             NativePluginOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 identifier: "example@market".to_owned(),
                 name: "example".to_owned(),
                 original_path: ".claude/plugins/cache/market/example".to_owned(),
@@ -179,7 +179,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
                 ..Default::default()
             },
             NativePluginOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 identifier: "session-report@official".to_owned(),
                 name: "session-report".to_owned(),
                 original_path: ".claude/plugins/cache/official/session-report/abc123".to_owned(),
@@ -195,7 +195,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![
                     BackupPlanEntry {
                         expected_entry_type: Some(BackupEntryType::File),
@@ -253,7 +253,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
             api_keys: vec![],
             mcps: vec![],
             plugins: vec![NativePluginOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 identifier: "example@market".to_owned(),
                 name: "example".to_owned(),
                 original_path: ".claude/plugins/cache/market/example".to_owned(),
@@ -277,7 +277,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
             api_keys: vec![],
             mcps: vec![],
             plugins: vec![NativePluginOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 identifier: "example@market".to_owned(),
                 name: "example".to_owned(),
                 original_path: ".claude/plugins/cache/market/example".to_owned(),
@@ -296,7 +296,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
         &temporary_home,
         &NativePrepareResourceOrganizeRequest {
             api_keys: vec![NativeApiKeyOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 base_url_key: Some("ANTHROPIC_BASE_URL".to_owned()),
                 key_name: "ANTHROPIC_AUTH_TOKEN".to_owned(),
                 original_path: ".claude/settings.json".to_owned(),
@@ -312,12 +312,12 @@ fn registers_resources_then_disables_only_their_native_entries() {
         .join(".ageneat/library/mcp/github/resource-meta.json")
         .is_file());
     assert!(temporary_home
-        .join(".ageneat/library/plugins/claude-cli/example/catalog.json")
+        .join(".ageneat/library/plugins/claude/example/catalog.json")
         .is_file());
     let manifestless_metadata: serde_json::Value = serde_json::from_slice(
         &fs::read(
             temporary_home
-                .join(".ageneat/library/plugins/claude-cli/session-report/resource-meta.json"),
+                .join(".ageneat/library/plugins/claude/session-report/resource-meta.json"),
         )
         .expect("应读取无 manifest Plugin 元数据"),
     )
@@ -333,7 +333,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
         &NativePrepareResourceOrganizeRequest {
             api_keys: vec![],
             mcps: vec![NativeMcpOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 name: "github".to_owned(),
                 original_path: ".claude.json".to_owned(),
                 ..Default::default()
@@ -354,95 +354,143 @@ fn registers_resources_then_disables_only_their_native_entries() {
 }
 
 #[test]
-fn imports_a_claude_skill_and_restores_its_original_directory() {
-    let temporary_home = std::env::temp_dir().join(format!(
-        "ageneat-skill-organize-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("系统时间应有效")
-            .as_nanos()
-    ));
-    let skill = temporary_home.join(".claude/skills/example-skill");
-    fs::create_dir_all(&skill).expect("应创建 Skill");
-    fs::write(
-        skill.join("SKILL.md"),
-        "---\nname: example-skill\ndescription: Example skill\n---\n# Skill\n",
-    )
-    .expect("应写入 Skill");
-    initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
-    let preparation = prepare_skills_at_home(
-        &temporary_home,
-        &NativePrepareSkillOrganizeRequest {
-            candidates: vec![NativeSkillOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
-                original_path: ".claude/skills/example-skill".to_owned(),
-                expected_entry_type: BackupEntryType::Directory,
-                source_mode: crate::models::skill_organize::SkillSourceMode::Move,
-                remove_source: true,
-            }],
-        },
-    )
-    .expect("应完成 Skill 预检");
-    assert!(preparation.conflicts.is_empty());
-    let backup = create_user_backup_at_home(
-        &temporary_home,
-        &NativeBackupRequest {
-            plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
-                entries: vec![BackupPlanEntry {
-                    expected_entry_type: Some(BackupEntryType::Directory),
-                    modules: vec![BackupModule::Skill],
-                    original_path: ".claude/skills/example-skill".to_owned(),
-                    planned_operation: BackupPlannedOperation::Move,
-                }],
-            }],
-        },
-    )
-    .expect("应创建 Skill 备份");
-    let result = organize_skills_at_home(
-        &temporary_home,
-        &NativeOrganizeSkillsRequest {
-            backup_id: backup.backup_id.clone(),
-            candidates: preparation.candidates,
-            decisions: vec![],
-            native_writes: vec![],
-        },
-    )
-    .expect("应入库 Skill");
-    assert_eq!(result.skills.len(), 1);
-    assert!(!skill.exists());
-    assert!(temporary_home
-        .join(".ageneat/library/skills/example-skill/SKILL.md")
-        .is_file());
-    let metadata: serde_json::Value = serde_json::from_slice(
-        &fs::read(
-            temporary_home.join(".ageneat/library/skills/example-skill/resource-meta.json"),
+fn scans_organizes_configures_and_restores_skills_for_both_agents() {
+    for agent in ["claude", "codex"] {
+        let temporary_home = std::env::temp_dir().join(format!(
+            "ageneat-skill-organize-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("系统时间应有效")
+                .as_nanos()
+        ));
+        let skill = temporary_home.join(format!(".{agent}/skills/example-skill"));
+        fs::create_dir_all(&skill).expect("应创建 Skill");
+        fs::write(
+            skill.join("SKILL.md"),
+            "---\nname: example-skill\ndescription: Example skill\n---\n# Skill\n",
         )
-        .expect("应读取 Skill 元数据"),
-    )
-    .expect("Skill 元数据应为 JSON");
-    assert_eq!(metadata["name"], "example-skill");
-    assert_eq!(metadata["metrics"]["skillTotalBytes"], metadata["metrics"]["fullLoadBytes"]);
-    assert_eq!(metadata["metrics"]["extraFileCount"], 0);
-    let registry: serde_json::Value = serde_json::from_slice(
-        &fs::read(temporary_home.join(".ageneat/library/registry.json")).expect("应读取注册表"),
-    )
-    .expect("注册表应为 JSON");
-    let entry = &registry["entries"]["skill/example-skill"];
-    assert!(entry.get("description").is_none());
-    assert!(entry.get("summary").is_none());
-    restore_backup_at_home(
-        &temporary_home,
-        &NativeRestoreBackupRequest {
-            backup_id: backup.backup_id.clone(),
-            agent_id: Some("claudeCli".to_owned()),
-        },
-    )
-    .expect("应恢复 Claude Skill 目录");
-    assert!(skill.join("SKILL.md").is_file());
-    fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+        .expect("应写入 Skill");
+        let scan =
+            scan_agent_files_at_home(&temporary_home, agent, &[format!(".{agent}/skills")], &[])
+                .unwrap();
+        assert!(!scan.files.is_empty());
+        initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+        let preparation = prepare_skills_at_home(
+            &temporary_home,
+            &NativePrepareSkillOrganizeRequest {
+                candidates: vec![NativeSkillOrganizeCandidate {
+                    agent_id: agent.to_owned(),
+                    original_path: format!(".{agent}/skills/example-skill"),
+                    expected_entry_type: BackupEntryType::Directory,
+                    source_mode: crate::models::skill_organize::SkillSourceMode::Move,
+                    remove_source: true,
+                }],
+            },
+        )
+        .expect("应完成 Skill 预检");
+        assert!(preparation.conflicts.is_empty());
+        let backup = create_user_backup_at_home(
+            &temporary_home,
+            &NativeBackupRequest {
+                plans: vec![AgentBackupPlan {
+                    agent_id: agent.to_owned(),
+                    entries: vec![BackupPlanEntry {
+                        expected_entry_type: Some(BackupEntryType::Directory),
+                        modules: vec![BackupModule::Skill],
+                        original_path: format!(".{agent}/skills/example-skill"),
+                        planned_operation: BackupPlannedOperation::Move,
+                    }],
+                }],
+            },
+        )
+        .expect("应创建 Skill 备份");
+        assert!(temporary_home
+            .join(format!(
+                ".ageneat/backups/{}/{agent}/.{agent}/skills/example-skill/SKILL.md",
+                backup.backup_id
+            ))
+            .is_file());
+        let result = organize_skills_at_home(
+            &temporary_home,
+            &NativeOrganizeSkillsRequest {
+                backup_id: backup.backup_id.clone(),
+                candidates: preparation.candidates,
+                decisions: vec![],
+                native_writes: vec![],
+            },
+        )
+        .expect("应入库 Skill");
+        assert_eq!(result.skills.len(), 1);
+        assert!(!skill.exists());
+        assert!(temporary_home
+            .join(".ageneat/library/skills/example-skill/SKILL.md")
+            .is_file());
+        let metadata: serde_json::Value = serde_json::from_slice(
+            &fs::read(
+                temporary_home.join(".ageneat/library/skills/example-skill/resource-meta.json"),
+            )
+            .expect("应读取 Skill 元数据"),
+        )
+        .expect("Skill 元数据应为 JSON");
+        assert_eq!(metadata["name"], "example-skill");
+        assert_eq!(
+            metadata["metrics"]["skillTotalBytes"],
+            metadata["metrics"]["fullLoadBytes"]
+        );
+        assert_eq!(metadata["metrics"]["extraFileCount"], 0);
+        let registry: serde_json::Value = serde_json::from_slice(
+            &fs::read(temporary_home.join(".ageneat/library/registry.json")).expect("应读取注册表"),
+        )
+        .expect("注册表应为 JSON");
+        let entry = &registry["entries"]["skill/example-skill"];
+        assert!(entry.get("description").is_none());
+        assert!(entry.get("summary").is_none());
+        let project_root = temporary_home.join("project");
+        fs::create_dir_all(&project_root).unwrap();
+        let input = crate::models::project::ProjectInput {
+            path: project_root.to_string_lossy().into_owned(),
+            agent_id: agent.into(),
+            resources: vec![crate::models::preset::PresetResourceReference {
+                resource_id: "skill/example-skill".into(),
+                order: None,
+                version: None,
+            }],
+        };
+        let plan = crate::models::project::ProjectPlan {
+            snapshot: super::project::snapshot(&temporary_home, &input).unwrap(),
+            resources: input.resources.clone(),
+            writes: vec![],
+            conflicts: vec![],
+            skills: vec![crate::models::project::ProjectSkillWrite {
+                resource_id: Some("skill/example-skill".into()),
+                path: format!(".{agent}/skills/example-skill"),
+                replace: false,
+            }],
+        };
+        super::project::apply(&temporary_home, &plan).unwrap();
+        let lock: serde_json::Value = serde_json::from_slice(
+            &fs::read(project_root.join(format!(".ageneat/{agent}/project-lock.json"))).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(lock["agentId"], agent);
+        assert_eq!(lock["resources"][0]["resourceId"], "skill/example-skill");
+        assert!(project_root
+            .join(format!(".{agent}/skills/example-skill/SKILL.md"))
+            .is_file());
+        restore_backup_at_home(
+            &temporary_home,
+            &NativeRestoreBackupRequest {
+                backup_id: backup.backup_id.clone(),
+                agent_id: Some(agent.to_owned()),
+            },
+        )
+        .expect("应恢复 Agent Skill 目录");
+        assert!(skill.join("SKILL.md").is_file());
+        fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
+    }
 }
+
 
 #[cfg(unix)]
 #[test]
@@ -473,7 +521,7 @@ fn copies_an_unselected_agent_skill_and_keeps_its_source() {
         &temporary_home,
         &NativePrepareSkillOrganizeRequest {
             candidates: vec![NativeSkillOrganizeCandidate {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 original_path: ".claude/skills/shared-skill".to_owned(),
                 expected_entry_type: BackupEntryType::Symlink,
                 source_mode: crate::models::skill_organize::SkillSourceMode::Copy,
@@ -491,7 +539,7 @@ fn copies_an_unselected_agent_skill_and_keeps_its_source() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![BackupPlanEntry {
                     expected_entry_type: Some(BackupEntryType::Symlink),
                     modules: vec![BackupModule::Skill],
@@ -526,7 +574,7 @@ fn copies_an_unselected_agent_skill_and_keeps_its_source() {
         &temporary_home,
         &NativeRestoreBackupRequest {
             backup_id: backup.backup_id,
-            agent_id: Some("claudeCli".to_owned()),
+            agent_id: Some("claude".to_owned()),
         },
     )
     .expect("恢复软链接不应校验 Library Skill 版本");
@@ -568,7 +616,7 @@ fn classifies_a_link_target_in_the_scanned_entity_batch() {
         &NativePrepareSkillOrganizeRequest {
             candidates: vec![
                 NativeSkillOrganizeCandidate {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     original_path: ".claude/skills/shared-skill".to_owned(),
                     expected_entry_type: BackupEntryType::Symlink,
                     source_mode: crate::models::skill_organize::SkillSourceMode::Copy,
@@ -634,7 +682,7 @@ fn relinks_an_unselected_scanned_link_after_moving_its_same_batch_target() {
         &NativePrepareSkillOrganizeRequest {
             candidates: vec![
                 NativeSkillOrganizeCandidate {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     original_path: ".claude/skills/shared-skill".to_owned(),
                     expected_entry_type: BackupEntryType::Symlink,
                     source_mode: crate::models::skill_organize::SkillSourceMode::Copy,
@@ -656,7 +704,7 @@ fn relinks_an_unselected_scanned_link_after_moving_its_same_batch_target() {
         &NativeBackupRequest {
             plans: vec![
                 AgentBackupPlan {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     entries: vec![BackupPlanEntry {
                         expected_entry_type: Some(BackupEntryType::Symlink),
                         modules: vec![BackupModule::Skill],
@@ -702,7 +750,7 @@ fn relinks_an_unselected_scanned_link_after_moving_its_same_batch_target() {
     let backup_link = temporary_home
         .join(".ageneat/backups")
         .join(&backup.backup_id)
-        .join("claude-cli/.claude/skills/shared-skill");
+        .join("claude/.claude/skills/shared-skill");
     assert_eq!(
         fs::read_link(backup_link).expect("备份应保留原始链接"),
         std::path::PathBuf::from("../../.agents/skills/shared-skill")
@@ -837,7 +885,7 @@ fn compares_every_same_name_skill_with_library_when_all_differ() {
         &NativePrepareSkillOrganizeRequest {
             candidates: vec![
                 NativeSkillOrganizeCandidate {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     original_path: ".claude/skills/shared-name".to_owned(),
                     expected_entry_type: BackupEntryType::Directory,
                     source_mode: crate::models::skill_organize::SkillSourceMode::Move,
@@ -889,7 +937,7 @@ fn replaces_the_first_same_batch_skill_with_the_later_conflict_peer() {
         &NativePrepareSkillOrganizeRequest {
             candidates: vec![
                 NativeSkillOrganizeCandidate {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     original_path: ".claude/skills/shared-name".to_owned(),
                     expected_entry_type: BackupEntryType::Directory,
                     source_mode: crate::models::skill_organize::SkillSourceMode::Move,
@@ -914,7 +962,7 @@ fn replaces_the_first_same_batch_skill_with_the_later_conflict_peer() {
         &NativeBackupRequest {
             plans: vec![
                 AgentBackupPlan {
-                    agent_id: "claudeCli".to_owned(),
+                    agent_id: "claude".to_owned(),
                     entries: vec![BackupPlanEntry {
                         expected_entry_type: Some(BackupEntryType::Directory),
                         modules: vec![BackupModule::Skill],
@@ -1030,7 +1078,7 @@ fn reads_user_resource_policy_without_agent_specific_handling() {
     fs::create_dir_all(&settings_root).expect("应创建设置目录");
     fs::write(
         settings_root.join("setting.json"),
-        r#"{"resourcePolicy":{"schemaVersion":1,"rules":[{"agentId":"codexCli","kind":"instruction","scan":false}]}}"#,
+        r#"{"resourcePolicy":{"schemaVersion":1,"rules":[{"agentId":"codex","kind":"instruction","scan":false}]}}"#,
     )
     .expect("应写入设置文件");
 
@@ -1038,7 +1086,7 @@ fn reads_user_resource_policy_without_agent_specific_handling() {
         read_resource_policy_at_home(&temporary_home).expect("应读取策略"),
         serde_json::json!({
             "schemaVersion": 1,
-            "rules": [{ "agentId": "codexCli", "kind": "instruction", "scan": false }],
+            "rules": [{ "agentId": "codex", "kind": "instruction", "scan": false }],
         })
     );
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
@@ -1098,7 +1146,7 @@ fn restores_backup_and_resets_first_run_data_after_organize_interruption() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![BackupPlanEntry {
                     expected_entry_type: Some(BackupEntryType::File),
                     modules: vec![BackupModule::Instruction],
@@ -1281,19 +1329,19 @@ fn disambiguates_same_name_instruction_modules_with_parent_paths() {
     let preparation = prepare_instructions_at_home(
         &temporary_home,
         &NativePrepareInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             sources: vec![
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/frontend/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
-                    module_file_name: "claude-cli-rule-frontend-style.md".to_owned(),
+                    module_file_name: "claude-rule-frontend-style.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/backend/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
-                    module_file_name: "claude-cli-rule-backend-style.md".to_owned(),
+                    module_file_name: "claude-rule-backend-style.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
@@ -1309,8 +1357,8 @@ fn disambiguates_same_name_instruction_modules_with_parent_paths() {
     assert_eq!(
         names,
         BTreeSet::from([
-            "claude-cli-rule-backend-style.md",
-            "claude-cli-rule-frontend-style.md",
+            "claude-rule-backend-style.md",
+            "claude-rule-frontend-style.md",
         ])
     );
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
@@ -1338,26 +1386,26 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     let preparation = prepare_instructions_at_home(
         &temporary_home,
         &NativePrepareInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             sources: vec![
                 InstructionOrganizeSource {
                     original_path: ".claude/CLAUDE.md".to_owned(),
                     source_type: InstructionSourceType::Main,
-                    module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+                    module_file_name: "claude-main-CLAUDE.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
-                    module_file_name: "claude-cli-rule-style.md".to_owned(),
+                    module_file_name: "claude-rule-style.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/additional.md".to_owned(),
                     source_type: InstructionSourceType::Included,
-                    module_file_name: "claude-cli-included-additional.md".to_owned(),
+                    module_file_name: "claude-included-additional.md".to_owned(),
                     remove_source: false,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
@@ -1370,7 +1418,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![
                     BackupPlanEntry {
                         expected_entry_type: Some(BackupEntryType::File),
@@ -1393,28 +1441,28 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     let result = organize_instructions_at_home(
         &temporary_home,
         &NativeInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             backup_id: backup.backup_id.clone(),
             candidates: preparation.candidates,
             sources: vec![
                 InstructionOrganizeSource {
                     original_path: ".claude/CLAUDE.md".to_owned(),
                     source_type: InstructionSourceType::Main,
-                    module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+                    module_file_name: "claude-main-CLAUDE.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
-                    module_file_name: "claude-cli-rule-style.md".to_owned(),
+                    module_file_name: "claude-rule-style.md".to_owned(),
                     remove_source: true,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/additional.md".to_owned(),
                     source_type: InstructionSourceType::Included,
-                    module_file_name: "claude-cli-included-additional.md".to_owned(),
+                    module_file_name: "claude-included-additional.md".to_owned(),
                     remove_source: false,
                     description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
                 },
@@ -1448,7 +1496,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         .iter()
         .any(|contents| contents.ends_with("# Main\n@additional.md\n")));
     assert!(migrated_directory
-        .join("claude-cli-main-CLAUDE.md")
+        .join("claude-main-CLAUDE.md")
         .is_file());
 
     let registry: serde_json::Value = serde_json::from_slice(
@@ -1480,11 +1528,11 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     let repeated_preparation = prepare_instructions_at_home(
         &temporary_home,
         &NativePrepareInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             sources: vec![InstructionOrganizeSource {
                 original_path: ".claude/CLAUDE.md".to_owned(),
                 source_type: InstructionSourceType::Main,
-                module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+                module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
                 description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
             }],
@@ -1496,11 +1544,11 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     let changed_preparation = prepare_instructions_at_home(
         &temporary_home,
         &NativePrepareInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             sources: vec![InstructionOrganizeSource {
                 original_path: ".claude/CLAUDE.md".to_owned(),
                 source_type: InstructionSourceType::Main,
-                module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+                module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
                 description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
             }],
@@ -1512,7 +1560,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![BackupPlanEntry {
                     expected_entry_type: Some(BackupEntryType::File),
                     modules: vec![BackupModule::Instruction],
@@ -1526,13 +1574,13 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     let repeated_result = organize_instructions_at_home(
         &temporary_home,
         &NativeInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             backup_id: second_backup.backup_id,
             candidates: changed_preparation.candidates,
             sources: vec![InstructionOrganizeSource {
                 original_path: ".claude/CLAUDE.md".to_owned(),
                 source_type: InstructionSourceType::Main,
-                module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+                module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
                 description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
             }],
@@ -1542,7 +1590,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
     assert!(!main_path.exists());
     assert_eq!(repeated_result.modules[0].source_action, "remove");
     assert!(
-        fs::read_to_string(migrated_directory.join("claude-cli-main-CLAUDE.md"))
+        fs::read_to_string(migrated_directory.join("claude-main-CLAUDE.md"))
             .expect("应读取首次迁移 module")
             .ends_with("# Main\n@additional.md\n"),
         "首次迁移版本不应被后续原生内容覆盖"
@@ -1571,14 +1619,14 @@ fn removes_linked_instruction_without_ingesting_its_target() {
     let source = InstructionOrganizeSource {
         original_path: ".claude/CLAUDE.md".to_owned(),
         source_type: InstructionSourceType::Main,
-        module_file_name: "claude-cli-main-CLAUDE.md".to_owned(),
+        module_file_name: "claude-main-CLAUDE.md".to_owned(),
         remove_source: true,
         description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
     };
     let preparation = prepare_instructions_at_home(
         &temporary_home,
         &NativePrepareInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             sources: vec![source.clone()],
         },
     )
@@ -1587,7 +1635,7 @@ fn removes_linked_instruction_without_ingesting_its_target() {
         &temporary_home,
         &NativeBackupRequest {
             plans: vec![AgentBackupPlan {
-                agent_id: "claudeCli".to_owned(),
+                agent_id: "claude".to_owned(),
                 entries: vec![BackupPlanEntry {
                     expected_entry_type: Some(BackupEntryType::Symlink),
                     modules: vec![BackupModule::Instruction],
@@ -1602,7 +1650,7 @@ fn removes_linked_instruction_without_ingesting_its_target() {
     let result = organize_instructions_at_home(
         &temporary_home,
         &NativeInstructionOrganizeRequest {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             backup_id: backup.backup_id.clone(),
             candidates: preparation.candidates,
             sources: vec![source],
@@ -1617,7 +1665,7 @@ fn removes_linked_instruction_without_ingesting_its_target() {
         "# Shared\n"
     );
     assert!(!temporary_home
-        .join(".ageneat/library/instructions/user/migrated/claude-cli-main-CLAUDE.md")
+        .join(".ageneat/library/instructions/user/migrated/claude-main-CLAUDE.md")
         .exists());
     restore_backup_at_home(
         &temporary_home,
@@ -1891,7 +1939,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     let claude_file = temporary_directory.join(".claude/CLAUDE.md");
     let shared_skill_file = temporary_directory.join(".agents/skills/example/SKILL.md");
     let library_file = temporary_directory.join(".ageneat/library/skill/example/SKILL.md");
-    let backup_directory = temporary_directory.join(".ageneat/backups/20260908-010000/claude-cli");
+    let backup_directory = temporary_directory.join(".ageneat/backups/20260908-010000/claude");
     let project_directory = temporary_directory.join("Documents/project");
     let outside_file = temporary_directory.join("private.txt");
     fs::create_dir_all(claude_file.parent().expect("应存在 Claude 父目录"))
@@ -2020,7 +2068,7 @@ fn creates_a_verified_backup_with_a_skill_symlink_node() {
 
     let request = NativeBackupRequest {
         plans: vec![AgentBackupPlan {
-            agent_id: "claudeCli".to_owned(),
+            agent_id: "claude".to_owned(),
             entries: vec![
                 BackupPlanEntry {
                     expected_entry_type: None,
@@ -2039,7 +2087,7 @@ fn creates_a_verified_backup_with_a_skill_symlink_node() {
     };
 
     let result = create_user_backup_at_home(&temporary_home, &request).expect("应创建备份");
-    assert_eq!(result.agent_ids, ["claudeCli"]);
+    assert_eq!(result.agent_ids, ["claude"]);
     assert_eq!(result.entries.len(), 2);
     assert!(result.backup_id.ends_with('Z'));
     assert!(temporary_home
@@ -2050,7 +2098,7 @@ fn creates_a_verified_backup_with_a_skill_symlink_node() {
     let final_agent_directory = temporary_home
         .join(".ageneat/backups")
         .join(&result.backup_id)
-        .join("claude-cli");
+        .join("claude");
     assert_eq!(
         result.agent_backups[0].backup_path,
         final_agent_directory.to_string_lossy()
@@ -2060,7 +2108,7 @@ fn creates_a_verified_backup_with_a_skill_symlink_node() {
     let copied_link = temporary_home
         .join(".ageneat/backups")
         .join(&result.backup_id)
-        .join("claude-cli/.claude/skills/external-skill");
+        .join("claude/.claude/skills/external-skill");
     assert!(fs::symlink_metadata(&copied_link)
         .expect("应读取备份软链接")
         .file_type()
@@ -2124,7 +2172,7 @@ fn scan_files_at_home(
     paths: &[String],
     exact: &[String],
 ) -> Result<crate::models::scan_result::NativeScanResult, crate::errors::AppError> {
-    scan_agent_files_at_home(home, "claudeCli", paths, exact)
+    scan_agent_files_at_home(home, "claude", paths, exact)
 }
 
 fn resource_fixture(
@@ -2137,7 +2185,7 @@ fn resource_fixture(
         read_source_at_home(
             home,
             &SourceReference {
-                agent_id: "claudeCli".into(),
+                agent_id: "claude".into(),
                 allow_read_only_symlinks: false,
                 path: path.into(),
             },
@@ -2172,7 +2220,7 @@ fn resource_fixture(
             .map(|text| serde_json::from_str(text).unwrap());
         let skills: Vec<_> = source.files.iter().filter(|file| file.path.ends_with("/SKILL.md")).map(|file| serde_json::json!({ "path": file.path, "sizeBytes": file.size_bytes, "estimatedTokens": file.size_bytes / 4 })).collect();
         item.catalog = serde_json::json!({ "skills": skills, "mcpServers": [], "lspServers": [], "hooks": [], "commands": [], "agents": [], "monitors": [], "outputStyles": [], "themes": [], "executables": [] });
-        item.library_resource_id = format!("plugin/claude-cli/{}", item.name);
+        item.library_resource_id = format!("plugin/claude/{}", item.name);
         item.source = Some(source);
         item.settings = Some(settings);
     }

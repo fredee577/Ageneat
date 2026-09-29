@@ -40,10 +40,10 @@ fn reads_registered_library_resources_without_native_agent_directories() {
         "instructions/project/example.md",
         "---\ntags: [review, project]\n---\n# Hello\n",
     );
-    fixture.write("plugins/claude-cli/example/resource-meta.json", &json!({"resourceId":"plugin/claude-cli/example","type":"plugin","description":"Plugin description","tags":["review"],"spec":{"secret":"not exposed"}}).to_string());
+    fixture.write("plugins/claude/example/resource-meta.json", &json!({"resourceId":"plugin/claude/example","type":"plugin","description":"Plugin description","tags":["review"],"spec":{"secret":"not exposed"}}).to_string());
     fixture.registry(json!({
         "instruction/example": {"type":"instruction","path":"instructions/project/example.md","status":"active"},
-        "plugin/claude-cli/example": {"type":"plugin","path":"plugins/claude-cli/example","status":"active"}
+        "plugin/claude/example": {"type":"plugin","path":"plugins/claude/example","status":"active"}
     }));
     let catalog = read_library_at_home(&fixture.0).unwrap();
     assert_eq!(catalog.resources.len(), 2);

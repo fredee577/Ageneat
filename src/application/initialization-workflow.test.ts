@@ -27,12 +27,12 @@ describe('初始化恢复边界', () => {
     } as unknown as NativeGateway
     const onCompleted = vi.fn()
     const options = initializationOrganizeOptions({
-      report: { agentId: 'claudeCli', rootAvailable: true, resources: [], skippedPaths: [] },
+      report: { agentId: 'claude', rootAvailable: true, resources: [], skippedPaths: [] },
       selectedKinds: [], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
       onBackupCreated: vi.fn(), onCompleted,
     })
     options.onPrepareInstructions = async () => ok({ candidates: [{
-      agentId: 'claudeCli', originalPath: '.claude/CLAUDE.md', sourceType: 'main',
+      agentId: 'claude', originalPath: '.claude/CLAUDE.md', sourceType: 'main',
       checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main',
     }] })
     const workflow = createOrganizeWorkflow(options)
@@ -50,14 +50,14 @@ describe('初始化恢复边界', () => {
     } as unknown as NativeGateway
     const options = initializationOrganizeOptions({
       report: {
-        agentId: 'claudeCli', rootAvailable: true, skippedPaths: [],
+        agentId: 'claude', rootAvailable: true, skippedPaths: [],
         resources: [{ kind: 'instruction', id: 'instruction:main', name: 'CLAUDE.md', type: 'main', importOrigin: null, fullLoadBytes: 1, fullLoadTokens: 1, sourcePath: '/home/test/.claude/CLAUDE.md', resolvedPath: '/home/test/.claude/CLAUDE.md' }],
       },
       selectedKinds: ['instruction'], sharedSkillsSelected: false,
       adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
       resourcePolicies: {
         builtIn: { topRules: [], globalRules: [], agentRules: [] },
-        user: { rules: [{ agentId: 'claudeCli', kind: 'instruction', organize: false }] },
+        user: { rules: [{ agentId: 'claude', kind: 'instruction', organize: false }] },
       },
       onBackupCreated: vi.fn(), onCompleted: vi.fn(),
     })
@@ -65,7 +65,7 @@ describe('初始化恢复边界', () => {
     await options.onPrepareInstructions?.()
     expect(prepareInstructions).not.toHaveBeenCalled()
     expect(options.protectedResources).toEqual([{
-      agentId: 'claudeCli',
+      agentId: 'claude',
       resource: expect.objectContaining({ id: 'instruction:main', kind: 'instruction' }),
     }])
   })

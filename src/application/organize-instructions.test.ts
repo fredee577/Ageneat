@@ -21,7 +21,7 @@ describe('organizeInstructions', () => {
     }
 
     await expect(organizeInstructions({
-      agentId: 'claudeCli',
+      agentId: 'claude',
       rootAvailable: true,
       skippedPaths: [],
       resources: [{
@@ -37,16 +37,16 @@ describe('organizeInstructions', () => {
       }],
     }, {
       agentBackups: [],
-      agentIds: ['claudeCli'],
+      agentIds: ['claude'],
       backupId: '20260909-120000Z',
       backupPath: '',
       entries: [],
     }, {
       candidates: [{
         checksum: 'sha256:test',
-        moduleFileName: 'claude-cli-main-CLAUDE.md',
+        moduleFileName: 'claude-main-CLAUDE.md',
         originalPath: '.claude/CLAUDE.md',
-        resourceId: 'instruction/claude-cli-main-CLAUDE',
+        resourceId: 'instruction/claude-main-CLAUDE',
         sourceType: 'main',
       }],
     }, createAdapterRegistry(), gateway)).resolves.toEqual({ ok: true, value: { modules: [] } })

@@ -111,17 +111,17 @@ mod tests {
             r#"{"locale":"en-US","initialization":{"status":"done"}}"#,
         )
         .unwrap();
-        let states = BTreeMap::from([("codexCli.desktopScratchPath".into(), true)]);
+        let states = BTreeMap::from([("codex.desktopScratchPath".into(), true)]);
         save_at_home(&home, &ProjectListFilterSettings { states }).unwrap();
         let setting: Value =
             serde_json::from_slice(&fs::read(home.join(".ageneat/setting.json")).unwrap()).unwrap();
         assert_eq!(setting["locale"], "en-US");
         assert_eq!(
-            setting["projectListFilters"]["states"]["codexCli.desktopScratchPath"],
+            setting["projectListFilters"]["states"]["codex.desktopScratchPath"],
             true
         );
         assert_eq!(
-            read_at_home(&home).unwrap().states["codexCli.desktopScratchPath"],
+            read_at_home(&home).unwrap().states["codex.desktopScratchPath"],
             true
         );
         fs::remove_dir_all(home).unwrap();

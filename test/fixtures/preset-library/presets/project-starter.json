@@ -3,7 +3,7 @@
   "type": "preset",
   "name": "Project Starter",
   "description": "独立测试 Library 中的配置预设",
-  "agentId": "claudeCli",
+  "agentId": "claude",
   "resources": [
     {
       "resourceId": "instruction/project-context",

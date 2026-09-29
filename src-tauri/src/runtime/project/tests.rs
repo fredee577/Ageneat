@@ -5,19 +5,19 @@ use crate::models::preset::PresetResourceReference;
 fn management_status_requires_valid_agent_lock() {
     let f = Fixture::new();
     let path = f.root.to_string_lossy();
-    assert!(!is_managed(&path, "claudeCli").unwrap());
+    assert!(!is_managed(&path, "claude").unwrap());
     apply(&f.home, &f.plan()).unwrap();
-    assert!(is_managed(&path, "claudeCli").unwrap());
-    let lock = f.root.join(".ageneat/claude-cli/project-lock.json");
+    assert!(is_managed(&path, "claude").unwrap());
+    let lock = f.root.join(".ageneat/claude/project-lock.json");
     fs::write(&lock, "{}").unwrap();
-    assert!(is_managed(&path, "claudeCli").is_err());
+    assert!(is_managed(&path, "claude").is_err());
     #[cfg(unix)]
     {
         fs::remove_file(&lock).unwrap();
         std::os::unix::fs::symlink(f.root.join(".claude/CLAUDE.md"), &lock).unwrap();
-        assert!(is_managed(&path, "claudeCli").is_err());
+        assert!(is_managed(&path, "claude").is_err());
     }
-    assert!(!is_managed(&f.root.join("missing").to_string_lossy(), "claudeCli").unwrap());
+    assert!(!is_managed(&f.root.join("missing").to_string_lossy(), "claude").unwrap());
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn clears_unmodified_project_outputs_and_lock() {
     let result = apply(&f.home, &f.plan()).unwrap();
     let request = ProjectClearRequest {
         path: f.root.to_string_lossy().into_owned(),
-        agent_id: "claudeCli".into(),
+        agent_id: "claude".into(),
     };
     assert!(inspect_clear(&f.home, &request).unwrap().modified_paths.is_empty());
     assert!(clear(&f.home, &request, ProjectClearMode::DeleteAll)
@@ -45,7 +45,7 @@ fn clears_unmodified_project_outputs_and_lock() {
         .failed_paths
         .is_empty());
     assert!(!f.root.join(".claude/CLAUDE.md").exists());
-    assert!(!f.root.join(".ageneat/claude-cli/project-lock.json").exists());
+    assert!(!f.root.join(".ageneat/claude/project-lock.json").exists());
     assert!(!f.home.join(info_path(&result.project_id).unwrap()).exists());
     assert!(!f.home.join(format!(".ageneat/projects/{}", result.project_id)).exists());
 }
@@ -58,7 +58,7 @@ fn keeps_modified_project_outputs_when_requested() {
     fs::write(&output, "User edit\n").unwrap();
     let request = ProjectClearRequest {
         path: f.root.to_string_lossy().into_owned(),
-        agent_id: "claudeCli".into(),
+        agent_id: "claude".into(),
     };
     assert_eq!(inspect_clear(&f.home, &request).unwrap().modified_paths, vec![".claude/CLAUDE.md"]);
     assert!(clear(&f.home, &request, ProjectClearMode::KeepModified)
@@ -92,7 +92,7 @@ impl Fixture {
     fn input(&self) -> ProjectInput {
         ProjectInput {
             path: self.root.to_string_lossy().into_owned(),
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             resources: vec![PresetResourceReference {
                 resource_id: "instruction/context".into(),
                 order: Some(0),
@@ -120,7 +120,7 @@ impl Fixture {
         let lock = ProjectLock {
             schema_version: "1.0".into(),
             project_id: id.clone(),
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             updated_at: "now".into(),
             resources: self.input().resources,
             outputs: vec![ProjectOutput {
@@ -134,7 +134,7 @@ impl Fixture {
         let op = Operation {
             schema_version: "1.0".into(),
             project_id: id.clone(),
-            agent_id: "claudeCli".into(),
+            agent_id: "claude".into(),
             path: self.root.to_string_lossy().into_owned(),
             created_at: "now".into(),
             files: vec![OperationFile {
@@ -147,7 +147,7 @@ impl Fixture {
             }],
             skills: vec![],
             lock: OperationFile {
-                path: lock_path("claudeCli").unwrap(),
+                path: lock_path("claude").unwrap(),
                 before_hash: None,
                 before_executable: false,
                 after_hash: Some(sha256(&bytes)),
@@ -183,7 +183,7 @@ fn creates_and_updates_without_backup_or_history() {
     );
     assert!(fs::read_to_string(f.root.join(".git/info/exclude"))
         .unwrap()
-        .contains("keep\n/.claude/CLAUDE.md\n/.ageneat/claude-cli/project-lock.json\n"));
+        .contains("keep\n/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n"));
     assert!(!f
         .home
         .join(operation_path(&result.project_id).unwrap())
@@ -202,7 +202,7 @@ fn creates_and_updates_without_backup_or_history() {
 fn codex_project_scope_allows_only_native_project_targets() {
     let f = Fixture::new();
     let mut input = f.input();
-    input.agent_id = "codexCli".into();
+    input.agent_id = "codex".into();
     let snapshot = snapshot(&f.home, &input).unwrap();
     let plan = ProjectPlan {
         snapshot: snapshot.clone(),
@@ -279,7 +279,7 @@ fn resumes_before_files_after_files_and_after_lock_commit() {
         assert!(pending(&f.home, &f.input().path).unwrap().is_some());
         resume(&f.home, &f.input().path).unwrap();
         assert!(pending(&f.home, &f.input().path).unwrap().is_none());
-        assert!(f.root.join(lock_path("claudeCli").unwrap()).exists());
+        assert!(f.root.join(lock_path("claude").unwrap()).exists());
     }
 }
 #[test]
@@ -290,7 +290,7 @@ fn recovery_stops_on_external_edits_and_keeps_record() {
     fs::write(f.root.join(".claude/CLAUDE.md"), "External").unwrap();
     assert!(resume(&f.home, &f.input().path).is_err());
     assert!(pending(&f.home, &f.input().path).unwrap().is_some());
-    assert!(!f.root.join(lock_path("claudeCli").unwrap()).exists());
+    assert!(!f.root.join(lock_path("claude").unwrap()).exists());
 }
 #[test]
 fn rejects_out_of_bounds_writes_and_tampered_recovery_paths() {
@@ -321,10 +321,10 @@ fn moving_keeps_identity_and_copying_is_rejected() {
         snapshot(&f.home, &input).unwrap().project_id,
         result.project_id
     );
-    fs::create_dir_all(f.root.join(".ageneat/claude-cli")).unwrap();
+    fs::create_dir_all(f.root.join(".ageneat/claude")).unwrap();
     fs::copy(
-        moved.join(lock_path("claudeCli").unwrap()),
-        f.root.join(lock_path("claudeCli").unwrap()),
+        moved.join(lock_path("claude").unwrap()),
+        f.root.join(lock_path("claude").unwrap()),
     )
     .unwrap();
     assert!(snapshot(&f.home, &f.input()).is_err());
@@ -412,7 +412,7 @@ fn preserves_binary_skill_files_and_refuses_modified_skill_directory() {
     assert!(executable(
         &fs::metadata(f.root.join(".claude/skills/example/bin/tool")).unwrap()
     ));
-    let lock = read_lock(&f.root.to_string_lossy(), "claudeCli")
+    let lock = read_lock(&f.root.to_string_lossy(), "claude")
         .unwrap()
         .unwrap();
     assert!(lock
@@ -535,18 +535,18 @@ fn rejects_git_indirection_and_inconsistent_recovery_lock() {
 fn reads_project_lock_without_writing_and_ignores_other_agent() {
     let f = Fixture::new();
     let path = f.root.to_str().unwrap();
-    assert!(read_lock(path, "claudeCli").unwrap().is_none());
+    assert!(read_lock(path, "claude").unwrap().is_none());
     assert!(!f.root.join(".ageneat").exists());
     apply(&f.home, &f.plan()).unwrap();
-    let lock_file = f.root.join(lock_path("claudeCli").unwrap());
+    let lock_file = f.root.join(lock_path("claude").unwrap());
     let original = fs::read(&lock_file).unwrap();
-    let mut lock = read_lock(path, "claudeCli").unwrap().unwrap();
+    let mut lock = read_lock(path, "claude").unwrap().unwrap();
     assert_eq!(fs::read(&lock_file).unwrap(), original);
-    lock.agent_id = "codexCli".into();
+    lock.agent_id = "codex".into();
     fs::write(&lock_file, encode(&lock).unwrap()).unwrap();
-    assert!(read_lock(path, "claudeCli").unwrap().is_none());
-    lock.agent_id = "claudeCli".into();
+    assert!(read_lock(path, "claude").unwrap().is_none());
+    lock.agent_id = "claude".into();
     lock.schema_version = "unknown".into();
     fs::write(&lock_file, encode(&lock).unwrap()).unwrap();
-    assert!(read_lock(path, "claudeCli").is_err());
+    assert!(read_lock(path, "claude").is_err());
 }

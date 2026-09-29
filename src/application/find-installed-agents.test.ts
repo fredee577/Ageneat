@@ -15,8 +15,8 @@ describe('findInstalledAgents', () => {
         value: {
           platform: 'macos',
           agents: [
-            { agentId: 'claudeCli', installed: true, executablePath: '/usr/local/bin/claude' },
-            { agentId: 'codexCli', installed: true, executablePath: '/usr/local/bin/codex' },
+            { agentId: 'claude', installed: true, executablePath: '/usr/local/bin/claude' },
+            { agentId: 'codex', installed: true, executablePath: '/usr/local/bin/codex' },
           ],
         },
       }),
@@ -30,8 +30,8 @@ describe('findInstalledAgents', () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { agentId: 'claudeCli', installed: true, executablePath: '/usr/local/bin/claude', supported: true },
-        { agentId: 'codexCli', installed: true, executablePath: '/usr/local/bin/codex', supported: true },
+        { agentId: 'claude', installed: true, executablePath: '/usr/local/bin/claude', supported: true },
+        { agentId: 'codex', installed: true, executablePath: '/usr/local/bin/codex', supported: true },
         { agentId: 'piAgent', installed: false, executablePath: null, supported: false },
         { agentId: 'hermesAgent', installed: false, executablePath: null, supported: false },
       ],

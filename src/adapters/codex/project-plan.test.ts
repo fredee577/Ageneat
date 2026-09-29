@@ -8,7 +8,7 @@ const file = (path: string, content: string | null = null): ProjectFile => ({ pa
 const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
 function snapshot(): ProjectSnapshot {
   return {
-    input: { path: '/project', agentId: 'codexCli', resources: [] }, projectId: 'id', lock: null, lockHash: null, gitExclude: false,
+    input: { path: '/project', agentId: 'codex', resources: [] }, projectId: 'id', lock: null, lockHash: null, gitExclude: false,
     files: [file('AGENTS.md'), file('.codex/config.toml')], resources: [],
   }
 }
@@ -22,7 +22,7 @@ describe('Codex project planning', () => {
     const source = snapshot()
     add(source, 'instruction/context', 'instruction', '---\nresourceId: instruction/context\n---\nContext', 0)
     add(source, 'mcp/demo', 'mcp', '{"name":"demo","spec":{"connection":{"command":"tool","args":["serve"],"type":"stdio","env":{"TOKEN":"TOKEN"}}}}')
-    add(source, 'plugin/codex-cli/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
+    add(source, 'plugin/codex/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
     const plan = createProjectPlan(source)
     expect(text(plan.writes.find((write) => write.path === 'AGENTS.md')?.bytes ?? null)).toBe('Context\n')
     const config = plan.writes.find((write) => write.path === '.codex/config.toml')!
@@ -48,7 +48,7 @@ describe('Codex project planning', () => {
     const source = snapshot()
     source.files[0] = file('AGENTS.md', 'Existing instructions\n\nContext\n')
     source.lock = {
-      schemaVersion: '1.0', projectId: 'id', agentId: 'codexCli', updatedAt: '',
+      schemaVersion: '1.0', projectId: 'id', agentId: 'codex', updatedAt: '',
       resources: [{ resourceId: 'instruction/context', order: 0 }],
       outputs: [{ path: 'AGENTS.md', hash: source.files[0].hash!, executable: false, ownedKeys: ['__ageneat_append_only_instruction__'] }],
     }

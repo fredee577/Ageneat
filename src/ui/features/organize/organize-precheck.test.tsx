@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>, protectedResources: ComponentProps<typeof BackupStep>['protectedResources'] = []) {
   vi.spyOn(workflows, 'createOrganizeWorkflow').mockReturnValue(workflow)
   return renderToStaticMarkup(<BackupStep
-    agentIds={['claudeCli']} apiKeyValues={{}} onHeaderStatusChange={() => undefined}
+    agentIds={['claude']} apiKeyValues={{}} onHeaderStatusChange={() => undefined}
     protectedResources={protectedResources}
     onCreateBackup={async () => { throw new Error('unexpected backup') }}
     onRevealBackup={async () => ({ ok: true, value: undefined })}
@@ -29,7 +29,7 @@ function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>, p
 
 describe('预检与备份展示', () => {
   it('普通 Instruction 可勾选，软链接不可勾选，执行后锁定', async () => {
-    const candidate = { agentId: 'codexCli' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }
+    const candidate = { agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }
     const workflow = workflows.createOrganizeWorkflow({
       onPrepareInstructions: async () => ({ ok: true, value: { candidates: [candidate, { ...candidate, originalPath: '.codex/AGENTS.override.md', isSymlink: true }] } }),
       onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
@@ -72,7 +72,7 @@ describe('预检与备份展示', () => {
 
   it('备份与预检完成后显示返回扫描结果的按钮', async () => {
     const workflow = workflows.createOrganizeWorkflow({
-      onPrepareInstructions: async () => ({ ok: true, value: { candidates: [{ agentId: 'codexCli' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }] } }),
+      onPrepareInstructions: async () => ({ ok: true, value: { candidates: [{ agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }] } }),
       onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
     })
     await workflow.start()
@@ -97,7 +97,7 @@ describe('预检与备份展示', () => {
   it('策略保护的资源仅展示为 Protected，不进入工作流候选', () => {
     const workflow = workflows.createOrganizeWorkflow({ onCreateBackup: vi.fn() })
     const html = render(workflow, [{
-      agentId: 'codexCli',
+      agentId: 'codex',
       resource: {
         kind: 'mcp', id: 'mcp:computer-use', name: 'computer-use', description: null,
         sourcePath: '/Users/test/.codex/config.toml', resolvedPath: '/Users/test/.codex/config.toml', transport: 'stdio',

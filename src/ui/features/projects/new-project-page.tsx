@@ -24,8 +24,8 @@ import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 
 const agentIcons: Record<string, string> = {
-  claudeCli: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
-  codexCli: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
+  claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
+  codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
   piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
   hermesAgent: new URL('../../../../asset/agentlogo/hermes.png', import.meta.url).href,
 }

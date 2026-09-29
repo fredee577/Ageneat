@@ -1,9 +1,9 @@
 import type { DiscoveredProject, ProjectHistorySnapshot, ProjectListFilterDefinition } from '../../contracts/project-discovery'
 import { sessionFileId, sessionMetadata, sessionRecords } from './project-session'
 
-export const projectHistoryRequest = { agentId: 'codexCli' as const, root: '.codex/sessions' }
+export const projectHistoryRequest = { agentId: 'codex' as const, root: '.codex/sessions' }
 export const projectListFilters: readonly ProjectListFilterDefinition[] = [{
-  id: 'codexCli.desktopScratchPath', labelKey: 'projectFilters.codexDesktopScratch', defaultEnabled: false, userConfigurable: true,
+  id: 'codex.desktopScratchPath', labelKey: 'projectFilters.codexDesktopScratch', defaultEnabled: false, userConfigurable: true,
 }]
 
 function isDesktopScratchPath(path: string | null): boolean {
@@ -34,8 +34,8 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       const metaTime = typeof meta.timestamp === 'string' ? Date.parse(meta.timestamp) : NaN
       const createdAt = headTimes.createdAt ?? (Number.isFinite(metaTime) ? metaTime : undefined)
       const updatedAt = tailTimes.updatedAt ?? headTimes.updatedAt ?? (Number.isFinite(metaTime) ? metaTime : undefined) ?? file.modifiedAt
-      const project: DiscoveredProject = { agentId: 'codexCli', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdAt, updatedAt,
-        ...(isDesktopScratchPath(meta.path) ? { filterReasons: ['codexCli.desktopScratchPath'] } : {}),
+      const project: DiscoveredProject = { agentId: 'codex', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdAt, updatedAt,
+        ...(isDesktopScratchPath(meta.path) ? { filterReasons: ['codex.desktopScratchPath'] } : {}),
         sessionFiles: [{ id, path: `${projectHistoryRequest.root}/${file.directory}/${file.name}`, ...(titles.has(id) ? { title: titles.get(id) } : {}) }] }
       const previous = sessions.get(id)
       const earliestCreatedAt = [previous?.createdAt, project.createdAt].filter((value): value is number => typeof value === 'number' && value > 0)

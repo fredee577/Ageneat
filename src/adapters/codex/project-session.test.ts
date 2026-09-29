@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseSession, sessionFileId, sessionResumeCommand } from './project-session'
 
 const id = '12345678-1234-1234-1234-123456789012'
-const reference = { agentId: 'codexCli' as const, path: `.codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-${id}.jsonl` }
+const reference = { agentId: 'codex' as const, path: `.codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-${id}.jsonl` }
 const meta = { type: 'session_meta', payload: { id, cwd: '/project', timestamp: '2026-09-25T10:00:00Z', source: 'cli' } }
 const user = (turn: string, text: string) => ({ type: 'response_item', payload: { type: 'message', role: 'user', internal_chat_message_metadata_passthrough: { turn_id: turn }, content: [{ type: 'input_text', text }] } })
 const parse = (records: unknown[], title?: string) => parseSession({ ...reference, title }, { content: records.map((record) => JSON.stringify(record)).join('\n'), checksum: 'hash' })

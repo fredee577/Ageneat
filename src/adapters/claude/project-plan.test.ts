@@ -6,7 +6,7 @@ const bytes = (text: string) => [...new TextEncoder().encode(text)]
 const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : 'hash', executable: false })
 const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
 function snapshot(): ProjectSnapshot {
-  return { input: { path: '/project', agentId: 'claudeCli', resources: [{ resourceId: 'instruction/context', order: 0 }] }, projectId: 'id', files: ['.claude/CLAUDE.md', '.claude/settings.json', '.mcp.json'].map((p) => file(p)), resources: [{ resourceId: 'instruction/context', kind: 'instruction', files: [file('content.md', '---\nresourceId: instruction/context\ntype: instruction\n---\nContext')] }], lock: null, lockHash: null, gitExclude: false }
+  return { input: { path: '/project', agentId: 'claude', resources: [{ resourceId: 'instruction/context', order: 0 }] }, projectId: 'id', files: ['.claude/CLAUDE.md', '.claude/settings.json', '.mcp.json'].map((p) => file(p)), resources: [{ resourceId: 'instruction/context', kind: 'instruction', files: [file('content.md', '---\nresourceId: instruction/context\ntype: instruction\n---\nContext')] }], lock: null, lockHash: null, gitExclude: false }
 }
 const text = (data: number[] | null) => new TextDecoder().decode(new Uint8Array(data!))
 describe('Claude project planning', () => {
@@ -20,7 +20,7 @@ describe('Claude project planning', () => {
     const source = snapshot()
     source.files[1] = file('.claude/settings.json', '{"permissions":{"allow":["Read"]},"enabledPlugins":{"keep@market":true}}')
     source.files[2] = file('.mcp.json', '{"mcpServers":{"keep":{"command":"keep"}},"other":1}')
-    source.resources.push({ resourceId: 'plugin/claude-cli/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] }, { resourceId: 'mcp/local', kind: 'mcp', files: [file('resource-meta.json', '{"spec":{"connection":{"command":"tool","args":["serve"]}}}')] })
+    source.resources.push({ resourceId: 'plugin/claude/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] }, { resourceId: 'mcp/local', kind: 'mcp', files: [file('resource-meta.json', '{"spec":{"connection":{"command":"tool","args":["serve"]}}}')] })
     const plan = createProjectPlan(source)
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.claude/settings.json')!.bytes))).toEqual({ permissions: { allow: ['Read'] }, enabledPlugins: { 'keep@market': true, 'example@market': true } })
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.mcp.json')!.bytes))).toEqual({ mcpServers: { keep: { command: 'keep' }, local: { command: 'tool', args: ['serve'] } }, other: 1 })
@@ -29,7 +29,7 @@ describe('Claude project planning', () => {
     const source = snapshot(); source.files[0] = file('.claude/CLAUDE.md', 'User instructions')
     expect(() => createProjectPlan(source)).toThrow()
     source.files[0] = file('.claude/CLAUDE.md')
-    source.resources.push({ resourceId: 'plugin/claude-cli/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
+    source.resources.push({ resourceId: 'plugin/claude/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
     source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"example@market":false}}')
     expect(() => createProjectPlan(source)).toThrow()
     source.files[1] = file('.claude/settings.json', '{broken')
@@ -48,13 +48,13 @@ describe('Claude project planning', () => {
     source.files.push(directory('.claude/skills/example', 'external-hash'))
     source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
     expect(createProjectPlan(source).skills[0]).toMatchObject({ path: '.claude/skills/example', replace: false })
-    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
     expect(createProjectPlan(source).skills[0]).toMatchObject({ replace: false })
   })
   it('plans removal of deselected managed Skill directories', () => {
     const source = snapshot()
     source.files.push(directory('.claude/skills/old', 'managed-hash'))
-    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claudeCli', updatedAt: '', resources: [{ resourceId: 'skill/old' }], outputs: [{ path: '.claude/skills/old', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/old' }], outputs: [{ path: '.claude/skills/old', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
     expect(createProjectPlan(source).skills).toEqual([{ resourceId: null, path: '.claude/skills/old', replace: true }])
   })
 })

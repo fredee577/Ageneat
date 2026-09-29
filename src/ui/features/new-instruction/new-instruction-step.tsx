@@ -228,7 +228,7 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
             : formatSizeAndTokens(target.currentBytes, target.currentEstimatedTokens)
         return <label className="new-instruction-confirm-row" key={target.originalPath}>
           <span><Checkbox checked={selected} onChange={() => setSelectedPaths(selected ? selectedPaths.filter((path) => path !== target.originalPath) : [...selectedPaths, target.originalPath])} />{target.fileName}</span>
-          <span>{target.agentId === 'claudeCli' ? 'claude-cli' : target.agentId}</span>
+          <span>{target.agentId === 'claude' ? 'claude' : target.agentId}</span>
           <span>{target.state === 'present' ? t('newInstruction.confirm.replace') : t('newInstruction.confirm.new')}</span>
           <span>{current}</span>
           <span>{formatSizeAndTokens(contentBytes, contentTokens)}</span>

@@ -20,7 +20,7 @@ export function resourceSourceReferences(request: ResourcePreparationIntent): So
 
 export function resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest {
   const source = (path: string) => {
-    const snapshot = snapshots.find((item) => item.agentId === 'claudeCli' && item.path === path)
+    const snapshot = snapshots.find((item) => item.agentId === 'claude' && item.path === path)
     if (!snapshot) throw Object.assign(new Error('missing source snapshot'), { code: 'preconditionFailed', params: { reason: 'missing source snapshot' } })
     return snapshot
   }
@@ -43,7 +43,7 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
       const enabled = document(settings).enabledPlugins
       const userEnabled = enabled !== null && typeof enabled === 'object' && !Array.isArray(enabled)
         ? (enabled as Record<string, unknown>)[candidate.identifier] === true : false
-      return { ...candidate, source: snapshot, settings, manifest, catalog, libraryResourceId: `plugin/claude-cli/${slug(candidate.name)}`, nativeEnabled: userEnabled }
+      return { ...candidate, source: snapshot, settings, manifest, catalog, libraryResourceId: `plugin/claude/${slug(candidate.name)}`, nativeEnabled: userEnabled }
     }),
     apiKeys: request.apiKeys.map((candidate) => {
       const snapshot = source(candidate.originalPath)

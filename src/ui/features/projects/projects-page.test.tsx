@@ -93,7 +93,7 @@ describe('项目列表缓存', () => {
   })
 
   it('仅为受 Ageneat 管理且具有路径的项目显示配置删除入口', () => {
-    const project = { id: 'claudeCli:/project', agentId: 'claudeCli' as const, source: 'test', path: '/project', sessionIds: [], name: 'project', sessionCount: 0, managed: true }
+    const project = { id: 'claude:/project', agentId: 'claude' as const, source: 'test', path: '/project', sessionIds: [], name: 'project', sessionCount: 0, managed: true }
     const page = ProjectsPage({
       cachedResult: { projects: [project], incomplete: false },
       filterSettingsReady: true,

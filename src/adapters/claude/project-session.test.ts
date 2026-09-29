@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseSession, sessionResumeCommand } from './project-session'
 const id = '12345678-1234-1234-1234-123456789012'
-const reference = { agentId: 'claudeCli' as const, path: `.claude/projects/project/${id}.jsonl` }
+const reference = { agentId: 'claude' as const, path: `.claude/projects/project/${id}.jsonl` }
 const user = (uuid: string, text = 'Same text') => ({ sessionId: id, type: 'user', uuid, cwd: '/project', timestamp: '2026-08-05T00:00:00Z', message: { content: text } })
 const parse = (records: unknown[]) => parseSession(reference, { content: records.map((record) => JSON.stringify(record)).join('\n'), checksum: 'hash' })
 
