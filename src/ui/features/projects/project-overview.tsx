@@ -77,6 +77,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
             checkPendingOnMount={false}
             changeConfig
             disabled={fastPresetBusy || !fastPreset || !fastPresetReferences.ok}
+            gitIgnoreMode={null}
             onBusyChange={() => undefined}
             onSaved={onSaved}
             path={project.path ?? ''}

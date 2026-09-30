@@ -27,8 +27,6 @@ export const enUs = {
     interruptedTitle: 'Unfinished project write',
     interrupted: 'An unfinished write exists for this project. Resume it before applying new selections.',
     resumeDescription: 'Continue the previously confirmed write. Current selections will not replace the unfinished operation. Files changed outside Ageneat will stop recovery.',
-    gitExclude: 'These paths and the project lock will be added to .git/info/exclude. Already tracked files remain tracked.',
-    noGit: 'No Git repository metadata in this folder. Git exclusion does not apply.',
     errors: {
       writeFailed: 'Could not finish writing. Your selections are kept. Retry or resume the unfinished operation.',
       pendingOperation: 'This project has an unfinished write. Resume it first.',
@@ -46,6 +44,7 @@ export const enUs = {
       missingResource: 'A Library resource is missing, incompatible, or changed: {{path}}',
       identityConflict: 'The project ID belongs to another existing location, or its Agent locks disagree. Resolve the duplicate project before continuing.',
       gitWorktreeUnsupported: 'Linked Git worktrees and submodules are not supported for project writes yet. Use a regular checkout.',
+      gitInfoExcludeUnavailable: 'Create a Git repository before adding local ignore rules.',
     },
   },
   initialSession: {
@@ -111,6 +110,12 @@ export const enUs = {
       preloadHint: ' [name]+[description]',
     },
     tokenHint: 'Estimated static Instruction tokens only. Dynamic Skill, MCP and Plugin loads are excluded.',
+    gitIgnore: {
+      label: 'Ignore Ageneat-managed files in Git (optional)',
+      gitignore: 'Add to .gitignore',
+      gitInfoExclude: 'Add to .git/info/exclude (local only)',
+      excludeUnavailable: 'Create a Git repository before adding local ignore rules. Otherwise this would create incomplete Git metadata.',
+    },
     cancel: 'cancel', create: 'create',
   },
   navigation: {
@@ -504,7 +509,7 @@ export const enUs = {
     searchPlaceholder: 'Enter a name or tag',
     defaultAgent: 'Default agent',
     claudeCode: 'Claude Code',
-    codex: 'Codex CLI',
+    codex: 'Codex',
     piAgent: 'Pi Agent',
     scope: 'Scope',
     project: 'Project',

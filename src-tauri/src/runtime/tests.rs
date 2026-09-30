@@ -456,6 +456,7 @@ fn scans_organizes_configures_and_restores_skills_for_both_agents() {
                 order: None,
                 version: None,
             }],
+            git_ignore_mode: None,
         };
         let plan = crate::models::project::ProjectPlan {
             snapshot: super::project::snapshot(&temporary_home, &input).unwrap(),

@@ -7,6 +7,7 @@ import { PresetControls } from './preset-controls'
 import { PresetDialog } from './preset-dialog'
 import { isPresetModified, mergeSavedPreset, presetReferences, type PreparedPreset } from '../../../application/preset-workflow'
 import type { AppError } from '../../../contracts/app-error'
+import type { ProjectGitIgnoreMode } from '../../../contracts/project-write'
 import type { InitialSessionServices } from '../../../application/initial-session'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,7 +15,7 @@ import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServic
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
 import { agentDefinitions, type AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
-import { Input, Textarea } from '../../components/form-controls'
+import { Checkbox, Input, Radio, Textarea } from '../../components/form-controls'
 import { AgentPicker } from '../../components/agent-picker'
 import { LoadingDots } from '../../components/loading-dots'
 import { ResourceList } from '../../components/resource-list'
@@ -41,7 +42,9 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [path, setPath] = useState(initialProject?.path ?? '')
   // 初始项目仅提供候选目录；是否为修改配置必须由 project-lock 决定。 / An initial project only provides a candidate directory; the lock decides whether this is a change.
   const [changeConfig, setChangeConfig] = useState(false)
-  const [category, setCategory] = useState<string | null>('instruction')
+  const [gitIgnoreMode, setGitIgnoreMode] = useState<ProjectGitIgnoreMode | null>(null)
+  const [gitInfoExcludeAvailable, setGitInfoExcludeAvailable] = useState<boolean | null>(null)
+  const [category, setCategory] = useState<string | null>(null)
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
@@ -70,13 +73,31 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
+  useEffect(() => {
+    if (!path || !services.gitInfoExcludeAvailable) { setGitInfoExcludeAvailable(false); return }
+    let active = true
+    setGitInfoExcludeAvailable(null)
+    void services.gitInfoExcludeAvailable(path).then((result) => {
+      if (!active) return
+      const available = result.ok && result.value
+      setGitInfoExcludeAvailable(available)
+      setGitIgnoreMode((current) => current === 'gitInfoExclude' && !available ? 'gitignore' : current)
+    }).catch(() => { if (active) setGitInfoExcludeAvailable(false) })
+    return () => { active = false }
+  }, [path, services])
 
   useEffect(() => {
     if (!agentId) return
     let active = true
     setState({ status: 'loading' })
     void services.loadResources(agentId).then((result) => {
-      if (active) setState(result.ok ? { status: 'ready', catalog: result.value } : { status: 'error' })
+      if (!active) return
+      if (!result.ok) { setState({ status: 'error' }); return }
+      setState({ status: 'ready', catalog: result.value })
+      // 资源库加载完成后仅选首个非空一级分类，避免为列表页解析额外数据。 / Select the first non-empty category without extra list-page parsing.
+      setCategory(categories.find((kind) => result.value.resources.some((resource) => resource.kind === kind)) ?? null)
+      setTag('')
+      setQuery('')
     }).catch(() => { if (active) setState({ status: 'error' }) })
     return () => { active = false }
   }, [agentId, reload, services])
@@ -154,8 +175,10 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     setAppliedPreset(null); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     setAgentId(id)
     setChangeConfig(false)
+    setGitIgnoreMode(null)
     setSelectedIds(new Set())
     setState({ status: 'loading' })
+    setCategory(null)
     setTag('')
     setQuery('')
   }
@@ -187,6 +210,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     setChangeConfig(true)
     setSelectedIds(new Set(combineProjectResources(selected, folder.selection, mode).map((resource) => resource.id)))
     if (mode === 'replace') setAppliedPreset(null)
+    if (mode === 'replace') setGitIgnoreMode(folder.gitIgnoreMode)
     setPendingFolder(null)
     if (folder.skippedCount) showToast(t('newProject.folderSkipped', { count: folder.skippedCount }), 'warning')
   }
@@ -220,6 +244,10 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     })
   }
   const changeCategory = (id: string | null) => { setCategory(id); setTag(''); setQuery('') }
+  const toggleGitIgnore = (enabled: boolean) => {
+    if (enabled && gitInfoExcludeAvailable === null) return
+    setGitIgnoreMode(enabled ? (gitInfoExcludeAvailable ? 'gitInfoExclude' : 'gitignore') : null)
+  }
   const emptyMessage = category === 'api'
     ? t(`newProject.empty.${category}`)
     : t(query || tag ? 'newProject.noMatches' : 'newProject.emptyResources')
@@ -296,7 +324,16 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row">
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={changeConfig} /></div>
+          <div className={`project-git-ignore${gitIgnoreMode ? ' is-enabled' : ''}`}>
+            <label><Checkbox className="project-git-ignore__checkbox" checked={gitIgnoreMode !== null} disabled={interactionBusy || Boolean(initialSessionState) || gitInfoExcludeAvailable === null} onChange={(event) => toggleGitIgnore(event.currentTarget.checked)} />{t('newProject.gitIgnore.label')}</label>
+            {gitIgnoreMode && <div className="project-git-ignore__options" role="radiogroup" aria-label={t('newProject.gitIgnore.label')}>
+              <label><Radio checked={gitIgnoreMode === 'gitignore'} disabled={interactionBusy || Boolean(initialSessionState)} name="project-git-ignore" onChange={() => setGitIgnoreMode('gitignore')} />{t('newProject.gitIgnore.gitignore')}</label>
+              {gitInfoExcludeAvailable
+                ? <label><Radio checked={gitIgnoreMode === 'gitInfoExclude'} disabled={interactionBusy || Boolean(initialSessionState)} name="project-git-ignore" onChange={() => setGitIgnoreMode('gitInfoExclude')} />{t('newProject.gitIgnore.gitInfoExclude')}</label>
+                : <HoverInfo content={t('newProject.gitIgnore.excludeUnavailable')}><label className="project-git-ignore__disabled"><Radio disabled name="project-git-ignore" />{t('newProject.gitIgnore.gitInfoExclude')}</label></HoverInfo>}
+            </div>}
+          </div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={changeConfig} /></div>
         </div>
       </footer>
     </section>

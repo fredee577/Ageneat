@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppError } from '../../../contracts/app-error'
-import type { ProjectConflictResolution, ProjectPlan, PendingProject } from '../../../contracts/project-write'
+import type { ProjectConflictResolution, ProjectGitIgnoreMode, ProjectPlan, PendingProject } from '../../../contracts/project-write'
 import type { ProjectWriteServices } from '../../../application/project-write'
 import type { PresetResourceReference } from '../../../contracts/preset'
 import type { AgentId } from '../../../domain/agent'
@@ -19,8 +19,9 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ path, agentId, resources, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
+  gitIgnoreMode: ProjectGitIgnoreMode | null
   services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; changeConfig: boolean; checkPendingOnMount?: boolean
 }) {
   const { t } = useTranslation()
@@ -52,7 +53,7 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, resources })
+      const result = await services.prepareProject({ path, agentId, resources, gitIgnoreMode })
       if (result.ok) {
         if (result.value.snapshot.lock || result.value.skills.some((skill) => !skill.replace) || result.value.conflicts?.length) setPlan(result.value)
         else await apply(result.value)
@@ -128,7 +129,6 @@ export function ProjectWriteControls({ path, agentId, resources, disabled, servi
           <p>{t('projectWrite.before')}</p><pre>{preview(plan.snapshot.files.find((f) => f.path === write.path)?.bytes ?? null)}</pre>
           <p>{t('projectWrite.after')}</p><pre>{preview(write.bytes)}</pre>
         </details>)}
-        {plan && <p>{t(plan.snapshot.gitExclude ? 'projectWrite.gitExclude' : 'projectWrite.noGit')}</p>}
         {recovering && <ul>{pending?.paths.map((item) => <li key={item}>{item}</li>)}</ul>}
       </details>
     </PresetDialog>, document.body)}

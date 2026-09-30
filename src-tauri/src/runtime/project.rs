@@ -154,6 +154,52 @@ fn lock_path(agent: &str) -> Result<String, AppError> {
     ))
 }
 
+fn git_ignore_path(mode: &ProjectGitIgnoreMode) -> &'static str {
+    match mode {
+        ProjectGitIgnoreMode::Gitignore => ".gitignore",
+        ProjectGitIgnoreMode::GitInfoExclude => ".git/info/exclude",
+    }
+}
+
+fn is_git_ignore_path(path: &str) -> bool {
+    matches!(path, ".gitignore" | ".git/info/exclude")
+}
+
+fn git_ignore_pattern(path: &str) -> String {
+    format!(
+        "/{}",
+        path.replace('\\', "\\\\")
+            .replace('*', "\\*")
+            .replace('?', "\\?")
+            .replace('[', "\\[")
+            .replace(']', "\\]")
+            .replace(' ', "\\ ")
+    )
+}
+
+fn update_git_ignore_entries(text: String, remove: &BTreeSet<String>, add: &BTreeSet<String>) -> (String, BTreeSet<String>) {
+    let mut output = text
+        .split_inclusive('\n')
+        .filter(|line| !remove.contains(line.trim_end_matches(['\r', '\n'])))
+        .collect::<String>();
+    let mut existing = output
+        .lines()
+        .map(|line| line.trim_end_matches('\r').to_owned())
+        .collect::<BTreeSet<_>>();
+    let mut added = BTreeSet::new();
+    for entry in add {
+        if existing.insert(entry.clone()) {
+            if !output.is_empty() && !output.ends_with('\n') {
+                output.push('\n');
+            }
+            output.push_str(entry);
+            output.push('\n');
+            added.insert(entry.clone());
+        }
+    }
+    (output, added)
+}
+
 pub(crate) fn is_managed(path: &str, agent_id: &str) -> Result<bool, AppError> {
     Ok(read_lock(path, agent_id)?.is_some())
 }
@@ -217,6 +263,11 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
         return Err(AppError::invalid_request());
     }
     Ok(Some(lock))
+}
+
+pub(crate) fn git_info_exclude_available(home: &Path, path: &str) -> Result<bool, AppError> {
+    let root = project_root(home, path)?;
+    Ok(guard(&root, ".git")?.is_dir())
 }
 
 fn output_changed(root: &Path, agent: &str, output: &ProjectOutput) -> Result<bool, AppError> {
@@ -800,13 +851,14 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
             }
         }
     }
-    let git = guard(&root, ".git")?;
-    if git.exists() && !git.is_dir() {
-        return Err(failure("gitWorktreeUnsupported", ".git"));
+    let git_info_exclude_available = guard(&root, ".git")?.is_dir();
+    if input.git_ignore_mode == Some(ProjectGitIgnoreMode::GitInfoExclude) && !git_info_exclude_available {
+        return Err(failure("gitInfoExcludeUnavailable", ".git"));
     }
-    let git_exclude = git.is_dir();
-    if git_exclude {
-        paths.insert(".git/info/exclude".into());
+    for mode in [input.git_ignore_mode.as_ref(), lock.as_ref().and_then(|value| value.git_ignore_mode.as_ref())].into_iter().flatten() {
+        if mode != &ProjectGitIgnoreMode::GitInfoExclude || git_info_exclude_available {
+            paths.insert(git_ignore_path(mode).into());
+        }
     }
     let mut files = Vec::new();
     for path in paths {
@@ -835,7 +887,6 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
         resources,
         lock,
         lock_hash: lock_file.hash,
-        git_exclude,
     })
 }
 
@@ -925,7 +976,7 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     let mut budget = MAX_BYTES;
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         if file.path != op.lock.path
-            && file.path != ".git/info/exclude"
+            && !is_git_ignore_path(&file.path)
             && !allowed(&op.agent_id, &file.path)
         {
             return Err(AppError::path_out_of_bounds());
@@ -986,7 +1037,7 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
         let covered = output_paths.contains(&file.path)
             || skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
-        file.path != ".git/info/exclude" && file.bytes.is_some() && !covered
+        !is_git_ignore_path(&file.path) && file.bytes.is_some() && !covered
     }) {
         return Err(AppError::invalid_request());
     }
@@ -1469,52 +1520,41 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         }
     }
     let lock_path = lock_path(&fresh.input.agent_id)?;
-    if fresh.git_exclude {
-        let old = fresh
-            .files
-            .iter()
-            .find(|f| f.path == ".git/info/exclude")
-            .unwrap();
-        let mut text = String::from_utf8(old.bytes.clone().unwrap_or_default())
-            .map_err(|_| failure("invalidFile", &old.path))?;
-        for path in seen
-            .iter()
-            .map(|p| p.as_str())
-            .chain(skills.iter().map(|skill| skill.path.as_str()))
-            .chain(std::iter::once(lock_path.as_str()))
-        {
-            let pattern = format!(
-                "/{}",
-                path.replace('\\', "\\\\")
-                    .replace('*', "\\*")
-                    .replace('?', "\\?")
-                    .replace('[', "\\[")
-                    .replace(']', "\\]")
-                    .replace(' ', "\\ ")
-            );
-            if !text.lines().any(|line| line == pattern) {
-                if !text.is_empty() && !text.ends_with('\n') {
-                    text.push('\n');
-                }
-                text.push_str(&pattern);
-                text.push('\n');
-            }
+    let previous_git_ignore_mode = fresh.lock.as_ref().and_then(|lock| lock.git_ignore_mode.clone());
+    let previous_git_ignore_entries = fresh.lock.as_ref().map_or_else(Vec::new, |lock| lock.git_ignore_entries.clone());
+    let desired_git_ignore_entries = fresh.input.git_ignore_mode.as_ref().map_or_else(BTreeSet::new, |_| {
+        outputs.keys().chain(std::iter::once(&lock_path)).map(|path| git_ignore_pattern(path)).collect()
+    });
+    let mut git_ignore_changes: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
+    if let Some(mode) = &previous_git_ignore_mode {
+        git_ignore_changes.entry(git_ignore_path(mode).into()).or_default().0.extend(previous_git_ignore_entries.clone());
+    }
+    if let Some(mode) = &fresh.input.git_ignore_mode {
+        git_ignore_changes.entry(git_ignore_path(mode).into()).or_default().1.extend(desired_git_ignore_entries.iter().cloned());
+    }
+    let mut git_ignore_entries = if previous_git_ignore_mode == fresh.input.git_ignore_mode {
+        previous_git_ignore_entries.into_iter().filter(|entry| desired_git_ignore_entries.contains(entry)).collect()
+    } else {
+        BTreeSet::new()
+    };
+    for (path, (remove, add)) in git_ignore_changes {
+        let Some(old) = fresh.files.iter().find(|file| file.path == path) else { continue };
+        let text = String::from_utf8(old.bytes.clone().unwrap_or_default()).map_err(|_| failure("invalidFile", &old.path))?;
+        let (updated, added) = update_git_ignore_entries(text, &remove, &add);
+        if fresh.input.git_ignore_mode.as_ref().is_some_and(|mode| git_ignore_path(mode) == path) {
+            git_ignore_entries.extend(added);
         }
-        let bytes = text.into_bytes();
-        budget = budget
-            .checked_sub(bytes.len())
-            .ok_or_else(AppError::invalid_request)?;
-        files.insert(
-            0,
-            OperationFile {
-                path: old.path.clone(),
-                before_hash: old.hash.clone(),
-                before_executable: old.executable,
-                after_hash: Some(sha256(&bytes)),
-                bytes: Some(bytes),
-                executable: false,
-            },
-        );
+        let bytes = updated.into_bytes();
+        if old.bytes.as_ref().is_some_and(|current| current == &bytes) { continue }
+        budget = budget.checked_sub(bytes.len()).ok_or_else(AppError::invalid_request)?;
+        files.push(OperationFile {
+            path: old.path.clone(),
+            before_hash: old.hash.clone(),
+            before_executable: old.executable,
+            after_hash: Some(sha256(&bytes)),
+            bytes: Some(bytes),
+            executable: false,
+        });
     }
     let previous_resources = fresh
         .lock
@@ -1546,6 +1586,8 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         updated_at: chrono::Utc::now().to_rfc3339(),
         resources,
         outputs: outputs.into_values().collect(),
+        git_ignore_mode: fresh.input.git_ignore_mode.clone(),
+        git_ignore_entries: git_ignore_entries.into_iter().collect(),
     };
     let bytes = encode(&lock)?;
     if bytes.len() > budget {

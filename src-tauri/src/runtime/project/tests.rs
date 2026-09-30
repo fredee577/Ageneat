@@ -98,6 +98,7 @@ impl Fixture {
                 order: Some(0),
                 version: None,
             }],
+            git_ignore_mode: None,
         }
     }
     fn plan(&self) -> ProjectPlan {
@@ -114,6 +115,12 @@ impl Fixture {
             conflicts: vec![],
         }
     }
+    fn plan_with_git_ignore(&self, mode: Option<ProjectGitIgnoreMode>) -> ProjectPlan {
+        let mut plan = self.plan();
+        plan.snapshot.input.git_ignore_mode = mode;
+        plan.snapshot = snapshot(&self.home, &plan.snapshot.input).unwrap();
+        plan
+    }
     fn interrupted(&self) -> Operation {
         let plan = self.plan();
         let id = &plan.snapshot.project_id;
@@ -129,6 +136,8 @@ impl Fixture {
                 executable: false,
                 owned_keys: vec![],
             }],
+            git_ignore_mode: None,
+            git_ignore_entries: vec![],
         };
         let bytes = encode(&lock).unwrap();
         let op = Operation {
@@ -174,16 +183,19 @@ fn creates_and_updates_without_backup_or_history() {
     let f = Fixture::new();
     fs::create_dir_all(f.root.join(".git/info")).unwrap();
     fs::write(f.root.join(".git/info/exclude"), "keep\n").unwrap();
-    let plan = f.plan();
+    let mut plan = f.plan();
+    plan.snapshot.input.git_ignore_mode = Some(ProjectGitIgnoreMode::GitInfoExclude);
+    plan.snapshot = snapshot(&f.home, &plan.snapshot.input).unwrap();
     let result = apply(&f.home, &plan).unwrap();
     assert!(uuid::Uuid::parse_str(&result.project_id).is_ok());
     assert_eq!(
         fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(),
         "Context\n"
     );
-    assert!(fs::read_to_string(f.root.join(".git/info/exclude"))
-        .unwrap()
-        .contains("keep\n/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n"));
+    let exclude = fs::read_to_string(f.root.join(".git/info/exclude")).unwrap();
+    assert!(exclude.contains("keep\n"));
+    assert!(exclude.contains("/.claude/CLAUDE.md\n"));
+    assert!(exclude.contains("/.ageneat/claude/project-lock.json\n"));
     assert!(!f
         .home
         .join(operation_path(&result.project_id).unwrap())
@@ -196,6 +208,52 @@ fn creates_and_updates_without_backup_or_history() {
         .join(format!(".ageneat/projects/{}", result.project_id));
     assert_eq!(fs::read_dir(central).unwrap().count(), 1);
     assert!(!f.home.join(".ageneat/backups").exists());
+}
+
+#[test]
+fn writes_gitignore_only_when_selected_and_moves_entries_between_targets() {
+    let f = Fixture::new();
+    let first = apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::Gitignore))).unwrap();
+    let gitignore = fs::read_to_string(f.root.join(".gitignore")).unwrap();
+    assert!(gitignore.contains("/.claude/CLAUDE.md\n"));
+    assert!(gitignore.contains("/.ageneat/claude/project-lock.json\n"));
+    assert!(!f.root.join(".git").exists());
+
+    fs::create_dir_all(f.root.join(".git/info")).unwrap();
+    fs::write(f.root.join(".git/info/exclude"), "keep\n").unwrap();
+    assert_eq!(
+        apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::GitInfoExclude))).unwrap().project_id,
+        first.project_id,
+    );
+    assert!(!fs::read_to_string(f.root.join(".gitignore")).unwrap().contains("/.claude/CLAUDE.md"));
+    let exclude = fs::read_to_string(f.root.join(".git/info/exclude")).unwrap();
+    assert!(exclude.contains("keep\n"));
+    assert!(exclude.contains("/.claude/CLAUDE.md\n"));
+
+    apply(&f.home, &f.plan_with_git_ignore(None)).unwrap();
+    assert!(!fs::read_to_string(f.root.join(".git/info/exclude")).unwrap().contains("/.claude/CLAUDE.md"));
+    let lock = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
+    assert_eq!(lock.git_ignore_mode, None);
+    assert!(lock.git_ignore_entries.is_empty());
+}
+
+#[test]
+fn keeps_matching_gitignore_rules_that_existed_before_ageneat_wrote() {
+    let f = Fixture::new();
+    fs::write(
+        f.root.join(".gitignore"),
+        "/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n",
+    )
+    .unwrap();
+    apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::Gitignore))).unwrap();
+    let lock = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
+    assert!(lock.git_ignore_entries.is_empty());
+
+    apply(&f.home, &f.plan_with_git_ignore(None)).unwrap();
+    assert_eq!(
+        fs::read_to_string(f.root.join(".gitignore")).unwrap(),
+        "/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n",
+    );
 }
 
 #[test]
@@ -511,10 +569,13 @@ fn streams_large_skill_directories_without_serializing_them_into_the_operation()
 }
 
 #[test]
-fn rejects_git_indirection_and_inconsistent_recovery_lock() {
+fn rejects_git_info_exclude_without_a_git_directory_and_inconsistent_recovery_lock() {
     let f = Fixture::new();
     fs::write(f.root.join(".git"), "gitdir: /outside").unwrap();
-    assert!(snapshot(&f.home, &f.input()).is_err());
+    assert!(snapshot(&f.home, &f.input()).is_ok());
+    let mut input = f.input();
+    input.git_ignore_mode = Some(ProjectGitIgnoreMode::GitInfoExclude);
+    assert!(snapshot(&f.home, &input).is_err());
     fs::remove_file(f.root.join(".git")).unwrap();
     let mut op = f.interrupted();
     let mut lock: ProjectLock = serde_json::from_slice(op.lock.bytes.as_ref().unwrap()).unwrap();

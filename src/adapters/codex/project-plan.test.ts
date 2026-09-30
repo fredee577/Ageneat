@@ -8,7 +8,7 @@ const file = (path: string, content: string | null = null): ProjectFile => ({ pa
 const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
 function snapshot(): ProjectSnapshot {
   return {
-    input: { path: '/project', agentId: 'codex', resources: [] }, projectId: 'id', lock: null, lockHash: null, gitExclude: false,
+    input: { path: '/project', agentId: 'codex', resources: [] }, projectId: 'id', lock: null, lockHash: null,
     files: [file('AGENTS.md'), file('.codex/config.toml')], resources: [],
   }
 }

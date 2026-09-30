@@ -129,8 +129,9 @@
   font-weight: 300;
   height: 44px;
   margin-top: clamp(52px, 15vh, 76px);
-  padding: 0 36px;
+  padding: 0 25px;
 }
+.start-scan-button.start-scan-button img { filter: brightness(0) invert(1); height: 22px; width: 22px; }
 
 .empty-agent-state { color: var(--foreground-muted); font-size: 14px; margin: 36px 0 0; max-width: 360px; }
 
@@ -329,7 +330,7 @@
   gap: 7px;
   padding: 8px 22px;
 }
-.organize-back-button { font-size: 14px; padding: 8px 14px; }
+.organize-back-button { font-size: 16px; padding: 8px 14px; }
 .organize-next-icon { height: 24px; width: 24px; }
 .organize-mode-required-tip { background: var(--foreground); border-radius: 5px; bottom: calc(100% + 8px); color: var(--background); font-size: 10px; font-weight: 300; left: 50%; opacity: 0; padding: 5px 8px; pointer-events: none; position: absolute; transform: translateX(-50%); transition: opacity 140ms ease; visibility: hidden; white-space: nowrap; z-index: 1; }
 .organize-next-button-wrap.is-awaiting-mode:hover .organize-mode-required-tip { opacity: 1; visibility: visible; }
@@ -484,13 +485,14 @@
 .scan-detail-table { min-width: 760px; }
 .scan-detail-row { align-items: center; border-bottom: 1px solid var(--border-soft); display: grid; gap: 16px; min-height: 38px; padding: 9px 8px; position: relative; }
 .scan-detail-row span { font-size: 13px; font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.scan-resource-name { display: block; position: relative; }
+.scan-resource-name { display: block; padding-left: 15px; position: relative; }
 /* NEW 固定在首列外侧，不参与名称列宽计算。 / NEW sits outside the first column without consuming name width. */
-.scan-resource-new { color: #FF0000; font-size: 7px; font-weight: 600; left: -18px; letter-spacing: .04em; position: absolute; top: 48%; transform: translateY(-50%); }
+.scan-resource-new { color: #FF0000; font-size: 7px; font-weight: 600; left: -3px; letter-spacing: .04em; position: absolute; top: 48%; transform: translateY(-50%); }
 .scan-resource-unavailable { font-size: 12px; letter-spacing: 0; }
 .plugin-component-list { align-content: center; align-self: center; display: grid; gap: 2px; }
 .scan-detail-header { background: var(--surface-subtle); min-height: 30px; padding: 7px 8px; }
 .scan-detail-header span { font-size: 12px; font-weight: 500; }
+.scan-detail-header > span:first-child, .scan-detail-table[data-kind="instruction"] .scan-detail-row:not(.scan-detail-header) > span:first-child { padding-left: 15px; }
 .scan-detail-table[data-kind="skill"] .scan-detail-row { grid-template-columns: 1.05fr .95fr .95fr 1fr 1.35fr; }
 .scan-detail-table[data-kind="instruction"] .scan-detail-row { grid-template-columns: 1fr .7fr 1fr 1.35fr; }
 .scan-detail-table[data-kind="mcp"] .scan-detail-row { grid-template-columns: .8fr 1.4fr .8fr 1.35fr; }

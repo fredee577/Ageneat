@@ -1,12 +1,21 @@
 use super::preset::PresetResourceReference;
 use serde::{Deserialize, Serialize};
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectGitIgnoreMode {
+    Gitignore,
+    GitInfoExclude,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
     pub path: String,
     pub agent_id: String,
     pub resources: Vec<PresetResourceReference>,
+    #[serde(default)]
+    pub git_ignore_mode: Option<ProjectGitIgnoreMode>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -35,6 +44,10 @@ pub struct ProjectLock {
     pub updated_at: String,
     pub resources: Vec<PresetResourceReference>,
     pub outputs: Vec<ProjectOutput>,
+    #[serde(default)]
+    pub git_ignore_mode: Option<ProjectGitIgnoreMode>,
+    #[serde(default)]
+    pub git_ignore_entries: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -52,7 +65,6 @@ pub struct ProjectSnapshot {
     pub lock: Option<ProjectLock>,
     pub lock_hash: Option<String>,
     pub resources: Vec<ProjectResource>,
-    pub git_exclude: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

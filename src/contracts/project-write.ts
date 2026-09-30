@@ -1,7 +1,8 @@
 import type { AgentId } from '../domain/agent'
 import type { PresetResourceReference } from './preset'
 
-export interface ProjectInput { path: string; agentId: AgentId; resources: PresetResourceReference[] }
+export type ProjectGitIgnoreMode = 'gitignore' | 'gitInfoExclude'
+export interface ProjectInput { path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null }
 export interface ProjectFile {
   path: string; bytes: number[] | null; hash: string | null; executable: boolean
   // Skill 目录以整体哈希参与校验，不包含可预览的文件字节。 / Skill directories are verified by one hash and have no previewable bytes.
@@ -15,11 +16,12 @@ export interface ProjectOutput {
 export interface ProjectLock {
   schemaVersion: string; projectId: string; agentId: AgentId; updatedAt: string
   resources: PresetResourceReference[]; outputs: ProjectOutput[]
+  gitIgnoreMode?: ProjectGitIgnoreMode | null
+  gitIgnoreEntries?: string[]
 }
 export interface ProjectSnapshot {
   input: ProjectInput; projectId: string; files: ProjectFile[]; lock: ProjectLock | null; lockHash: string | null
   resources: { resourceId: string; kind: string; files: ProjectFile[] }[]
-  gitExclude: boolean
 }
 export interface ProjectWrite { path: string; bytes: number[] | null; executable: boolean; ownedKeys: string[] }
 export interface ProjectSkillWrite {

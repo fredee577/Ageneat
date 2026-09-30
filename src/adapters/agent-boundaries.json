@@ -45,7 +45,7 @@
   },
   "codex": {
     "directory": "codex",
-    "label": "Codex CLI",
+    "label": "Codex",
     "roots": [
       ".codex/config.toml",
       ".codex/AGENTS.md",

@@ -40,6 +40,7 @@ pub fn run() {
             commands::preset::save_preset,
             commands::project::prepare_project,
             commands::project::is_project_managed,
+            commands::project::project_git_info_exclude_available,
             commands::project::read_project_lock,
             commands::project::apply_project,
             commands::project::pending_project,

@@ -35,6 +35,9 @@
 .form-checkbox { appearance: none; background: var(--background); border: 1px solid var(--foreground-secondary); border-radius: 3px; cursor: pointer; height: 14px; margin: 0; width: 14px; }
 .form-checkbox:checked { background-color: var(--foreground); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.2 6.2 2.2 2.2 5.4-5.1' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E"); border-color: var(--foreground); }
 .form-checkbox:disabled { cursor: not-allowed; opacity: .38; }
+.form-radio { appearance: none; background: var(--background); border: 1px solid var(--foreground-secondary); border-radius: 50%; cursor: pointer; height: 12px; margin: 0; width: 12px; }
+.form-radio:checked { background: radial-gradient(circle, var(--foreground) 0 3px, transparent 3.5px); border-color: var(--foreground); }
+.form-radio:disabled { cursor: not-allowed; opacity: .38; }
 .form-input::placeholder, .form-textarea::placeholder { color: var(--foreground-placeholder); }
 .form-input:hover:not(:disabled), .form-select:hover:not(:disabled), .form-textarea:hover:not(:disabled) { border-color: var(--border-hover); }
 .form-input:disabled, .form-select:disabled, .form-textarea:disabled { background: var(--surface-subtle); color: var(--foreground-muted); cursor: not-allowed; }

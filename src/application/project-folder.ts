@@ -7,6 +7,7 @@ export interface PreparedProjectFolder {
   path: string
   selection: LibraryResource[]
   skippedCount: number
+  gitIgnoreMode: NonNullable<ProjectLock['gitIgnoreMode']> | null
 }
 
 export async function prepareProjectFolder(
@@ -39,7 +40,7 @@ export async function prepareProjectFolder(
         skippedCount += 1
       } else selection.push(resource)
     }
-    return { ok: true, value: { path, selection, skippedCount } }
+    return { ok: true, value: { path, selection, skippedCount, gitIgnoreMode: lock.gitIgnoreMode ?? null } }
   } catch {
     return { ok: false, error: { code: 'operationFailed', params: {} } }
   }

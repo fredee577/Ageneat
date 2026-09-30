@@ -25,7 +25,7 @@ describe('项目概览数据', () => {
   })
 
   it('已管理项目只展示 lock 实际引用的 Library 资源', async () => {
-    const projectServices = services({ ok: true, value: { path: '/project', selection: [catalog.resources[0]], skippedCount: 0 } })
+    const projectServices = services({ ok: true, value: { path: '/project', selection: [catalog.resources[0]], skippedCount: 0, gitIgnoreMode: null } })
     const result = await loadProjectOverview({ ...unmanaged, managed: true }, projectServices as unknown as ProjectLibraryServices)
     expect(result).toMatchObject({ ok: true, value: { resources: [{ id: 'instruction/base' }] } })
     expect(projectServices.prepareFolder).toHaveBeenCalledWith('/project', 'claude', catalog)

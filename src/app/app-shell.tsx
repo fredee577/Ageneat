@@ -40,7 +40,7 @@ import { DevelopmentTools } from '../ui/features/debug/development-tools'
 import { ComponentGallery } from '../ui/features/debug/component-gallery'
 import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
-import { Button } from '../ui/components/button'
+import { Button, IconTextButton } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
@@ -134,6 +134,7 @@ export function AppShell() {
   }), [nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
+    gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
     preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
@@ -696,7 +697,7 @@ function InstalledAgents({ agents, canStartScan, onStartScan }: { agents: Discov
       ) : (
         <p className="empty-agent-state">{t('initialization.noAgents')}</p>
       )}
-      <Button className="start-scan-button" disabled={!canStartScan} onClick={onStartScan}>{t('initialization.startScan')}</Button>
+      <IconTextButton className="start-scan-button" disabled={!canStartScan} iconSrc="/asset/scan-text.svg" onClick={onStartScan}>{t('initialization.startScan')}</IconTextButton>
       <FooterMark />
     </div>
   )

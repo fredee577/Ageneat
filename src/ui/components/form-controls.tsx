@@ -28,3 +28,7 @@ export function Textarea({ className, ...props }: ComponentPropsWithoutRef<'text
 export function Checkbox({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {
   return <input className={withClassName('form-control form-checkbox', className)} type="checkbox" {...props} />
 }
+
+export function Radio({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {
+  return <input className={withClassName('form-control form-radio', className)} type="radio" {...props} />
+}

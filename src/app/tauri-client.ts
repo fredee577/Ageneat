@@ -43,6 +43,10 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
   isProjectManaged(path: string, agentId: import('../domain/agent').AgentId): Promise<boolean> { return invoke('is_project_managed', { path, agentId }) }
+  async projectGitInfoExcludeAvailable(path: string): Promise<GatewayResult<boolean>> {
+    try { return { ok: true, value: await invoke('project_git_info_exclude_available', { path }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   readSession(reference: import('../contracts/project-session').SessionReference): Promise<import('../contracts/project-session').SessionSnapshot> { return invoke('read_session', { reference }) }
   deleteSession(request: Parameters<import('../contracts/project-session').SessionGateway['deleteSession']>[0]): Promise<void> { return invoke('delete_session', { request }) }
   launchSession(request: Parameters<import('../contracts/project-session').SessionGateway['launchSession']>[0]): Promise<void> { return invoke('launch_session', { request }) }

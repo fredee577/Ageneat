@@ -22,6 +22,16 @@ pub async fn is_project_managed(path: String, agent_id: String) -> Result<bool, 
 }
 
 #[tauri::command]
+pub async fn project_git_info_exclude_available(path: String) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::git_info_exclude_available(&home, &path)
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
 pub async fn prepare_project(request: ProjectInput) -> Result<ProjectSnapshot, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
