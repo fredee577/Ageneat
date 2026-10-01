@@ -70,3 +70,8 @@
 - `src/ui/features/debug/component-gallery.tsx` 是通用组件的唯一展示、交互验证和视觉参考入口，不再参考或同步 `docs/design/component-library.html`。
 - 新增或修改通用组件时，同步 Component Gallery 的实际组件示例，覆盖必要的默认、选中、禁用及交互状态；不复制一套演示组件实现。
 - 通用组件样式统一维护于 `src/styles/components.css`，复用现有视觉 Token；Gallery 仅使用演示数据和本地交互，不调用真实文件写入、删除、扫描或终端能力。
+
+## 旧数据兼容
+
+- 目前开发阶段为MVP版本开发，尚未发布，没有版本兼容的顾虑，不要为了兼容旧数据增加不必要的复杂度
+- 本阶段开发不用考虑旧数据兼容问题， 影响到实际功能的旧数据，提醒用户清空旧数据，重新生成即可

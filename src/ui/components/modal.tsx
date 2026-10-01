@@ -12,7 +12,7 @@ export function Modal({ children, className, footer, title, titleId }: ModalProp
   return <div className="modal-backdrop" role="presentation">
     <section aria-labelledby={titleId} aria-modal="true" className={`modal${className ? ` ${className}` : ''}`} role="dialog">
       <h2 className="modal__title" id={titleId}>{title}</h2>
-      {children}
+      <div className="modal__body">{children}</div>
       {footer && <footer className="modal__footer">{footer}</footer>}
     </section>
   </div>
