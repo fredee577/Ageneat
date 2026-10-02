@@ -172,8 +172,8 @@ export function initializationOrganizeOptions(input: {
   }
 }
 
-export async function discoverInitializationAgents(gateway: NativeGateway, adapters: AdapterRegistry) {
+export async function discoverInitializationAgents(gateway: NativeGateway, adapters: AdapterRegistry, config?: import('../contracts/agent-config').AgentConfig) {
   const stage = await setInitializationStage(gateway, 'findAgent')
   if (!stage.ok) return { kind: 'stageError' as const, error: stage.error }
-  return { kind: 'discovery' as const, result: await findInstalledAgents(gateway, adapters) }
+  return { kind: 'discovery' as const, result: await findInstalledAgents(gateway, adapters, config) }
 }

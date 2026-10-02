@@ -31,6 +31,7 @@ pub fn run() {
             commands::backup::apply_new_instruction,
             commands::api_key_registry::create_manual_api_key,
             commands::scan::discover_agents,
+            commands::scan::save_agent_installations,
             commands::scan::read_source_snapshots,
             commands::scan::read_library,
             commands::scan::read_project_history,

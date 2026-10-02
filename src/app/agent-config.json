@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "agents": {
+    "codex": {
+      "info": {
+        "name": "Codex",
+        "logo": "/asset/agentlogo/openai.svg",
+        "editions": [
+          "cli",
+          "desktop"
+        ]
+      },
+      "resourceAccess": {
+        "plugin": {
+          "availability": "hidden",
+          "reason": "暂不支持由 Ageneat 加载 Codex Plugin"
+        }
+      },
+      "ui": {
+        "projects": {
+          "sessionDelete": {
+            "when": "desktopInstalled",
+            "availability": "hidden",
+            "reason": "请在 Codex 客户端中管理会话删除"
+          }
+        }
+      }
+    },
+    "claude": {
+      "info": {
+        "name": "Claude",
+        "logo": "/asset/agentlogo/claude.svg",
+        "editions": [
+          "cli",
+          "desktop"
+        ]
+      }
+    }
+  }
+}

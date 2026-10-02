@@ -54,6 +54,7 @@ export interface NativeGateway {
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>
   recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>
   completeInitialization?(): Promise<GatewayResult<void>>
+  saveAgentInstallations?(settings: import('../../contracts/agent-discovery').AgentInstallations): Promise<GatewayResult<void>>
   discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
   scanSharedSkills?(request: NativeScanRequest): Promise<GatewayResult<NativeSharedSkillScanResult>>

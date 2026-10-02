@@ -1,4 +1,5 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { AgentPicker } from './agent-picker'
 
 const withClassName = (base: string, className?: string) => className ? `${base} ${className}` : base
 
@@ -17,8 +18,14 @@ export function SearchInput({ className, ...props }: Omit<ComponentPropsWithoutR
   return <span className="search-input__wrapper"><input className={withClassName('form-control search-input', className)} type="search" {...props} /><span aria-hidden="true" className="search-input__icon" /></span>
 }
 
-export function Select({ children, className, ...props }: ComponentPropsWithoutRef<'select'>) {
-  return <select className={withClassName('form-control form-select', className)} {...props}>{children}</select>
+export interface SelectOption {
+  value: string
+  label: string
+  disabled?: boolean
+}
+
+export function Select({ className, disabled = false, label, onChange, options, value }: { className?: string; disabled?: boolean; label: string; onChange: (value: string) => void; options: readonly SelectOption[]; value: string }) {
+  return <AgentPicker className={withClassName('form-select', className)} disabled={disabled} label={label} onChange={onChange} options={options.map((option) => ({ ...option, id: option.value }))} value={value} />
 }
 
 export function Textarea({ className, ...props }: ComponentPropsWithoutRef<'textarea'>) {

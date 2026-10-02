@@ -161,6 +161,11 @@ export const enUs = {
     },
   },
   initialization: {
+    discovery: {
+      title: 'Check the results', hint: 'Adjust them manually if needed', finding: 'finding...',
+      agent: 'Agent', configRoot: 'Config Root', installed: 'installed', uninstalled: 'uninstalled',
+      found: 'found', notFound: 'not found', cliOnly: 'CLI only', desktopOnly: 'Desktop only',
+    },
     headerStatus: 'initializing',
     headerStatuses: {
       findingAgents: 'initializing',

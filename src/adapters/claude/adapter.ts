@@ -1,3 +1,4 @@
+import { discovery, parseDiscoveryVersion } from './discovery'
 import { createProjectPlan, projectInstructionPath } from './project-plan'
 import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand } from './project-session'
@@ -23,6 +24,9 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   apiKey: ['.claude/settings.json'],
 }
 export class ClaudeAdapter implements AgentAdapter {
+  readonly discovery = discovery
+  readonly parseDiscoveryVersion = parseDiscoveryVersion
+
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand
   readonly projectHistoryRequest = projectHistoryRequest

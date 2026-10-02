@@ -29,8 +29,8 @@
 .form-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .form-field { display: grid; gap: 7px; min-width: 0; }
 .form-field__label { color: var(--foreground-secondary); font-size: 12px; }
-.form-input, .form-select, .form-textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; font-size: 14px; min-width: 0; padding: 8px 10px; width: 100%; }
-.form-input, .form-select { height: 29px; max-height: 29px; min-height: 29px; }
+.form-input, .form-textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; font-size: 14px; min-width: 0; padding: 8px 10px; width: 100%; }
+.form-input { height: 29px; max-height: 29px; min-height: 29px; }
 .form-textarea { min-height: 76px; resize: vertical; }
 .form-checkbox { appearance: none; background: var(--background); border: 1px solid var(--foreground-secondary); border-radius: 3px; cursor: pointer; height: 14px; margin: 0; width: 14px; }
 .form-checkbox:checked { background-color: var(--foreground); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2.2 6.2 2.2 2.2 5.4-5.1' fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5'/%3E%3C/svg%3E"); border-color: var(--foreground); }
@@ -39,8 +39,8 @@
 .form-radio:checked { background: radial-gradient(circle, var(--foreground) 0 3px, transparent 3.5px); border-color: var(--foreground); }
 .form-radio:disabled { cursor: not-allowed; opacity: .38; }
 .form-input::placeholder, .form-textarea::placeholder { color: var(--foreground-placeholder); }
-.form-input:hover:not(:disabled), .form-select:hover:not(:disabled), .form-textarea:hover:not(:disabled) { border-color: var(--border-hover); }
-.form-input:disabled, .form-select:disabled, .form-textarea:disabled { background: var(--surface-subtle); color: var(--foreground-muted); cursor: not-allowed; }
+.form-input:hover:not(:disabled), .form-textarea:hover:not(:disabled) { border-color: var(--border-hover); }
+.form-input:disabled, .form-textarea:disabled { background: var(--surface-subtle); color: var(--foreground-muted); cursor: not-allowed; }
 .search-input__wrapper { display: block; position: relative; width: 100%; }
 .search-input { background: var(--background); border: 1px solid var(--border); border-radius: 999px; color: var(--foreground); font: inherit; font-size: 12px; height: 29px; max-height: 29px; min-height: 29px; padding: 4px 10px 4px 30px; width: 100%; }
 .search-input__icon { -webkit-mask: url('../../asset/search.svg') center / contain no-repeat; background: var(--border); height: 14px; left: 10px; mask: url('../../asset/search.svg') center / contain no-repeat; pointer-events: none; position: absolute; top: 50%; transform: translateY(-50%); width: 14px; }
@@ -49,14 +49,14 @@
 .search-input:disabled { background: var(--surface-subtle); color: var(--foreground-muted); cursor: not-allowed; }
 
 .agent-picker { position: relative; }
-.agent-picker__trigger, .agent-picker__option { align-items: center; background: var(--background); border: 1px solid var(--border); color: var(--foreground); cursor: pointer; display: flex; font: inherit; font-size: 13px; gap: 8px; }
-.agent-picker__trigger { border-radius: 7px; min-height: 30px; padding: 4px 8px; width: 100%; }
+.agent-picker__trigger, .agent-picker__option { align-items: center; background: var(--background); color: var(--foreground); cursor: pointer; display: flex; font: inherit; font-size: 13px; gap: 8px; min-height: 29px; padding: 4px 8px; }
+.agent-picker__trigger { border: 1px solid var(--border); border-radius: 7px; width: 100%; }
 .agent-picker__value { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .agent-picker__chevron { align-items: center; display: inline-flex; flex: 0 0 auto; justify-content: center; line-height: 1; transform: translateY(-1px); }
 .agent-picker__trigger img, .agent-picker__option img { flex: 0 0 16px; height: 14px; object-fit: contain; width: 14px; }
 .agent-picker__icon-text { align-items: center; display: inline-flex; flex: 0 0 16px; font-size: 13px; justify-content: center; line-height: 1; }
-.agent-picker__options { background: var(--background); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgb(0 0 0 / 8%); min-width: 145px; padding: 5px; position: absolute; right: 0; top: calc(100% + 5px); z-index: 5; }
-.agent-picker__option { border: 0; border-radius: 5px; min-height: 32px; padding: 4px 8px; text-align: left; width: 100%; }
+.agent-picker__options { background: var(--background); border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 6px 14px rgb(0 0 0 / 35%); box-sizing: border-box; left: 0; min-width: 100%; padding: 5px; position: absolute; right: auto; top: calc(100% - 1px); width: 100%; z-index: 5; }
+.agent-picker__option { border: 0; border-radius: 5px; text-align: left; width: 100%; }
 .agent-picker__option::before { align-items: center; content: '✓'; display: inline-flex; flex: 0 0 16px; font-size: 16px; justify-content: center; visibility: hidden; }
 .agent-picker__option[aria-pressed="true"]::before { visibility: visible; }
 .agent-picker__option:hover:not(:disabled) { background: var(--surface-subtle); }
@@ -68,7 +68,8 @@
 .agent-picker--mini .agent-picker__trigger img { flex-basis: 12px; height: 12px; width: 12px; }
 .agent-picker--mini .agent-picker__icon-text { flex-basis: 16px; font-size: 10px;font-weight: 500; color: #808080;}
 .agent-picker--mini .agent-picker__chevron { color:#383838;align-items: center; bottom: 0; display: flex; justify-content: center; position: absolute; right: 0; top: 0; width: 12px;font-size: 10px;font-width: 300; }
-.agent-picker--mini .agent-picker__options { left: 0; right: auto; top: calc(100% + 1px); }
+.agent-picker--mini .agent-picker__options { box-shadow: 0 4px 14px rgb(0 0 0 / 8%); left: 0; min-width: 145px; right: auto; top: calc(100% - 1px); width: max-content; }
+.agent-picker--mini .agent-picker__option { min-height: 32px; }
 
 .highlight-pulse { --highlight-pulse-color: rgb(20 223 174 / 38%); animation: highlight-pulse 620ms ease-out 1; }
 .highlight-pulse--double { animation-iteration-count: 2; }

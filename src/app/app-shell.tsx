@@ -1,3 +1,7 @@
+import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
+import { OperationErrorModal } from '../ui/components/operation-error-modal'
+import { agentConfig } from './agent-config'
+import { canScanAgent, correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
 import { createProjectWriteServices } from '../application/project-write'
 import { prepareProjectFolder } from '../application/project-folder'
@@ -40,7 +44,7 @@ import { DevelopmentTools } from '../ui/features/debug/development-tools'
 import { ComponentGallery } from '../ui/features/debug/component-gallery'
 import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
-import { Button, IconTextButton } from '../ui/components/button'
+import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
 import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
@@ -78,6 +82,8 @@ export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [isComponentGalleryOpen, setComponentGalleryOpen] = useState(false)
+  const [findingErrors, setFindingErrors] = useState<AppError[]>([])
+  const [savingDiscovery, setSavingDiscovery] = useState(false)
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
   const [discoveryRunVersion, setDiscoveryRunVersion] = useState(0)
   // 各 Agent 同级保存扫描状态，整理目标单独选择。 / Store peer scan states; select the organization target separately.
@@ -192,7 +198,7 @@ export function AppShell() {
 
     void (async () => {
       const [discovery] = await Promise.all([
-        discoverInitializationAgents(nativeGateway, scanAdapterRegistry),
+        discoverInitializationAgents(nativeGateway, scanAdapterRegistry, agentConfig),
         waitFor(2_000),
       ])
       if (!active) return
@@ -201,6 +207,8 @@ export function AppShell() {
         return
       }
       const result = discovery.result
+      if (result.ok) setFindingErrors(result.value.flatMap(agent => agent.directoryError ? [agent.directoryError] : []))
+      else setFindingErrors([result.error])
       setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
     })()
 
@@ -228,17 +236,17 @@ export function AppShell() {
     setRecoveryBlocked(false)
   }
 
-  const installedAgents = discoveryState.kind === 'ready'
-    ? discoveryState.agents.filter((agent) => agent.installed)
+  const scannableAgents = discoveryState.kind === 'ready'
+    ? discoveryState.agents.filter(canScanAgent)
     : []
   const isFinding = discoveryState.kind === 'finding'
-  const scanAgentIds = installedAgents.filter((agent) => agent.supported).map((agent) => agent.agentId)
+  const scanAgentIds = scannableAgents.filter((agent) => agent.supported).map((agent) => agent.agentId)
   const canStartScan = scanAgentIds.length > 0
   const organizeAgentIds = (Object.keys(agentScanStates) as AgentId[]).filter((id) => adapterRegistry.has(id) && agentScanStates[id]?.kind === 'ready' && !scanErrors[id])
   const scanStates = Object.values(agentScanStates)
   const sharedSkillReport = scanStates.flatMap((state) => 'sharedSkillReport' in state && state.sharedSkillReport ? [state.sharedSkillReport] : []).at(-1)
   const sharedSkillError = scanStates.flatMap((state) => 'sharedSkillError' in state && state.sharedSkillError ? [state.sharedSkillError] : []).at(-1)
-  const initializationError = scanError ?? initializationRecoveryError ?? (discoveryState.kind === 'error' ? discoveryState.error : null)
+  const initializationError = scanError ?? initializationRecoveryError
   const selectedOrganizeReports = organizeSelections.flatMap(({ agentId, selectedKinds }) => {
     const state = agentScanStates[agentId]
     return state?.kind === 'ready' ? [{ report: state.report, selectedKinds }] : []
@@ -260,9 +268,13 @@ export function AppShell() {
   const isInitializationHeaderLoading = ['findingAgents', 'scanningResources', 'prechecking', 'creatingBackup', 'organizing', 'settingNewInstruction'].includes(initializationHeaderStatus)
 
   const startScan = async () => {
-    if (!canStartScan) return
+    if (!canStartScan || savingDiscovery || discoveryState.kind !== 'ready') return
+    setSavingDiscovery(true)
+    const saved = await saveDiscoveredAgents(nativeGateway, discoveryState.agents)
+    if (!saved.ok) { setSavingDiscovery(false); setFindingErrors([saved.error]); return }
     const stage = await setInitializationStage('scan')
     if (!stage.ok) {
+      setSavingDiscovery(false)
       setInitializationRecoveryError(stage.error)
       return
     }
@@ -287,6 +299,7 @@ export function AppShell() {
     setAgentScanStates(Object.fromEntries(scanAgentIds.map((id) => [id, { kind: 'preparing' }])))
     setScanErrors({})
     setScanningAllAgents(true)
+    setSavingDiscovery(false)
     try {
       await waitForNextPaint()
       const policies = await loadResourcePolicies(nativeGateway)
@@ -532,12 +545,20 @@ export function AppShell() {
               sharedSkillScanning={scanningAllAgents && Object.entries(agentScanStates).some(([id, state]) => !scanErrors[id as AgentId] && state.kind === 'scanning' && state.activeSharedSkillSource === true)}
             />
           )}
-          {scanStates.length === 0 && isFinding && <FindingState />}
-          {scanStates.length === 0 && discoveryState.kind === 'ready' && (
-            <>
-              <InstalledAgents agents={installedAgents} canStartScan={canStartScan} onStartScan={() => void startScan()} />
-            </>
-          )}
+          {scanStates.length === 0 && <div className="discovery-results-layout">
+            <DiscoveryResults
+              agents={discoveryState.kind === 'ready' ? discoveryState.agents : agentDefinitions.flatMap(definition => {
+                const target = scanAdapterRegistry.get(definition.id)?.discovery
+                return target ? [{ agentId: definition.id, configRoot: null, editions: {}, supported: true, targetRoot: `~/${target.configDirectory}` }] : []
+              })}
+              config={agentConfig} finding={isFinding} saving={savingDiscovery || discoveryState.kind === 'error'} canStart={canStartScan}
+              onChange={(agentId, edition, installed) => setDiscoveryState(state => state.kind === 'ready' ? { ...state, agents: state.agents.map(agent => agent.agentId === agentId ? correctEdition(agent, edition, installed) : agent) } : state)}
+              onStart={() => void startScan()}
+            />
+            <FooterMark />
+          </div>}
+          {findingErrors[0] && <OperationErrorModal error={findingErrors[0]} onClose={() => setFindingErrors(errors => errors.slice(1))} />}
+
         </section>
       </main>
     </div>
@@ -658,47 +679,6 @@ function Step({ active = false, completed = false, label, number, status }: { ac
       <span className="step-label">{label}</span>
       <span className="step-number">{t('initialization.stepNumber', { number })}</span>
       {status && <span className="step-status">{completed && <span aria-hidden="true">✓</span>}{status}</span>}
-    </div>
-  )
-}
-
-function FindingState() {
-  const { t } = useTranslation()
-  return (
-    <div className="discovery-content finding-content">
-      <div className="finding-group">
-        <h1>{t('initialization.finding')}<LoadingDots /></h1>
-      </div>
-      <FooterMark />
-    </div>
-  )
-}
-
-function InstalledAgents({ agents, canStartScan, onStartScan }: { agents: DiscoveredAgent[]; canStartScan: boolean; onStartScan: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <div className="discovery-content installed-content">
-      <h1>{t('initialization.installedTitle')}</h1>
-      {agents.length > 0 ? (
-        <div className="agent-card-list">
-          {agents.map((agent) => {
-            const translation = agentTranslationKeys[agent.agentId]
-            return (
-              <article className={`agent-card${agent.supported ? '' : ' is-unsupported'}`} data-tooltip={agent.supported ? undefined : t('initialization.comingSoon')} key={agent.agentId}>
-                <div className="agent-icon-wrap">
-                  <img alt="" className="agent-icon" src={translation.icon} />
-                  {agent.supported && <span aria-label={t('initialization.installed')} className="installed-check">✓</span>}
-                </div>
-                <h2>{t(translation.name)}</h2>
-              </article>
-            )
-          })}
-        </div>
-      ) : (
-        <p className="empty-agent-state">{t('initialization.noAgents')}</p>
-      )}
-      <IconTextButton className="start-scan-button" disabled={!canStartScan} iconSrc="/asset/scan-text.svg" onClick={onStartScan}>{t('initialization.startScan')}</IconTextButton>
-      <FooterMark />
     </div>
   )
 }

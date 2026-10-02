@@ -1,3 +1,4 @@
+import { discovery, parseDiscoveryVersion } from './discovery'
 import { parse } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand } from './project-session'
@@ -17,6 +18,9 @@ const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  readonly discovery = discovery
+  readonly parseDiscoveryVersion = parseDiscoveryVersion
+
   readonly projectInstructionPath = projectInstructionPath
   createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest

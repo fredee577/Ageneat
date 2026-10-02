@@ -287,6 +287,13 @@ export class TauriNativeGateway implements NativeGateway {
     }
   }
 
+  async saveAgentInstallations(settings: import('../contracts/agent-discovery').AgentInstallations): Promise<GatewayResult<void>> {
+    try {
+      await invoke('save_agent_installations', { settings })
+      return { ok: true, value: undefined }
+    } catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>> {
     try {
       const value = await invoke<AgentDiscoveryResult>('discover_agents', { request })

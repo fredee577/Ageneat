@@ -1,5 +1,6 @@
 use std::env;
 pub(crate) mod terminal;
+pub(crate) mod discovery;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -17,7 +18,7 @@ impl PlatformCommandResolver {
         let platform = current_platform()?;
         let path_entries = env::var_os("PATH")
             .map(|value| env::split_paths(&value).collect())
-            .ok_or_else(AppError::scan_failed)?;
+            .unwrap_or_default();
         let windows_extensions = match platform {
             SupportedPlatform::Windows => windows_path_extensions(env::var_os("PATHEXT")),
             SupportedPlatform::Macos => Vec::new(),

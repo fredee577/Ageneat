@@ -68,10 +68,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
       <div className="projects-overview-create">
         <div className="projects-overview-fast-preset">
           <span>{t('projects.fastPreset')}</span>
-          <Select aria-label={t('projects.fastPreset')} disabled={!presets.length || fastPresetBusy} onChange={(event) => void chooseFastPreset(event.target.value)} value={fastPreset?.resource.id ?? ''}>
-            <option value="">{t('projects.choosePreset')}</option>
-            {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-          </Select>
+          <Select label={t('projects.fastPreset')} disabled={!presets.length || fastPresetBusy} onChange={(value) => void chooseFastPreset(value)} options={[{ value: '', label: t('projects.choosePreset') }, ...presets.map((preset) => ({ value: preset.id, label: preset.name }))]} value={fastPreset?.resource.id ?? ''} />
           <ProjectWriteControls
             agentId={project.agentId}
             checkPendingOnMount={false}

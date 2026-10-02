@@ -1,10 +1,16 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentDiscoveryTarget {
     pub agent_id: String,
     pub command_names: Vec<String>,
+    pub config_directory: String,
+    pub cli_paths: Vec<String>,
+    pub bundled_cli_paths: Vec<String>,
+    pub desktop_names: Vec<String>,
+    pub desktop_bundle_ids: Vec<String>,
+    pub windows_desktop_paths: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -20,15 +26,33 @@ pub enum SupportedPlatform {
     Windows,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentInstallation {
     pub agent_id: String,
-    pub executable_path: Option<String>,
-    pub installed: bool,
+    pub config_root: Option<String>,
+    pub target_root: String,
+    pub editions: std::collections::BTreeMap<String, EditionInstallation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub directory_error: Option<crate::errors::AppError>,
 }
 
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditionInstallation {
+    pub installed: bool,
+    pub version: Option<String>,
+    pub source: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedAgentInstallation {
+    pub config_root: Option<String>,
+    pub editions: std::collections::BTreeMap<String, EditionInstallation>,
+}
+
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentDiscoveryResult {
     pub agents: Vec<AgentInstallation>,

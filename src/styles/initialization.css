@@ -511,3 +511,27 @@
 .neat-mode-options label { align-items: center; cursor: pointer; display: flex; font-size: 10px; gap: 4px; line-height: 14px; white-space: nowrap; }
 .neat-mode-options .form-checkbox { height: 10px; width: 10px; }
 .neat-mode-options label:hover { color: var(--foreground-muted); }
+
+.discovery-results-layout { display: flex; flex-direction: column; min-height: 100%; padding-bottom: 20px; }
+.discovery-results-layout > .support-mark { text-align: center; }
+.discovery-results { display: flex; flex: 1; flex-direction: column; width: 100%; padding: clamp(36px, 8vh, 84px) 28px 0; }
+.discovery-results__heading { min-height: 116px; text-align: center; }
+.discovery-results__heading h1 { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0; font-size: 32px; font-weight: 400; }
+.discovery-results__heading p { margin: 8px 0 0; font-size: 20px; }
+.discovery-results__table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
+.discovery-results__table th { padding: 8px 16px; border-bottom: 1px solid currentColor; font-weight: 400; }
+.discovery-results__table td { padding: 16px 16px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.discovery-results__table tr:last-child td { border-bottom: 0; }
+.discovery-results__table th:first-child { width: 22%; }
+.discovery-results__table th:nth-child(2), .discovery-results__table th:nth-child(3) { width: 152px; }
+.discovery-results__table td:last-child { font-size: 12px; }
+.discovery-results__table .form-select { width: 110px; max-width: 100%; }
+.discovery-results__table .form-select .agent-picker__trigger { padding: 3px 10px; }
+.discovery-results__agent { display: inline-flex; align-items: center; gap: 12px; }
+.discovery-results__agent img { width: 26px; height: 26px; }
+.discovery-results__muted,
+.discovery-results__table .form-select.discovery-results__muted .agent-picker__value { color: var(--border); }
+.discovery-results__start { display: flex; justify-content: center; align-items: center; min-height: 116px; margin-top: auto; }
+.discovery-results__start .start-scan-button { margin-top: 0; }
+.discovery-results__spinner { width: 26px; height: 26px; border: 3px solid var(--border-subtle); border-top-color: var(--foreground-secondary); border-radius: 50%; animation: discovery-spin 1s linear infinite; }
+@keyframes discovery-spin { to { transform: rotate(360deg); } }

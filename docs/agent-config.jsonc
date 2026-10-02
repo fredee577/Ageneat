@@ -1,0 +1,75 @@
+// Agent 系统配置开发说明；此 JSONC 仅作参考，不在运行时读取。
+// 实际配置：src/app/agent-config.json，随应用打包。
+// 静态导入并校验一次；开发修改可由 Vite 热更新，正式版本随发布更新。
+// 不轮询、不读取用户磁盘、不检测安装、不写入原生配置、不注册全局 UI 渲染器。
+// 当前仅支持 UI 状态计算；现有页面尚未接入，业务功能不受本文件自动控制。
+{
+  // 必填，目前只接受 1；不增加旧数据迁移。
+  "schemaVersion": 1,
+  // Agent ID 与 src/domain/agent.ts 一致。允许仅列出需要配置的 Agent。
+  // 当前可用键：claude、codex、piAgent、hermesAgent；不包含共享 Skill 来源。
+  "agents": {
+    "codex": {
+      // 已声明的 Agent 必须提供 info；它不自动替换现有页面名称和 Logo。
+      "info": {
+        "name": "Codex",
+        "logo": "/asset/agentlogo/openai.svg",
+        // 原生产品形态，非本机安装状态。只允许 cli、desktop，非空且不可重复。
+        // CLI only: ["cli"]；Desktop only: ["desktop"]；Both: ["cli", "desktop"]。
+        "editions": ["cli", "desktop"]
+      },
+      // 可选：跨页面资源限制声明。本轮只校验，不实现加载过滤或配置写入拦截。
+      // 可用类别：instruction、skill、plugin、mcp、apiKey。
+      // hidden：后续接入时不加载/展示此类资源；disabled：可展示但不可选择新增。
+      // 两者均不意味着删除已有原生配置或 Lock 引用，执行语义须在后续业务接入时落实。
+      // 资源规则不接受 when；没有规则表示不额外限制，不能放开 Adapter 未支持的能力。
+      "resourceAccess": {
+        "plugin": {
+          "availability": "hidden",
+          "reason": "暂不支持由 Ageneat 加载 Codex Plugin"
+        }
+      },
+      // 可选：页面 -> 业务控件 ID -> 例外规则。无 sections/actions/fields 嵌套，无父子继承。
+      // 页面与 ID 登记在 src/contracts/agent-config.ts 的 agentUiControls。
+      // 当前 projects：sessionDelete / sessionResume / modelInfo；newProject：apply；library：暂未登记控件。
+      "ui": {
+        "projects": {
+          "sessionDelete": {
+            // 可选，目前仅支持 desktopInstalled。不是 JS 表达式，也不接受任意字段路径。
+            // 判定：调用方传入的当前 Agent installation.desktop === true。
+            // false、null、未传入均不触发。与 info.editions 无直接关联。
+            "when": "desktopInstalled",
+            // 仅允许 hidden / disabled；正常控件省略规则，不写 enabled。
+            // hidden -> { visible: false, disabled: true }
+            // disabled -> { visible: true, disabled: true }
+            // 无规则或条件不成立 -> { visible: true, disabled: false }，不返回 reason。
+            "availability": "hidden",
+            // 可选非空字符串，规则生效时返回。隐藏控件不会自行显示此提示。
+            "reason": "请在 Codex 客户端中管理会话删除"
+          }
+        }
+      }
+    }
+  }
+}
+
+// 接入示例（本轮不修改实际页面）：
+// import { useAgentUI } from '../hooks/use-agent-ui' // 按文件位置调整相对路径
+// const ui = useAgentUI(session.reference.agentId, 'projects', installation)
+// const deleteState = ui.get('sessionDelete')
+// deleteState.visible 决定是否渲染；disabled={busy || !supported || deleteState.disabled}。
+// 需要原因提示时，使用现有提示方式；禁用按钮可由外层承载提示。
+// 同一业务 ID 可供多张会话卡片共用，不要求 HTML id 或 CSS class。
+// installation 必须对应传入 agentId；Hook 不负责从多个 Agent 中挑选状态。
+// Finding 将本机结果写入 setting.json 的 agentInstallations[agentId]；不写入本配置。
+// 后续接入 Hook 时，传入 { cli: saved?.editions.cli?.installed, desktop: saved?.editions.desktop?.installed }。
+// edition 的 version 为未知时为 null，source 为 auto（扫描）或 manual（用户修正）。
+// 原生个性化设置不属于本配置。
+// UI 结果不是权限凭证；删除/写入入口未来接入时须独立落实业务与 Rust 安全校验。
+//
+// 新增规则：
+// 1. 若控件 ID 尚未登记，在 agentUiControls 对应页面数组中新增稳定业务 ID。
+// 2. 在实际 JSON 中添加对应 Agent、页面、业务 ID 的规则。
+// 3. 控件显式调用 ui.get(ID) 并使用返回值；只写 JSON 不会自动改变控件。
+// 4. 若需新 when，同时扩展 AgentUiCondition、解析校验与条件计算，并补充测试。
+// 未知字段、Agent、页面、控件、状态、条件均抛出含路径的配置错误，不静默忽略。

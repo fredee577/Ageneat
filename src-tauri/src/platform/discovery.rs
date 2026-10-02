@@ -1,0 +1,158 @@
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    time::{Duration, Instant},
+};
+
+// 检测命令无 shell 拼接，限制耗时与输出。 / No shell interpolation; bound probe duration and output.
+pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
+    let mut child = Command::new(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let stdout = child.stdout.take()?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.take(65536).read_to_end(&mut bytes);
+        let _ = sender.send(bytes);
+    });
+    let start = Instant::now();
+    let success = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
+            Ok(None) if start.elapsed() < Duration::from_secs(3) => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    let bytes = receiver.recv_timeout(Duration::from_millis(200)).ok()?;
+    success.then(|| String::from_utf8_lossy(&bytes).trim().to_owned())
+}
+
+pub(crate) fn expand(value: &str, home: &Path) -> Option<PathBuf> {
+    if let Some(relative) = value.strip_prefix("~/") {
+        return Some(home.join(relative));
+    }
+    if let Some(rest) = value.strip_prefix('%') {
+        let (variable, suffix) = rest.split_once('%')?;
+        if !matches!(variable, "LOCALAPPDATA" | "APPDATA" | "ProgramFiles") {
+            return None;
+        }
+        return std::env::var_os(variable)
+            .map(|root| PathBuf::from(root).join(suffix.trim_start_matches('/')));
+    }
+    let path = PathBuf::from(value);
+    path.is_absolute().then_some(path)
+}
+
+pub(crate) fn desktop_candidates(
+    names: &[String],
+    ids: &[String],
+    windows: &[String],
+    home: &Path,
+) -> Vec<PathBuf> {
+    if cfg!(target_os = "windows") {
+        return windows.iter().filter_map(|p| expand(p, home)).collect();
+    }
+    let mut paths = Vec::new();
+    for name in names {
+        paths.push(PathBuf::from("/Applications").join(format!("{name}.app")));
+        paths.push(home.join("Applications").join(format!("{name}.app")));
+    }
+    for id in ids {
+        // Spotlight 与 LaunchServices 互为补充；最终仍核对 Bundle ID。 / Spotlight and LaunchServices complement each other; verify bundle identity afterward.
+        let query = format!("kMDItemCFBundleIdentifier == '{id}'");
+        if let Some(found) = output(Path::new("/usr/bin/mdfind"), &[&query]) {
+            paths.extend(
+                found
+                    .lines()
+                    .filter(|s| s.starts_with('/'))
+                    .map(PathBuf::from),
+            );
+        }
+        let script = format!("POSIX path of (path to application id \"{id}\")");
+        if let Some(found) = output(Path::new("/usr/bin/osascript"), &["-e", &script]) {
+            if found.starts_with('/') {
+                paths.push(PathBuf::from(found));
+            }
+        }
+    }
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+pub(crate) fn bundle_field(path: &Path, field: &str) -> Option<String> {
+    output(
+        Path::new("/usr/libexec/PlistBuddy"),
+        &[
+            "-c",
+            &format!("Print :{field}"),
+            path.join("Contents/Info.plist").to_str()?,
+        ],
+    )
+}
+
+pub(crate) fn desktop_version(path: &Path, ids: &[String]) -> Option<Option<String>> {
+    if cfg!(target_os = "macos") {
+        let id = bundle_field(path, "CFBundleIdentifier")?;
+        return ids
+            .contains(&id)
+            .then(|| bundle_field(path, "CFBundleShortVersionString"));
+    }
+    // Windows 使用候选可执行文件的版本信息，不启动桌面应用。 / Inspect Windows file metadata without launching the desktop application.
+    if !path.is_file() {
+        return None;
+    }
+    let escaped = path.to_string_lossy().replace('\'', "''");
+    let script = format!("(Get-Item -LiteralPath '{escaped}').VersionInfo.ProductVersion");
+    Some(
+        output(
+            Path::new("powershell.exe"),
+            &["-NoProfile", "-NonInteractive", "-Command", &script],
+        )
+        .filter(|s| !s.is_empty()),
+    )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+    #[test]
+    fn desktop_name_alone_does_not_establish_identity() {
+        let root =
+            std::env::temp_dir().join(format!("ageneat-bundle-{}.app", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("Contents")).unwrap();
+        std::fs::write(root.join("Contents/Info.plist"), r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>unrelated.app</string><key>CFBundleShortVersionString</key><string>1.2.3</string></dict></plist>"#).unwrap();
+        assert_eq!(desktop_version(&root, &["com.openai.codex".into()]), None);
+        assert_eq!(
+            desktop_version(&root, &["unrelated.app".into()]),
+            Some(Some("1.2.3".into()))
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn probe_failure_and_timeout_return_without_blocking_discovery() {
+        assert_eq!(
+            output(Path::new("/nonexistent/ageneat-command"), &["--version"]),
+            None
+        );
+        let start = Instant::now();
+        assert_eq!(output(Path::new("/bin/sleep"), &["5"]), None);
+        assert!(start.elapsed() < Duration::from_secs(4));
+        assert_eq!(
+            output(Path::new("/usr/bin/printf"), &["1.2.3"]),
+            Some("1.2.3".into())
+        );
+    }
+}
