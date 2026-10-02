@@ -237,6 +237,8 @@ export const enUs = {
     },
   },
   scanReport: {
+    configRootMissing: 'config root missing',
+    completeInitialization: 'Complete initialization',
     title: 'SCAN RESULT OVERVIEW',
     subtitle: 'Click each result to view its detailed information',
     agentName: 'claude',

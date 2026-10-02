@@ -9,14 +9,40 @@ import { scanUserResourceStage } from './resource-scan'
 import { scanSharedSkills } from './shared-skill-scan'
 import { enrichScanLibraryStatus, enrichSharedSkillLibraryStatus } from './scan-library-status'
 import { emptyResourcePolicies, filterScanDisabledReport, filterScanDisabledSharedSkillReport, isScanKindEnabled } from './resource-policy'
+import { canScanAgent, type DiscoveredAgent } from './find-installed-agents'
 
 export type ScanState =
+  | { kind: 'configRootMissing' }
   | { kind: 'idle' }
   | { kind: 'preparing' }
   | { kind: 'scanning'; activeKind: ScanResourceKind; activeSharedSkillSource?: boolean; failures: ScanKindFailure[]; report?: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'revealing'; activeKind: ScanResourceKind; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'checking'; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport; visibleKinds: ScanResourceKind[] }
   | { kind: 'ready'; failures: ScanKindFailure[]; report: ScanReport; sharedSkillError?: AppError; sharedSkillReport?: SharedSkillScanReport }
+
+export function planDiscoveredAgentScans(agents: readonly DiscoveredAgent[]): { agentId: AgentId; kind: 'scan' | 'configRootMissing' }[] {
+  return agents.filter(canScanAgent).map(agent => ({ agentId: agent.agentId, kind: agent.configRoot ? 'scan' : 'configRootMissing' }))
+}
+
+export function onlyMissingConfigRoots(states: readonly ScanState[]): boolean {
+  return states.length > 0 && states.every(state => state.kind === 'configRootMissing')
+}
+
+// 缺目录仅发布展示状态，不调用 Agent 或共享资源扫描。 / Missing roots emit display state without invoking Agent or shared-resource scans.
+export async function runDiscoveredAgentScans(
+  agents: readonly DiscoveredAgent[], adapters: AdapterRegistry, sources: ResourceSourceRegistry, gateway: NativeGateway,
+  progress: (agentId: AgentId, state: ScanState) => void | Promise<void>,
+  cancelled: () => boolean = () => false,
+  onError?: (agentId: AgentId, error: AppError) => void,
+  policies: ResourcePolicies = emptyResourcePolicies,
+): Promise<GatewayResult<void>> {
+  const plan = planDiscoveredAgentScans(agents)
+  for (const target of plan) {
+    if (cancelled()) return { ok: true, value: undefined }
+    if (target.kind === 'configRootMissing') await progress(target.agentId, { kind: 'configRootMissing' })
+  }
+  return runInstalledAgentScans(plan.filter(target => target.kind === 'scan').map(target => target.agentId), adapters, sources, gateway, progress, cancelled, onError, policies)
+}
 
 export async function runResourceScan(
   agentId: AgentId,

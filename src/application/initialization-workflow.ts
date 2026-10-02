@@ -1,6 +1,7 @@
 import { organizeItem } from '../contracts/organize-report'
 import { addIssue } from './organize-outcome'
 import { findInstalledAgents } from './find-installed-agents'
+import { onlyMissingConfigRoots, type ScanState } from './scan-workflow'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
 import type { InitializationStatus, NativeInitializationStatus } from '../contracts/initialization'
@@ -29,6 +30,13 @@ export function setInitializationStage(gateway: NativeGateway, status: Initializ
   return gateway.setInitializationStatus
     ? gateway.setInitializationStatus({ status, backupId })
     : Promise.resolve({ ok: false as const, error: { code: 'unsupported' as const, params: {} } })
+}
+
+export async function completeMissingRootInitialization(states: readonly ScanState[], gateway: Pick<NativeGateway, 'completeInitialization'>): Promise<GatewayResult<void>> {
+  if (!onlyMissingConfigRoots(states)) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
+  if (!gateway.completeInitialization) return { ok: false, error: { code: 'unsupported', params: {} } }
+  try { return await gateway.completeInitialization() }
+  catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }
 
 export function initializationOrganizeOptions(input: {

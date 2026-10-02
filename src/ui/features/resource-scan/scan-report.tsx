@@ -36,8 +36,10 @@ export function ScanReportView({
   onRevealSharedSkillFile,
   onOrganize,
   onSkipOrganize,
+  onCompleteInitialization,
+  completingInitialization = false,
 }: {
-  reports?: { report: ScanReport; activeKind?: ScanResourceKind; failures?: readonly ScanKindFailure[]; visibleKinds?: ScanResourceKind[]; skippedKinds?: ScanResourceKind[]; error?: AppError }[]
+  reports?: { configRootMissing?: boolean; report: ScanReport; activeKind?: ScanResourceKind; failures?: readonly ScanKindFailure[]; visibleKinds?: ScanResourceKind[]; skippedKinds?: ScanResourceKind[]; error?: AppError }[]
   organizeAgentIds?: readonly AgentId[]
   sharedSkillReport?: SharedSkillScanReport
   sharedSkillError?: AppError
@@ -48,6 +50,8 @@ export function ScanReportView({
   onRevealSharedSkillFile: (path: string) => Promise<GatewayResult<void>>
   onOrganize: (selections: OrganizeSelection[], sharedSkillsSelected: boolean) => void
   onSkipOrganize?: () => void
+  onCompleteInitialization?: () => void
+  completingInitialization?: boolean
 }) {
   const { t } = useTranslation()
   const [selectedDetail, setSelectedDetail] = useState<ScanDetailTarget | null>(null)
@@ -161,7 +165,7 @@ export function ScanReportView({
             <img alt="" src={agentIcons[row.report.agentId]} />
             <span>{t(`initialization.agents.${row.report.agentId}`)}</span>
           </div>
-        {resourceKinds.map((kind) => {
+        {row.configRootMissing ? <div className="scan-config-root-missing">{t('scanReport.configRootMissing')}</div> : resourceKinds.map((kind) => {
           if (row.skippedKinds?.includes(kind)) return <ScanEmptyPlaceholder key={kind} />
           const failure = row.failures?.find((item) => item.kind === kind)
           const isVisible = (row.visibleKinds ?? resourceKinds).includes(kind)
@@ -260,6 +264,12 @@ export function ScanReportView({
           <div className="organize-next-step">
             <Button className="organize-next-button" onClick={onSkipOrganize}>{t('scanReport.skipOrganize')}</Button>
           </div>
+        </footer>
+      )}
+      {!scanning && reports.length > 0 && reports.every(row => row.configRootMissing) && onCompleteInitialization && (
+        <footer className="scan-report-footer">
+          <div />
+          <Button className="organize-next-button" disabled={completingInitialization} onClick={onCompleteInitialization}>{t('scanReport.completeInitialization')}</Button>
         </footer>
       )}
       {scanIssuesVisible && <ActionDialog title={t('scanReport.issuesTitle')} onClose={() => setDismissedIssueKey(scanIssueKey)}

@@ -70,3 +70,21 @@ describe('初始化恢复边界', () => {
     }])
   })
 })
+
+it('全缺目录允许直接完成，保存失败原样返回且不执行其他流程', async () => {
+  const { completeMissingRootInitialization } = await import('./initialization-workflow')
+  const complete = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  expect(await completeMissingRootInitialization([{ kind: 'configRootMissing' }], { completeInitialization: complete })).toEqual({ ok: true, value: undefined })
+  expect(complete).toHaveBeenCalledTimes(1)
+  const failure = { ok: false as const, error: { code: 'operationFailed' as const, params: {} } }
+  expect(await completeMissingRootInitialization([{ kind: 'configRootMissing' }], { completeInitialization: async () => failure })).toEqual(failure)
+  expect(await completeMissingRootInitialization([{ kind: 'configRootMissing' }], { completeInitialization: async () => { throw new Error('write failed') } })).toEqual(failure)
+})
+
+it('空列表或混合扫描状态不能使用缺目录完成入口', async () => {
+  const { completeMissingRootInitialization } = await import('./initialization-workflow')
+  const complete = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  expect((await completeMissingRootInitialization([], { completeInitialization: complete })).ok).toBe(false)
+  expect((await completeMissingRootInitialization([{ kind: 'configRootMissing' }, { kind: 'preparing' }], { completeInitialization: complete })).ok).toBe(false)
+  expect(complete).not.toHaveBeenCalled()
+})

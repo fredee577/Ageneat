@@ -192,3 +192,28 @@ describe('Neat 排除选项展示', () => {
     expect(html).toContain('scan-summary-selection')
   })
 })
+
+it('缺目录仅显示合并提示行，没有资源卡片或错误弹窗，允许完成初始化', () => {
+  const html = renderToStaticMarkup(<ScanReportView reports={[{ report: { ...report, rootAvailable: false }, configRootMissing: true }]} onCompleteInitialization={vi.fn()} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+  expect(html).toContain('config root missing')
+  expect(html).toContain('Complete initialization')
+  expect(html).not.toContain('scan-summary-card')
+  expect(html).not.toContain('organize-mode-picker')
+  expect(html).not.toContain('backup-spinner')
+  expect(html).not.toContain('role="dialog"')
+})
+
+it('混合结果保留正常资源行，不提供直接完成入口', () => {
+  const html = renderToStaticMarkup(<ScanReportView reports={[{ report, configRootMissing: true }, { report: { ...report, agentId: 'claude' } }]} organizeAgentIds={['claude']} onCompleteInitialization={vi.fn()} onSkipOrganize={vi.fn()} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+  expect(html).toContain('config root missing')
+  expect(html.match(/class="scan-summary-card/g)).toHaveLength(5)
+  expect(html).not.toContain('Complete initialization')
+})
+
+it('保存完成状态期间禁用完成按钮，扫描中不展示完成入口', () => {
+  const props = { reports: [{ report, configRootMissing: true }], onCompleteInitialization: vi.fn(), onOrganize: vi.fn(), onRevealLocalFile: reveal, onRevealSharedSkillFile: reveal }
+  const html = renderToStaticMarkup(<ScanReportView {...props} completingInitialization />)
+  expect(html).toMatch(/disabled=""[^>]*>Complete initialization/)
+  renderState.index = 0
+  expect(renderToStaticMarkup(<ScanReportView {...props} scanning />)).not.toContain('Complete initialization')
+})

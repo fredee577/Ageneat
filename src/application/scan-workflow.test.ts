@@ -105,3 +105,46 @@ describe('扫描流程', () => {
     expect(ready).toMatchObject({ kind: 'ready', report: { resources: [] } })
   })
 })
+
+describe('Finding 结果扫描分流', () => {
+  const discovered = (agentId: 'claude' | 'codex', root: boolean, installed: boolean): import('./find-installed-agents').DiscoveredAgent => ({
+    agentId, supported: true, configRoot: root ? `/home/test/.${agentId}` : null, targetRoot: `/home/test/.${agentId}`,
+    editions: { desktop: { installed, version: null, source: 'manual' } },
+  })
+
+  it('有目录继续扫描；已安装缺目录只展示；两者都没有则排除', async () => {
+    const { planDiscoveredAgentScans } = await import('./scan-workflow')
+    expect(planDiscoveredAgentScans([discovered('claude', true, false), discovered('codex', false, true)])).toEqual([
+      { agentId: 'claude', kind: 'scan' }, { agentId: 'codex', kind: 'configRootMissing' },
+    ])
+    expect(planDiscoveredAgentScans([discovered('codex', false, false)])).toEqual([])
+    expect(planDiscoveredAgentScans([discovered('codex', true, true)])).toEqual([{ agentId: 'codex', kind: 'scan' }])
+  })
+
+  it('全缺目录不调用 Agent 或共享资源扫描，并产生可结束的提示状态', async () => {
+    const { runDiscoveredAgentScans, onlyMissingConfigRoots } = await import('./scan-workflow')
+    const f = fixture()
+    const shared = vi.fn(f.gateway.scanSharedSkills!)
+    f.gateway.scanSharedSkills = shared
+    const states: ScanState[] = []
+    const result = await runDiscoveredAgentScans([discovered('claude', false, true), discovered('codex', false, true)], f.adapters, f.sources, f.gateway, (_id, state) => { states.push(state) })
+    expect(result.ok).toBe(true)
+    expect(f.requests).toEqual([])
+    expect(shared).not.toHaveBeenCalled()
+    expect(states).toEqual([{ kind: 'configRootMissing' }, { kind: 'configRootMissing' }])
+    expect(onlyMissingConfigRoots(states)).toBe(true)
+    expect(onlyMissingConfigRoots([])).toBe(false)
+  })
+
+  it('混合结果中只扫描有目录的 Agent，保留未安装但有配置的资源', async () => {
+    const { runDiscoveredAgentScans, onlyMissingConfigRoots } = await import('./scan-workflow')
+    const f = fixture()
+    const states = new Map<string, ScanState>()
+    await runDiscoveredAgentScans([discovered('claude', false, true), discovered('codex', true, false)], f.adapters, f.sources, f.gateway, (id, state) => { states.set(id, state) })
+    expect(f.requests).toHaveLength(5)
+    expect(f.requests.every(request => request.agentId === 'codex')).toBe(true)
+    expect(states.get('claude')).toEqual({ kind: 'configRootMissing' })
+    expect(states.get('codex')?.kind).toBe('ready')
+    expect(onlyMissingConfigRoots([...states.values()])).toBe(false)
+  })
+})

@@ -1,13 +1,13 @@
 import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
 import { OperationErrorModal } from '../ui/components/operation-error-modal'
 import { agentConfig } from './agent-config'
-import { canScanAgent, correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
+import { correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
 import { createProjectWriteServices } from '../application/project-write'
 import { prepareProjectFolder } from '../application/project-folder'
 import { preparePreset, savePreset } from '../application/preset-workflow'
 import { loadProjectLibrary } from '../application/project-library'
-import { loadInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
+import { loadInitialization, completeMissingRootInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,7 +16,7 @@ import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
-import { runInstalledAgentScans, emptyScanReport, type ScanState } from '../application/scan-workflow'
+import { runDiscoveredAgentScans, planDiscoveredAgentScans, onlyMissingConfigRoots, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { ActionDialog } from '../ui/components/action-dialog'
 import { restoreBackup } from '../application/restore-backup'
 import { discardPreparedBackup } from '../application/discard-prepared-backup'
@@ -236,14 +236,14 @@ export function AppShell() {
     setRecoveryBlocked(false)
   }
 
-  const scannableAgents = discoveryState.kind === 'ready'
-    ? discoveryState.agents.filter(canScanAgent)
-    : []
+  const discoveredAgents = discoveryState.kind === 'ready' ? discoveryState.agents : []
+  const scanPlan = planDiscoveredAgentScans(discoveredAgents)
   const isFinding = discoveryState.kind === 'finding'
-  const scanAgentIds = scannableAgents.filter((agent) => agent.supported).map((agent) => agent.agentId)
+  const scanAgentIds = scanPlan.map(target => target.agentId)
   const canStartScan = scanAgentIds.length > 0
   const organizeAgentIds = (Object.keys(agentScanStates) as AgentId[]).filter((id) => adapterRegistry.has(id) && agentScanStates[id]?.kind === 'ready' && !scanErrors[id])
   const scanStates = Object.values(agentScanStates)
+  const allConfigRootsMissing = onlyMissingConfigRoots(scanStates)
   const sharedSkillReport = scanStates.flatMap((state) => 'sharedSkillReport' in state && state.sharedSkillReport ? [state.sharedSkillReport] : []).at(-1)
   const sharedSkillError = scanStates.flatMap((state) => 'sharedSkillError' in state && state.sharedSkillError ? [state.sharedSkillError] : []).at(-1)
   const initializationError = scanError ?? initializationRecoveryError
@@ -296,17 +296,17 @@ export function AppShell() {
     const currentScanRunId = scanRunId.current + 1
     scanRunId.current = currentScanRunId
     setScanError(null)
-    setAgentScanStates(Object.fromEntries(scanAgentIds.map((id) => [id, { kind: 'preparing' }])))
+    setAgentScanStates(Object.fromEntries(scanPlan.map(target => [target.agentId, { kind: target.kind === 'scan' ? 'preparing' : 'configRootMissing' }])))
     setScanErrors({})
     setScanningAllAgents(true)
     setSavingDiscovery(false)
     try {
       await waitForNextPaint()
-      const policies = await loadResourcePolicies(nativeGateway)
+      const policies = scanPlan.some(target => target.kind === 'scan') ? await loadResourcePolicies(nativeGateway) : emptyResourcePolicies
       if (scanRunId.current !== currentScanRunId) return
       setResourcePolicies(policies)
 
-      await runInstalledAgentScans(scanAgentIds, scanAdapterRegistry, resourceSourceRegistry, nativeGateway, async (agentId, state) => {
+      await runDiscoveredAgentScans(discoveredAgents, scanAdapterRegistry, resourceSourceRegistry, nativeGateway, async (agentId, state) => {
         if (scanRunId.current !== currentScanRunId) return
         setAgentScanStates((current) => ({ ...current, [agentId]: state }))
         if (state.kind === 'scanning') {
@@ -384,6 +384,19 @@ export function AppShell() {
     setInitializationCompletionState('done')
   }
 
+  const finishMissingRootInitialization = async () => {
+    if (scanningAllAgents || initializationCompletionState === 'finishing') return
+    setInitializationCompletionState('finishing')
+    const result = await completeMissingRootInitialization(scanStates, nativeGateway)
+    if (!result.ok) {
+      setInitializationCompletionState('idle')
+      setFindingErrors([result.error])
+      return
+    }
+    setInitializationCompletionState('done')
+    setApplicationMode('daily')
+  }
+
   const beginNewInstruction = () => {
     setNewInstructionState('active')
   }
@@ -459,7 +472,7 @@ export function AppShell() {
         <aside aria-label={t('initialization.stepsLabel')} className="initialization-steps">
           <div className="initialization-step-list">
             <Step active={scanStates.length === 0} completed={!isFinding} label={t('initialization.steps.agents')} number={1} status={isFinding ? <>{t('initialization.finding')}<LoadingDots /></> : t('initialization.done')} />
-            <Step active={scanStates.length > 0} completed={!scanningAllAgents && scanStates.length > 0 && scanStates.every((state) => state.kind === 'ready')} label={t('initialization.steps.scan')} number={2} status={!scanningAllAgents && scanStates.length > 0 ? (Object.keys(scanErrors).length ? t('errors.scanFailed') : t('initialization.done')) : scanStates.length === 0 ? undefined : <>{t('initialization.scanning')}<LoadingDots /></>} />
+            <Step active={scanStates.length > 0} completed={!scanningAllAgents && scanStates.length > 0 && scanStates.every((state) => state.kind === 'ready' || state.kind === 'configRootMissing')} label={t('initialization.steps.scan')} number={2} status={!scanningAllAgents && scanStates.length > 0 ? (Object.keys(scanErrors).length ? t('errors.scanFailed') : t('initialization.done')) : scanStates.length === 0 ? undefined : <>{t('initialization.scanning')}<LoadingDots /></>} />
             <Step active={isOrganizing && newInstructionState === 'inactive'} completed={newInstructionState !== 'inactive'} label={t('initialization.steps.organize')} number={3} status={newInstructionState !== 'inactive' ? t('initialization.done') : isOrganizing ? <>{t('initialization.organizing')}<LoadingDots /></> : undefined} />
             <Step active={newInstructionState === 'active'} completed={newInstructionState === 'done'} label={t('initialization.steps.newInstruction')} number={4} status={newInstructionState === 'done' ? t('initialization.done') : newInstructionState === 'active' ? <>{t('initialization.setting')}<LoadingDots /></> : undefined} />
             <Step active={newInstructionState === 'done' && initializationCompletionState !== 'done'} completed={initializationCompletionState === 'done'} label={t('initialization.steps.done')} number={5} status={newInstructionState === 'done' ? initializationCompletionState === 'done' ? t('initialization.done') : <>{t('initialization.finishing')}<LoadingDots /></> : undefined} />
@@ -506,12 +519,15 @@ export function AppShell() {
                 const state = agentScanStates[agentId]
                 if (!state) return []
                 return [{ skippedKinds: (['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const).filter((kind) => !isScanKindEnabled(agentId, kind, resourcePolicies)),
-                  report: 'report' in state && state.report ? state.report : emptyScanReport(true, agentId),
+                  report: 'report' in state && state.report ? state.report : emptyScanReport(state.kind !== 'configRootMissing', agentId),
+                  configRootMissing: state.kind === 'configRootMissing',
                   failures: 'failures' in state ? state.failures : [],
                   activeKind: !scanErrors[agentId] && ((state.kind === 'scanning' && !state.activeSharedSkillSource) || state.kind === 'revealing') ? state.activeKind : undefined,
                   visibleKinds: state.kind === 'ready' ? undefined : 'visibleKinds' in state ? state.visibleKinds : [], error: scanErrors[agentId] }]
               })}
               organizeAgentIds={organizeAgentIds}
+              onCompleteInitialization={allConfigRootsMissing ? () => void finishMissingRootInitialization() : undefined}
+              completingInitialization={initializationCompletionState === 'finishing'}
               checking={scanningAllAgents && Object.values(agentScanStates).some((state) => state.kind === 'checking')}
               scanning={scanningAllAgents}
               onRevealLocalFile={(path) => revealLocalFile({ boundary: 'userScan', path }, nativeGateway)}
