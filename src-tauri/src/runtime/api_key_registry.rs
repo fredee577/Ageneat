@@ -126,8 +126,9 @@ pub(crate) fn collect_scanned_api_keys(
 }
 
 pub(crate) fn scanned_api_key_exists(user_home: &Path, value: &str) -> Result<bool, AppError> {
+    let value = validate_secret_value(value)?;
     let registry = read_registry_at_home(user_home)?;
-    Ok(find_entry_by_value(&registry.entries, value)?.is_some())
+    Ok(find_entry_by_value(&registry.entries, &value)?.is_some())
 }
 
 /// 清理初始化生成的注册信息及其 Keychain 项，避免留下不可见密钥。 / Cleans initialization-generated registry and Keychain entries to avoid orphaned secrets.
@@ -218,10 +219,10 @@ fn find_entry_by_value<'a>(
     value: &str,
 ) -> Result<Option<&'a ApiKeyRegistryEntry>, AppError> {
     for entry in entries {
-        if let Ok(secret) = read_secret(&entry.secret_ref) {
-            if secret == value {
-                return Ok(Some(entry));
-            }
+        // 无法读取已有密钥时不能判为新密钥，否则会重复入库。 / Unreadable stored secrets must not be treated as new keys.
+        let secret = read_secret(&entry.secret_ref)?;
+        if secret == value {
+            return Ok(Some(entry));
         }
     }
     Ok(None)
@@ -425,6 +426,49 @@ mod tests {
         assert_eq!(registry["entries"][0]["maskedValue"], "sk-t••••••cret");
         fs::remove_dir_all(home).expect("应清理临时 Registry");
     }
+    #[test]
+    fn repeated_collection_reuses_record_and_missing_secret_blocks_writes() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-dedup-{}", uuid::Uuid::new_v4()));
+        let id = format!("api-key-{}", uuid::Uuid::new_v4());
+        let value = "fixture-dedup-secret";
+        let entry = ApiKeyRegistryEntry {
+            record_id: id.clone(), secret_ref: secret_ref(&id), display_name: "Fixture".into(),
+            masked_value: mask_api_key(value), origin: "scanned".into(), provider_id: "fixture".into(), usages: vec![],
+        };
+        write_secret(&entry.secret_ref, value).unwrap();
+        write_registry_at_home(&home, &ApiKeyRegistry { entries: vec![entry.clone()], schema_version: REGISTRY_SCHEMA_VERSION.into(), updated_at: String::new() }).unwrap();
+        let candidate = PreparedApiKeyCandidate {
+            candidate: crate::models::resource_organize::NativeApiKeyOrganizeCandidate {
+                source: None, value: value.into(), base_url: None, agent_id: "claude".into(),
+                base_url_key: None, key_name: "ANTHROPIC_AUTH_TOKEN".into(), original_path: ".claude/settings.json".into(),
+            }, masked_value: mask_api_key(value), library_status: "new".into(),
+        };
+        assert!(scanned_api_key_exists(&home, &format!(" {value} ")).unwrap());
+        for _ in 0..2 {
+            let result = collect_scanned_api_keys(&home, &[candidate.clone()]).unwrap();
+            assert_eq!(result[0].record_id, id);
+        }
+        let stored = read_registry_at_home(&home).unwrap();
+        assert_eq!(stored.entries.len(), 1);
+        assert_eq!(stored.entries[0].usages.len(), 1);
+        let manual = CreateManualApiKeyRequest { provider_id: "fixture".into(), value: value.into() };
+        assert_eq!(create_manual_api_key_at_home(&home, &manual).unwrap().record_id, id);
+        delete_secret(&entry.secret_ref).unwrap();
+        let before = fs::read(registry_path(&home)).unwrap();
+        assert!(scanned_api_key_exists(&home, value).is_err());
+        assert!(collect_scanned_api_keys(&home, &[candidate]).is_err());
+        assert!(create_manual_api_key_at_home(&home, &manual).is_err());
+        assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn production_keyring_backend_is_persistent() {
+        use keyring::credential::CredentialPersistence;
+        assert!(matches!(keyring::default::default_credential_builder().persistence(), CredentialPersistence::UntilDelete));
+    }
+
     #[test]
     fn cleanup_removes_referenced_secrets_and_allows_missing_entries() {
         let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
