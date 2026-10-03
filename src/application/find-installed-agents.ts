@@ -29,7 +29,7 @@ export async function findInstalledAgents(
     const installation = installations.get(definition.id)
     const adapter = adapterRegistry.get(definition.id)
     const editions = Object.fromEntries(Object.entries(installation?.editions ?? {}).filter(([edition]) => !config || config.agents[definition.id]?.info.editions.includes(edition as 'cli' | 'desktop')).map(([edition, state]) => [edition, {
-      ...state, version: state.version ? adapter?.parseDiscoveryVersion?.(edition as 'cli' | 'desktop', state.version) ?? null : null,
+      ...state, ...(edition === 'cli' ? { executablePath: state.executablePath ?? null } : {}), version: state.version ? adapter?.parseDiscoveryVersion?.(edition as 'cli' | 'desktop', state.version) ?? null : null,
     }]))
     return {
       agentId: definition.id,
@@ -47,16 +47,29 @@ export async function findInstalledAgents(
 export function correctEdition(agent: DiscoveredAgent, edition: import('../contracts/agent-discovery').Edition, installed: boolean): DiscoveredAgent {
   const previous = agent.editions?.[edition]
   if (previous?.installed === installed) return agent
-  return { ...agent, editions: { ...agent.editions, [edition]: { installed, version: null, source: 'manual' } } }
+  return { ...agent, editions: { ...agent.editions, [edition]: { ...previous, installed, version: null, manualAdjust: true } } }
 }
 
 export async function saveDiscoveredAgents(gateway: Pick<NativeGateway, 'saveAgentInstallations'>, agents: DiscoveredAgent[]) {
   const settings = Object.fromEntries(agents.map((agent) => [agent.agentId, { configRoot: agent.configRoot ?? null, editions: agent.editions ?? {} }]))
   if (!gateway.saveAgentInstallations) return { ok: false as const, error: { code: 'operationFailed' as const, params: {} } }
-  return gateway.saveAgentInstallations(settings)
+  try { return await gateway.saveAgentInstallations(settings) }
+  catch { return { ok: false as const, error: { code: 'operationFailed' as const, params: {} } } }
 }
 
 // 配置存在与程序安装互不替代，任一有效即可进入原有资源扫描。 / Either existing configuration or an installed edition can enter resource scanning.
 export function canScanAgent(agent: DiscoveredAgent): boolean {
   return agent.supported && (Boolean(agent.configRoot) || Object.values(agent.editions).some(edition => edition?.installed))
+}
+
+export function cliLaunchWarnings(agents: readonly DiscoveredAgent[]) {
+  return agents.flatMap(agent => {
+    const cli = agent.editions.cli
+    if (!cli?.installed || !cli.launch || cli.launch.status === 'available') return []
+    const path = cli.executablePath
+    const fallbackCommand = path ? (/^[A-Za-z]:[\\/]/.test(path)
+      ? `& '${path.replaceAll("'", "''")}'`
+      : "'" + path.replaceAll("'", "'\\''") + "'") : null
+    return [{ agentId: agent.agentId, launch: cli.launch, executablePath: path ?? null, fallbackCommand }]
+  })
 }

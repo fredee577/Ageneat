@@ -1,7 +1,8 @@
+import { CliLaunchModal } from '../ui/features/agent-discovery/cli-launch-modal'
 import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
 import { OperationErrorModal } from '../ui/components/operation-error-modal'
 import { agentConfig } from './agent-config'
-import { correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
+import { cliLaunchWarnings, correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
 import { createProjectWriteServices } from '../application/project-write'
 import { prepareProjectFolder } from '../application/project-folder'
@@ -82,6 +83,8 @@ export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [isComponentGalleryOpen, setComponentGalleryOpen] = useState(false)
+  const [revealedDiscoveryCount, setRevealedDiscoveryCount] = useState(0)
+  const [launchWarnings, setLaunchWarnings] = useState<ReturnType<typeof cliLaunchWarnings>>([])
   const [findingErrors, setFindingErrors] = useState<AppError[]>([])
   const [savingDiscovery, setSavingDiscovery] = useState(false)
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
@@ -195,11 +198,15 @@ export function AppShell() {
     // 新指令及 Done 阶段均已结束发现，禁止覆盖持久化状态。 / Discovery has ended in both new-instruction and Done stages; preserve persisted status.
     if (applicationMode !== 'initialization' || newInstructionState !== 'inactive' || isRecoveryBlocked) return
     let active = true
+    setLaunchWarnings([])
+    setFindingErrors([])
+    setRevealedDiscoveryCount(0)
+    setDiscoveryState({ kind: 'finding' })
 
     void (async () => {
       const [discovery] = await Promise.all([
-        discoverInitializationAgents(nativeGateway, scanAdapterRegistry, agentConfig),
-        waitFor(2_000),
+        discoverInitializationAgents(nativeGateway, scanAdapterRegistry, agentConfig, () => !active),
+        waitFor(2_500),
       ])
       if (!active) return
       if (discovery.kind === 'stageError') {
@@ -207,9 +214,19 @@ export function AppShell() {
         return
       }
       const result = discovery.result
-      if (result.ok) setFindingErrors(result.value.flatMap(agent => agent.directoryError ? [agent.directoryError] : []))
-      else setFindingErrors([result.error])
       setDiscoveryState(result.ok ? { kind: 'ready', agents: result.value } : { kind: 'error', error: result.error })
+      if (result.ok) {
+        // 检测完成后按单元格揭示结果；仅控制展示，不延迟检测或保存。 / Reveal cells after discovery; this affects presentation only.
+        const itemCount = result.value.length * 3
+        for (let index = 0; index < itemCount; index += 1) {
+          await waitFor(450)
+          if (!active) return
+          setRevealedDiscoveryCount(index + 1)
+        }
+        setFindingErrors([...(discovery.saveError ? [discovery.saveError] : []), ...result.value.flatMap(agent => agent.directoryError ? [agent.directoryError] : [])])
+        setLaunchWarnings(cliLaunchWarnings(result.value))
+      }
+      else setFindingErrors([result.error])
     })()
 
     return () => {
@@ -567,12 +584,13 @@ export function AppShell() {
                 const target = scanAdapterRegistry.get(definition.id)?.discovery
                 return target ? [{ agentId: definition.id, configRoot: null, editions: {}, supported: true, targetRoot: `~/${target.configDirectory}` }] : []
               })}
-              config={agentConfig} finding={isFinding} saving={savingDiscovery || discoveryState.kind === 'error'} canStart={canStartScan}
+              revealedCount={revealedDiscoveryCount} config={agentConfig} finding={isFinding} saving={savingDiscovery || discoveryState.kind === 'error'} canStart={canStartScan}
               onChange={(agentId, edition, installed) => setDiscoveryState(state => state.kind === 'ready' ? { ...state, agents: state.agents.map(agent => agent.agentId === agentId ? correctEdition(agent, edition, installed) : agent) } : state)}
               onStart={() => void startScan()}
             />
             <FooterMark />
           </div>}
+          {!findingErrors.length && launchWarnings.length > 0 && <CliLaunchModal warnings={launchWarnings} onClose={() => setLaunchWarnings([])} />}
           {findingErrors[0] && <OperationErrorModal error={findingErrors[0]} onClose={() => setFindingErrors(errors => errors.slice(1))} />}
 
         </section>

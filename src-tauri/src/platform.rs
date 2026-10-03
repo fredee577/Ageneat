@@ -1,6 +1,7 @@
 use std::env;
 pub(crate) mod terminal;
 pub(crate) mod discovery;
+pub(crate) mod cli_launch;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 

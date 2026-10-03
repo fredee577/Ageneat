@@ -1,6 +1,6 @@
 import { organizeItem } from '../contracts/organize-report'
 import { addIssue } from './organize-outcome'
-import { findInstalledAgents } from './find-installed-agents'
+import { findInstalledAgents, saveDiscoveredAgents } from './find-installed-agents'
 import { onlyMissingConfigRoots, type ScanState } from './scan-workflow'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
@@ -180,8 +180,11 @@ export function initializationOrganizeOptions(input: {
   }
 }
 
-export async function discoverInitializationAgents(gateway: NativeGateway, adapters: AdapterRegistry, config?: import('../contracts/agent-config').AgentConfig) {
+export async function discoverInitializationAgents(gateway: NativeGateway, adapters: AdapterRegistry, config?: import('../contracts/agent-config').AgentConfig, cancelled: () => boolean = () => false) {
   const stage = await setInitializationStage(gateway, 'findAgent')
   if (!stage.ok) return { kind: 'stageError' as const, error: stage.error }
-  return { kind: 'discovery' as const, result: await findInstalledAgents(gateway, adapters, config) }
+  const result = await findInstalledAgents(gateway, adapters, config)
+  if (!result.ok || cancelled()) return { kind: 'discovery' as const, result }
+  const saved = await saveDiscoveredAgents(gateway, result.value)
+  return { kind: 'discovery' as const, result, saveError: saved.ok ? undefined : saved.error }
 }

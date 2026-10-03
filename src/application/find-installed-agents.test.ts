@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createScanAdapterRegistry } from '../app/adapter-registry'
 import { agentConfig } from '../app/agent-config'
-import { canScanAgent, correctEdition, findInstalledAgents, saveDiscoveredAgents, type DiscoveredAgent } from './find-installed-agents'
+import { canScanAgent, cliLaunchWarnings, correctEdition, findInstalledAgents, saveDiscoveredAgents, type DiscoveredAgent } from './find-installed-agents'
 import type { AgentDiscoveryResult } from '../contracts/agent-discovery'
 
 const agent: DiscoveredAgent = {
   agentId: 'codex', supported: true, targetRoot: '/test/.codex', configRoot: '/test/.codex',
-  editions: { cli: { installed: true, version: '1.2.3', source: 'auto' }, desktop: { installed: false, version: null, source: 'auto' } },
+  editions: { cli: { installed: true, version: '1.2.3', manualAdjust: false }, desktop: { installed: false, version: null, manualAdjust: false } },
 }
 
 describe('Finding', () => {
   it('only requests registered adapters and parses their version output', async () => {
-    const discovery: AgentDiscoveryResult = { platform: 'macos', agents: [{ ...agent, editions: { cli: { installed: true, version: 'codex-cli 0.155.0-alpha.16.4', source: 'auto' } } }] }
+    const discovery: AgentDiscoveryResult = { platform: 'macos', agents: [{ ...agent, editions: { cli: { installed: true, version: 'codex-cli 0.155.0-alpha.16.4', manualAdjust: false } } }] }
     const discoverAgents = vi.fn(async () => ({ ok: true as const, value: discovery }))
     const result = await findInstalledAgents({ discoverAgents }, createScanAdapterRegistry(), agentConfig)
     expect(discoverAgents).toHaveBeenCalledWith({ agents: [expect.objectContaining({ agentId: 'claude', configDirectory: '.claude' }), expect.objectContaining({ agentId: 'codex', configDirectory: '.codex' })] })
@@ -26,9 +26,9 @@ describe('Finding', () => {
 
   it('marks only the changed edition manual and clears stale versions', () => {
     const changed = correctEdition(agent, 'cli', false)
-    expect(changed.editions.cli).toEqual({ installed: false, version: null, source: 'manual' })
+    expect(changed.editions.cli).toEqual({ installed: false, version: null, manualAdjust: true })
     expect(changed.editions.desktop).toBe(agent.editions.desktop)
-    expect(correctEdition(changed, 'cli', true).editions.cli).toEqual({ installed: true, version: null, source: 'manual' })
+    expect(correctEdition(changed, 'cli', true).editions.cli).toEqual({ installed: true, version: null, manualAdjust: true })
     expect(correctEdition(agent, 'cli', true)).toBe(agent)
   })
 
@@ -57,4 +57,15 @@ it.each([
   ['codex', 'v0.158.0', '0.158.0'],
 ] as const)('parses %s version output', (id, raw, expected) => {
   expect(createScanAdapterRegistry().get(id)?.parseDiscoveryVersion?.('cli', raw)).toBe(expected)
+})
+
+
+it('手动修正保留命令检测证据；仅本体存在且命令异常时汇总', () => {
+  const launch = { command: 'codex', status: 'commandNotFound' as const, commandPath: null, checkedAt: '2026-10-02T08:00:00Z' }
+  const found = { ...agent, editions: { cli: { ...agent.editions.cli!, executablePath: '/Applications/ChatGPT.app/codex', launch } } }
+  const changed = correctEdition(found, 'cli', false)
+  expect(changed.editions.cli).toMatchObject({ installed: false, manualAdjust: true, version: null, launch, executablePath: '/Applications/ChatGPT.app/codex' })
+  expect(cliLaunchWarnings([changed, agent])).toEqual([])
+  expect(cliLaunchWarnings([found])).toEqual([expect.objectContaining({ agentId: 'codex', fallbackCommand: "'/Applications/ChatGPT.app/codex'", launch })])
+  expect(cliLaunchWarnings([{ ...found, editions: { cli: { ...found.editions.cli, launch: { ...launch, status: 'available' } } } }])).toEqual([])
 })

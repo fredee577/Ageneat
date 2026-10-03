@@ -5,12 +5,39 @@ use serde::{Deserialize, Serialize};
 pub struct AgentDiscoveryTarget {
     pub agent_id: String,
     pub command_names: Vec<String>,
+    pub launch: Option<CliLaunchRule>,
     pub config_directory: String,
     pub cli_paths: Vec<String>,
     pub bundled_cli_paths: Vec<String>,
     pub desktop_names: Vec<String>,
     pub desktop_bundle_ids: Vec<String>,
     pub windows_desktop_paths: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CliLaunchRule {
+    pub command: String,
+    pub args: Vec<String>,
+    pub version_pattern: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum CliLaunchStatus {
+    Available,
+    CommandNotFound,
+    ExecutionFailed,
+    Timeout,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CliLaunch {
+    pub command: String,
+    pub status: CliLaunchStatus,
+    pub command_path: Option<String>,
+    pub checked_at: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -42,7 +69,11 @@ pub struct AgentInstallation {
 pub struct EditionInstallation {
     pub installed: bool,
     pub version: Option<String>,
-    pub source: String,
+    pub manual_adjust: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<CliLaunch>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

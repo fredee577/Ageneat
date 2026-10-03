@@ -63,7 +63,7 @@
 // installation 必须对应传入 agentId；Hook 不负责从多个 Agent 中挑选状态。
 // Finding 将本机结果写入 setting.json 的 agentInstallations[agentId]；不写入本配置。
 // 后续接入 Hook 时，传入 { cli: saved?.editions.cli?.installed, desktop: saved?.editions.desktop?.installed }。
-// edition 的 version 为未知时为 null，source 为 auto（扫描）或 manual（用户修正）。
+// edition 的 version 为未知时为 null，manualAdjust 为 false（扫描）或 true（用户修正）。
 // 原生个性化设置不属于本配置。
 // UI 结果不是权限凭证；删除/写入入口未来接入时须独立落实业务与 Rust 安全校验。
 //

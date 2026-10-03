@@ -9,7 +9,10 @@
       "~/.local/bin/claude",
       "~/.claude/local/claude",
       "/opt/homebrew/bin/claude",
-      "/usr/local/bin/claude"
+      "/usr/local/bin/claude",
+      "~/.local/share/claude/versions/*",
+      "~/.nvm/versions/node/*/bin/claude",
+      "%APPDATA%/npm/claude.cmd"
     ],
     "desktopNames": [
       "Claude"
@@ -21,7 +24,14 @@
       "%LOCALAPPDATA%/AnthropicClaude/claude.exe",
       "%LOCALAPPDATA%/Programs/Claude/Claude.exe"
     ],
-    "bundledCliPaths": []
+    "bundledCliPaths": [],
+    "launch": {
+      "command": "claude",
+      "args": [
+        "--version"
+      ],
+      "versionPattern": "(?m)^(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?) \\(Claude Code\\)"
+    }
   },
   "codex": {
     "agentId": "codex",
@@ -32,7 +42,9 @@
     "cliPaths": [
       "~/.local/bin/codex",
       "/opt/homebrew/bin/codex",
-      "/usr/local/bin/codex"
+      "/usr/local/bin/codex",
+      "~/.nvm/versions/node/*/bin/codex",
+      "%APPDATA%/npm/codex.cmd"
     ],
     "desktopNames": [
       "Codex",
@@ -45,7 +57,15 @@
       "%LOCALAPPDATA%/Programs/Codex/Codex.exe"
     ],
     "bundledCliPaths": [
-      "Contents/Resources/codex"
-    ]
+      "Contents/Resources/codex",
+      "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+    ],
+    "launch": {
+      "command": "codex",
+      "args": [
+        "--version"
+      ],
+      "versionPattern": "(?m)^codex-cli (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)(?:\\s|$)"
+    }
   }
 }

@@ -14,7 +14,9 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "keyring",
+ "libc",
  "regex",
+ "semver",
  "serde",
  "serde_json",
  "sha2",

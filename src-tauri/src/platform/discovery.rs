@@ -55,6 +55,38 @@ pub(crate) fn expand(value: &str, home: &Path) -> Option<PathBuf> {
     path.is_absolute().then_some(path)
 }
 
+// 仅展开 Adapter 声明路径中的单层 *，不递归扫描磁盘。 / Expand one declared wildcard directory, never recursively scan the disk.
+pub(crate) fn cli_candidates(paths: &[String], home: &Path) -> Vec<PathBuf> {
+    let mut result = Vec::new();
+    for path in paths {
+        let Some(expanded) = expand(path, home) else {
+            continue;
+        };
+        let parts: Vec<_> = expanded.components().collect();
+        if let Some(index) = parts.iter().position(|part| part.as_os_str() == "*") {
+            if parts[index + 1..]
+                .iter()
+                .any(|part| part.as_os_str() == "*")
+            {
+                continue;
+            }
+            let root: PathBuf = parts[..index].iter().collect();
+            let suffix: PathBuf = parts[index + 1..].iter().collect();
+            if let Ok(entries) = std::fs::read_dir(root) {
+                let mut matches: Vec<_> = entries
+                    .flatten()
+                    .map(|entry| entry.path().join(&suffix))
+                    .collect();
+                matches.sort();
+                result.extend(matches);
+            }
+        } else {
+            result.push(expanded);
+        }
+    }
+    result
+}
+
 pub(crate) fn desktop_candidates(
     names: &[String],
     ids: &[String],
@@ -154,5 +186,18 @@ mod tests {
             output(Path::new("/usr/bin/printf"), &["1.2.3"]),
             Some("1.2.3".into())
         );
+    }
+    #[test]
+    fn expands_only_declared_installation_directory() {
+        let home = std::env::temp_dir().join(format!("ageneat-cli-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(home.join(".nvm/versions/node/v24/bin")).unwrap();
+        let expected = home.join(".nvm/versions/node/v24/bin/claude");
+        std::fs::write(&expected, "").unwrap();
+        assert_eq!(
+            cli_candidates(&["~/.nvm/versions/node/*/bin/claude".into()], &home),
+            vec![expected]
+        );
+        assert!(cli_candidates(&["~/.missing/*/claude".into()], &home).is_empty());
+        std::fs::remove_dir_all(home).unwrap();
     }
 }

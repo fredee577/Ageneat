@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadInitialization, initializationOrganizeOptions } from './initialization-workflow'
+import { loadInitialization, discoverInitializationAgents, initializationOrganizeOptions } from './initialization-workflow'
 import type { NativeGateway } from './ports/native-gateway'
 import { createOrganizeWorkflow } from './organize-workflow'
 import { createAdapterRegistry } from '../app/adapter-registry'
@@ -87,4 +87,20 @@ it('空列表或混合扫描状态不能使用缺目录完成入口', async () =
   expect((await completeMissingRootInitialization([], { completeInitialization: complete })).ok).toBe(false)
   expect((await completeMissingRootInitialization([{ kind: 'configRootMissing' }, { kind: 'preparing' }], { completeInitialization: complete })).ok).toBe(false)
   expect(complete).not.toHaveBeenCalled()
+})
+
+
+it('Finding 完成后自动保存；保存失败保留发现结果；取消后不保存', async () => {
+  const failure = { ok: false as const, error: { code: 'operationFailed' as const, params: {} } }
+  const saveAgentInstallations = vi.fn(async () => failure)
+  const gateway = {
+    setInitializationStatus: async () => ok(undefined),
+    discoverAgents: async () => ok({ platform: 'macos', agents: [] }),
+    saveAgentInstallations,
+  } as unknown as NativeGateway
+  const result = await discoverInitializationAgents(gateway, createAdapterRegistry())
+  expect(result).toMatchObject({ kind: 'discovery', result: { ok: true }, saveError: failure.error })
+  expect(saveAgentInstallations).toHaveBeenCalledTimes(1)
+  await discoverInitializationAgents(gateway, createAdapterRegistry(), undefined, () => true)
+  expect(saveAgentInstallations).toHaveBeenCalledTimes(1)
 })

@@ -6,7 +6,7 @@ import type { DiscoveredAgent } from '../../../application/find-installed-agents
 import { enUs } from '../../i18n/en-us'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key.split('.').reduce<unknown>((value, part) => (value as Record<string, unknown>)[part], enUs) }) }))
-const agent: DiscoveredAgent = { agentId: 'codex', supported: true, configRoot: null, targetRoot: '~/.codex', editions: { cli: { installed: true, version: null, source: 'auto' }, desktop: { installed: false, version: null, source: 'auto' } } }
+const agent: DiscoveredAgent = { agentId: 'codex', supported: true, configRoot: null, targetRoot: '~/.codex', editions: { cli: { installed: true, version: null, manualAdjust: false }, desktop: { installed: false, version: null, manualAdjust: false } } }
 const props = { agents: [agent], config: agentConfig, finding: false, saving: false, canStart: true, onChange: vi.fn(), onStart: vi.fn() }
 
 describe('Finding result presentation', () => {
@@ -32,4 +32,12 @@ describe('Finding result presentation', () => {
     expect(html).not.toContain('<select')
     expect(html).toContain('CLI only')
   })
+})
+
+it('结果依次展示，未揭示单元格保持占位且结束前禁止交互', () => {
+  const html = renderToStaticMarkup(<DiscoveryResults {...props} agents={[{ ...agent, agentId: 'claude' }, agent]} revealedCount={1} />)
+  expect(html.match(/>–<\/span>/g)).toHaveLength(3)
+  expect(html.match(/disabled=""/g)).toHaveLength(4)
+  expect(html).not.toContain('START SCAN')
+  expect(html).toContain('Check the results')
 })

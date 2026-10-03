@@ -48,6 +48,16 @@
 .search-input:hover:not(:disabled) { border-color: var(--border-hover); }
 .search-input:disabled { background: var(--surface-subtle); color: var(--foreground-muted); cursor: not-allowed; }
 
+.text-display { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 12px; min-width: 0; padding: 12px 42px 12px 14px; position: relative; width: 100%; }
+.text-display__content { color: var(--foreground); font-size: 13px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.text-display__content.is-clamped { -webkit-box-orient: vertical; -webkit-line-clamp: var(--text-display-lines); display: -webkit-box; overflow: hidden; }
+.text-display__copy { align-items: center; background: transparent; border: 0; cursor: pointer; display: inline-flex; height: 24px; justify-content: center; padding: 4px; position: absolute; right: 8px; top: 8px; width: 24px; }
+.text-display__copy img { display: block; height: 16px; opacity: .52; width: 16px; }
+.text-display__copy:hover img { opacity: .82; }
+.text-display__copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.text-display__expand { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: block; font: inherit; font-size: 12px; line-height: 1.45; margin: 7px auto 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
+.text-display__expand:hover { color: var(--accent-dark); }
+
 .agent-picker { position: relative; }
 .agent-picker__trigger, .agent-picker__option { align-items: center; background: var(--background); color: var(--foreground); cursor: pointer; display: flex; font: inherit; font-size: 13px; gap: 8px; min-height: 29px; padding: 4px 8px; }
 .agent-picker__trigger { border: 1px solid var(--border); border-radius: 7px; width: 100%; }
@@ -88,7 +98,7 @@
 /* 弹窗提供一致的遮罩、语义与操作区；业务类仅覆盖尺寸。 / Modal owns overlay semantics and actions; feature classes only override sizing. */
 .modal-backdrop { align-items: center; background: rgb(0 0 0 / 42%); display: flex; inset: 0; justify-content: center; padding: 24px; position: fixed; z-index: 20; }
 .modal { background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); position: relative; width: 100%; }
-.modal__title { margin: 0; }
+.modal__title { margin: 0;font-weight:600; }
 .modal__footer { display: flex; justify-content: flex-end; }
 
 /* 阶段容器统一处理标题、状态和展开内容，内部数据表保持业务独立。 / Stage unifies heading, status, and expansion while inner tables remain feature-specific. */
@@ -164,6 +174,8 @@
 .component-gallery__hover-info-examples { align-items: center; display: flex; flex-wrap: wrap; gap: 36px; padding: 36px; }
 .component-gallery__checkbox-variants { align-items: center; display: flex; flex-wrap: wrap; gap: 12px; }
 .component-gallery__checkbox-variants label { align-items: center; display: inline-flex; font-size: 12px; gap: 6px; }
+.component-gallery__text-display-examples { display: grid; gap: 12px; max-width: 720px; width: 100%; }
+.component-gallery__text-display-multiline { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .component-gallery__form-showcase { display: grid; gap: 14px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 720px; width: 100%; }
 .component-gallery__form-showcase .form-textarea { grid-column: 1 / -1; }
 .component-gallery__preview > * { max-width: 100%; }
@@ -174,7 +186,7 @@
 .component-gallery__preview .collapsible-stage { width: 100%; }
 .component-gallery__preview .conflict-check { width: 100%; }
 .component-gallery__preview .conflict-card__actions input { min-width: 160px; }
-@media (max-width: 780px) { .component-gallery { padding: 24px; } }
+@media (max-width: 780px) { .component-gallery { padding: 24px; } .component-gallery__text-display-multiline { grid-template-columns: 1fr; } }
 
 /* 分栏资源容器只处理展示与交互，资源来源由调用方提供。 / The split list owns presentation and interaction; callers supply resources. */
 .resource-list { border: 1px solid var(--border); border-radius: 13px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }

@@ -2,10 +2,20 @@ import type { AgentId, ExecutableAgentId } from '../domain/agent'
 
 export type SupportedPlatform = 'macos' | 'windows'
 export type Edition = 'cli' | 'desktop'
+export interface CliLaunch {
+  command: string
+  status: 'available' | 'commandNotFound' | 'executionFailed' | 'timeout'
+  commandPath: string | null
+  checkedAt: string
+}
 export interface EditionInstallation {
   installed: boolean
   version: string | null
-  source: 'auto' | 'manual'
+  // 默认 false，用户实际修正后为 true；保留自动检测证据。 / Defaults to false; true after a manual correction, preserving probe evidence.
+  manualAdjust: boolean
+  // CLI 专属；本体位置与默认命令可用性独立。 / CLI only; executable location and default-command availability are independent.
+  executablePath?: string | null
+  launch?: CliLaunch
 }
 export interface SavedAgentInstallation {
   configRoot: string | null
@@ -16,6 +26,7 @@ export type AgentInstallations = Partial<Record<ExecutableAgentId, SavedAgentIns
 // Agent 身份与候选位置由 Adapter 声明，Native 仅执行有限检测。 / Adapters declare identity and candidates; Native runs bounded probes.
 export interface AgentDiscoveryTarget {
   agentId: AgentId
+  launch?: { command: string; args: string[]; versionPattern: string }
   commandNames: string[]
   configDirectory: string
   cliPaths: string[]

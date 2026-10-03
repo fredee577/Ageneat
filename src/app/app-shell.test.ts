@@ -1,9 +1,11 @@
+import type { DiscoveredAgent } from '../application/find-installed-agents'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const hooks = vi.hoisted(() => ({
   instructionState: 'inactive' as 'inactive' | 'active' | 'done',
+  updates: vi.fn(),
   effects: [] as Array<() => void | (() => void)>,
-  discover: vi.fn(async () => ({ kind: 'discovery', result: { ok: true, value: [] } })),
+  discover: vi.fn(async () => ({ kind: 'discovery', result: { ok: true, value: [] as DiscoveredAgent[] } })),
 }))
 
 vi.mock('react', async (importOriginal) => ({
@@ -12,7 +14,7 @@ vi.mock('react', async (importOriginal) => ({
     initial === 'checking' ? 'initialization'
       : initial === 'inactive' ? hooks.instructionState
       : typeof initial === 'function' ? initial() : initial,
-    vi.fn(),
+    hooks.updates,
   ],
   useMemo: (create: () => unknown) => create(),
   useRef: (current: unknown) => ({ current }),
@@ -48,4 +50,35 @@ describe('初始化发现 Effect 的阶段边界', () => {
     expect(hooks.discover).toHaveBeenCalledTimes(state === 'inactive' ? 1 : 0)
     cleanup?.()
   })
+})
+
+
+it('Finding 至少 2.5 秒，随后每项间隔 450ms 展示，最后反馈启动异常', async () => {
+  const pending: Array<{ callback: () => void; delay: number }> = []
+  window.setTimeout = vi.fn((callback: () => void, delay: number) => {
+    pending.push({ callback, delay })
+    return 0
+  }) as unknown as typeof window.setTimeout
+  const agent: DiscoveredAgent = { agentId: 'claude', supported: true, configRoot: null, targetRoot: '~/.claude', editions: { cli: { installed: true, version: null, manualAdjust: false, launch: { command: 'claude', status: 'commandNotFound', commandPath: null, checkedAt: '2026-10-03T00:00:00Z' } } } }
+  hooks.discover.mockResolvedValueOnce({ kind: 'discovery', result: { ok: true, value: [agent, { ...agent, agentId: 'codex' }] } })
+  hooks.instructionState = 'inactive'
+  hooks.updates.mockClear()
+  AppShell()
+  const cleanup = hooks.effects[2]()
+  expect(pending[0].delay).toBe(2500)
+  expect(hooks.updates.mock.calls.some(([value]) => value?.kind === 'ready')).toBe(false)
+  pending.shift()!.callback()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(hooks.updates.mock.calls.some(([value]) => value?.kind === 'ready')).toBe(true)
+  for (let item = 1; item <= 6; item += 1) {
+    expect(hooks.updates.mock.calls.some(([value]) => Array.isArray(value) && value.some(entry => entry?.launch))).toBe(false)
+    expect(pending[0].delay).toBe(450)
+    expect(hooks.updates).not.toHaveBeenCalledWith(item)
+    pending.shift()!.callback()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(hooks.updates).toHaveBeenCalledWith(item)
+  }
+  expect(pending).toHaveLength(0)
+  expect(hooks.updates.mock.calls.some(([value]) => Array.isArray(value) && value.some(entry => entry?.launch))).toBe(true)
+  cleanup?.()
 })

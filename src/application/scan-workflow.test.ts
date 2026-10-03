@@ -109,7 +109,7 @@ describe('扫描流程', () => {
 describe('Finding 结果扫描分流', () => {
   const discovered = (agentId: 'claude' | 'codex', root: boolean, installed: boolean): import('./find-installed-agents').DiscoveredAgent => ({
     agentId, supported: true, configRoot: root ? `/home/test/.${agentId}` : null, targetRoot: `/home/test/.${agentId}`,
-    editions: { desktop: { installed, version: null, source: 'manual' } },
+    editions: { desktop: { installed, version: null, manualAdjust: true } },
   })
 
   it('有目录继续扫描；已安装缺目录只展示；两者都没有则排除', async () => {

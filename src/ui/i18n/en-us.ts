@@ -3,7 +3,7 @@ export const enUs = {
     resume: 'resume', delete: 'delete', copy: 'Copy resume command', created: 'Created:', user: 'User:',
     untitled: 'Untitled session', noMessage: 'No text message', userMessageCount: '{{count}} user messages', empty: 'No sessions',
     confirmTitle: 'Delete session?', confirmDelete: 'Delete “{{title}}”? This permanently removes its local conversation transcript. Project files are kept.',
-    readFailed: 'Some sessions could not be read completely.', copied: 'Resume command copied.', copyFailed: 'Could not copy the command.',
+    readFailed: 'Some sessions could not be read completely.', copied: 'Copied to clipboard.', copyFailed: 'Could not copy the command.',
     launched: 'Terminal opened.', deleted: 'Session deleted.', resumeFailed: 'Could not open the terminal. Check the project folder and terminal permissions.',
     deleteFailed: 'Could not delete the session. It may have changed; the list will refresh.', newFailed: 'Could not open a new session. Check the project folder and terminal permissions.',
   },
@@ -161,6 +161,17 @@ export const enUs = {
     },
   },
   initialization: {
+    cliLaunch: {
+      title: 'Terminal launch command unavailable',
+      failure: '[ {{agent}} ] Failed to launch {{command}} CLI in the terminal.',
+      solutionA: 'Solution A:', solutionB: 'Solution B:',
+      repairLater: 'After initialization.\n[Agents] page → [{{agent}}] tab → Repair launch command',
+      askAgent: 'Copy the prompt below and ask an AI agent to repair it.',
+      copyPrompt: 'Copy {{agent}} repair prompt',
+      fallback: 'Alternative {{agent}} launch command', copyFallback: 'Copy {{agent}} alternative launch command', confirm: 'Confirm',
+      prompt: '{{agent}} CLI cannot start normally.\nCommand: {{command}}\nExecutable: {{path}}\nDetection result: {{reason}}\nDiagnose the issue and propose the smallest fix. Ask for confirmation before changing files.\nPreserve unrelated configuration. Verify with {{command}} --version.',
+      status: { commandNotFound: 'Default command not found', executionFailed: 'Default command failed or returned unexpected version output', timeout: 'Default command detection timed out', available: 'Default command is available' },
+    },
     discovery: {
       title: 'Check the results', hint: 'Adjust them manually if needed', finding: 'finding...',
       agent: 'Agent', configRoot: 'Config Root', installed: 'installed', uninstalled: 'uninstalled',

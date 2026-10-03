@@ -23,6 +23,7 @@ import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { SessionCard } from '../../components/session-card'
 import { ProjectManagementIndicator } from '../../components/project-management-indicator'
+import { TextDisplay } from '../../components/text-display'
 import { ActionDialog } from '../../components/action-dialog'
 import { PresetControls } from '../projects/preset-controls'
 
@@ -61,6 +62,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [resourceQuery, setResourceQuery] = useState('')
   const [resourceTag, setResourceTag] = useState('')
   const [resourceSelection, setResourceSelection] = useState(new Set(['review']))
+  const showTextCopied = () => showToast(t('session.copied'), 'success')
 
   return <main className="component-gallery">
     <StatusToast notification={notification} onDismiss={dismissToast} />
@@ -103,6 +105,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="FormField / Input / SearchInput / Select / Textarea / Checkbox / Radio"><div className="component-gallery__form-showcase"><FormField label="Input"><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label="SearchInput"><SearchInput placeholder={t('resourceList.search')} /></FormField><div className="form-field"><span className="form-field__label">Select</span><Select label="Select" onChange={setGallerySelect} options={[{ value: 'claude', label: t('form.claudeCode') }, { value: 'codex', label: t('form.codex') }, { value: 'pi', label: t('form.piAgent') }]} value={gallerySelect} /></div><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div><div className="form-field"><span className="form-field__label">Radio</span><div className="component-gallery__checkbox-variants"><label><Radio name="gallery-radio" />Default</label><label><Radio defaultChecked name="gallery-radio" />Selected</label><label><Radio disabled name="gallery-radio-disabled" />Disabled</label></div></div><FormField label="Textarea"><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
         <ComponentRow name="AgentPicker" previewClassName="component-gallery__preview--overflow-visible"><div style={{ width: 220 }}><AgentPicker label={t('projects.filter')} onChange={setGalleryAgent} options={[{ id: 'all', label: t('projects.all') }, ...(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={galleryAgent} /></div></ComponentRow>
         <ComponentRow name="AgentPicker-mini" previewClassName="component-gallery__preview--overflow-visible"><AgentPickerMini label={t('projects.filter')} onChange={setGalleryMiniAgent} options={(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))} value={galleryMiniAgent} /></ComponentRow>
+        <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
         <ComponentRow name="LoadingDots"><LoadingDots /></ComponentRow>
       </GallerySection>
 

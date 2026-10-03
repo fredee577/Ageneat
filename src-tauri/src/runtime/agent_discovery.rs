@@ -77,18 +77,30 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
     }
     // 先完成所有默认目录检查，再探测安装形态。 / Check all default roots before probing editions.
     for (target, root, config_root, directory_error) in roots {
+        let (launch, command_version) = target
+            .launch
+            .as_ref()
+            .map(|rule| crate::platform::cli_launch::detect(rule, &home))
+            .map(|(launch, version)| (Some(launch), version))
+            .unwrap_or((None, None));
+        let command_available = launch.as_ref().is_some_and(|launch| {
+            launch.status == crate::models::scan_result::CliLaunchStatus::Available
+        });
         let mut candidates = Vec::new();
-        for command in &target.command_names {
-            if let Ok(Some(path)) = resolver.find_executable(&[command.clone()]) {
-                candidates.push(path);
+        if !command_available {
+            if let Some(path) = launch
+                .as_ref()
+                .and_then(|result| result.command_path.as_ref())
+            {
+                candidates.push(std::path::PathBuf::from(path));
             }
+            for command in &target.command_names {
+                if let Ok(Some(path)) = resolver.find_executable(&[command.clone()]) {
+                    candidates.push(path);
+                }
+            }
+            candidates.extend(discovery::cli_candidates(&target.cli_paths, &home));
         }
-        candidates.extend(
-            target
-                .cli_paths
-                .iter()
-                .filter_map(|p| discovery::expand(p, &home)),
-        );
         let desktops = discovery::desktop_candidates(
             &target.desktop_names,
             &target.desktop_bundle_ids,
@@ -98,7 +110,9 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
         let mut desktop = EditionInstallation {
             installed: false,
             version: None,
-            source: "auto".into(),
+            manual_adjust: false,
+            executable_path: None,
+            launch: None,
         };
         for path in &desktops {
             if let Some(version) = discovery::desktop_version(path, &target.desktop_bundle_ids) {
@@ -108,28 +122,43 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
                 }
                 // 已确认身份的桌面包可能携带 CLI。 / A verified desktop bundle may also contain the CLI.
                 for relative in &target.bundled_cli_paths {
-                    if super::path_guard::is_safe_relative_path(relative) {
+                    if !command_available && super::path_guard::is_safe_relative_path(relative) {
                         candidates.push(path.join(relative));
                     }
                 }
             }
         }
-        candidates.dedup();
+        // 默认命令成功即采用其结果；备用本体不会覆盖用户实际使用的版本。 / A successful default command wins over all fallback installations.
+        let executable_path = launch
+            .as_ref()
+            .and_then(|launch| launch.command_path.as_ref())
+            .and_then(|path| fs::canonicalize(path).ok())
+            .map(|path| path.to_string_lossy().into_owned());
         let mut cli = EditionInstallation {
-            installed: false,
-            version: None,
-            source: "auto".into(),
+            installed: command_available,
+            version: command_version,
+            manual_adjust: false,
+            executable_path: if command_available {
+                executable_path
+            } else {
+                None
+            },
+            launch,
         };
-        for path in candidates {
-            if !is_executable_file(&resolver.platform(), &path) {
-                continue;
-            }
-            cli.installed = true;
-            if let Some(version) =
-                discovery::output(&path, &["--version"]).filter(|s| !s.is_empty())
-            {
-                cli.version = Some(version);
-                break;
+        if !command_available {
+            if let Some(rule) = target.launch.as_ref() {
+                if let Some((path, version)) = newest_cli(candidates, |path| {
+                    if !is_executable_file(&resolver.platform(), path) {
+                        return None;
+                    }
+                    let args: Vec<_> = rule.args.iter().map(String::as_str).collect();
+                    discovery::output(path, &args)
+                        .and_then(|output| crate::platform::cli_launch::version(rule, &output))
+                }) {
+                    cli.installed = true;
+                    cli.version = Some(version.to_string());
+                    cli.executable_path = Some(path.to_string_lossy().into_owned());
+                }
             }
         }
         agents.push(AgentInstallation {
@@ -144,6 +173,32 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
         agents,
         platform: resolver.platform(),
     })
+}
+
+fn newest_cli(
+    candidates: Vec<std::path::PathBuf>,
+    mut probe: impl FnMut(&Path) -> Option<semver::Version>,
+) -> Option<(std::path::PathBuf, semver::Version)> {
+    let mut seen = std::collections::HashSet::new();
+    let mut best: Option<(std::path::PathBuf, semver::Version)> = None;
+    for candidate in candidates {
+        let Ok(path) = fs::canonicalize(candidate) else {
+            continue;
+        };
+        if !seen.insert(path.clone()) {
+            continue;
+        }
+        let Some(version) = probe(&path) else {
+            continue;
+        };
+        if best
+            .as_ref()
+            .is_none_or(|(_, current)| version.cmp_precedence(current).is_gt())
+        {
+            best = Some((path, version));
+        }
+    }
+    best
 }
 
 pub(crate) fn save(
@@ -161,9 +216,23 @@ pub(crate) fn save(
                     }))
                 || value.editions.iter().any(|(edition, state)| {
                     !matches!(edition.as_str(), "cli" | "desktop")
-                        || !matches!(state.source.as_str(), "auto" | "manual")
                         || (!state.installed && state.version.is_some())
                         || state.version.as_ref().is_some_and(|v| v.len() > 256)
+                        || state.executable_path.as_ref().is_some_and(|p| {
+                            edition != "cli" || !Path::new(p).is_absolute() || p.len() > 4096
+                        })
+                        || state.launch.as_ref().is_some_and(|launch| {
+                            edition != "cli"
+                                || rules()
+                                    .get(id)
+                                    .and_then(|rule| rule.launch.as_ref())
+                                    .is_none_or(|rule| launch.command != rule.command)
+                                || launch
+                                    .command_path
+                                    .as_ref()
+                                    .is_some_and(|p| !Path::new(p).is_absolute() || p.len() > 4096)
+                                || chrono::DateTime::parse_from_rfc3339(&launch.checked_at).is_err()
+                        })
                 })
         })
     {
@@ -196,10 +265,16 @@ pub(crate) fn save(
         .as_object_mut()
         .ok_or_else(AppError::operation_failed)?;
     for (id, state) in settings {
-        installations.insert(
-            id,
-            serde_json::to_value(state).map_err(|_| AppError::operation_failed())?,
-        );
+        let mut value = serde_json::to_value(state).map_err(|_| AppError::operation_failed())?;
+        if let Some(cli) = value
+            .get_mut("editions")
+            .and_then(|e| e.get_mut("cli"))
+            .and_then(|c| c.as_object_mut())
+        {
+            cli.entry("executablePath")
+                .or_insert(serde_json::Value::Null);
+        }
+        installations.insert(id, value);
     }
     super::filesystem::replace_file_atomically(
         &path,
@@ -227,7 +302,9 @@ mod tests {
                     EditionInstallation {
                         installed: true,
                         version: None,
-                        source: "manual".into(),
+                        manual_adjust: true,
+                        executable_path: None,
+                        launch: None,
                     },
                 )]),
             },
@@ -244,8 +321,8 @@ mod tests {
         assert_eq!(result["window"]["width"], 1150);
         assert!(result["agentInstallations"]["claude"].is_object());
         assert_eq!(
-            result["agentInstallations"]["codex"]["editions"]["cli"]["source"],
-            "manual"
+            result["agentInstallations"]["codex"]["editions"]["cli"]["manualAdjust"],
+            true
         );
         fs::remove_dir_all(home).unwrap();
     }
@@ -286,6 +363,73 @@ mod tests {
         std::os::unix::fs::symlink(&outside, home.join(".ageneat/setting.json")).unwrap();
         assert!(save(&home, settings(&home)).is_err());
         assert_eq!(fs::read_to_string(outside).unwrap(), "{}");
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn saves_launch_evidence_and_rejects_foreign_command() {
+        let home = fixture();
+        let mut input = settings(&home);
+        let cli = input
+            .get_mut("codex")
+            .unwrap()
+            .editions
+            .get_mut("cli")
+            .unwrap();
+        cli.executable_path = Some(home.join("codex").to_string_lossy().into_owned());
+        cli.launch = Some(crate::models::scan_result::CliLaunch {
+            command: "codex".into(),
+            status: crate::models::scan_result::CliLaunchStatus::CommandNotFound,
+            command_path: None,
+            checked_at: "2026-10-02T08:00:00Z".into(),
+        });
+        save(&home, input).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&fs::read(home.join(".ageneat/setting.json")).unwrap()).unwrap();
+        assert_eq!(
+            saved["agentInstallations"]["codex"]["editions"]["cli"]["launch"]["status"],
+            "commandNotFound"
+        );
+        let mut input: BTreeMap<String, SavedAgentInstallation> =
+            serde_json::from_value(saved["agentInstallations"].clone()).unwrap();
+        input
+            .get_mut("codex")
+            .unwrap()
+            .editions
+            .get_mut("cli")
+            .unwrap()
+            .launch
+            .as_mut()
+            .unwrap()
+            .command = "arbitrary".into();
+        assert!(save(&home, input).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn fallback_chooses_newest_valid_version_and_deduplicates() {
+        let home = fixture();
+        let paths: Vec<_> = ["old", "preview", "stable", "invalid"]
+            .iter()
+            .map(|name| home.join(name))
+            .collect();
+        for path in &paths {
+            fs::write(path, "fixture").unwrap();
+        }
+        let mut candidates = paths.clone();
+        candidates.push(paths[0].clone());
+        let mut calls = 0;
+        let result = newest_cli(candidates, |path| {
+            calls += 1;
+            match path.file_name().unwrap().to_str().unwrap() {
+                "old" => Some(semver::Version::parse("2.1.9").unwrap()),
+                "preview" => Some(semver::Version::parse("2.1.226-alpha.10").unwrap()),
+                "stable" => Some(semver::Version::parse("2.1.226").unwrap()),
+                _ => None,
+            }
+        })
+        .unwrap();
+        assert_eq!(result.0, fs::canonicalize(&paths[2]).unwrap());
+        assert_eq!(calls, 4);
+        assert!(newest_cli(paths, |_| None).is_none());
         fs::remove_dir_all(home).unwrap();
     }
 }
