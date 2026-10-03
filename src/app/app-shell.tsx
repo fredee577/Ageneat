@@ -19,7 +19,6 @@ import type { DiscoveredAgent } from '../application/find-installed-agents'
 import { revealLocalFile } from '../application/local-file-actions'
 import { runDiscoveredAgentScans, planDiscoveredAgentScans, onlyMissingConfigRoots, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { ActionDialog } from '../ui/components/action-dialog'
-import { restoreBackup } from '../application/restore-backup'
 import { discardPreparedBackup } from '../application/discard-prepared-backup'
 import { prepareBatchNewInstruction } from '../application/new-instruction-prepare'
 import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
@@ -41,13 +40,11 @@ import { createProjectDiscoveryServices } from '../application/project-discovery
 import { createProjectSessionServices } from '../application/project-session'
 import { createInitialSessionServices } from '../application/initial-session'
 import { executableAgentIds } from '../domain/agent'
-import { DevelopmentTools } from '../ui/features/debug/development-tools'
-import { ComponentGallery } from '../ui/features/debug/component-gallery'
+import { Devtool } from './devtool'
 import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
 import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
-import { isDevelopmentDiagnostics } from './development-diagnostics'
 import { loadResourcePolicies } from './resource-policy-services'
 import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './project-filter-settings'
 import { loadProjectUiState, saveProjectUiState } from './project-ui-state'
@@ -64,7 +61,6 @@ type DiscoveryState =
 type ApplicationMode = 'checking' | 'initialization' | 'daily'
 type InterruptedOrganizeBackup = { backupId: string, backupPath: string }
 
-const defaultWindowSize = { height: 800, width: 1080 }
 
 function isTauriWindow(): boolean {
   return '__TAURI_INTERNALS__' in window
@@ -82,7 +78,6 @@ const supportedAgents = agentDefinitions.filter((agent) => createScanAdapterRegi
 export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
-  const [isComponentGalleryOpen, setComponentGalleryOpen] = useState(false)
   const [revealedDiscoveryCount, setRevealedDiscoveryCount] = useState(0)
   const [launchWarnings, setLaunchWarnings] = useState<ReturnType<typeof cliLaunchWarnings>>([])
   const [findingErrors, setFindingErrors] = useState<AppError[]>([])
@@ -109,12 +104,10 @@ export function AppShell() {
   const [lastBackupId, setLastBackupId] = useState<string | null>(null)
   const [sessionLoadSummaries, setSessionLoadSummaries] = useState<SessionLoadSummary[]>([])
   const [initialPresetSummary, setInitialPresetSummary] = useState<InitialPresetSummary | null>(null)
-  const [restoreError, setRestoreError] = useState<AppError | null>(null)
   const [initializationRecoveryError, setInitializationRecoveryError] = useState<AppError | null>(null)
   const [isRecoveryBlocked, setRecoveryBlocked] = useState(false)
   const [interruptedOrganizeBackup, setInterruptedOrganizeBackup] = useState<InterruptedOrganizeBackup | null>(null)
   const [isConfirmingOrganizeRecovery, setConfirmingOrganizeRecovery] = useState(false)
-  const [isRestoring, setRestoring] = useState(false)
   // Done 页持久化成功后才完成 Step 5 / Step 5 completes only after Done persistence succeeds.
   const [initializationCompletionState, setInitializationCompletionState] = useState<'idle' | 'finishing' | 'done'>('idle')
   const scanRunId = useRef(0)
@@ -307,7 +300,6 @@ export function AppShell() {
     setSessionLoadSummaries([])
     setInitialPresetSummary(null)
     completionWriteStarted.current = false
-    setRestoreError(null)
     setInitializationRecoveryError(null)
     setRecoveryBlocked(false)
     const currentScanRunId = scanRunId.current + 1
@@ -343,20 +335,6 @@ export function AppShell() {
     }
   }
 
-  const restoreCurrentBackup = async () => {
-    if (isRestoring) return
-    if (!lastBackupId) return
-    setRestoring(true)
-    const restoreResult = await restoreBackup(lastBackupId, nativeGateway)
-    setRestoring(false)
-    if (!restoreResult.ok) {
-      setRestoreError(restoreResult.error)
-      return
-    }
-    setLastBackupId(null)
-    setRestoreError(null)
-  }
-
   const returnToInitializationStep = () => {
     setSessionLoadSummaries([])
     setInitialPresetSummary(null)
@@ -375,17 +353,11 @@ export function AppShell() {
     setOrganizeSelections([])
     setSharedSkillsSelected(false)
     setScanError(null)
-    setRestoreError(null)
     setInitializationRecoveryError(null)
     setInterruptedOrganizeBackup(null)
     setRecoveryBlocked(false)
     setAgentScanStates({})
     setScanErrors({})
-  }
-
-  const resetWindowSize = async () => {
-    if (!isTauriWindow()) return
-    await getCurrentWindow().setSize(new LogicalSize(defaultWindowSize.width, defaultWindowSize.height))
   }
 
   const markInitializationCompleted = async () => {
@@ -444,19 +416,10 @@ export function AppShell() {
   }
 
 
-  const developmentTools = isDevelopmentDiagnostics ? <DevelopmentTools
-    errorMessage={restoreError ? t('backup.restoreFailed') : null}
-    hasBackup={lastBackupId !== null}
-    isRestoring={isRestoring}
-    onEnterDaily={() => setApplicationMode('daily')}
-    onOpenComponentGallery={() => setComponentGalleryOpen(true)}
-    onResetWindowSize={() => void resetWindowSize()}
-    onRestoreBackup={restoreCurrentBackup}
-    onReturnToInitialization={returnToInitializationStep}
-    windowSize={windowSize}
-  /> : null
+  const developmentTools = <Devtool gateway={nativeGateway} backupId={lastBackupId}
+    windowSize={windowSize} onBackupRestored={() => setLastBackupId(null)}
+    onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
-  if (isComponentGalleryOpen) return <><ComponentGallery onClose={() => setComponentGalleryOpen(false)} />{developmentTools}</>
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
   if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
 

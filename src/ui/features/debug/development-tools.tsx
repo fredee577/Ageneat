@@ -5,6 +5,7 @@ export function DevelopmentTools({
   errorMessage,
   hasBackup,
   isRestoring,
+  onClearApiKeys,
   onResetWindowSize,
   onEnterDaily,
   onOpenComponentGallery,
@@ -15,6 +16,7 @@ export function DevelopmentTools({
   errorMessage: string | null
   hasBackup: boolean
   isRestoring: boolean
+  onClearApiKeys: () => void
   onResetWindowSize: () => void
   onEnterDaily: () => void
   onOpenComponentGallery: () => void
@@ -51,6 +53,7 @@ export function DevelopmentTools({
       <button onClick={onEnterDaily} style={menuButtonStyle} type="button">{t('debug.enterDaily')}</button>
       <button disabled={!hasBackup || isRestoring} onClick={() => void onRestoreBackup()} style={{ ...menuButtonStyle, ...(!hasBackup || isRestoring ? disabledMenuButtonStyle : {}) }} type="button">{t('debug.restoreBackup')}</button>
       <button onClick={onReturnToInitialization} style={menuButtonStyle} type="button">{t('debug.returnToInitialization')}</button>
+      <button disabled={isRestoring} onClick={() => { setOpen(false); onClearApiKeys() }} style={menuButtonStyle} type="button">{t('debug.clearApiKeys')}</button>
       {isRestoring && <span style={menuStatusStyle}>{t('backup.status.running')}</span>}
       {errorMessage && <span role="alert" style={menuErrorStyle}>{errorMessage}</span>}
     </div>}
@@ -59,7 +62,7 @@ export function DevelopmentTools({
 
 const rootStyle: CSSProperties = { position: 'fixed', right: 0, top: 0, zIndex: 30 }
 const triggerStyle: CSSProperties = { appearance: 'none', background: 'transparent', border: 0, color: 'var(--foreground-muted)', cursor: 'pointer', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace', fontSize: 8, lineHeight: 1, padding: 0 }
-// 菜单绝对定位，展开时不改变尺寸标签的位置。 / Absolute positioning keeps the size label fixed when the menu opens.
+// 菜单绝对定位，展开时不改变入口的位置。 / Absolute positioning keeps the trigger fixed when the menu opens.
 const menuStyle: CSSProperties = { background: 'var(--primary)', border: '1px solid #444', borderRadius: '8px 0 0 8px', display: 'grid', gap: 2, marginTop: 3, minWidth: 190, padding: 5, position: 'absolute', right: 0, top: '100%' }
 const menuButtonStyle: CSSProperties = { background: 'transparent', border: 0, borderRadius: 5, color: 'var(--primary-foreground)', cursor: 'pointer', fontSize: 10, padding: '7px 8px', textAlign: 'left' }
 const disabledMenuButtonStyle: CSSProperties = { color: '#777', cursor: 'not-allowed' }

@@ -12,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::devtool::devtool_clear_api_keys,
             commands::backup::initialize_ageneat_data,
             commands::backup::read_resource_policy,
             commands::backup::get_initialization_status,

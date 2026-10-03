@@ -279,9 +279,11 @@ fn delete_secret(secret_ref: &ApiKeySecretRef) -> Result<(), AppError> {
         return Ok(());
     }
     #[cfg(not(test))]
-    keychain_entry(secret_ref)?
-        .delete_credential()
-        .map_err(|_| AppError::operation_failed())
+    // 部分清理后允许重试；已不存在的条目视为删除成功。 / Allow retry after partial cleanup; absent credentials are already cleared.
+    match keychain_entry(secret_ref)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err(AppError::operation_failed()),
+    }
 }
 
 #[cfg(not(test))]
@@ -423,4 +425,36 @@ mod tests {
         assert_eq!(registry["entries"][0]["maskedValue"], "sk-t••••••cret");
         fs::remove_dir_all(home).expect("应清理临时 Registry");
     }
+    #[test]
+    fn cleanup_removes_referenced_secrets_and_allows_missing_entries() {
+        let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
+        let id = format!("api-key-{}", uuid::Uuid::new_v4());
+        let reference = secret_ref(&id);
+        let missing_id = format!("api-key-{}", uuid::Uuid::new_v4());
+        let mut entry = ApiKeyRegistryEntry {
+            record_id: id, secret_ref: reference.clone(), display_name: "Fixture".into(),
+            masked_value: "***".into(), origin: "manual".into(), provider_id: "fixture".into(), usages: vec![],
+        };
+        write_secret(&reference, "cleanup-fixture").unwrap();
+        let existing = entry.clone();
+        entry.record_id = missing_id.clone();
+        entry.secret_ref = secret_ref(&missing_id);
+        write_registry_at_home(&home, &ApiKeyRegistry { entries: vec![existing, entry], schema_version: REGISTRY_SCHEMA_VERSION.into(), updated_at: String::new() }).unwrap();
+        clear_api_key_registry(&home).unwrap();
+        assert!(!registry_path(&home).exists());
+        assert!(read_secret(&reference).is_err());
+        clear_api_key_registry(&home).unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn cleanup_preserves_unreadable_registry() {
+        let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".ageneat/secrets")).unwrap();
+        fs::write(registry_path(&home), "invalid json").unwrap();
+        assert!(clear_api_key_registry(&home).is_err());
+        assert_eq!(fs::read_to_string(registry_path(&home)).unwrap(), "invalid json");
+        fs::remove_dir_all(home).unwrap();
+    }
+
 }

@@ -10,3 +10,5 @@ pub mod project_filters;
 pub mod session;
 pub mod ui_state;
 pub mod window_settings;
+
+pub mod devtool;
