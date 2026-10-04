@@ -14,6 +14,7 @@ import type { ProjectListFilterSettings } from '../../contracts/project-discover
 import type { WindowSettings } from '../../contracts/window-settings'
 import type { ProjectUiState } from '../../contracts/ui-state'
 import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../../contracts/api-key-registry'
+import type { LatestVersionCheck, LatestVersionSource } from '../../contracts/agent-version'
 
 export type GatewayResult<T> =
   | { ok: true; value: T }
@@ -54,7 +55,9 @@ export interface NativeGateway {
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>
   recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>
   completeInitialization?(): Promise<GatewayResult<void>>
+  readAgentInstallations?(): Promise<GatewayResult<import('../../contracts/agent-discovery').AgentInstallations>>
   saveAgentInstallations?(settings: import('../../contracts/agent-discovery').AgentInstallations): Promise<GatewayResult<void>>
+  checkLatestVersion?(source: LatestVersionSource): Promise<GatewayResult<LatestVersionCheck>>
   discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
   scanSharedSkills?(request: NativeScanRequest): Promise<GatewayResult<NativeSharedSkillScanResult>>

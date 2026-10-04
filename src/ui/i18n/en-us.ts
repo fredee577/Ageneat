@@ -151,6 +151,7 @@ export const enUs = {
     openComponentGallery: 'Open component gallery',
     closeComponentGallery: 'Return to current page',
     resetWindowSize: 'Reset window size to default',
+    toggleBrandLogo: 'Switch brand logo',
     enterDaily: 'Enter daily interface',
     restoreBackup: 'Restore current backup',
     returnToInitialization: 'Return to initialization step 1',
@@ -166,6 +167,7 @@ export const enUs = {
       errorMessage: 'The file could not be revealed.',
     },
   },
+  agentsPage: { title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current Version', latestVersion: 'Latest Stable Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
   initialization: {
     cliLaunch: {
       title: 'Terminal launch command unavailable',

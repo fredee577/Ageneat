@@ -49,6 +49,7 @@ import { loadResourcePolicies } from './resource-policy-services'
 import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './project-filter-settings'
 import { loadProjectUiState, saveProjectUiState } from './project-ui-state'
 import { loadWindowSettings, saveWindowSettings } from './window-settings'
+import { createLatestVersionChecker } from '../application/agent-version-check'
 import { emptyResourcePolicies, isScanKindEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { NativeGateway } from '../application/ports/native-gateway'
@@ -115,6 +116,7 @@ export function AppShell() {
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
   const windowSize = useWindowSize(nativeGateway)
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
+  const checkLatestVersion = useMemo(() => createLatestVersionChecker(adapterRegistry, (source) => nativeGateway.checkLatestVersion?.(source) ?? Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } })), [adapterRegistry, nativeGateway])
   const scanAdapterRegistry = useMemo(() => createScanAdapterRegistry(), [])
   const projectSessions = useMemo(() => createProjectSessionServices(adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
   const initialSessions = useMemo(() => createInitialSessionServices(adapterRegistry, {
@@ -421,7 +423,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">
@@ -639,20 +641,21 @@ function useWindowSize(nativeGateway: NativeGateway) {
       } catch { return null }
     }
 
-    const persistWidth = (width: number) => {
+    const persistWindowSize = (size: { height: number; width: number }) => {
       if (saveTimer) clearTimeout(saveTimer)
-      saveTimer = setTimeout(() => { void saveWindowSettings(Math.round(width), nativeGateway) }, 400)
+      saveTimer = setTimeout(() => { void saveWindowSettings({ height: Math.round(size.height), width: Math.round(size.width) }, nativeGateway) }, 400)
     }
 
     void (async () => {
       const [settings, currentSize] = await Promise.all([loadWindowSettings(nativeGateway), updateNativeWindowSize()])
       if (!active) return
-      if (settings.width && currentSize && Math.round(currentSize.width) !== settings.width) {
-        await appWindow.setSize(new LogicalSize(settings.width, currentSize.height))
+      if ((settings.width || settings.height) && currentSize) {
+        const savedSize = new LogicalSize(settings.width ?? currentSize.width, settings.height ?? currentSize.height)
+        if (Math.round(currentSize.width) !== savedSize.width || Math.round(currentSize.height) !== savedSize.height) await appWindow.setSize(savedSize)
         await updateNativeWindowSize()
       }
       const dispose = await appWindow.onResized(() => {
-        void updateNativeWindowSize().then((size) => { if (size) persistWidth(size.width) })
+        void updateNativeWindowSize().then((size) => { if (size) persistWindowSize(size) })
       })
       if (active) unlisten = dispose
       else dispose()

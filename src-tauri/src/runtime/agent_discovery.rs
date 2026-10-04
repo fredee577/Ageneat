@@ -201,6 +201,20 @@ fn newest_cli(
     best
 }
 
+pub(crate) fn read_installations(home: &Path) -> Result<BTreeMap<String, SavedAgentInstallation>, AppError> {
+    let path = home.join(".ageneat/setting.json");
+    let bytes = match fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(AppError::filesystem(FilesystemOperation::Read, &path, &error)),
+    };
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| AppError::operation_failed())?;
+    match value.get("agentInstallations") {
+        Some(installations) => serde_json::from_value(installations.clone()).map_err(|_| AppError::operation_failed()),
+        None => Ok(BTreeMap::new()),
+    }
+}
+
 pub(crate) fn save(
     home: &Path,
     settings: BTreeMap<String, SavedAgentInstallation>,
@@ -432,4 +446,18 @@ mod tests {
         assert!(newest_cli(paths, |_| None).is_none());
         fs::remove_dir_all(home).unwrap();
     }
+    #[test]
+    fn reads_saved_installations_without_discovery_or_writes() {
+        let home = fixture();
+        assert!(read_installations(&home).unwrap().is_empty());
+        save(&home, settings(&home)).unwrap();
+        let path = home.join(".ageneat/setting.json");
+        let before = fs::read(&path).unwrap();
+        assert!(read_installations(&home).unwrap()["codex"].editions["cli"].installed);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        fs::write(&path, "invalid").unwrap();
+        assert!(read_installations(&home).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+
 }

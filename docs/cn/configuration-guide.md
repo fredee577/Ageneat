@@ -1,0 +1,51 @@
+# 配置与策略入口
+
+本文按当前实现整理。中文文档放在 `docs/cn`，后续英文版使用 `docs/en` 下的同名文件；本轮仅维护中文版，不迁移其他已有文档。
+
+## 配置文件
+
+| 入口 | 用途与使用方法 |
+| --- | --- |
+| [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、整理开关。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan`、`organize` 控制是否扫描、是否整理。 |
+| [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 名称、Logo、支持的 `editions`，以及资源访问和页面控件例外规则。UI 规则只写 `disabled` 或 `hidden`；默认可用时省略规则。 |
+| [src/adapters/agent-discovery.json](../../src/adapters/agent-discovery.json) | Finding 检测规则。调整默认目录、CLI 候选、Desktop 名称/Bundle ID、包内 CLI 路径和默认启动命令。`cliPaths` 支持单层 `*`；`launch.versionPattern` 用命名捕获组 `version` 提取语义版本。 |
+| [src/adapters/agent-boundaries.json](../../src/adapters/agent-boundaries.json) | 原生操作边界与路径声明，包括扫描根目录、指令/Skill 位置、项目会话位置及启动参数。修改时必须核对 Adapter 与 Rust 校验，不是任意目录的放行配置。 |
+| `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/整理策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
+| `~/.ageneat/library/presets/*.json` | 项目资源组合预设。优先通过应用创建、编辑；手动维护须遵守 [Preset 契约](../../src/contracts/preset.ts)。按目录读取，无需在 registry 中注册。 |
+
+资源类型包括 `instruction`、`skill`、`plugin`、`mcp`、`apiKey`。系统规则修改后随应用构建发布；涉及 Rust 内嵌 JSON 时，需要重新编译原生应用。磁盘设置和 Preset 在相应功能重新读取时生效，不保证实时刷新。
+
+## 扫描策略示例
+
+在 `resource-policy.json` 的 `agentRules` 中加入：
+
+```json
+{ "agentId": "codex", "kind": "plugin", "scan": true, "organize": false }
+```
+
+表示允许扫描 Codex Plugin，但不整理它。若作为本机覆盖规则，放入 `setting.json` 的 `resourcePolicy.rules`。
+
+当前按字段取值的优先级：**用户规则 → topRules → agentRules → globalRules → 默认允许**。用户规则按 `agentId + kind` 配置；不要仅根据 `topRules` 的名字理解为不可覆盖。
+
+## UI 规则接入
+
+1. 在 [agentUiControls](../../src/contracts/agent-config.ts) 登记页面和稳定业务控件 ID。
+2. 在 `agent-config.json` 的 `agents.<agentId>.ui.<page>.<controlId>` 中配置规则。
+3. 页面调用 `useAgentUI(agentId, page, installation).get(controlId)`，用 `visible` 决定渲染、`disabled` 决定禁用、`reason` 展示原因。
+
+`when: "desktopInstalled"` 依据调用方传入的当前 Agent `installation.desktop === true` 判断，不依据产品支持哪些 editions。Hook 不通过 DOM ID 或 CSS class 自动定位控件。
+
+**只写 JSON 不会自动控制页面。** 控件需要显式接入；`resourceAccess` 当前仅有声明与校验，尚未实现资源加载过滤或项目写入拦截。UI 状态也不能替代业务权限和原生安全校验。
+
+详细字段参见 [agent-config.jsonc](../agent-config.jsonc)，发现规则参见 [agent-discovery.md](../agent-discovery.md)。
+
+## 仍由代码维护的预设
+
+| 入口 | 调整内容 |
+| --- | --- |
+| [src/application/neat-mode-selection.ts](../../src/application/neat-mode-selection.ts) | Neat Mode 默认选项、资源选择及 Instruction 小于 1500 tokens 的排除规则。 |
+| [src/domain/new-instruction-preset.ts](../../src/domain/new-instruction-preset.ts) | 新指令预设的文案、分组与语言。 |
+| [src/domain/settings.ts](../../src/domain/settings.ts) | 应用支持的语言、主题类型及默认值；声明不代表已实现对应 UI。 |
+| [src/adapters/claude](../../src/adapters/claude) / [src/adapters/codex](../../src/adapters/codex) | Agent 原生配置解析、资源识别、会话读取及写入规则；JSON 未覆盖的业务行为在 Adapter 中维护。 |
+
+当前没有独立的 `config-policy.json`、`scan-organize-policy.json` 或 Mode JSON。`library/registry.json`、`secrets/api-registry.json` 属于资源索引，项目 `project-lock.json` 属于已应用配置记录，均不是全局策略入口。

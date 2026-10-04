@@ -11,9 +11,10 @@ export function AppTopBar({ children }: AppTopBarProps) {
 
   return (
     <header className="app-top-bar">
-      <div aria-label={t('app.brandLabel')} className="app-top-bar-brand">
-        <img alt={t('app.brandAlt')} src="/asset/black-bg.svg" />
-      </div>
+      <a aria-label={t('app.brandLabel')} className="app-top-bar-brand" href="https://github.com/fredee577/Ageneat" rel="noreferrer" target="_blank">
+        <img alt={t('app.brandAlt')} className="app-top-bar-brand__logo app-top-bar-brand__logo--name-logo" src="/asset/name-logo.svg" />
+        <img alt="" aria-hidden="true" className="app-top-bar-brand__logo app-top-bar-brand__logo--original" src="/asset/black-bg.svg" />
+      </a>
       <span aria-hidden="true" className="app-top-bar-divider">｜</span>
       <div className="app-top-bar-capsule">{children}</div>
     </header>

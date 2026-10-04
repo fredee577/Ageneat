@@ -421,7 +421,7 @@ pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<()
 
 pub(crate) fn setting_json() -> String {
     format!(
-        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"projectListFilters\": {{\n    \"schemaVersion\": 1,\n    \"states\": {{}}\n  }},\n  \"window\": {{\n    \"schemaVersion\": 1,\n    \"width\": null\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
+        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"projectListFilters\": {{\n    \"schemaVersion\": 1,\n    \"states\": {{}}\n  }},\n  \"window\": {{\n    \"schemaVersion\": 1,\n    \"height\": null,\n    \"width\": null\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
     )
 }
 

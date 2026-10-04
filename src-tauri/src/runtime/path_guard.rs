@@ -73,7 +73,10 @@ pub(crate) fn is_allowed_user_scan_path(path: &str) -> bool {
         && boundaries()
             .values()
             .filter(|scope| scope.native_agent)
-            .any(|scope| scope.roots.iter().any(|root| is_within(path, root)))
+            .any(|scope| {
+                path == scope.scan_root
+                    || scope.roots.iter().any(|root| is_within(path, root))
+            })
 }
 
 pub(crate) fn is_allowed_backup_path(agent_id: &str, path: &str) -> bool {

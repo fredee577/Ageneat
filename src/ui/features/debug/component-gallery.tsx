@@ -1,3 +1,4 @@
+import { DottedDivider } from '../../components/dotted-divider'
 import { FailureCount } from '../../components/failure-count'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ResourceList } from '../../components/resource-list'
@@ -24,6 +25,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import { SessionCard } from '../../components/session-card'
 import { ProjectManagementIndicator } from '../../components/project-management-indicator'
 import { TextDisplay } from '../../components/text-display'
+import { Switch } from '../../components/switch'
 import { ActionDialog } from '../../components/action-dialog'
 import { PresetControls } from '../projects/preset-controls'
 
@@ -62,6 +64,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [resourceQuery, setResourceQuery] = useState('')
   const [resourceTag, setResourceTag] = useState('')
   const [resourceSelection, setResourceSelection] = useState(new Set(['review']))
+  const [gallerySwitch, setGallerySwitch] = useState(false)
   const showTextCopied = () => showToast(t('session.copied'), 'success')
 
   return <main className="component-gallery">
@@ -106,6 +109,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="AgentPicker" previewClassName="component-gallery__preview--overflow-visible"><div style={{ width: 220 }}><AgentPicker label={t('projects.filter')} onChange={setGalleryAgent} options={[{ id: 'all', label: t('projects.all') }, ...(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={galleryAgent} /></div></ComponentRow>
         <ComponentRow name="AgentPicker-mini" previewClassName="component-gallery__preview--overflow-visible"><AgentPickerMini label={t('projects.filter')} onChange={setGalleryMiniAgent} options={(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))} value={galleryMiniAgent} /></ComponentRow>
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
+        <ComponentRow name="Switch"><div className="component-gallery__switch-variants"><span><Switch checked={gallerySwitch} label="Toggle example" onCheckedChange={setGallerySwitch} />{gallerySwitch ? 'On' : 'Off'}</span><span><Switch checked label="Enabled example" onCheckedChange={() => undefined} />On</span><span><Switch checked={false} disabled label="Disabled example" onCheckedChange={() => undefined} />Disabled</span></div></ComponentRow>
         <ComponentRow name="LoadingDots"><LoadingDots /></ComponentRow>
       </GallerySection>
 
@@ -137,6 +141,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
           query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"
         /></div></ComponentRow>
+        <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
         <ComponentRow name="ApiKeyValue"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /></ComponentRow>
         <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>

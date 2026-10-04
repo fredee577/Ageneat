@@ -76,9 +76,17 @@ button:focus-visible, a:focus-visible {
   position: relative;
 }
 
-.app-top-bar-brand { display: block; left: 40px; position: absolute; top: 50%; transform: translateY(-50%); width: 140px; z-index: 1; }
-.app-top-bar-brand img { display: block; height: auto; width: 136px; }
-.app-top-bar-divider { color: #3f3f3f; font-size: 26px; font-weight: 200; left: 205px; line-height: 1; position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
+.app-top-bar-brand { cursor: pointer; display: block; left: 50px; position: absolute; top: 50%; transform: translateY(calc(-50% - 3px)); user-select: none; width: 146px; z-index: 1; }
+.app-top-bar-brand__logo { -webkit-user-drag: none; }
+.app-top-bar-brand__logo { display: block; height: auto; opacity: .4; }
+.app-top-bar-brand:hover .app-top-bar-brand__logo { opacity: 1; }
+.app-top-bar-brand__logo--name-logo { width: 142px; }
+.app-top-bar-brand__logo--original { display: none; width: 136px; }
+:root[data-brand-logo="original"] .app-top-bar-brand__logo--name-logo { display: none; }
+:root[data-brand-logo="original"] .app-top-bar-brand__logo--original { display: block; }
+:root[data-brand-logo="original"] .app-top-bar-brand { transform: translateY(-50%); width: 132px; }
+:root[data-brand-logo="original"] .app-top-bar-divider { left: 225px; }
+.app-top-bar-divider { color: #323232; font-size: 26px; font-weight: 200; left: 225px; line-height: 1; position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; }
 
 .app-top-bar-capsule {
   background: var(--primary);

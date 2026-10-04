@@ -1,7 +1,7 @@
 import type { WindowSettings } from '../contracts/window-settings'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
-const emptyWindowSettings: WindowSettings = { width: null }
+const emptyWindowSettings: WindowSettings = { height: null, width: null }
 
 export async function loadWindowSettings(gateway: NativeGateway): Promise<WindowSettings> {
   if (!gateway.readWindowSettings) return emptyWindowSettings
@@ -9,7 +9,7 @@ export async function loadWindowSettings(gateway: NativeGateway): Promise<Window
   return result.ok ? result.value : emptyWindowSettings
 }
 
-export async function saveWindowSettings(width: number, gateway: NativeGateway): Promise<boolean> {
+export async function saveWindowSettings(settings: WindowSettings, gateway: NativeGateway): Promise<boolean> {
   if (!gateway.saveWindowSettings) return false
-  return (await gateway.saveWindowSettings({ width })).ok
+  return (await gateway.saveWindowSettings(settings)).ok
 }

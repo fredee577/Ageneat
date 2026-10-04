@@ -1,3 +1,25 @@
-/* Agents 页面样式预留。 */
-
-
+.agents-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
+.agents-sidebar { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+.agents-card { align-items: center; background: var(--background); border: 1px solid var(--border); border-radius: 13px; color: var(--foreground); cursor: pointer; display: flex; flex-shrink: 0; font: inherit; font-size: 24px; gap: 10px; justify-content: center; min-height: 130px; width: 100%; }
+.agents-card img { width: 24px; height: 24px; object-fit: contain; }
+.agents-card:hover { border-color: var(--border-hover); }
+.agents-card.is-active { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+.agents-card.is-active img { filter: brightness(0) invert(1); }
+.agents-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.agents-details, .agents-content { border: 1px solid var(--border); border-radius: 13px; min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; }
+.agents-details__root { align-items: center; display: flex; gap: 8px; font-size: 12px; color: var(--foreground-muted); }
+.agents-details__folder-icon { background: currentColor; flex: 0 0 1em; height: 1em; mask: url('/asset/folder-open.svg') center / contain no-repeat; width: 1em; }
+.agents-details__root span, .agents-details__root-path { overflow-wrap: anywhere; min-width: 0; }
+.agents-details__root-path { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; }
+.agents-details__root-path:hover { text-decoration: underline; }
+.agents-details__root-path:focus-visible { outline: 1px solid var(--foreground-muted); outline-offset: 2px; }
+.agents-details__versions { font-size: 11px; margin: 18px 0 0; padding-bottom: 18px; }
+.agents-details__versions > div { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.agents-details__versions dt { font-weight: 400; }
+.agents-details__versions dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.agents-details__retry { background: transparent; border: 0; color: var(--danger); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
+.agents-details__retry:hover { color: var(--foreground); }
+.agents-content__header { padding-right: 60px; }
+.agents-content__edit { background: var(--foreground); color: var(--background); font-size: 13px; height: 24px; min-height: 24px; padding: 2px 10px; border-radius: 4px; }
+.agents-content__identity { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 40px; font-size: 48px; font-weight: 300; }
+.agents-content__identity img { width: 44px; height: 44px; object-fit: contain; filter: brightness(0); }

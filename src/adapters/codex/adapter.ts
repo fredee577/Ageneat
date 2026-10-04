@@ -20,6 +20,7 @@ const encoder = new TextEncoder()
 export class CodexAdapter implements AgentAdapter {
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
+  readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const
 
   readonly projectInstructionPath = projectInstructionPath
   createProjectPlan = createProjectPlan

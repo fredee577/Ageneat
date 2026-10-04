@@ -1,3 +1,4 @@
+import { DottedDivider } from '../../components/dotted-divider'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectListItem } from '../../../contracts/project-discovery'
@@ -63,7 +64,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
 
   const previousSetupPreset = state.data.previousSetupPreset
   return <div className={`projects-overview-unmanaged${previousSetupPreset ? '' : ' projects-overview-unmanaged--single'}`}>
-    <DottedDivider />
+    <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       <div className="projects-overview-create">
         <div className="projects-overview-fast-preset">
@@ -85,7 +86,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
         <Button className="projects-overview-custom" onClick={onCustomConfig}><img alt="" src={plusIcon} />{t('projects.newCustomConfig')}</Button>
       </div>
       {previousSetupPreset && <div className="projects-overview-previous">
-        <DottedDivider />
+        <DottedDivider className="projects-overview-divider" />
         <div className="projects-overview-previous__content">
           <p>{t('projects.previousSetupHint')}</p>
           <Button onClick={() => onReusePreviousSetup(previousSetupPreset.id)}>{t('projects.usePreviousSetup')}</Button>
@@ -95,9 +96,6 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
   </div>
 }
 
-function DottedDivider() {
-  return <div className="projects-overview-divider" aria-hidden="true"><span className="resource-preview-section__divider" /></div>
-}
 
 function ManagedResources({ resources }: { resources: readonly LibraryResource[] }) {
   const { t } = useTranslation()

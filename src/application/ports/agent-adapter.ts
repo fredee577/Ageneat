@@ -7,10 +7,12 @@ import type { NativeInstructionOrganizeRequest, NativePrepareInstructionOrganize
 import type { NativeOrganizeSkillsRequest, NativePrepareSkillOrganizeRequest, NativePrepareSkillOrganizeResult, SkillConflictDecision, SkillSourceMode } from '../../contracts/skill-organize'
 import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, NativeResourceOrganizeRequest, NativePrepareResourceOrganizeResult, ResourceConflictDecision } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
+import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
   parseDiscoveryVersion?(edition: import('../../contracts/agent-discovery').Edition, output: string): string | null
   readonly discovery?: import('../../contracts/agent-discovery').AgentDiscoveryTarget
+  readonly latestVersionSource?: LatestVersionSource
   parseSession?(reference: import('../../contracts/project-session').SessionReference, snapshot: import('../../contracts/project-session').SessionSnapshot): import('../../contracts/project-session').SessionSummary
   sessionResumeCommand?(session: import('../../contracts/project-session').SessionSummary): import('../../contracts/project-session').TerminalCommand
   readonly projectHistoryRequest?: import('../../contracts/project-discovery').ProjectHistoryRequest

@@ -19,6 +19,7 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
   const [clearing, setClearing] = useState(false)
   const [cleanupDone, setCleanupDone] = useState(false)
   const [cleanupError, setCleanupError] = useState(false)
+  const [, setOriginalBrandLogo] = useState(false)
   const busy = useRef(false)
   const clearApiKeys = async () => {
     if (busy.current) return
@@ -43,8 +44,15 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
   }
   const resetWindow = async () => {
     if (!('__TAURI_INTERNALS__' in window)) return
-    try { await getCurrentWindow().setSize(new LogicalSize(1080, 800)) }
+    try { await getCurrentWindow().setSize(new LogicalSize(1150, 800)) }
     catch { setError(t('errors.operationFailed')) }
+  }
+  const toggleBrandLogo = () => {
+    setOriginalBrandLogo((current) => {
+      const next = !current
+      document.documentElement.dataset.brandLogo = next ? 'original' : 'name-logo'
+      return next
+    })
   }
   return <>
     {cleanupDialog && <div style={{ position: 'fixed', inset: 0, zIndex: 31 }}><ActionDialog title={t('debug.clearApiKeys')} busy={clearing} onClose={() => setCleanupDialog(false)} footer={cleanupDone
@@ -56,6 +64,7 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
     {galleryOpen && <div style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--background)', zIndex: 29 }}><ComponentGallery onClose={() => setGalleryOpen(false)} /></div>}
     <DevelopmentTools errorMessage={error} hasBackup={backupId !== null} isRestoring={restoring || clearing}
       onClearApiKeys={() => { if (busy.current) return; setCleanupDone(false); setCleanupError(false); setCleanupDialog(true) }}
+      onToggleBrandLogo={toggleBrandLogo}
       onOpenComponentGallery={() => setGalleryOpen(true)} onResetWindowSize={() => void resetWindow()}
       onRestoreBackup={restore} windowSize={windowSize}
       onEnterDaily={() => { setGalleryOpen(false); onEnterDaily() }}

@@ -26,6 +26,7 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
 export class ClaudeAdapter implements AgentAdapter {
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
+  readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@anthropic-ai/claude-code', tag: 'latest' } as const
 
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand

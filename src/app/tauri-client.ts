@@ -17,6 +17,7 @@ import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganiz
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../contracts/initialization'
 import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../contracts/api-key-registry'
+import type { LatestVersionCheck, LatestVersionSource } from '../contracts/agent-version'
 
 function isAppError(value: unknown): value is AppError {
   if (typeof value !== 'object' || value === null) return false
@@ -287,11 +288,21 @@ export class TauriNativeGateway implements NativeGateway {
     }
   }
 
+  async readAgentInstallations(): Promise<GatewayResult<import('../contracts/agent-discovery').AgentInstallations>> {
+    try { return { ok: true, value: await invoke('read_agent_installations') } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+
   async saveAgentInstallations(settings: import('../contracts/agent-discovery').AgentInstallations): Promise<GatewayResult<void>> {
     try {
       await invoke('save_agent_installations', { settings })
       return { ok: true, value: undefined }
     } catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async checkLatestVersion(source: LatestVersionSource): Promise<GatewayResult<LatestVersionCheck>> {
+    try { return { ok: true, value: await invoke<LatestVersionCheck>('check_latest_version', { source }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
   async discoverAgents(request: AgentDiscoveryRequest): Promise<GatewayResult<AgentDiscoveryResult>> {

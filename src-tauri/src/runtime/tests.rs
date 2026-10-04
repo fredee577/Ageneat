@@ -1938,6 +1938,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     let temporary_directory =
         std::env::temp_dir().join(format!("ageneat-local-file-actions-{}", std::process::id()));
     let claude_file = temporary_directory.join(".claude/CLAUDE.md");
+    let codex_root = temporary_directory.join(".codex");
     let shared_skill_file = temporary_directory.join(".agents/skills/example/SKILL.md");
     let library_file = temporary_directory.join(".ageneat/library/skill/example/SKILL.md");
     let backup_directory = temporary_directory.join(".ageneat/backups/20260908-010000/claude");
@@ -1945,6 +1946,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     let outside_file = temporary_directory.join("private.txt");
     fs::create_dir_all(claude_file.parent().expect("应存在 Claude 父目录"))
         .expect("应创建 Claude 目录");
+    fs::create_dir_all(&codex_root).expect("应创建 Codex 目录");
     fs::create_dir_all(shared_skill_file.parent().expect("应存在共享 Skill 父目录"))
         .expect("应创建共享 Skill 目录");
     fs::create_dir_all(library_file.parent().expect("应存在 Library 父目录"))
@@ -1959,6 +1961,10 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     let user_scan_reference = LocalFileReference {
         boundary: LocalFileBoundary::UserScan,
         path: claude_file.to_string_lossy().into_owned(),
+    };
+    let codex_root_reference = LocalFileReference {
+        boundary: LocalFileBoundary::UserScan,
+        path: codex_root.to_string_lossy().into_owned(),
     };
     let library_reference = LocalFileReference {
         boundary: LocalFileBoundary::AgeneatLibrary,
@@ -1988,6 +1994,7 @@ fn permits_local_file_actions_only_within_declared_boundaries() {
     };
 
     assert!(resolve_local_file_at_home(&temporary_directory, &user_scan_reference).is_ok());
+    assert!(resolve_local_file_at_home(&temporary_directory, &codex_root_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &shared_skill_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &library_reference).is_ok());
     assert!(resolve_local_file_at_home(&temporary_directory, &backup_reference).is_ok());

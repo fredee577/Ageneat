@@ -65,14 +65,13 @@
 .projects-overview-updated { align-items: center; display: inline-flex; gap: 4px; }
 .projects-overview-clock { background: currentColor; display: inline-block; height: 13px; mask-position: center; mask-repeat: no-repeat; mask-size: contain; width: 13px; }
 .projects-overview-message { color: var(--foreground-placeholder); font-size: 12px; margin: 26px 4px; }
-.projects-overview-resources { margin-top: 38px; }
+.projects-overview-resources { margin-top: 20px; }
 .projects-overview-resources .resource-preview-section { margin-top: 24px; }
 .projects-overview-resources .resource-preview-section:first-child { margin-top: 0; }
 .projects-overview-resources .project-preview-resource__metrics-header { padding-left: 0; }
 .projects-overview-resource { gap: 0; }
 .projects-overview-unmanaged { display: flex; flex: 1; flex-direction: column; margin-top: 16px; min-height: 0; }
 .projects-overview-divider { display: flex; flex: 0 0 1px; width: 100%; }
-.projects-overview-divider .resource-preview-section__divider { margin-left: 0; }
 .projects-overview-unmanaged__sections { display: grid; flex: 1; grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); min-height: 0; }
 .projects-overview-unmanaged--single .projects-overview-unmanaged__sections { grid-template-rows: minmax(0, 1fr); }
 .projects-overview-create { align-items: center; display: flex; flex-direction: column; gap: 28px; justify-content: center; min-height: 0; }

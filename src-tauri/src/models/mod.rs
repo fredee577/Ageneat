@@ -9,6 +9,7 @@ pub mod scan_result;
 pub mod skill_organize;
 pub mod source_snapshot;
 pub mod window_settings;
+pub mod agent_version;
 
 pub mod library;
 
