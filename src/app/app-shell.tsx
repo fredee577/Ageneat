@@ -259,10 +259,13 @@ export function AppShell() {
   const sharedSkillReport = scanStates.flatMap((state) => 'sharedSkillReport' in state && state.sharedSkillReport ? [state.sharedSkillReport] : []).at(-1)
   const sharedSkillError = scanStates.flatMap((state) => 'sharedSkillError' in state && state.sharedSkillError ? [state.sharedSkillError] : []).at(-1)
   const initializationError = scanError ?? initializationRecoveryError
-  const selectedOrganizeReports = organizeSelections.flatMap(({ agentId, selectedKinds }) => {
+  const organizeReports = organizeAgentIds.flatMap((agentId) => {
+    const selectedKinds = organizeSelections.find(selection => selection.agentId === agentId)?.selectedKinds ?? []
     const state = agentScanStates[agentId]
     return state?.kind === 'ready' ? [{ report: state.report, selectedKinds }] : []
   })
+  const selectedOrganizeReports = organizeReports.filter(item => item.selectedKinds.length > 0)
+  const newInstructionReports = selectedOrganizeReports.length ? selectedOrganizeReports : organizeReports
   const backupAgentIds = selectedOrganizeReports.length
     ? [...selectedOrganizeReports.map((item) => item.report.agentId), ...(sharedSkillReport?.agentsRootAvailable ? ['agentsSharedSkills' as const] : [])]
     : []
@@ -393,9 +396,10 @@ export function AppShell() {
   }
 
   const backToScanResults = async () => {
-    if (!lastBackupId) return { ok: false as const, error: { code: 'preconditionFailed' as const, params: {} } }
-    const discarded = await discardPreparedBackup(lastBackupId, nativeGateway)
-    if (!discarded.ok) return discarded
+    if (lastBackupId) {
+      const discarded = await discardPreparedBackup(lastBackupId, nativeGateway)
+      if (!discarded.ok) return discarded
+    }
     setOrganizing(false)
     setOrganizeSelections([])
     setSharedSkillsSelected(false)
@@ -463,14 +467,14 @@ export function AppShell() {
         </aside>
 
         <section aria-live="polite" className={`agent-discovery-panel${isOrganizing && newInstructionState === 'active' ? ' is-new-instruction' : ''}`}>
-          {isOrganizing && newInstructionState === 'inactive' && selectedOrganizeReports.length ? <BackupStep
+          {isOrganizing && newInstructionState === 'inactive' && organizeReports.length ? <BackupStep
             agentIds={backupAgentIds}
             // 详情展示复用扫描结果，不写入日志。 / Details reuse scan results without logging plaintext.
             apiKeyValues={Object.fromEntries(selectedOrganizeReports.flatMap(({ report }) => report.resources
               .filter((resource) => resource.kind === 'apiKey')
               .map((resource) => [`${report.agentId}:${resource.name}`, resource.apiKey]))) }
             {...initializationOrganizeOptions({
-              participants: selectedOrganizeReports,
+              participants: organizeReports,
               sharedSkillReport,
               sharedSkillsSelected,
               adapters: adapterRegistry,
@@ -487,13 +491,13 @@ export function AppShell() {
             onRevealConflictPath={(reference) => revealLocalFile(reference, nativeGateway)}
             onBackToScan={backToScanResults}
             onContinueToNewInstruction={beginNewInstruction}
-          /> : isOrganizing && newInstructionState === 'active' && selectedOrganizeReports.length ? <NewInstructionStep
+          /> : isOrganizing && newInstructionState === 'active' && newInstructionReports.length ? <NewInstructionStep
             nativeGateway={nativeGateway}
             onComplete={({ estimatedTokens }) => {
-              setSessionLoadSummaries((current) => selectedOrganizeReports.reduce((summaries, { report }) => applyNewInstructionToSessionLoad(summaries, report.agentId, estimatedTokens), current))
+              setSessionLoadSummaries((current) => newInstructionReports.reduce((summaries, { report }) => applyNewInstructionToSessionLoad(summaries, report.agentId, estimatedTokens), current))
               setNewInstructionState('done')
             }}
-            onPrepare={() => prepareBatchNewInstruction(selectedOrganizeReports.map((item) => item.report), adapterRegistry, nativeGateway)}
+            onPrepare={() => prepareBatchNewInstruction(newInstructionReports.map((item) => item.report), adapterRegistry, nativeGateway)}
             onSkip={() => setNewInstructionState('done')}
           /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanStates.length > 0 && (
             <ScanReportView

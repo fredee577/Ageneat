@@ -1,3 +1,4 @@
+import { importUnselectedResources, isLibraryOnlyCandidate } from './library-only'
 import { organizeItem } from '../contracts/organize-report'
 import { addIssue } from './organize-outcome'
 import { findInstalledAgents, saveDiscoveredAgents } from './find-installed-agents'
@@ -81,7 +82,7 @@ export function initializationOrganizeOptions(input: {
   const skillCandidates = [
     ...participants.flatMap(({ report, selectedKinds }) => selectedKinds.includes('skill')
       ? adapters.get(report.agentId)?.createSkillOrganizeCandidates(report, 'move').candidates ?? [] : []),
-    ...(sharedSkillReport?.agentsRootAvailable ? sources.get(sharedSkillReport.sourceId)?.createSkillOrganizeCandidates(sharedSkillReport, sourceMode).candidates ?? [] : []),
+    ...(sharedSkillsSelected && sharedSkillReport?.agentsRootAvailable ? sources.get(sharedSkillReport.sourceId)?.createSkillOrganizeCandidates(sharedSkillReport, sourceMode).candidates ?? [] : []),
   ]
   let preparedSkillsForDeferredSettings: import('../contracts/skill-organize').NativePrepareSkillOrganizeResult | undefined
   let preparedResourcesForDeferredSettings: import('../contracts/resource-organize').NativePrepareResourceOrganizeResult | undefined
@@ -99,10 +100,13 @@ export function initializationOrganizeOptions(input: {
   }
   return {
     protectedResources,
+    onLibraryOnly: participants.some(({ report, selectedKinds }) => report.resources.some(resource => isLibraryOnlyCandidate(resource) && !selectedKinds.includes(resource.kind))) || (!sharedSkillsSelected && !!sharedSkillReport?.resources.some(isLibraryOnlyCandidate))
+      ? () => importUnselectedResources(participants, sharedSkillsSelected ? undefined : sharedSkillReport, adapters, sources, gateway)
+      : undefined,
     onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')
       if (!stage.ok) return stage
-      const backup = await createOrganizeBatchBackup(participants, adapters, sources, gateway, sourceMode, skillPaths, instructionPaths, sharedSkillReport, preparedResources ?? undefined)
+      const backup = await createOrganizeBatchBackup(participants.filter(item => item.selectedKinds.length > 0), adapters, sources, gateway, sourceMode, skillPaths, instructionPaths, sharedSkillReport, preparedResources ?? undefined)
       if (!backup.ok) return backup
       const conflict = await setInitializationStage(gateway, 'conflictCheck', backup.value.backupId)
       return conflict.ok ? backup : conflict
@@ -169,7 +173,7 @@ export function initializationOrganizeOptions(input: {
     onOrganizationComplete: async (execution) => {
       const initialPresets = await createInitialPresets({
         execution,
-        targetAgentIds: participants.map((participant) => participant.report.agentId).filter((agentId): agentId is ExecutableAgentId => agentId !== 'agentsSharedSkills'),
+        targetAgentIds: participants.filter(item => item.selectedKinds.length > 0).map((participant) => participant.report.agentId).filter((agentId): agentId is ExecutableAgentId => agentId !== 'agentsSharedSkills'),
       }, gateway)
       input.onInitialPresetsCreated?.(initialPresets)
       const stage = await setInitializationStage(gateway, 'newInstruction')

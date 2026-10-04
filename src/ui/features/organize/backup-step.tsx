@@ -105,7 +105,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const { t } = useTranslation()
   const { agentIds, apiKeyValues, onHeaderStatusChange, onRevealBackup, onRevealConflictPath, onBackToScan, onContinueToNewInstruction, initialPresetSummary, protectedResources = [] } = props
   const [workflow] = useState(() => createOrganizeWorkflow(props))
-  const { userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
+  const { userSkips, executing, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible } = useSyncExternalStore(workflow.subscribe, workflow.getSnapshot)
   const [expanded, setExpanded] = useState(true)
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true, apiKey: true })
   const [isReturningToScan, setReturningToScan] = useState(false)
@@ -132,7 +132,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const hiddenResourceOutcomeIds = hiddenNoOperationResourceOutcomeIds(preparedResources)
   const conflictItems = buildConflictCheckItems(preparedSkills, skillDecisions, preparedResources, resourceDecisions)
   const hasUnresolvedConflicts = conflictItems.some((item) => !item.resolution || (item.resolution === 'new' && !item.newName.trim()))
-  const isOrganizeRunning = organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')
+  const isOrganizeRunning = executing || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')
   const headerStatus = getOrganizeHeaderStatus({
     backupStatus: status,
     finished,
@@ -142,7 +142,8 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     preparationComplete,
   })
   useEffect(() => { onHeaderStatusChange(headerStatus) }, [headerStatus, onHeaderStatusChange])
-  const canStartOrganize = status === 'done'
+  const canStartOrganize = (status === 'done' || status === 'skipped')
+    && !executing
     && preparationComplete
     && !completed
     && !finished
@@ -168,7 +169,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     if (!discarded.ok) setBackError(discarded.error)
   }
 
-  return <div className="organize-flow" aria-busy={precheckStatus === 'running' || status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
+  return <div className="organize-flow" aria-busy={executing || precheckStatus === 'running' || status === 'running' || organizeStageKeys.some((stage) => stageStatuses[stage] === 'running')}>
     <CollapsibleStage
       className="backup-step"
       status={<StageIndicator status={precheckStatus} />}

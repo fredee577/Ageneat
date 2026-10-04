@@ -42,3 +42,5 @@ pub(crate) mod ui_state;
 pub(crate) mod window_settings;
 
 pub(crate) mod organize_error;
+
+pub(crate) mod library_only;

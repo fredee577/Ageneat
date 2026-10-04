@@ -25,6 +25,7 @@ export interface ProtectedOrganizeResource {
 }
 
 export interface OrganizeWorkflowOptions {
+  onLibraryOnly?: () => Promise<void>
   protectedResources?: readonly ProtectedOrganizeResource[]
   onCreateBackup: (skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[], resources?: NativePrepareResourceOrganizeResult | null) => Promise<GatewayResult<NativeBackupResult>>
   onBackupCreated?: (backup: NativeBackupResult) => void
@@ -39,6 +40,7 @@ export interface OrganizeWorkflowOptions {
 
 export interface OrganizeWorkflowState {
   userSkips: Readonly<Record<string, boolean>>
+  executing: boolean
   status: BackupStatus
   error: AppError | null
   result: NativeBackupResult | null
@@ -92,7 +94,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   let issues: OrganizeIssue[] = []
   let outcomes: OrganizeItemOutcome[] = []
   let issuesVisible = false
-  const snapshot = (): OrganizeWorkflowState => ({ userSkips, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible })
+  const snapshot = (): OrganizeWorkflowState => ({ userSkips, executing, status, error, result, stageStatuses, preparedInstructions, preparedSkills, skillDecisions, instructionResult, skillResult, preparedResources, resourceDecisions, resourceResult, preparationComplete, completed, finished, blocked, issues, outcomes, issuesVisible })
   let current = snapshot()
   const publish = () => { current = snapshot(); listeners.forEach((listener) => listener()) }
   const setStatus: Setter<BackupStatus> = (value) => { status = typeof value === 'function' ? value(status) : value; publish() }
@@ -211,6 +213,10 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
   }
 
   const completeRun = async () => {
+    // 先完成用户整理，再静默收录未选资源；不进入整理结果汇总。 / Import unselected resources last, outside organize reporting.
+    if (executing && options.onLibraryOnly) {
+      try { await options.onLibraryOnly() } catch { /* 静默入库不阻塞完成。 / Silent import never blocks completion. */ }
+    }
     blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
     if (!blocked) {
       const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
@@ -246,7 +252,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     if (hasNoChanges) {
       setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
       setStatus('skipped')
-      await completeRun()
+      if (!options.onLibraryOnly) await completeRun()
       return
     }
     // 每个冲突必须由用户明确决定，避免默认丢弃其中一方。 / Every conflict requires an explicit user decision; neither side is discarded by default.
@@ -285,21 +291,23 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       + (preparedResources?.mcps.length ?? 0) + (preparedResources?.plugins.length ?? 0) + (preparedResources?.apiKeys.length ?? 0)
     if (!candidateCount && issues.length) {
       setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
-      setStatus('skipped'); await completeRun(); return
+      setStatus('skipped'); if (!options.onLibraryOnly) await completeRun(); return
     }
     await startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)
   }
 
   const startOrganize = async () => {
     if (executing || finished || completed || !preparationComplete) return
-    if (!result || (!preparedInstructions && !preparedSkills && !preparedResources)) return
+    if (!result && !(status === 'skipped' && options.onLibraryOnly)) return
     if (!hasCompleteConflictDecisions(preparedSkills, skillDecisions, preparedResources, resourceDecisions)) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
     executing = true
+    publish()
     try {
+      if (!result) { await completeRun(); return }
       const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
       await organizePreparedResources(result, selected.instructions, selected.skills, skillDecisions, selected.resources, resourceDecisions)
-    } finally { executing = false }
+    } finally { executing = false; publish() }
   }
 
   return {

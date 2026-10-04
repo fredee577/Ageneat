@@ -217,3 +217,12 @@ it('保存完成状态期间禁用完成按钮，扫描中不展示完成入口'
   renderState.index = 0
   expect(renderToStaticMarkup(<ScanReportView {...props} scanning />)).not.toContain('Complete initialization')
 })
+
+it('Custom 未选整理范围时，有可静默入库资源仍允许继续', () => {
+  renderState.mode = 'custom'
+  const html = renderToStaticMarkup(<ScanReportView
+    reports={[{ report: { ...report, resources: [{ kind: 'mcp', id: 'mcp/example', name: 'example', description: null, sourcePath: '/home/.codex/config.toml', resolvedPath: '/home/.codex/config.toml', transport: 'stdio' }] } }]}
+    organizeAgentIds={['codex']} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal}
+  />)
+  expect(html).not.toContain('organize-next-button" type="button" disabled=""')
+})

@@ -21,6 +21,7 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  importLibraryOnly?(request: import('../../contracts/library-only').LibraryOnlyRequest): Promise<GatewayResult<void>>
   readSourceSnapshots?(request: SourceReference[]): Promise<GatewayResult<SourceSnapshot[]>>
   createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>>
   restoreBackup(request: NativeRestoreBackupRequest): Promise<GatewayResult<NativeRestoreBackupResult>>

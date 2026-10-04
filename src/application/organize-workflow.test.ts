@@ -197,3 +197,31 @@ describe('确定无操作时跳过备份', () => {
     expect(workflow.getSnapshot().issues[0].phase).toBe('completion')
   })
 })
+
+describe('末尾静默入库', () => {
+  it('仅入库时等待 Start Organize，不创建备份；失败仍完成且不提示', async () => {
+    const onCreateBackup = vi.fn()
+    const onLibraryOnly = vi.fn(async () => { throw new Error('write failed') })
+    const onOrganizationComplete = vi.fn(async () => ({ ok: true as const, value: undefined }))
+    const workflow = createOrganizeWorkflow({ onCreateBackup, onLibraryOnly, onOrganizationComplete })
+    await workflow.start()
+    expect(workflow.getSnapshot()).toMatchObject({ status: 'skipped', finished: false })
+    expect(onLibraryOnly).not.toHaveBeenCalled()
+    await workflow.startOrganize()
+    expect(onCreateBackup).not.toHaveBeenCalled()
+    expect(onLibraryOnly).toHaveBeenCalledTimes(1)
+    expect(onOrganizationComplete).toHaveBeenCalledTimes(1)
+    expect(workflow.getSnapshot()).toMatchObject({ completed: true, finished: true, issues: [], issuesVisible: false })
+  })
+
+  it('用户整理优先，静默入库完成后再落盘完成状态', async () => {
+    const calls: string[] = []
+    const dependencies = options(calls)
+    dependencies.onLibraryOnly = async () => { calls.push('libraryOnly') }
+    const workflow = createOrganizeWorkflow(dependencies)
+    await workflow.start()
+    expect(calls).not.toContain('libraryOnly')
+    await workflow.startOrganize()
+    expect(calls.slice(-3)).toEqual(['resource', 'libraryOnly', 'complete'])
+  })
+})

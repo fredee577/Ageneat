@@ -18,3 +18,5 @@ pub mod preset;
 pub mod project;
 pub mod project_filters;
 pub mod ui_state;
+
+pub mod library_only;

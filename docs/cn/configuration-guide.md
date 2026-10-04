@@ -49,3 +49,12 @@
 | [src/adapters/claude](../../src/adapters/claude) / [src/adapters/codex](../../src/adapters/codex) | Agent 原生配置解析、资源识别、会话读取及写入规则；JSON 未覆盖的业务行为在 Adapter 中维护。 |
 
 当前没有独立的 `config-policy.json`、`scan-organize-policy.json` 或 Mode JSON。`library/registry.json`、`secrets/api-registry.json` 属于资源索引，项目 `project-lock.json` 属于已应用配置记录，均不是全局策略入口。
+
+## 未选资源的静默入库（libraryOnly）
+
+扫描保持只读。点击 `Start Organize` 后，先执行选中的整理，再收录未选中的 Skill、Plugin、MCP、API Key；Instruction 不参与。`organize: false` 同时禁止静默入库。
+
+- Skill 仅复制；其他类型仅新增登记，API Key 复用安全凭据存储。
+- 按整理后的 Library 状态判重；已有资源（包括不同版本）不覆盖、不提示。
+- 仅有静默入库项时不创建备份，仍等待用户点击启动。单项失败静默继续，不进入整理错误汇总。
+- application 入口为 `src/application/library-only.ts`；Native 契约为 `src/contracts/library-only.ts`，Rust 执行为 `src-tauri/src/runtime/library_only.rs`。契约不携带 `backupId` 或来源写入指令；新资源暂存完成后才提交登记。

@@ -96,6 +96,9 @@ export function ScanReportView({
   const scanIssuesVisible = Boolean(scanIssueKey && scanIssueKey !== dismissedIssueKey)
   const neatSelections = neatModeSelections(reports, organizeAgentIds, neatOptions)
   const hasNeatSelection = neatSelections.length > 0 || Boolean(sharedSkillReport?.resources.length)
+  const hasLibraryOnlyCandidates = reports.some(row => organizeAgentIds.includes(row.report.agentId) && !row.error
+    && row.report.resources.some(resource => resource.kind !== 'instruction' && !row.skippedKinds?.includes(resource.kind) && !row.failures?.some(failure => failure.kind === resource.kind)))
+    || Boolean(sharedSkillReport?.resources.length)
   const hasOrganizableResources = reports.some((row) => organizeAgentIds.includes(row.report.agentId)
     && !row.error
     && row.report.resources.some((resource) => !row.skippedKinds?.includes(resource.kind) && !row.failures?.some((failure) => failure.kind === resource.kind)))
@@ -241,7 +244,7 @@ export function ScanReportView({
             <span className={`organize-next-button-wrap${!activeOrganizeMode ? ' is-awaiting-mode' : ''}`}>
               <Button
                 className="organize-next-button"
-                disabled={!activeOrganizeMode || (activeOrganizeMode === 'neat' ? !hasNeatSelection : Object.values(customSelectedKinds).every((kinds) => !kinds?.length) && !customSharedSkillsSelected)}
+                disabled={!activeOrganizeMode || (!hasLibraryOnlyCandidates && (activeOrganizeMode === 'neat' ? !hasNeatSelection : Object.values(customSelectedKinds).every(kinds => !kinds?.length) && !customSharedSkillsSelected))}
                 onClick={() => onOrganize(
                   activeOrganizeMode === 'neat' ? neatSelections : reports.flatMap((row) => !organizeAgentIds.includes(row.report.agentId) || row.error ? [] : [{
                     agentId: row.report.agentId,

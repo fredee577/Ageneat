@@ -300,6 +300,10 @@ export class TauriNativeGateway implements NativeGateway {
     } catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async importLibraryOnly(request: import('../contracts/library-only').LibraryOnlyRequest): Promise<GatewayResult<void>> {
+    try { await invoke('import_library_only', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async checkLatestVersion(source: LatestVersionSource): Promise<GatewayResult<LatestVersionCheck>> {
     try { return { ok: true, value: await invoke<LatestVersionCheck>('check_latest_version', { source }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
