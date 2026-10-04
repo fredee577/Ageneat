@@ -1,3 +1,4 @@
+import { createAgentConfigurationServices } from '../application/agent-configuration'
 import { CliLaunchModal } from '../ui/features/agent-discovery/cli-launch-modal'
 import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
 import { OperationErrorModal } from '../ui/components/operation-error-modal'
@@ -136,6 +137,7 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, agentConfig), [adapterRegistry, nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
@@ -427,7 +429,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} onCreateManualApiKey={(request) => nativeGateway.createManualApiKey!(request)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

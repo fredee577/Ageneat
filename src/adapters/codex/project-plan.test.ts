@@ -79,3 +79,25 @@ describe('Codex project planning', () => {
     expect(createProjectPlan(source, { 'skill:.codex/skills/demo': 'replace' }).skills[0].replace).toBe(true)
   })
 })
+
+it('用户级优先写入已有 override，保留 AGENTS.md；不存在时使用 AGENTS.md', () => {
+  const source = snapshot()
+  source.files = [file('.codex/AGENTS.md', 'keep'), file('.codex/AGENTS.override.md', ''), file('.codex/config.toml')]
+  add(source, 'instruction/context', 'instruction', 'Context', 0)
+  const pending = createProjectPlan(source, {}, 'user')
+  expect(pending.conflicts?.[0].path).toBe('.codex/AGENTS.override.md')
+  const plan = createProjectPlan(source, { 'instruction:.codex/AGENTS.override.md': 'replace' }, 'user')
+  expect(plan.writes.map(write => write.path)).toEqual(['.codex/AGENTS.override.md'])
+  source.files[1] = file('.codex/AGENTS.override.md')
+  expect(createProjectPlan(source, {}, 'user').conflicts?.[0].path).toBe('.codex/AGENTS.md')
+})
+
+it('用户级 Plugin 能力可写入，禁写策略保留原配置', () => {
+  const source = snapshot()
+  source.files = [file('.codex/AGENTS.md'), file('.codex/AGENTS.override.md'), file('.codex/config.toml', '[plugins."demo@local"]\nenabled = false\n')]
+  add(source, 'plugin/codex/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
+  expect(text(createProjectPlan(source, {}, 'user').writes[0].bytes)).toContain('enabled = true')
+  expect(createProjectPlan(source, {}, 'user', ['plugin']).writes).toEqual([])
+  source.files[2] = file('.codex/config.toml', '[plugins."demo@local"]\nenabled = true\n')
+  expect(createProjectPlan(source, {}, 'user').writes).toHaveLength(1)
+})

@@ -59,3 +59,30 @@ it('重试后切换 Agent，不让旧请求覆盖当前版本', async () => {
   await Promise.resolve()
   expect(hooks.states[2]).toEqual({ status: 'available', version: '2.0.0' })
 })
+
+it('Edit 传递当前 Agent 与已发现的配置目录', () => {
+  hooks.states[0] = 'codex'
+  hooks.states[1] = { codex: { configRoot: '/home/.codex', editions: {} } }
+  const onEdit = vi.fn()
+  const tree = AgentsPage({ config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), onEdit })
+  findButton(tree, 'agents-content__edit')!()
+  expect(onEdit).toHaveBeenCalledWith('codex', '/home/.codex')
+})
+
+it('切换 Agent 后不让较晚返回的旧概览覆盖当前配置', async () => {
+  const pending: Array<(value: { ok: true; value: [] }) => void> = []
+  const loadOverview = vi.fn(() => new Promise<{ ok: true; value: [] }>(resolve => pending.push(resolve)))
+  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), loadOverview }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
+  render()
+  const stop = hooks.effects[1]()
+  hooks.states[0] = 'codex'
+  if (typeof stop === 'function') stop()
+  render()
+  hooks.effects[1]()
+  pending[1]({ ok: true, value: [] })
+  await Promise.resolve()
+  pending[0]({ ok: true, value: [] })
+  await Promise.resolve()
+  expect(hooks.states[5]).toEqual({ agentId: 'codex', resources: [] })
+})

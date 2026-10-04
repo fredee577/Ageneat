@@ -19,7 +19,8 @@ export interface AgentAdapter {
   readonly projectListFilters?: readonly import('../../contracts/project-discovery').ProjectListFilterDefinition[]
   interpretProjectHistory?(snapshot: import('../../contracts/project-discovery').ProjectHistorySnapshot): { projects: import('../../contracts/project-discovery').DiscoveredProject[]; incomplete: boolean }
   readonly projectInstructionPath?: string
-  createProjectPlan?(snapshot: import('../../contracts/project-write').ProjectSnapshot, decisions?: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>>): import('../../contracts/project-write').ProjectPlan
+  readonly userInstructionPath?: string
+  createProjectPlan?(snapshot: import('../../contracts/project-write').ProjectSnapshot, decisions?: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>>, scope?: import('../../contracts/project-write').ConfigurationScope, protectedKinds?: readonly string[]): import('../../contracts/project-write').ProjectPlan
   supportsLibraryResource?(resource: import('../../contracts/library').LibraryResource): boolean
   resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[]
   resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest

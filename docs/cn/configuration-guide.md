@@ -58,3 +58,7 @@
 - 按整理后的 Library 状态判重；已有资源（包括不同版本）不覆盖、不提示。
 - 仅有静默入库项时不创建备份，仍等待用户点击启动。单项失败静默继续，不进入整理错误汇总。
 - application 入口为 `src/application/library-only.ts`；Native 契约为 `src/contracts/library-only.ts`，Rust 执行为 `src-tauri/src/runtime/library_only.rs`。契约不携带 `backupId` 或来源写入指令；新资源暂存完成后才提交登记。
+
+## Agent 用户级配置
+
+用户级写入路径、独立 Lock、共享执行流程及策略边界见 [Agent 用户级配置](agent-configuration.md)。

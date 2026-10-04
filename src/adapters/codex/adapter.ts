@@ -23,6 +23,7 @@ export class CodexAdapter implements AgentAdapter {
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const
 
   readonly projectInstructionPath = projectInstructionPath
+  readonly userInstructionPath = '.codex/AGENTS.md'
   createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest
   readonly projectListFilters = projectListFilters

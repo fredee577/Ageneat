@@ -154,6 +154,156 @@ fn lock_path(agent: &str) -> Result<String, AppError> {
     ))
 }
 
+// 两种入口共用执行器，用户级仅开放 Adapter 声明的 Home 相对路径。 / Both entries share execution; user writes are restricted to declared Home-relative paths.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WriteScope {
+    Project,
+    User,
+}
+impl WriteScope {
+    fn root(self, home: &Path, path: &str) -> Result<PathBuf, AppError> {
+        if self == Self::Project {
+            return project_root(home, path);
+        }
+        let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+        if Path::new(path) != root {
+            return Err(AppError::path_out_of_bounds());
+        }
+        Ok(root)
+    }
+    fn identity(
+        self,
+        home: &Path,
+        root: &Path,
+        agent: &str,
+        create: bool,
+    ) -> Result<Option<ProjectInfo>, AppError> {
+        if self == Self::Project {
+            return identity(home, root, create);
+        }
+        boundary(agent)?;
+        Ok(Some(ProjectInfo {
+            project_id: agent.into(),
+            name: agent.into(),
+            path: root.to_string_lossy().into(),
+        }))
+    }
+    fn files(self, agent: &str) -> Result<&'static [String], AppError> {
+        let b = boundary(agent)?;
+        Ok(if self == Self::User {
+            &b.user_files
+        } else {
+            &b.project_files
+        })
+    }
+    fn skill_prefix(self, agent: &str) -> Result<&'static str, AppError> {
+        let b = boundary(agent)?;
+        if self == Self::User {
+            Ok(&b.skill_root)
+        } else {
+            b.project_skill_root
+                .as_deref()
+                .ok_or_else(AppError::unsupported)
+        }
+    }
+    fn skill_root(self, agent: &str, path: &str) -> Option<String> {
+        let root = self.skill_prefix(agent).ok()?;
+        let name = path.strip_prefix(&format!("{root}/"))?.split('/').next()?;
+        (!name.is_empty()).then(|| format!("{root}/{name}"))
+    }
+    fn is_skill(self, agent: &str, path: &str) -> bool {
+        self.skill_root(agent, path).as_deref() == Some(path)
+    }
+    fn allowed(self, agent: &str, path: &str) -> bool {
+        is_safe_relative_path(path)
+            && !path.chars().any(char::is_control)
+            && (self
+                .files(agent)
+                .is_ok_and(|files| files.iter().any(|file| file == path))
+                || self.skill_root(agent, path).is_some())
+    }
+    fn lock_path(self, agent: &str) -> Result<String, AppError> {
+        if self == Self::Project {
+            return lock_path(agent);
+        }
+        Ok(format!(
+            ".ageneat/agents/{}/agent-lock.json",
+            boundary(agent)?.directory
+        ))
+    }
+    fn operation_path(self, id: &str) -> Result<String, AppError> {
+        if self == Self::Project {
+            return operation_path(id);
+        }
+        Ok(format!(
+            ".ageneat/agents/{}/operation.json",
+            boundary(id)?.directory
+        ))
+    }
+    fn decode_lock(self, bytes: &[u8]) -> Result<ProjectLock, AppError> {
+        if self == Self::Project {
+            return serde_json::from_slice(bytes).map_err(|_| AppError::invalid_request());
+        }
+        let lock: AgentLock =
+            serde_json::from_slice(bytes).map_err(|_| AppError::invalid_request())?;
+        Ok(ProjectLock {
+            schema_version: lock.schema_version,
+            project_id: lock.agent_id.clone(),
+            agent_id: lock.agent_id,
+            updated_at: lock.updated_at,
+            resources: lock.resources,
+            outputs: lock.outputs,
+            git_ignore_mode: None,
+            git_ignore_entries: vec![],
+        })
+    }
+    fn encode_lock(self, lock: &ProjectLock) -> Result<Vec<u8>, AppError> {
+        if self == Self::Project {
+            return encode(lock);
+        }
+        encode(&AgentLock {
+            schema_version: lock.schema_version.clone(),
+            agent_id: lock.agent_id.clone(),
+            updated_at: lock.updated_at.clone(),
+            resources: lock.resources.clone(),
+            outputs: lock.outputs.clone(),
+        })
+    }
+}
+
+pub(crate) fn read_agent_lock(home: &Path, agent: &str) -> Result<Option<AgentLock>, AppError> {
+    let file = read_file(home, &WriteScope::User.lock_path(agent)?)?;
+    if file.bytes.is_none() {
+        return Ok(None);
+    }
+    let lock: AgentLock = json(&file)?;
+    if lock.agent_id != agent || lock.schema_version != "1.0" || file.executable {
+        return Err(failure("identityConflict", &file.path));
+    }
+    for output in &lock.outputs {
+        if !WriteScope::User.allowed(agent, &output.path) {
+            return Err(AppError::path_out_of_bounds());
+        }
+    }
+    Ok(Some(lock))
+}
+pub(crate) fn user_snapshot(
+    home: &Path,
+    input: &AgentConfigurationInput,
+) -> Result<ProjectSnapshot, AppError> {
+    let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    snapshot_in(
+        home,
+        &ProjectInput {
+            path: root.to_string_lossy().into(),
+            agent_id: input.agent_id.clone(),
+            resources: input.resources.clone(),
+            git_ignore_mode: None,
+        },
+        WriteScope::User,
+    )
+}
+
 fn git_ignore_path(mode: &ProjectGitIgnoreMode) -> &'static str {
     match mode {
         ProjectGitIgnoreMode::Gitignore => ".gitignore",
@@ -448,30 +598,11 @@ fn identity(home: &Path, root: &Path, create: bool) -> Result<Option<ProjectInfo
     }
     Ok(Some(info))
 }
-fn allowed(agent: &str, path: &str) -> bool {
-    is_safe_relative_path(path)
-        && !path.chars().any(char::is_control)
-        && boundary(agent).is_ok_and(|b| {
-            b.project_files.iter().any(|p| p == path)
-                || b.project_skill_root
-                    .as_ref()
-                    .is_some_and(|p| path.starts_with(&format!("{p}/")))
-        })
-}
-fn skill_root(agent: &str, path: &str) -> Option<String> {
-    let root = boundary(agent).ok()?.project_skill_root.clone()?;
-    let name = path.strip_prefix(&format!("{root}/"))?.split('/').next()?;
-    (!name.is_empty()).then(|| format!("{root}/{name}"))
-}
+fn allowed(agent: &str, path: &str) -> bool { WriteScope::Project.allowed(agent, path) }
+fn is_skill_directory_output(agent: &str, path: &str) -> bool { WriteScope::Project.is_skill(agent, path) }
 
-fn is_skill_directory_output(agent: &str, path: &str) -> bool {
-    skill_root(agent, path).as_deref() == Some(path)
-}
-
-fn cleanup_stale_skill_stages(root: &Path, agent: &str) -> Result<(), AppError> {
-    let Some(skill_root) = boundary(agent)?.project_skill_root.as_ref() else {
-        return Ok(());
-    };
+fn cleanup_stale_skill_stages(root: &Path, agent: &str, write_scope: WriteScope) -> Result<(), AppError> {
+    let Ok(skill_root) = write_scope.skill_prefix(agent) else { return Ok(()); };
     let directory = guard(root, skill_root)?;
     if !directory.exists() {
         return Ok(());
@@ -659,11 +790,12 @@ fn operation_skill_hash(
     root: &str,
     files: &[OperationFile],
     agent: &str,
+    write_scope: WriteScope,
 ) -> Result<String, AppError> {
     skill_hash_from_entries(
         root,
         files.iter().filter_map(|file| {
-            (skill_root(agent, &file.path).as_deref() == Some(root)).then(|| {
+            (write_scope.skill_root(agent, &file.path).as_deref() == Some(root)).then(|| {
                 file.after_hash
                     .as_ref()
                     .map(|hash| (file.path.clone(), hash.clone(), file.executable))
@@ -676,10 +808,11 @@ fn verify_skill_outputs(
     root: &Path,
     agent: &str,
     outputs: &[ProjectOutput],
+    write_scope: WriteScope,
 ) -> Result<(), AppError> {
     for output in outputs
         .iter()
-        .filter(|output| is_skill_directory_output(agent, &output.path))
+        .filter(|output| write_scope.is_skill(agent, &output.path))
     {
         if skill_directory_hash(root, &output.path)?.as_deref() != Some(&output.hash) {
             return Err(failure("skillChanged", &output.path));
@@ -688,28 +821,30 @@ fn verify_skill_outputs(
     Ok(())
 }
 
-pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnapshot, AppError> {
+pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnapshot, AppError> { snapshot_in(home, input, WriteScope::Project) }
+fn snapshot_in(home: &Path, input: &ProjectInput, write_scope: WriteScope) -> Result<ProjectSnapshot, AppError> {
     let scope = boundary(&input.agent_id)?;
-    if scope.project_files.is_empty() {
+    if write_scope == WriteScope::User && input.git_ignore_mode.is_some() { return Err(AppError::invalid_request()); }
+    if write_scope.files(&input.agent_id)?.is_empty() {
         return Err(AppError::unsupported());
     }
-    let root = project_root(home, &input.path)?;
-    let info = identity(home, &root, true)?.unwrap();
-    if read_file(home, &operation_path(&info.project_id)?)?
+    let root = write_scope.root(home, &input.path)?;
+    let info = write_scope.identity(home, &root, &input.agent_id, true)?.unwrap();
+    if read_file(home, &write_scope.operation_path(&info.project_id)?)?
         .bytes
         .is_some()
     {
         return Err(failure("pendingOperation", &input.path));
     }
-    cleanup_stale_skill_stages(&root, &input.agent_id)?;
+    cleanup_stale_skill_stages(&root, &input.agent_id, write_scope)?;
     let mut input = input.clone();
     input.path = info.path;
-    let lock_file = read_file(&root, &lock_path(&input.agent_id)?)?;
+    let lock_file = read_file(&root, &write_scope.lock_path(&input.agent_id)?)?;
     if lock_file.executable {
         return Err(failure("invalidFile", &lock_file.path));
     }
     let lock: Option<ProjectLock> = if lock_file.bytes.is_some() {
-        Some(json(&lock_file)?)
+        Some(write_scope.decode_lock(lock_file.bytes.as_deref().unwrap()).map_err(|_| failure("invalidFile", &lock_file.path))?)
     } else {
         None
     };
@@ -735,6 +870,7 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
             .iter()
             .find(|r| r.id == reference.resource_id)
             .ok_or_else(|| failure("missingResource", &reference.resource_id))?;
+        if write_scope == WriteScope::User && resource.kind == "instruction" && resource.scope.as_deref() == Some("project") { return Err(failure("missingResource", &resource.id)); }
         if !ids.insert(reference.resource_id.clone())
             || resource.kind == "preset"
             || (resource.kind == "instruction") != reference.order.is_some()
@@ -810,14 +946,14 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
             files,
         });
     }
-    let mut paths: BTreeSet<String> = scope.project_files.iter().cloned().collect();
+    let mut paths: BTreeSet<String> = write_scope.files(&input.agent_id)?.iter().cloned().collect();
     let mut skill_directories = BTreeSet::new();
     if let Some(lock) = &lock {
         for output in &lock.outputs {
-            if !allowed(&input.agent_id, &output.path) {
+            if !write_scope.allowed(&input.agent_id, &output.path) {
                 return Err(AppError::path_out_of_bounds());
             }
-            if let Some(root) = skill_root(&input.agent_id, &output.path) {
+            if let Some(root) = write_scope.skill_root(&input.agent_id, &output.path) {
                 skill_directories.insert(root);
             } else {
                 paths.insert(output.path.clone());
@@ -828,10 +964,7 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
         if resource.kind == "skill" {
             let prefix = format!(
                 "{}/{}",
-                scope
-                    .project_skill_root
-                    .as_ref()
-                    .ok_or_else(AppError::unsupported)?,
+                write_scope.skill_prefix(&input.agent_id)?,
                 resource
                     .resource_id
                     .strip_prefix("skill/")
@@ -851,7 +984,7 @@ pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnaps
             }
         }
     }
-    let git_info_exclude_available = guard(&root, ".git")?.is_dir();
+    let git_info_exclude_available = write_scope == WriteScope::Project && guard(&root, ".git")?.is_dir();
     if input.git_ignore_mode == Some(ProjectGitIgnoreMode::GitInfoExclude) && !git_info_exclude_available {
         return Err(failure("gitInfoExcludeUnavailable", ".git"));
     }
@@ -956,11 +1089,12 @@ impl Drop for StagedSkillDirectories {
     }
 }
 
-fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
-    let Some(info) = identity(home, root, false)? else {
+fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> { operation_in(home, root, "", WriteScope::Project) }
+fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) -> Result<Option<Operation>, AppError> {
+    let Some(info) = write_scope.identity(home, root, agent, false)? else {
         return Ok(None);
     };
-    let file = read_file(home, &operation_path(&info.project_id)?)?;
+    let file = read_file(home, &write_scope.operation_path(&info.project_id)?)?;
     if file.bytes.is_none() {
         return Ok(None);
     }
@@ -968,7 +1102,7 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     if op.schema_version != "1.0"
         || op.project_id != info.project_id
         || Path::new(&op.path) != root
-        || op.lock.path != lock_path(&op.agent_id)?
+        || op.lock.path != write_scope.lock_path(&op.agent_id)?
     {
         return Err(AppError::invalid_request());
     }
@@ -976,8 +1110,8 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     let mut budget = MAX_BYTES;
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         if file.path != op.lock.path
-            && !is_git_ignore_path(&file.path)
-            && !allowed(&op.agent_id, &file.path)
+            && !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path))
+            && !write_scope.allowed(&op.agent_id, &file.path)
         {
             return Err(AppError::path_out_of_bounds());
         }
@@ -992,22 +1126,22 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
         return Err(AppError::invalid_request());
     }
     for skill in &op.skills {
-        if !is_skill_directory_output(&op.agent_id, &skill.path)
-            || !allowed(&op.agent_id, &skill.stage_path)
-            || !allowed(&op.agent_id, &skill.backup_path)
+        if !write_scope.is_skill(&op.agent_id, &skill.path)
+            || !write_scope.allowed(&op.agent_id, &skill.stage_path)
+            || !write_scope.allowed(&op.agent_id, &skill.backup_path)
             || skill.resource_id.is_empty()
             || skill.after_hash.is_empty()
         {
             return Err(AppError::invalid_request());
         }
     }
-    let lock: ProjectLock = serde_json::from_slice(
+    let lock = write_scope.decode_lock(
         op.lock
             .bytes
             .as_deref()
             .ok_or_else(AppError::invalid_request)?,
     )
-    .map_err(|_| AppError::invalid_request())?;
+    ?;
     if lock.schema_version != "1.0"
         || lock.project_id != op.project_id
         || lock.agent_id != op.agent_id
@@ -1016,12 +1150,16 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
     }
     let mut output_paths = BTreeSet::new();
     for output in &lock.outputs {
-        let valid = if is_skill_directory_output(&op.agent_id, &output.path) {
+        let valid = if write_scope.is_skill(&op.agent_id, &output.path) {
             op.skills
                 .iter()
                 .any(|skill| skill.path == output.path && skill.after_hash == output.hash)
-                || operation_skill_hash(&output.path, &op.files, &op.agent_id)
+                || operation_skill_hash(&output.path, &op.files, &op.agent_id, write_scope)
                     .is_ok_and(|hash| hash == output.hash)
+                || (write_scope == WriteScope::User
+                    && !op.skills.iter().any(|skill| skill.path == output.path)
+                    && !op.files.iter().any(|file| write_scope.skill_root(&op.agent_id, &file.path).as_deref() == Some(&output.path))
+                    && skill_directory_hash(root, &output.path)?.as_deref() == Some(&output.hash))
         } else {
             op.files.iter().any(|file| {
                 file.path == output.path
@@ -1029,15 +1167,15 @@ fn operation(home: &Path, root: &Path) -> Result<Option<Operation>, AppError> {
                     && file.executable == output.executable
             })
         };
-        if !allowed(&op.agent_id, &output.path) || !output_paths.insert(&output.path) || !valid {
+        if !write_scope.allowed(&op.agent_id, &output.path) || !output_paths.insert(&output.path) || !valid {
             return Err(AppError::invalid_request());
         }
     }
     if op.files.iter().any(|file| {
         let covered = output_paths.contains(&file.path)
-            || skill_root(&op.agent_id, &file.path)
+            || write_scope.skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
-        !is_git_ignore_path(&file.path) && file.bytes.is_some() && !covered
+        !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path)) && file.bytes.is_some() && !covered
     }) {
         return Err(AppError::invalid_request());
     }
@@ -1055,6 +1193,13 @@ pub(crate) fn pending(home: &Path, path: &str) -> Result<Option<PendingProject>,
             .chain(op.skills.into_iter().map(|skill| skill.path))
             .chain(std::iter::once(op.lock.path))
             .collect(),
+    }))
+}
+pub(crate) fn pending_agent(home: &Path, agent: &str) -> Result<Option<PendingProject>, AppError> {
+    let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    Ok(operation_in(home, &root, agent, WriteScope::User)?.map(|op| PendingProject {
+        project_id: op.project_id, agent_id: op.agent_id,
+        paths: op.files.into_iter().map(|file| file.path).chain(op.skills.into_iter().map(|skill| skill.path)).chain(std::iter::once(op.lock.path)).collect(),
     }))
 }
 fn matches(file: &ProjectFile, hash: &Option<String>, executable: bool) -> bool {
@@ -1165,6 +1310,7 @@ fn stage_skill(
     resource_id: &str,
     target: &str,
     sequence: &str,
+    write_scope: WriteScope,
 ) -> Result<(String, String), AppError> {
     let catalog = read_library_at_home(home)?;
     let resource = catalog
@@ -1209,7 +1355,7 @@ fn stage_skill(
         }
         return Err(error);
     }
-    if !allowed(agent, &stage) {
+    if !write_scope.allowed(agent, &stage) {
         return Err(AppError::path_out_of_bounds());
     }
     let backup = format!("{parent}/.ageneat-backup-{sequence}-{name}");
@@ -1276,9 +1422,10 @@ fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
     Ok(())
 }
 // 只保存待写入内容；中断后向前完成，不备份、不回滚。 / Persist intended bytes only; resume forward without backup or rollback.
-pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> {
-    let root = project_root(home, path)?;
-    let op = operation(home, &root)?.ok_or_else(AppError::not_found)?;
+pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> { resume_in(home, path, "", WriteScope::Project) }
+pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
+    let root = write_scope.root(home, path)?;
+    let op = operation_in(home, &root, agent, write_scope)?.ok_or_else(AppError::not_found)?;
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         check(&root, file)?;
     }
@@ -1297,16 +1444,16 @@ pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppE
             return Err(failure("fileChanged", &file.path));
         }
     }
-    let lock: ProjectLock = serde_json::from_slice(
+    let lock = write_scope.decode_lock(
         op.lock
             .bytes
             .as_deref()
             .ok_or_else(AppError::invalid_request)?,
     )
-    .map_err(|_| AppError::invalid_request())?;
-    verify_skill_outputs(&root, &op.agent_id, &lock.outputs)?;
+    ?;
+    verify_skill_outputs(&root, &op.agent_id, &lock.outputs, write_scope)?;
     apply_file(&root, &op.lock)?;
-    let journal = guard(home, &operation_path(&op.project_id)?)?;
+    let journal = guard(home, &write_scope.operation_path(&op.project_id)?)?;
     fs::remove_file(&journal).map_err(|_| AppError::operation_failed())?;
     sync_parent(&journal)?;
     Ok(ProjectWriteResult {
@@ -1316,16 +1463,17 @@ pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppE
     })
 }
 
-pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> {
+pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> { apply_in(home, plan, WriteScope::Project) }
+pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
     // 前端必须先完成所有冲突决策，Rust 不接受带未决冲突的计划。 / The frontend must resolve every conflict before Rust accepts a plan.
     if !plan.conflicts.is_empty() {
         return Err(AppError::invalid_request());
     }
-    let fresh = snapshot(home, &plan.snapshot.input)?;
+    let fresh = snapshot_in(home, &plan.snapshot.input, write_scope)?;
     if encode(&fresh)? != encode(&plan.snapshot)? {
         return Err(failure("previewExpired", &fresh.input.path));
     }
-    let root = project_root(home, &fresh.input.path)?;
+    let root = write_scope.root(home, &fresh.input.path)?;
     let mut seen = BTreeSet::new();
     let mut files = Vec::new();
     let mut outputs = fresh
@@ -1343,7 +1491,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         return Err(AppError::invalid_request());
     }
     for write in &plan.writes {
-        if !allowed(&fresh.input.agent_id, &write.path) || !seen.insert(&write.path) {
+        if !write_scope.allowed(&fresh.input.agent_id, &write.path) || !seen.insert(&write.path) {
             return Err(AppError::path_out_of_bounds());
         }
         let old = fresh
@@ -1355,7 +1503,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             .lock
             .as_ref()
             .and_then(|l| l.outputs.iter().find(|o| o.path == write.path));
-        let skill_owned = skill_root(&fresh.input.agent_id, &write.path).and_then(|root| {
+        let skill_owned = write_scope.skill_root(&fresh.input.agent_id, &write.path).and_then(|root| {
             fresh
                 .lock
                 .as_ref()?
@@ -1386,7 +1534,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             .ok_or_else(AppError::invalid_request)?;
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
-            if skill_root(&fresh.input.agent_id, &write.path).is_none() {
+            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() {
                 outputs.insert(
                     write.path.clone(),
                     ProjectOutput {
@@ -1411,7 +1559,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
     }
     if fresh.lock.as_ref().is_some_and(|lock| {
         lock.outputs.iter().any(|output| {
-            skill_root(&fresh.input.agent_id, &output.path).is_none()
+            write_scope.skill_root(&fresh.input.agent_id, &output.path).is_none()
                 && !seen.contains(&output.path)
         })
     }) {
@@ -1422,7 +1570,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
     let mut staged = StagedSkillDirectories::default();
     let sequence = uuid::Uuid::new_v4().simple().to_string();
     for action in &plan.skills {
-        if !is_skill_directory_output(&fresh.input.agent_id, &action.path) {
+        if !write_scope.is_skill(&fresh.input.agent_id, &action.path) {
             return Err(AppError::path_out_of_bounds());
         }
         let current = fresh
@@ -1443,10 +1591,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         if let Some(resource_id) = &action.resource_id {
             let expected_path = format!(
                 "{}/{}",
-                boundary(&fresh.input.agent_id)?
-                    .project_skill_root
-                    .as_ref()
-                    .ok_or_else(AppError::unsupported)?,
+                write_scope.skill_prefix(&fresh.input.agent_id)?,
                 resource_id
                     .strip_prefix("skill/")
                     .ok_or_else(AppError::invalid_request)?
@@ -1465,13 +1610,14 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
                 resource_id,
                 &action.path,
                 &sequence,
+                write_scope,
             ) {
                 Ok((stage_path, backup_path)) => {
                     staged.remember(&root, &stage_path)?;
                     let after_hash = skill_directory_hash(&root, &stage_path)?
                         .ok_or_else(AppError::operation_failed)?;
                     outputs.retain(|path, _| {
-                        skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
+                        write_scope.skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
                     });
                     outputs.insert(
                         action.path.clone(),
@@ -1495,7 +1641,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             }
         } else {
             outputs.retain(|path, _| {
-                skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
+                write_scope.skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
             });
             if current.hash.is_some() {
                 let parent = action
@@ -1519,7 +1665,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
             }
         }
     }
-    let lock_path = lock_path(&fresh.input.agent_id)?;
+    let lock_path = write_scope.lock_path(&fresh.input.agent_id)?;
     let previous_git_ignore_mode = fresh.lock.as_ref().and_then(|lock| lock.git_ignore_mode.clone());
     let previous_git_ignore_entries = fresh.lock.as_ref().map_or_else(Vec::new, |lock| lock.git_ignore_entries.clone());
     let desired_git_ignore_entries = fresh.input.git_ignore_mode.as_ref().map_or_else(BTreeSet::new, |_| {
@@ -1589,7 +1735,7 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         git_ignore_mode: fresh.input.git_ignore_mode.clone(),
         git_ignore_entries: git_ignore_entries.into_iter().collect(),
     };
-    let bytes = encode(&lock)?;
+    let bytes = write_scope.encode_lock(&lock)?;
     if bytes.len() > budget {
         return Err(AppError::invalid_request());
     }
@@ -1611,9 +1757,9 @@ pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResul
         },
     };
     let journal = encode(&op)?;
-    store(home, &operation_path(&op.project_id)?, &journal)?;
+    store(home, &write_scope.operation_path(&op.project_id)?, &journal)?;
     staged.retain_for_recovery();
-    let mut result = resume(home, &fresh.input.path)?;
+    let mut result = resume_in(home, &fresh.input.path, &op.agent_id, write_scope)?;
     result.skipped_skills = skipped_skills;
     Ok(result)
 }

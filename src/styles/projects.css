@@ -206,3 +206,5 @@
 .project-instruction-tree__main { border-bottom: 0; }
 .project-instruction-tree__modules { border-left: 1px solid var(--border); list-style: none; margin: 4px 0 0 12px; padding: 0 0 0 18px; }
 .project-instruction-tree__modules > li:not(:last-child) { border-bottom: 1px solid var(--border-subtle); }
+
+.new-project-layout--user .project-preview__footer-row { justify-content: flex-end; }

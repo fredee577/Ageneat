@@ -141,3 +141,20 @@ pub struct ProjectNewSessionRequest {
     pub path: String,
     pub agent_id: String,
 }
+
+// 用户 Lock 共用资源与输出结构，不保存项目身份和 Git 配置。 / User locks share resources and outputs without project identity or Git settings.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentLock {
+    pub schema_version: String,
+    pub agent_id: String,
+    pub updated_at: String,
+    pub resources: Vec<PresetResourceReference>,
+    pub outputs: Vec<ProjectOutput>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentConfigurationInput {
+    pub agent_id: String,
+    pub resources: Vec<PresetResourceReference>,
+}

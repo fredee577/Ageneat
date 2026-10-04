@@ -52,3 +52,9 @@ export interface ProjectClearRequest { path: string; agentId: AgentId }
 export interface ProjectClearCheck { modifiedPaths: string[] }
 export type ProjectClearMode = 'keepModified' | 'deleteAll'
 export interface ProjectClearResult { failedPaths: string[] }
+
+// Scope 仅区分写入目标，不计算继承。 / Scope selects write targets without resolving inheritance.
+export type ConfigurationScope = 'project' | 'user'
+// 用户输出路径相对 Home，持久化时不含项目专属字段。 / User output paths are Home-relative, with no project-only fields persisted.
+export type AgentLock = Omit<ProjectLock, 'projectId' | 'gitIgnoreMode' | 'gitIgnoreEntries'>
+export interface AgentConfigurationInput { agentId: AgentId; resources: PresetResourceReference[] }

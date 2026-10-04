@@ -15,6 +15,12 @@ export const enUs = {
     clearConfiguration: 'Clear project configuration', clearWarning: 'Warning', clearDescription: 'Remove all Ageneat-managed files from this project.', clearIrreversible: 'This action cannot be undone.', clearCancel: 'Cancel', clearDelete: 'Delete', keepAndDelete: 'Keep & Delete', deleteAll: 'Delete All', modifiedFiles: 'Modified files', modifiedFilesHint: 'These files have been modified and can be kept:', clearFailed: 'Failed to delete', clearFailedHint: 'Check file access, remove it manually.', clearGenericFailed: 'Could not delete the project configuration. Check file access, then try again.', clearInspectFailed: 'Could not inspect the project configuration.', cleared: 'Project configuration cleared.',
   },
   projectFilters: { codexDesktopScratch: 'Hide Codex daily conversations' },
+  agentWrite: {
+    review: 'Update user scope configuration?', errorTitle: 'User scope configuration could not be saved',
+    saved: 'User scope configuration saved.', description: 'Apply these resource selections to this Agent at user scope?',
+    interruptedTitle: 'Unfinished user scope write', interrupted: 'An unfinished write exists for this Agent. Resume it before applying new selections.',
+    errors: { identityConflict: 'The Agent lock is invalid or belongs to another Agent.', pendingOperation: 'This Agent has an unfinished write. Resume it first.' },
+  },
   projectWrite: {
     review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace', append: 'Append', continue: 'Continue',
     errorTitle: 'Project configuration could not be saved',
@@ -167,7 +173,8 @@ export const enUs = {
       errorMessage: 'The file could not be revealed.',
     },
   },
-  agentsPage: { title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current Version', latestVersion: 'Latest Stable Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
+  agentsPage: {
+    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Overview', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current Cli Version', latestVersion: 'Latest Cli Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
   initialization: {
     cliLaunch: {
       title: 'Terminal launch command unavailable',

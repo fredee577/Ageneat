@@ -112,7 +112,9 @@ function mergeRetainedInstructions(snapshot: ProjectSnapshot): ProjectSnapshot['
   return [...snapshot.input.resources, ...retainedAppendInstructions(snapshot).filter((resource) => !selected.has(resource.resourceId))]
 }
 
-export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>> = {}): ProjectPlan {
+export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
+  // 用户级优先使用已有 override，包括空文件。 / User scope prefers an existing override, including an empty file.
+  const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.bytes !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath;
   const writes = new Map<string, ProjectWrite>()
   const conflicts: ProjectConflict[] = []
   const previous = snapshot.lock?.outputs ?? []
@@ -128,43 +130,45 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     writes.set(path, { path, bytes, executable, ownedKeys })
   }
 
-  const instructions = orderedInstructions(snapshot)
+  const instructions = protectedKinds.includes('instruction') ? [] : orderedInstructions(snapshot)
   let plannedResources = snapshot.input.resources
-  const target = current(projectInstructionPath)
-  const instructionOutput = previous.find((output) => output.path === projectInstructionPath)
+  const target = current(instructionPath)
+  const instructionOutput = previous.find((output) => output.path === instructionPath)
   const appendOnly = instructionOutput?.ownedKeys.includes(appendOnlyInstructionKey) ?? false
-  if (appendOnly) {
+  if (protectedKinds.includes('instruction')) {
+    if (instructionOutput) write(instructionPath, target.bytes, instructionOutput.executable, instructionOutput.ownedKeys)
+  } else if (appendOnly) {
     const prior = new Set(retainedAppendInstructions(snapshot).map((resource) => resource.resourceId))
     const additions = instructions.filter((resource) => !prior.has(resource.resourceId))
     if (!additions.length) {
-      write(projectInstructionPath, target.bytes, false, [appendOnlyInstructionKey])
+      write(instructionPath, target.bytes, false, [appendOnlyInstructionKey])
       plannedResources = mergeRetainedInstructions(snapshot)
     }
     else {
-      const id = `instruction:${projectInstructionPath}`
+      const id = `instruction:${instructionPath}`
       const content = `${additions.map((resource) => body(resource.files[0].bytes ?? [])).join('\n\n')}\n`
       const resolution = decisions[id]
-      if (!resolution) conflicts.push({ id, kind: 'instruction', path: projectInstructionPath, resolutions: ['replace', 'append'] })
-      else if (resolution === 'replace') write(projectInstructionPath, [...encoder.encode(`${instructions.map((resource) => body(resource.files[0].bytes ?? [])).join('\n\n')}\n`)])
+      if (!resolution) conflicts.push({ id, kind: 'instruction', path: instructionPath, resolutions: ['replace', 'append'] })
+      else if (resolution === 'replace') write(instructionPath, [...encoder.encode(`${instructions.map((resource) => body(resource.files[0].bytes ?? [])).join('\n\n')}\n`)])
       else if (resolution === 'append') {
         const existing = decoder.decode(new Uint8Array(target.bytes ?? []))
-        write(projectInstructionPath, [...encoder.encode(appendInstruction(existing, content))], false, [appendOnlyInstructionKey])
+        write(instructionPath, [...encoder.encode(appendInstruction(existing, content))], false, [appendOnlyInstructionKey])
         plannedResources = mergeRetainedInstructions(snapshot)
-      } else fail('invalidFile', projectInstructionPath)
+      } else fail('invalidFile', instructionPath)
     }
   } else if (instructions.length) {
     const managed = Boolean(instructionOutput)
     const content = `${instructions.map((resource) => body(resource.files[0].bytes ?? [])).join('\n\n')}\n`
-    const id = `instruction:${projectInstructionPath}`
+    const id = `instruction:${instructionPath}`
     if (target.bytes !== null && !managed) {
       const resolution = decisions[id]
-      if (!resolution) conflicts.push({ id, kind: 'instruction', path: projectInstructionPath, resolutions: ['replace', 'append'] })
-      else if (resolution === 'replace') write(projectInstructionPath, [...encoder.encode(content)])
+      if (!resolution) conflicts.push({ id, kind: 'instruction', path: instructionPath, resolutions: ['replace', 'append'] })
+      else if (resolution === 'replace') write(instructionPath, [...encoder.encode(content)])
       else if (resolution === 'append') {
         const existing = decoder.decode(new Uint8Array(target.bytes))
-        write(projectInstructionPath, [...encoder.encode(appendInstruction(existing, content))], false, [appendOnlyInstructionKey])
-      } else fail('invalidFile', projectInstructionPath)
-    } else write(projectInstructionPath, [...encoder.encode(content)])
+        write(instructionPath, [...encoder.encode(appendInstruction(existing, content))], false, [appendOnlyInstructionKey])
+      } else fail('invalidFile', instructionPath)
+    } else write(instructionPath, [...encoder.encode(content)])
   }
 
   const config = current(configPath)
@@ -173,7 +177,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   const servers = configValue.mcp_servers === undefined ? {} : object(configValue.mcp_servers, configPath)
   const previousConfig = previous.find((output) => output.path === configPath)
   const ownedMcpNames = previousConfig?.ownedKeys ?? []
-  const selectedMcps = snapshot.resources.filter((resource) => resource.kind === 'mcp').map((resource) => {
+  const selectedMcps = snapshot.resources.filter((resource) => resource.kind === 'mcp' && !protectedKinds.includes('mcp')).map((resource) => {
     const meta = metadata(snapshot, resource.resourceId)
     const spec = object(meta.spec, resource.resourceId)
     const serverName = name(meta.name ?? resource.resourceId.slice('mcp/'.length), resource.resourceId)
@@ -190,24 +194,24 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       if (decisions[id] !== 'replace') conflicts.push({ id, kind: 'mcp', path: `${configPath}: ${server.name}`, resourceId: server.resourceId, resolutions: ['replace'] })
     }
   }
-  const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin').map((resource) => {
+  const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
     const spec = object(metadata(snapshot, resource.resourceId).spec, resource.resourceId)
     return name(spec.identifier, resource.resourceId)
   })
   if (!conflicts.some((conflict) => conflict.kind === 'mcp')) {
     let nextConfig = configContent
-    for (const owned of ownedMcpNames) nextConfig = removeTable(nextConfig, 'mcp_servers', owned)
+    for (const owned of protectedKinds.includes('mcp') ? [] : ownedMcpNames) nextConfig = removeTable(nextConfig, 'mcp_servers', owned)
     for (const server of selectedMcps) {
       nextConfig = removeTable(nextConfig, 'mcp_servers', server.name)
       nextConfig = appendMcp(nextConfig, server.name, server.connection, server.resourceId)
     }
     for (const identifier of selectedPlugins) nextConfig = setPluginEnabled(nextConfig, identifier)
-    if (nextConfig !== configContent || previousConfig) write(configPath, [...encoder.encode(nextConfig)], false, selectedMcps.map((server) => server.name))
+    if (nextConfig !== configContent || previousConfig || scope === 'user' && selectedPlugins.length > 0) write(configPath, [...encoder.encode(nextConfig)], false, protectedKinds.includes('mcp') ? ownedMcpNames : selectedMcps.map((server) => server.name))
   }
 
   const skills: ProjectPlan['skills'] = []
   const selectedSkillRoots = new Set<string>()
-  for (const resource of snapshot.resources.filter((resource) => resource.kind === 'skill')) {
+  for (const resource of snapshot.resources.filter((resource) => resource.kind === 'skill' && !protectedKinds.includes('skill'))) {
     const root = `${skillRootPath}/${resource.resourceId.slice('skill/'.length)}`
     selectedSkillRoots.add(root)
     const target = current(root)
@@ -218,7 +222,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     skills.push({ resourceId: resource.resourceId, path: root, replace: !changed || decisions[id] === 'replace' })
   }
   for (const root of previousSkillRoots) {
-    if (selectedSkillRoots.has(root)) continue
+    if (selectedSkillRoots.has(root) || protectedKinds.includes('skill')) continue
     const target = current(root)
     const lock = previous.find((output) => output.path === root)
     const changed = target.hash !== null && (!lock || target.hash !== lock.hash)
@@ -226,6 +230,9 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (changed && decisions[id] !== 'replace') conflicts.push({ id, kind: 'skill', path: root, resolutions: ['replace'] })
     skills.push({ resourceId: null, path: root, replace: !changed || decisions[id] === 'replace' })
   }
-  for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path)) write(output.path, null)
+  for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path)) {
+    const inactiveInstruction = scope === 'user' && ['.codex/AGENTS.md', '.codex/AGENTS.override.md'].includes(output.path) && output.path !== instructionPath
+    write(output.path, inactiveInstruction ? current(output.path).bytes : null, output.executable, inactiveInstruction ? output.ownedKeys : [])
+  }
   return { snapshot, writes: [...writes.values()], skills, resources: plannedResources, conflicts }
 }

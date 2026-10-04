@@ -59,6 +59,26 @@ export class TauriNativeGateway implements NativeGateway {
   readProjectHistory(request: import('../contracts/project-discovery').ProjectHistoryRequest): Promise<import('../contracts/project-discovery').ProjectHistorySnapshot> {
     return invoke('read_project_history', { request })
   }
+  async readAgentLock(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').AgentLock | null>> {
+    try { return { ok: true, value: await invoke('read_agent_lock', { agentId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async prepareAgentConfiguration(request: import('../contracts/project-write').AgentConfigurationInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
+    try { return { ok: true, value: await invoke('prepare_agent_configuration', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async applyAgentConfiguration(request: import('../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('apply_agent_configuration', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async pendingAgentConfiguration(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').PendingProject | null>> {
+    try { return { ok: true, value: await invoke('pending_agent_configuration', { agentId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async resumeAgentConfiguration(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('resume_agent_configuration', { agentId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async prepareProject(request: import('../contracts/project-write').ProjectInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
     try { return { ok: true, value: await invoke('prepare_project', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

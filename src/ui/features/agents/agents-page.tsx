@@ -1,3 +1,5 @@
+import { ManagedResources } from '../projects/project-overview'
+import type { LibraryResource } from '../../../contracts/library'
 import { DottedDivider } from '../../components/dotted-divider'
 import { Button } from '../../components/button'
 import { useEffect, useState } from 'react'
@@ -11,20 +13,24 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
+  initialAgentId?: import('../../../domain/agent').ExecutableAgentId
+  onEdit?: (agentId: import('../../../domain/agent').ExecutableAgentId, path: string) => void
   config: AgentConfig
   load: () => Promise<GatewayResult<AgentInstallations>>
   checkLatestVersion: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<LatestVersionCheck>
   onRevealConfigRoot: (path: string) => Promise<boolean>
 }
 
-export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoot }: AgentsPageProps) {
+export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
-  const [selected, setSelected] = useState(agents[0])
+  const [selected, setSelected] = useState(initialAgentId ?? agents[0])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
   const [versionRefresh, setVersionRefresh] = useState(0)
   const [error, setError] = useState<AppError | null>(null)
+  const [overview, setOverview] = useState<{ agentId: string; resources: LibraryResource[] } | null>(null)
   useEffect(() => {
     let active = true
     void load().then(result => {
@@ -34,6 +40,17 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
   }, [load])
+  useEffect(() => {
+    let active = true
+    setOverview(null)
+    if (!selected || !loadOverview) return
+    void loadOverview(selected).then(result => {
+      if (!active) return
+      if (result.ok) setOverview({ agentId: selected, resources: result.value })
+      else setError(result.error)
+    }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
+    return () => { active = false }
+  }, [selected, loadOverview])
   const refreshLatestVersion = () => {
     // 重试复用 effect 的过期保护。 / Retry shares the effect's stale-result guard.
     setVersionRefresh(value => value + 1)
@@ -64,10 +81,11 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
     </section>
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
       <header className="projects-overview-header agents-content__header">
-        <h2>{t('agentsPage.configurationTitle')}<span>{t('agentsPage.configurationHint')}</span></h2>
-        <div className="projects-overview-actions"><Button className="agents-content__edit">{t('projects.edit')}</Button></div>
+        <h2>{t('agentsPage.overviewTitle')}<span>{t('agentsPage.configurationHint')}</span></h2>
+        <div className="projects-overview-actions"><Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button></div>
       </header>
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
+      {overview?.agentId === selected && overview.resources.length > 0 && <ManagedResources resources={overview.resources} />}
     </section>
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

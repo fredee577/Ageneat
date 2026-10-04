@@ -611,3 +611,174 @@ fn reads_project_lock_without_writing_and_ignores_other_agent() {
     fs::write(&lock_file, encode(&lock).unwrap()).unwrap();
     assert!(read_lock(path, "claude").is_err());
 }
+
+fn user_plan(f: &Fixture, agent: &str, path: &str) -> ProjectPlan {
+    let input = AgentConfigurationInput {
+        agent_id: agent.into(),
+        resources: f.input().resources,
+    };
+    ProjectPlan {
+        snapshot: user_snapshot(&f.home, &input).unwrap(),
+        writes: vec![ProjectWrite {
+            path: path.into(),
+            bytes: Some(b"Context\n".to_vec()),
+            executable: false,
+            owned_keys: vec![],
+        }],
+        skills: vec![],
+        resources: input.resources,
+        conflicts: vec![],
+    }
+}
+
+#[test]
+fn user_scope_writes_home_targets_and_keeps_project_identity_separate() {
+    for (agent, path) in [
+        ("claude", ".claude/CLAUDE.md"),
+        ("codex", ".codex/AGENTS.override.md"),
+    ] {
+        let f = Fixture::new();
+        let plan = user_plan(&f, agent, path);
+        assert!(apply(&f.home, &plan).is_err());
+        let mut forged = plan.clone();
+        forged.writes[0].path = ".zshrc".into();
+        assert!(apply_in(&f.home, &forged, WriteScope::User).is_err());
+        forged.writes[0].path = ".gitignore".into();
+        assert!(apply_in(&f.home, &forged, WriteScope::User).is_err());
+        apply_in(&f.home, &plan, WriteScope::User).unwrap();
+        assert_eq!(fs::read_to_string(f.home.join(path)).unwrap(), "Context\n");
+        assert!(!f.root.join(path).exists());
+        assert!(!f.home.join(".ageneat/projects").exists());
+        let value: serde_json::Value = serde_json::from_slice(
+            &fs::read(f.home.join(WriteScope::User.lock_path(agent).unwrap())).unwrap(),
+        )
+        .unwrap();
+        assert!(value.get("projectId").is_none());
+        assert!(value.get("gitIgnoreMode").is_none());
+        assert_eq!(value["resources"][0]["resourceId"], "instruction/context");
+        assert_eq!(
+            read_agent_lock(&f.home, agent).unwrap().unwrap().outputs[0].path,
+            path
+        );
+        assert!(pending_agent(&f.home, agent).unwrap().is_none());
+    }
+}
+
+#[test]
+fn user_scope_rejects_stale_snapshots_and_project_instructions_without_committing_lock() {
+    let f = Fixture::new();
+    let plan = user_plan(&f, "claude", ".claude/CLAUDE.md");
+    fs::create_dir_all(f.home.join(".claude")).unwrap();
+    fs::write(f.home.join(".claude/CLAUDE.md"), "external").unwrap();
+    assert!(apply_in(&f.home, &plan, WriteScope::User).is_err());
+    assert!(read_agent_lock(&f.home, "claude").unwrap().is_none());
+    assert_eq!(
+        fs::read_to_string(f.home.join(".claude/CLAUDE.md")).unwrap(),
+        "external"
+    );
+    fs::write(
+        f.home
+            .join(".ageneat/library/instructions/project/context.md"),
+        "---\nresourceId: instruction/context\ntype: instruction\nscope: project\n---\nContext\n",
+    )
+    .unwrap();
+    assert!(user_snapshot(
+        &f.home,
+        &AgentConfigurationInput {
+            agent_id: "claude".into(),
+            resources: f.input().resources
+        }
+    )
+    .is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn user_scope_rejects_symlinked_native_and_lock_directories() {
+    let f = Fixture::new();
+    std::os::unix::fs::symlink(&f.root, f.home.join(".claude")).unwrap();
+    assert!(user_snapshot(
+        &f.home,
+        &AgentConfigurationInput {
+            agent_id: "claude".into(),
+            resources: f.input().resources
+        }
+    )
+    .is_err());
+    fs::remove_file(f.home.join(".claude")).unwrap();
+    fs::create_dir_all(f.home.join(".ageneat/agents")).unwrap();
+    std::os::unix::fs::symlink(&f.root, f.home.join(".ageneat/agents/claude")).unwrap();
+    assert!(read_agent_lock(&f.home, "claude").is_err());
+}
+
+#[test]
+fn user_scope_copies_skills_and_resumes_with_agent_lock_only() {
+    let f = Fixture::new();
+    let directory = f.home.join(".ageneat/library/skills/demo");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join("SKILL.md"), "# Demo").unwrap();
+    fs::write(
+        directory.join("resource-meta.json"),
+        r#"{"resourceId":"skill/demo","type":"skill"}"#,
+    )
+    .unwrap();
+    let registry_path = f.home.join(".ageneat/library/registry.json");
+    let mut registry: serde_json::Value =
+        serde_json::from_slice(&fs::read(&registry_path).unwrap()).unwrap();
+    registry["entries"]["skill/demo"] =
+        serde_json::json!({"type":"skill","status":"active","path":"skills/demo"});
+    fs::write(registry_path, encode(&registry).unwrap()).unwrap();
+    let mut plan = user_plan(&f, "claude", ".claude/CLAUDE.md");
+    plan.snapshot.input.resources.push(PresetResourceReference {
+        resource_id: "skill/demo".into(),
+        order: None,
+        version: None,
+    });
+    plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, WriteScope::User).unwrap();
+    plan.resources = plan.snapshot.input.resources.clone();
+    plan.skills.push(ProjectSkillWrite {
+        resource_id: Some("skill/demo".into()),
+        path: ".claude/skills/demo".into(),
+        replace: true,
+    });
+    apply_in(&f.home, &plan, WriteScope::User).unwrap();
+    assert_eq!(
+        fs::read_to_string(f.home.join(".claude/skills/demo/SKILL.md")).unwrap(),
+        "# Demo"
+    );
+    assert!(directory.join("SKILL.md").exists());
+    let mut protected = user_plan(&f, "claude", ".claude/CLAUDE.md");
+    protected.snapshot.input.resources = plan.resources.clone();
+    protected.snapshot = snapshot_in(&f.home, &protected.snapshot.input, WriteScope::User).unwrap();
+    protected.resources = plan.resources.clone();
+    apply_in(&f.home, &protected, WriteScope::User).unwrap();
+    assert!(read_agent_lock(&f.home, "claude").unwrap().unwrap().outputs.iter().any(|output| output.path == ".claude/skills/demo"));
+    // 使用同一日志校验与恢复机制，Lock 最后写入。 / Reuse journal validation and forward recovery, committing the lock last.
+    let mut op = f.interrupted();
+    op.project_id = "claude".into();
+    op.path = f.home.to_string_lossy().into();
+    let mut lock = read_agent_lock(&f.home, "claude").unwrap().unwrap();
+    lock.outputs
+        .retain(|output| output.path == ".claude/CLAUDE.md");
+    lock.resources = f.input().resources;
+    let lock_file = read_file(&f.home, &WriteScope::User.lock_path("claude").unwrap()).unwrap();
+    let bytes = encode(&lock).unwrap();
+    op.files[0].before_hash = Some(sha256(b"Context\n"));
+    op.lock = OperationFile {
+        path: lock_file.path,
+        before_hash: lock_file.hash,
+        before_executable: false,
+        after_hash: Some(sha256(&bytes)),
+        bytes: Some(bytes),
+        executable: false,
+    };
+    store(
+        &f.home,
+        &WriteScope::User.operation_path("claude").unwrap(),
+        &encode(&op).unwrap(),
+    )
+    .unwrap();
+    assert!(pending_agent(&f.home, "claude").unwrap().is_some());
+    resume_in(&f.home, &op.path, "claude", WriteScope::User).unwrap();
+    assert!(pending_agent(&f.home, "claude").unwrap().is_none());
+}

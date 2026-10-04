@@ -29,7 +29,7 @@ function skillRoots(snapshot: ProjectSnapshot): Set<string> {
   return new Set((snapshot.lock?.outputs ?? []).map((output) => skillRoot(output.path)).filter((path): path is string => Boolean(path)))
 }
 
-export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
+export function createProjectPlan(snapshot: ProjectSnapshot, _decisions: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
@@ -43,7 +43,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
     if (writes.has(path)) fail('resourceConflict', path)
     writes.set(path, { path, bytes, executable, ownedKeys })
   }
-  const instructions = snapshot.resources.filter((r) => r.kind === 'instruction').sort((a, b) =>
+  const instructions = snapshot.resources.filter((r) => r.kind === 'instruction' && !protectedKinds.includes('instruction')).sort((a, b) =>
     snapshot.input.resources.find((r) => r.resourceId === a.resourceId)!.order! - snapshot.input.resources.find((r) => r.resourceId === b.resourceId)!.order!)
   if (instructions.length) {
     const path = projectInstructionPath
@@ -52,9 +52,14 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
   }
   const nativeGroups = [
     { kind: 'plugin', path: '.claude/settings.json', field: 'enabledPlugins' },
-    { kind: 'mcp', path: '.mcp.json', field: 'mcpServers' },
+    { kind: 'mcp', path: scope === 'user' ? '.claude.json' : '.mcp.json', field: 'mcpServers' },
   ] as const
   for (const { kind, path, field } of nativeGroups) {
+    if (protectedKinds.includes(kind)) {
+      const owned = previous.find(output => output.path === path)
+      if (owned) write(path, current(path).bytes, owned.executable, owned.ownedKeys)
+      continue
+    }
     const selected = snapshot.resources.filter((r) => r.kind === kind)
     const ownedKeys = previous.find((o) => o.path === path)?.ownedKeys ?? []
     if (!selected.length && !previous.some((o) => o.path === path)) continue
@@ -82,7 +87,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
   }
   const skills = [] as ProjectPlan['skills']
   const selectedSkillRoots = new Set<string>()
-  for (const resource of snapshot.resources.filter((resource) => resource.kind === 'skill')) {
+  for (const resource of snapshot.resources.filter((resource) => resource.kind === 'skill' && !protectedKinds.includes('skill'))) {
     const root = `.claude/skills/${resource.resourceId.slice('skill/'.length)}`
     selectedSkillRoots.add(root)
     const target = current(root)
@@ -92,11 +97,11 @@ export function createProjectPlan(snapshot: ProjectSnapshot): ProjectPlan {
     skills.push({ resourceId: resource.resourceId, path: root, replace: !conflict })
   }
   for (const root of previousSkillRoots) {
-    if (selectedSkillRoots.has(root)) continue
+    if (selectedSkillRoots.has(root) || protectedKinds.includes('skill')) continue
     const target = current(root)
     const lock = previous.find((output) => output.path === root)
     skills.push({ resourceId: null, path: root, replace: target.hash === null || Boolean(lock && target.hash === lock.hash) })
   }
-  for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path)) write(output.path, null)
+  for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path)) write(output.path, protectedKinds.includes('instruction') && output.path === projectInstructionPath ? current(output.path).bytes : null, output.executable, output.ownedKeys)
   return { snapshot, writes: [...writes.values()], skills, resources: snapshot.input.resources }
 }

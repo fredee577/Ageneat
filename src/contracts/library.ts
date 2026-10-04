@@ -11,6 +11,8 @@ export interface SkillMetrics {
 
 export interface LibraryResource {
   id: string
+  disabled?: boolean
+  scope?: 'user' | 'project'
   kind: LibraryResourceKind
   name: string
   description: string

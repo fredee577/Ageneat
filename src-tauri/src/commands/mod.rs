@@ -15,3 +15,5 @@ pub mod window_settings;
 pub mod devtool;
 
 pub mod library_only;
+
+pub mod agent_configuration;

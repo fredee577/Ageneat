@@ -11,7 +11,7 @@ import type { ProjectGitIgnoreMode } from '../../../contracts/project-write'
 import type { InitialSessionServices } from '../../../application/initial-session'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filterLibraryResources, projectTokenEstimate, type ProjectLibraryServices } from '../../../application/project-library'
+import { filterLibraryResources, projectTokenEstimate, type ConfigurationLibraryServices } from '../../../application/project-library'
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
 import { agentDefinitions, type AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
@@ -36,7 +36,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ProjectLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function NewProjectPage({ scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t } = useTranslation()
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
@@ -54,6 +54,9 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   const [pendingPreset, setPendingPreset] = useState<PreparedPreset | null>(null)
   const [presetBusy, setPresetBusy] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
+  const [configurationReady, setConfigurationReady] = useState(scope !== 'user')
+  const [configurationError, setConfigurationError] = useState<AppError | null>(null)
+  const [savedWithIssues, setSavedWithIssues] = useState(false)
   const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
   const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
   const [dismissedUnavailableCatalog, setDismissedUnavailableCatalog] = useState<string | null>(null)
@@ -74,7 +77,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
   useEffect(() => {
-    if (!path || !services.gitInfoExcludeAvailable) { setGitInfoExcludeAvailable(false); return }
+    if (scope === 'user' || !path || !services.gitInfoExcludeAvailable) { setGitInfoExcludeAvailable(false); return }
     let active = true
     setGitInfoExcludeAvailable(null)
     void services.gitInfoExcludeAvailable(path).then((result) => {
@@ -84,7 +87,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
       setGitIgnoreMode((current) => current === 'gitInfoExclude' && !available ? 'gitignore' : current)
     }).catch(() => { if (active) setGitInfoExcludeAvailable(false) })
     return () => { active = false }
-  }, [path, services])
+  }, [path, scope, services])
 
   useEffect(() => {
     if (!agentId) return
@@ -92,15 +95,15 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     setState({ status: 'loading' })
     void services.loadResources(agentId).then((result) => {
       if (!active) return
-      if (!result.ok) { setState({ status: 'error' }); return }
+      if (!result.ok) { setState({ status: 'error' }); if (scope === 'user') setConfigurationError(result.error); return }
       setState({ status: 'ready', catalog: result.value })
       // 资源库加载完成后仅选首个非空一级分类，避免为列表页解析额外数据。 / Select the first non-empty category without extra list-page parsing.
       setCategory(categories.find((kind) => result.value.resources.some((resource) => resource.kind === kind)) ?? null)
       setTag('')
       setQuery('')
-    }).catch(() => { if (active) setState({ status: 'error' }) })
+    }).catch(() => { if (active) { setState({ status: 'error' }); if (scope === 'user') setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }) } })
     return () => { active = false }
-  }, [agentId, reload, services])
+  }, [agentId, reload, scope, services])
 
   const resources = state.status === 'ready' ? state.catalog.resources : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
@@ -219,11 +222,12 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     initialProjectPrepared.current = true
     void services.prepareFolder(initialProject.path, initialProject.agentId, state.catalog).then((result) => {
       if (!mounted.current) return
-      if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
+      if (!result.ok) { if (scope === 'user') setConfigurationError(result.error); else showToast(t('newProject.folderReadFailed'), 'warning'); return }
       if (result.value) commitFolder(result.value, 'replace')
       else setChangeConfig(false)
-    }).catch(() => { if (mounted.current) showToast(t('newProject.folderReadFailed'), 'warning') })
-  }, [agentId, initialProject, services, showToast, state])
+      setConfigurationReady(true)
+    }).catch(() => { if (mounted.current) { if (scope === 'user') setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }); else showToast(t('newProject.folderReadFailed'), 'warning') } })
+  }, [agentId, initialProject, scope, services, showToast, state])
   useEffect(() => {
     if (!initialProject?.presetId || initialPresetPrepared.current || agentId !== initialProject.agentId || state.status !== 'ready') return
     initialPresetPrepared.current = true
@@ -258,8 +262,13 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
   }
   const handleProjectSaved = async ({ skippedSkills, startInitialSession }: { skippedSkills: string[]; startInitialSession: boolean }) => {
     if (!agentId || !path) return
-    if (!startInitialSession) {
-      showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t('projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')
+    if (scope === 'user' && skippedSkills.length) {
+      setSavedWithIssues(true)
+      setConfigurationError({ code: 'operationFailed', params: { reason: 'writeFailed', path: skippedSkills.join(', ') } })
+      return
+    }
+    if (scope === 'user' || !startInitialSession) {
+      showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t(scope === 'user' ? 'agentWrite.saved' : 'projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')
       onSaved({ agentId, path })
       return
     }
@@ -268,7 +277,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
     if (mounted.current) setInitialSessionState(outcome)
   }
 
-  return <>{initialSessionState && <InitialSessionCard state={initialSessionState} onClose={finishInitialSession} />}<StatusToast notification={notification} onDismiss={dismissToast} /><div className="new-project-layout">
+  return <>{initialSessionState && <InitialSessionCard state={initialSessionState} onClose={finishInitialSession} />}<StatusToast notification={notification} onDismiss={dismissToast} /><div className={`new-project-layout${scope === 'user' ? ' new-project-layout--user' : ''}`}>
     {!agentId && <div aria-hidden="true" className="project-agent-step__backdrop" />}
     {!agentId ? <section className="project-agent-step is-highlighted highlight-pulse highlight-pulse--double" aria-labelledby="choose-project-agent">
       <div className="project-agent-step__content"><p>{t('newProject.stepOne')}</p><h2 id="choose-project-agent">{t('newProject.chooseAgent')}</h2>
@@ -279,26 +288,26 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
         </button>)}</div>
       </div>
     </section> : <ResourceList title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
-      categories={categories.map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
+      categories={categories.filter(id => scope !== 'user' || id !== 'api').map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
       tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : selectedIds}
       onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
-      items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
+      items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
       loading={state.status === 'loading'} emptyMessage={emptyMessage}
       status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
-        : state.status === 'error' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
+        : state.status === 'error' && scope === 'project' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
     />}
     <section className="project-preview" aria-labelledby="new-project-title">
-      <header className="project-preview__header"><h1 id="new-project-title">{t(changeConfig ? 'newProject.changeConfig' : 'newProject.title')}</h1>
+      <header className="project-preview__header"><h1 id="new-project-title">{t(scope === 'user' ? 'agentsPage.configurationTitle' : changeConfig ? 'newProject.changeConfig' : 'newProject.title')}</h1>
         <PresetControls current={appliedPreset} agentIcons={agentIcons} modified={modified} busy={interactionBusy || state.status !== 'ready'}
           canUpdate={canUpdatePreset} canSave={canSavePreset}
           onUpdate={() => void saveCurrentPreset(true)}
           onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
-      <div className="project-preview__fields">
+      <div className="project-preview__fields">{scope === 'user' ? <div className="project-field"><span>{t('newProject.agent')}</span><span>{t(`initialization.agents.${agentId}`)}</span></div> : <>
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
         <div className="project-field"><span>{t('newProject.agent')}</span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
-      </div>
+      </>}</div>
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
         <div className="project-preview__groups-content">
           <ResourcePreviewSection title="MODEL" />
@@ -310,7 +319,7 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
               <span className="project-preview-resource__tokens">≈ {projectTokenEstimate(instructions).toLocaleString()} tokens</span>
             </div>
             <ul className="project-instruction-tree__modules">{instructions.map((resource) => <li key={resource.id}>
-              <PreviewResource disabled={interactionBusy} resource={resource} showPath={false} onRemove={() => toggleResource(resource.id)} />
+              <PreviewResource disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} showPath={false} onRemove={() => toggleResource(resource.id)} />
             </li>)}</ul>
           </div>}
           </ResourcePreviewSection>
@@ -318,13 +327,13 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
           {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header" aria-hidden="true">
             <span /><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
           </div>}
-          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
           </ResourcePreviewSection>)}
         </div>
       </div>
       <footer className="project-preview__footer">
         <div className="project-preview__footer-row">
-          <div className={`project-git-ignore${gitIgnoreMode ? ' is-enabled' : ''}`}>
+          {scope === 'project' && <div className={`project-git-ignore${gitIgnoreMode ? ' is-enabled' : ''}`}>
             <label><Checkbox className="project-git-ignore__checkbox" checked={gitIgnoreMode !== null} disabled={interactionBusy || Boolean(initialSessionState) || gitInfoExcludeAvailable === null} onChange={(event) => toggleGitIgnore(event.currentTarget.checked)} />{t('newProject.gitIgnore.label')}</label>
             {gitIgnoreMode && <div className="project-git-ignore__options" role="radiogroup" aria-label={t('newProject.gitIgnore.label')}>
               <label><Radio checked={gitIgnoreMode === 'gitignore'} disabled={interactionBusy || Boolean(initialSessionState)} name="project-git-ignore" onChange={() => setGitIgnoreMode('gitignore')} />{t('newProject.gitIgnore.gitignore')}</label>
@@ -332,12 +341,17 @@ export function NewProjectPage({ initialProject, onChooseProjectFolder, services
                 ? <label><Radio checked={gitIgnoreMode === 'gitInfoExclude'} disabled={interactionBusy || Boolean(initialSessionState)} name="project-git-ignore" onChange={() => setGitIgnoreMode('gitInfoExclude')} />{t('newProject.gitIgnore.gitInfoExclude')}</label>
                 : <HoverInfo content={t('newProject.gitIgnore.excludeUnavailable')}><label className="project-git-ignore__disabled"><Radio disabled name="project-git-ignore" />{t('newProject.gitIgnore.gitInfoExclude')}</label></HoverInfo>}
             </div>}
-          </div>
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={changeConfig} /></div>
+          </div>}
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls scope={scope} readyToPrepare={configurationReady} path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={scope === 'user' || changeConfig} /></div>
         </div>
       </footer>
     </section>
   </div>
+    {configurationError && <ActionDialog title={t(scope === 'user' ? 'agentWrite.errorTitle' : 'projectWrite.errorTitle')} onClose={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}
+      footer={<Button onClick={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}>{t('operationError.close')}</Button>}>
+      <p>{t(`projectWrite.errors.${configurationError.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: configurationError.params.path ?? '' })}</p>
+      {configurationError.params.path && <code>{configurationError.params.path}</code>}
+    </ActionDialog>}
     {pendingFolder && <ActionDialog title={t('newProject.folderConfigTitle')} onClose={() => setPendingFolder(null)}
       footer={<><Button variant="secondary" onClick={() => setPendingFolder(null)}>{t('preset.cancel')}</Button><Button variant="secondary" onClick={() => commitFolder(pendingFolder, 'merge')}>{t('newProject.merge')}</Button><Button onClick={() => commitFolder(pendingFolder, 'replace')}>{t('newProject.replace')}</Button></>}>
       <p>{t('newProject.folderConfigQuestion')}</p>

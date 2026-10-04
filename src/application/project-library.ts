@@ -40,3 +40,5 @@ export function projectTokenEstimate(resources: readonly LibraryResource[]): num
   // 只累计静态 Instruction；Plugin、MCP 与 Skill 的动态负载不计入。 / Count static instructions only, excluding dynamic resource loads.
   return resources.reduce((total, resource) => total + (resource.kind === 'instruction' ? resource.estimatedTokens : 0), 0)
 }
+
+export type ConfigurationLibraryServices = Omit<ProjectLibraryServices, 'inspectProjectClear' | 'clearProject'>

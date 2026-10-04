@@ -97,7 +97,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
 }
 
 
-function ManagedResources({ resources }: { resources: readonly LibraryResource[] }) {
+export function ManagedResources({ resources }: { resources: readonly LibraryResource[] }) {
   const { t } = useTranslation()
   const instructions = resources.filter((resource) => resource.kind === 'instruction')
   const skills = resources.filter((resource) => resource.kind === 'skill')

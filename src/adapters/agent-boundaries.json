@@ -29,7 +29,12 @@
       ".claude/settings.json",
       ".mcp.json"
     ],
-    "projectSkillRoot": ".claude/skills"
+    "projectSkillRoot": ".claude/skills",
+    "userFiles": [
+      ".claude/CLAUDE.md",
+      ".claude/settings.json",
+      ".claude.json"
+    ]
   },
   "agentsSharedSkills": {
     "directory": "agents-shared-skills",
@@ -76,6 +81,11 @@
       "AGENTS.md",
       ".codex/config.toml"
     ],
-    "projectSkillRoot": ".codex/skills"
+    "projectSkillRoot": ".codex/skills",
+    "userFiles": [
+      ".codex/AGENTS.md",
+      ".codex/AGENTS.override.md",
+      ".codex/config.toml"
+    ]
   }
 }

@@ -33,6 +33,7 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly projectHistoryRequest = projectHistoryRequest
   interpretProjectHistory = interpretProjectHistory
   readonly projectInstructionPath = projectInstructionPath
+  readonly userInstructionPath = '.claude/CLAUDE.md'
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources

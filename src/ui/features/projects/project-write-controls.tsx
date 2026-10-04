@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppError } from '../../../contracts/app-error'
 import type { ProjectConflictResolution, ProjectGitIgnoreMode, ProjectPlan, PendingProject } from '../../../contracts/project-write'
-import type { ProjectWriteServices } from '../../../application/project-write'
+import type { ConfigurationWriteServices } from '../../../application/project-write'
 import type { PresetResourceReference } from '../../../contracts/preset'
 import type { AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
@@ -19,12 +19,15 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ scope = 'project', readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+  scope?: 'project' | 'user'
+  readyToPrepare?: boolean
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
   gitIgnoreMode: ProjectGitIgnoreMode | null
-  services: ProjectWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; changeConfig: boolean; checkPendingOnMount?: boolean
+  services: ConfigurationWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; changeConfig: boolean; checkPendingOnMount?: boolean
 }) {
   const { t } = useTranslation()
+  const labels = scope === 'user' ? 'agentWrite' : 'projectWrite'
   const [loading, setLoading] = useState(false)
   const [checking, setChecking] = useState(false)
   const [plan, setPlan] = useState<ProjectPlan | null>(null)
@@ -49,7 +52,7 @@ export function ProjectWriteControls({ path, agentId, resources, gitIgnoreMode, 
   }, [changeConfig, checkPendingOnMount, path, services])
   useEffect(() => { onBusyChange(loading || checking || Boolean(plan) || recovering) }, [loading, checking, plan, recovering, onBusyChange])
   const prepare = async () => {
-    if (!agentId || loading || checking) return
+    if (!agentId || loading || checking || (!pending && !readyToPrepare)) return
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
@@ -102,19 +105,19 @@ export function ProjectWriteControls({ path, agentId, resources, gitIgnoreMode, 
     finally { setLoading(false) }
   }
   const replaceLegacySkills = () => setPlan((current) => current ? { ...current, skills: current.skills.map((skill) => ({ ...skill, replace: true })) } : current)
-  const errorMessage = error ? t(`projectWrite.errors.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
+  const errorMessage = error ? t(`${scope === 'user' && ['identityConflict', 'pendingOperation'].includes(String(error.params.reason)) ? 'agentWrite.errors' : 'projectWrite.errors'}.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
   return <div className="project-write-controls">
-    {error && createPortal(<ActionDialog title={t('projectWrite.errorTitle')} onClose={() => setError(null)}
-      footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{errorMessage}</p></ActionDialog>, document.body)}
-    {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t('projectWrite.interruptedTitle')} onClose={() => setPendingNoticeDismissed(true)}
-      footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t('projectWrite.interrupted')}</p></ActionDialog>, document.body)}
-    <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && !resources.length)} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
-    {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : 'projectWrite.review')} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
+    {error && createPortal(<ActionDialog title={t(`${labels}.errorTitle`)} onClose={() => setError(null)}
+      footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
+    {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t(`${labels}.interruptedTitle`)} onClose={() => setPendingNoticeDismissed(true)}
+      footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t(`${labels}.interrupted`)}</p></ActionDialog>, document.body)}
+    <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!resources.length || !readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
+    {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.continue')}</Button></> : legacySkillConflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => setPlan(null)}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={replaceLegacySkills}>{t('projectWrite.replace')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
-      <p className="project-write-path">{path}</p>
+      <p className="project-write-path">{plan?.snapshot.input.path ?? path}</p>
       {conflicts.length > 0 && <div className="project-write-conflicts"><p>{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span>{conflict.kind.toUpperCase()}: {conflict.path}</span><div>{conflict.resolutions.map((resolution) => <Button className={conflictDecisions[conflict.id] === resolution ? 'is-selected' : undefined} key={resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>)}</div></div>)}</div>}
       {legacySkillConflicts.length > 0 && <><p>{t('projectWrite.skillExists')}</p><ul>{legacySkillConflicts.map((skill) => <li key={skill.path}>{skill.path}</li>)}</ul></>}
-      <p>{t(recovering ? 'projectWrite.resumeDescription' : 'projectWrite.description')}</p>
+      <p>{t(recovering ? 'projectWrite.resumeDescription' : `${labels}.description`)}</p>
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[
           change.added ? t('projectWrite.addCount', { count: change.added }) : '',
