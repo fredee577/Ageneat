@@ -2,17 +2,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use chrono::{SecondsFormat, Utc};
-#[cfg(not(test))]
-use keyring::Entry;
 
 use crate::errors::{AppError, FilesystemOperation};
 use crate::models::api_key_registry::{
-    ApiKeyRegistry, ApiKeyRegistryEntry, ApiKeySecretRef, ApiKeyUsage, CreateManualApiKeyRequest,
+    ApiKeyRegistry, ApiKeyRegistryEntry, ApiKeyUsage, CreateManualApiKeyRequest,
 };
 use crate::models::resource_organize::{OrganizedApiKey, PreparedApiKeyCandidate};
 use crate::runtime::filesystem::replace_file_atomically_with_mode;
 
-const KEYCHAIN_SERVICE: &str = "ageneat.api-key";
 const REGISTRY_SCHEMA_VERSION: &str = "1.1";
 
 pub(crate) fn create_manual_api_key(
@@ -30,7 +27,7 @@ pub(crate) fn create_manual_api_key_at_home(
     let value = validate_secret_value(&request.value)?;
     let mut registry = read_registry_at_home(user_home)?;
 
-    if let Some(entry) = find_entry_by_value(&registry.entries, &value)? {
+    if let Some(entry) = find_entry_by_value(&registry.entries, &value) {
         return Ok(entry.clone());
     }
 
@@ -41,15 +38,11 @@ pub(crate) fn create_manual_api_key_at_home(
         origin: "manual".to_owned(),
         provider_id,
         record_id: record_id.clone(),
-        secret_ref: secret_ref(&record_id),
+        value: value.clone(),
         usages: Vec::new(),
     };
-    write_secret(&entry.secret_ref, &value)?;
     registry.entries.push(entry.clone());
-    if let Err(error) = write_registry_at_home(user_home, &registry) {
-        let _ = delete_secret(&entry.secret_ref);
-        return Err(error);
-    }
+    write_registry_at_home(user_home, &registry)?;
     Ok(entry)
 }
 
@@ -70,7 +63,7 @@ pub(crate) fn collect_scanned_api_keys(
     {
         let value = validate_secret_value(&candidate.candidate.value)?;
         let base_url = candidate.candidate.base_url.clone();
-        let entry = match find_entry_by_value(&registry.entries, &value)? {
+        let entry = match find_entry_by_value(&registry.entries, &value) {
             Some(existing) => existing.clone(),
             None => {
                 let record_id = next_record_id(&registry.entries);
@@ -86,10 +79,9 @@ pub(crate) fn collect_scanned_api_keys(
                         &candidate.candidate.key_name,
                     ),
                     record_id: record_id.clone(),
-                    secret_ref: secret_ref(&record_id),
+                    value: value.clone(),
                     usages: Vec::new(),
                 };
-                write_secret(&entry.secret_ref, &value)?;
                 registry.entries.push(entry.clone());
                 changed = true;
                 entry
@@ -128,18 +120,14 @@ pub(crate) fn collect_scanned_api_keys(
 pub(crate) fn scanned_api_key_exists(user_home: &Path, value: &str) -> Result<bool, AppError> {
     let value = validate_secret_value(value)?;
     let registry = read_registry_at_home(user_home)?;
-    Ok(find_entry_by_value(&registry.entries, &value)?.is_some())
+    Ok(find_entry_by_value(&registry.entries, &value).is_some())
 }
 
-/// 清理初始化生成的注册信息及其 Keychain 项，避免留下不可见密钥。 / Cleans initialization-generated registry and Keychain entries to avoid orphaned secrets.
+/// 密钥与注册信息同存，清理只删除 Registry 文件。 / Keys live in the registry; cleanup only removes that file.
 pub(crate) fn clear_api_key_registry(user_home: &Path) -> Result<(), AppError> {
     let path = registry_path(user_home);
     if !path.exists() {
         return Ok(());
-    }
-    let registry = read_registry_at_home(user_home)?;
-    for entry in &registry.entries {
-        delete_secret(&entry.secret_ref)?;
     }
     fs::remove_file(&path)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Remove, &path, &error))
@@ -214,88 +202,8 @@ fn write_registry_at_home(user_home: &Path, registry: &ApiKeyRegistry) -> Result
     )
 }
 
-fn find_entry_by_value<'a>(
-    entries: &'a [ApiKeyRegistryEntry],
-    value: &str,
-) -> Result<Option<&'a ApiKeyRegistryEntry>, AppError> {
-    for entry in entries {
-        // 无法读取已有密钥时不能判为新密钥，否则会重复入库。 / Unreadable stored secrets must not be treated as new keys.
-        let secret = read_secret(&entry.secret_ref)?;
-        if secret == value {
-            return Ok(Some(entry));
-        }
-    }
-    Ok(None)
-}
-
-fn secret_ref(record_id: &str) -> ApiKeySecretRef {
-    ApiKeySecretRef {
-        store: "macosKeychain".to_owned(),
-        service: KEYCHAIN_SERVICE.to_owned(),
-        account: record_id.to_owned(),
-    }
-}
-
-fn write_secret(secret_ref: &ApiKeySecretRef, value: &str) -> Result<(), AppError> {
-    #[cfg(test)]
-    {
-        test_secrets()
-            .lock()
-            .map_err(|_| AppError::operation_failed())?
-            .insert(
-                (secret_ref.service.clone(), secret_ref.account.clone()),
-                value.to_owned(),
-            );
-        return Ok(());
-    }
-    #[cfg(not(test))]
-    keychain_entry(secret_ref)?
-        .set_password(value)
-        .map_err(|_| AppError::operation_failed())
-}
-
-fn read_secret(secret_ref: &ApiKeySecretRef) -> Result<String, AppError> {
-    #[cfg(test)]
-    {
-        return test_secrets()
-            .lock()
-            .map_err(|_| AppError::operation_failed())?
-            .get(&(secret_ref.service.clone(), secret_ref.account.clone()))
-            .cloned()
-            .ok_or_else(AppError::not_found);
-    }
-    #[cfg(not(test))]
-    keychain_entry(secret_ref)?
-        .get_password()
-        .map_err(|_| AppError::operation_failed())
-}
-
-fn delete_secret(secret_ref: &ApiKeySecretRef) -> Result<(), AppError> {
-    #[cfg(test)]
-    {
-        test_secrets()
-            .lock()
-            .map_err(|_| AppError::operation_failed())?
-            .remove(&(secret_ref.service.clone(), secret_ref.account.clone()));
-        return Ok(());
-    }
-    #[cfg(not(test))]
-    // 部分清理后允许重试；已不存在的条目视为删除成功。 / Allow retry after partial cleanup; absent credentials are already cleared.
-    match keychain_entry(secret_ref)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err(AppError::operation_failed()),
-    }
-}
-
-#[cfg(not(test))]
-fn keychain_entry(secret_ref: &ApiKeySecretRef) -> Result<Entry, AppError> {
-    if secret_ref.store != "macosKeychain"
-        || secret_ref.service != KEYCHAIN_SERVICE
-        || !valid_record_id(&secret_ref.account)
-    {
-        return Err(AppError::invalid_request());
-    }
-    Entry::new(&secret_ref.service, &secret_ref.account).map_err(|_| AppError::operation_failed())
+fn find_entry_by_value<'a>(entries: &'a [ApiKeyRegistryEntry], value: &str) -> Option<&'a ApiKeyRegistryEntry> {
+    entries.iter().find(|entry| entry.value == value)
 }
 
 fn normalize_provider_id(value: &str) -> Result<String, AppError> {
@@ -317,15 +225,6 @@ fn validate_secret_value(value: &str) -> Result<String, AppError> {
         return Err(AppError::invalid_request());
     }
     Ok(value)
-}
-
-#[cfg(not(test))]
-fn valid_record_id(value: &str) -> bool {
-    value.len() <= 64
-        && value.starts_with("api-key-")
-        && value
-            .bytes()
-            .all(|item| item.is_ascii_alphanumeric() || item == b'-')
 }
 
 fn next_record_id(entries: &[ApiKeyRegistryEntry]) -> String {
@@ -381,15 +280,6 @@ fn scanned_display_name(base_url: Option<&str>, fallback: &str) -> String {
 }
 
 #[cfg(test)]
-fn test_secrets() -> &'static std::sync::Mutex<std::collections::BTreeMap<(String, String), String>>
-{
-    static SECRETS: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::BTreeMap<(String, String), String>>,
-    > = std::sync::OnceLock::new();
-    SECRETS.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -406,7 +296,7 @@ mod tests {
     }
 
     #[test]
-    fn manual_entry_persists_only_a_keychain_reference() {
+    fn manual_entry_persists_plaintext_value() {
         let home =
             std::env::temp_dir().join(format!("ageneat-api-key-registry-{}", uuid::Uuid::new_v4()));
         let entry = create_manual_api_key_at_home(
@@ -421,21 +311,20 @@ mod tests {
             .expect("应写入 API Key Registry");
         let registry: serde_json::Value =
             serde_json::from_slice(&bytes).expect("Registry 应为 JSON");
-        assert_eq!(entry.secret_ref.store, "macosKeychain");
-        assert!(registry["entries"][0].get("value").is_none());
+        assert_eq!(entry.value, "sk-test-secret");
+        assert_eq!(registry["entries"][0]["value"], "sk-test-secret");
         assert_eq!(registry["entries"][0]["maskedValue"], "sk-t••••••cret");
         fs::remove_dir_all(home).expect("应清理临时 Registry");
     }
     #[test]
-    fn repeated_collection_reuses_record_and_missing_secret_blocks_writes() {
+    fn repeated_collection_reuses_record_and_invalid_registry_blocks_writes() {
         let home = std::env::temp_dir().join(format!("ageneat-key-dedup-{}", uuid::Uuid::new_v4()));
         let id = format!("api-key-{}", uuid::Uuid::new_v4());
         let value = "fixture-dedup-secret";
         let entry = ApiKeyRegistryEntry {
-            record_id: id.clone(), secret_ref: secret_ref(&id), display_name: "Fixture".into(),
+            record_id: id.clone(), value: value.into(), display_name: "Fixture".into(),
             masked_value: mask_api_key(value), origin: "scanned".into(), provider_id: "fixture".into(), usages: vec![],
         };
-        write_secret(&entry.secret_ref, value).unwrap();
         write_registry_at_home(&home, &ApiKeyRegistry { entries: vec![entry.clone()], schema_version: REGISTRY_SCHEMA_VERSION.into(), updated_at: String::new() }).unwrap();
         let candidate = PreparedApiKeyCandidate {
             candidate: crate::models::resource_organize::NativeApiKeyOrganizeCandidate {
@@ -453,7 +342,7 @@ mod tests {
         assert_eq!(stored.entries[0].usages.len(), 1);
         let manual = CreateManualApiKeyRequest { provider_id: "fixture".into(), value: value.into() };
         assert_eq!(create_manual_api_key_at_home(&home, &manual).unwrap().record_id, id);
-        delete_secret(&entry.secret_ref).unwrap();
+        fs::write(registry_path(&home), "invalid json").unwrap();
         let before = fs::read(registry_path(&home)).unwrap();
         assert!(scanned_api_key_exists(&home, value).is_err());
         assert!(collect_scanned_api_keys(&home, &[candidate]).is_err());
@@ -462,43 +351,16 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
-    fn production_keyring_backend_is_persistent() {
-        use keyring::credential::CredentialPersistence;
-        assert!(matches!(keyring::default::default_credential_builder().persistence(), CredentialPersistence::UntilDelete));
-    }
-
-    #[test]
-    fn cleanup_removes_referenced_secrets_and_allows_missing_entries() {
+    fn cleanup_removes_registry_and_allows_missing_or_invalid_file() {
         let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
-        let id = format!("api-key-{}", uuid::Uuid::new_v4());
-        let reference = secret_ref(&id);
-        let missing_id = format!("api-key-{}", uuid::Uuid::new_v4());
-        let mut entry = ApiKeyRegistryEntry {
-            record_id: id, secret_ref: reference.clone(), display_name: "Fixture".into(),
-            masked_value: "***".into(), origin: "manual".into(), provider_id: "fixture".into(), usages: vec![],
-        };
-        write_secret(&reference, "cleanup-fixture").unwrap();
-        let existing = entry.clone();
-        entry.record_id = missing_id.clone();
-        entry.secret_ref = secret_ref(&missing_id);
-        write_registry_at_home(&home, &ApiKeyRegistry { entries: vec![existing, entry], schema_version: REGISTRY_SCHEMA_VERSION.into(), updated_at: String::new() }).unwrap();
+        create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "fixture".into(), value: "cleanup-fixture".into() }).unwrap();
         clear_api_key_registry(&home).unwrap();
         assert!(!registry_path(&home).exists());
-        assert!(read_secret(&reference).is_err());
         clear_api_key_registry(&home).unwrap();
-        fs::remove_dir_all(home).unwrap();
-    }
-
-    #[test]
-    fn cleanup_preserves_unreadable_registry() {
-        let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
-        fs::create_dir_all(home.join(".ageneat/secrets")).unwrap();
         fs::write(registry_path(&home), "invalid json").unwrap();
-        assert!(clear_api_key_registry(&home).is_err());
-        assert_eq!(fs::read_to_string(registry_path(&home)).unwrap(), "invalid json");
+        clear_api_key_registry(&home).unwrap();
+        assert!(!registry_path(&home).exists());
         fs::remove_dir_all(home).unwrap();
     }
-
 }

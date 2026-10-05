@@ -3,12 +3,6 @@ export interface CreateManualApiKeyRequest {
   value: string
 }
 
-export interface ApiKeySecretRef {
-  account: string
-  service: string
-  store: 'macosKeychain'
-}
-
 export interface ApiKeyUsage {
   agentId: string
   baseUrl: string | null
@@ -23,6 +17,7 @@ export interface ApiKeyRegistryEntry {
   origin: 'manual' | 'scanned'
   providerId: string
   recordId: string
-  secretRef: ApiKeySecretRef
+  // Registry 直接保存明文。 / Registry stores the plaintext value directly.
+  value: string
   usages: ApiKeyUsage[]
 }

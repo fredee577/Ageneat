@@ -42,7 +42,7 @@ export function ApiKeyLibraryPage({ onCreateManualApiKey }: { onCreateManualApiK
       <section className="api-key-library-entry" aria-label="API keys">
         <div>
           <h2>API keys</h2>
-          <p>Store an API key in your local macOS Keychain.</p>
+          <p>Store an API key in your local Ageneat registry.</p>
         </div>
         <Button onClick={() => { setSaved(null); setAdding(true) }}>Add API key</Button>
       </section>
@@ -57,7 +57,7 @@ export function ApiKeyLibraryPage({ onCreateManualApiKey }: { onCreateManualApiK
       <form id="add-api-key-form" onSubmit={submit}>
         <label>Provider<Input autoComplete="off" autoFocus onChange={(event) => setProviderId(event.target.value)} placeholder="DeepSeek" value={providerId} /></label>
         <label>API key<Input autoComplete="new-password" onChange={(event) => setValue(event.target.value)} type="password" value={value} /></label>
-        {error && <p className="api-key-entry-dialog__error">Could not save this API key. Check the input and macOS Keychain access.</p>}
+        {error && <p className="api-key-entry-dialog__error">Could not save this API key. Check the input and local file access.</p>}
       </form>
     </Modal>}
   </section>

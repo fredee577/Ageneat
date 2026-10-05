@@ -9,14 +9,6 @@ pub struct CreateManualApiKeyRequest {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct ApiKeySecretRef {
-    pub store: String,
-    pub service: String,
-    pub account: String,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
 pub struct ApiKeyUsage {
     pub agent_id: String,
     pub base_url: Option<String>,
@@ -33,7 +25,8 @@ pub struct ApiKeyRegistryEntry {
     pub origin: String,
     pub provider_id: String,
     pub record_id: String,
-    pub secret_ref: ApiKeySecretRef,
+    // MVP 明文持久化，页面遮罩独立处理。 / MVP stores plaintext; UI masking remains separate.
+    pub value: String,
     #[serde(default)]
     pub usages: Vec<ApiKeyUsage>,
 }

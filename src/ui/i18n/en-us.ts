@@ -150,7 +150,7 @@ export const enUs = {
   debug: {
     title: 'devtool',
     clearApiKeys: 'Clear Ageneat API Key data',
-    cleanupDescription: 'Delete the Keychain entries referenced by the current Ageneat API registry, then remove that registry. You will need to scan or enter your keys again. Agent configuration and other applications’ credentials will remain unchanged.',
+    cleanupDescription: 'Delete the local Ageneat API registry and the keys stored in it. You will need to scan or enter your keys again. Agent configuration and other applications’ credentials will remain unchanged.',
     cleanupConfirm: 'Clear', cleanupCancel: 'Cancel', cleanupClose: 'Close', cleanupRunning: 'Clearing…',
     cleanupSuccess: 'Ageneat API Key data cleared. Scan again or reopen the library to refresh the displayed data.',
     cleanupFailed: 'Cleanup failed. The registry has been retained. Some credentials may already have been removed; you can retry.',
