@@ -916,3 +916,178 @@ fn recovery_checks_retained_targets_again_before_writing() {
     assert!(resume(&f.home, &f.root.to_string_lossy()).is_err());
     assert!(!f.root.join(".claude/CLAUDE.md").exists());
 }
+
+#[test]
+fn skill_import_source_and_lock_share_checksum_for_both_agents_and_scopes() {
+    for scope in [WriteScope::Project, WriteScope::User] {
+        for agent in ["claude", "codex"] {
+            let f = Fixture::new();
+            let library = f.home.join(".ageneat/library/skills/example");
+            fs::create_dir_all(library.join("bin/empty")).unwrap();
+            fs::write(library.join("SKILL.md"), "# Example").unwrap();
+            fs::write(library.join("bin/tool"), [0, 255, 1]).unwrap();
+            fs::write(library.join("bin/resource-meta.json"), "nested content").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(library.join("bin/tool"), fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let imported = super::super::skill::skill_package_checksum(&library).unwrap();
+            fs::write(library.join("resource-meta.json"), serde_json::to_vec(&serde_json::json!({
+                "resourceId": "skill/example", "type": "skill", "spec": { "resourceTotalChecksum": imported }
+            })).unwrap()).unwrap();
+            assert_eq!(super::super::skill::skill_package_checksum(&library).unwrap(), imported);
+            fs::write(f.home.join(".ageneat/library/registry.json"), br#"{"entries":{"skill/example":{"type":"skill","status":"active","path":"skills/example"}}}"#).unwrap();
+            let mut input = f.input();
+            input.agent_id = agent.into();
+            input.resources = vec![PresetResourceReference { resource_id: "skill/example".into(), order: None, version: None }];
+            if scope == WriteScope::User { input.path = f.home.to_string_lossy().into_owned(); }
+            let snapshot = snapshot_in(&f.home, &input, scope).unwrap();
+            assert_eq!(snapshot.resources[0].files[0].hash.as_deref(), Some(imported.as_str()));
+            let target = format!(".{agent}/skills/example");
+            let plan = ProjectPlan {
+                snapshot, writes: vec![], resources: input.resources.clone(), conflicts: vec![], retained_paths: vec![],
+                skills: vec![ProjectSkillWrite { resource_id: Some("skill/example".into()), path: target.clone(), replace: true }],
+            };
+            apply_in(&f.home, &plan, scope).unwrap();
+            let fresh = snapshot_in(&f.home, &input, scope).unwrap();
+            assert_eq!(fresh.lock.unwrap().outputs[0].hash, imported);
+            let root = if scope == WriteScope::User { &f.home } else { &f.root };
+            assert!(!root.join(&target).join("resource-meta.json").exists());
+            assert_eq!(skill_directory_hash(root, &target).unwrap().as_deref(), Some(imported.as_str()));
+            fs::write(root.join(&target).join("resource-meta.json"), "unexpected target file").unwrap();
+            assert_ne!(skill_directory_hash(root, &target).unwrap().unwrap(), imported);
+            fs::remove_file(root.join(&target).join("resource-meta.json")).unwrap();
+            fs::write(root.join(&target).join("bin/resource-meta.json"), "changed nested content").unwrap();
+            assert_ne!(skill_directory_hash(root, &target).unwrap().unwrap(), imported);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unified_skill_checksum_keeps_permission_checks_and_execution_symlink_guards() {
+    use std::os::unix::{fs::PermissionsExt, fs::symlink};
+    let f = Fixture::new();
+    let relative = ".ageneat/library/skills/example";
+    let library = f.home.join(relative);
+    fs::create_dir_all(&library).unwrap();
+    let tool = library.join("tool");
+    fs::write(&tool, "script").unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o644)).unwrap();
+    let before = super::super::skill::skill_package_checksum(&library).unwrap();
+    fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+    let after = super::super::skill::skill_package_checksum(&library).unwrap();
+    assert_ne!(before, after);
+    assert_eq!(skill_source_hash(&f.home, relative).unwrap().unwrap(), after);
+    symlink("/etc/hosts", library.join("unsafe-link")).unwrap();
+    assert!(skill_source_hash(&f.home, relative).is_err());
+    assert!(skill_directory_hash(&f.home, relative).is_err());
+}
+
+#[test]
+fn user_configuration_inspection_uses_home_when_frontend_path_is_empty() {
+    for (agent, target) in [("claude", ".claude/CLAUDE.md"), ("codex", ".codex/AGENTS.md")] {
+        let f = Fixture::new();
+        apply_in(&f.home, &user_plan(&f, agent, target), WriteScope::User).unwrap();
+        fs::write(f.home.join(target), "User edit").unwrap();
+        let lock_path = f.home.join(WriteScope::User.lock_path(agent).unwrap());
+        let lock_before = fs::read(&lock_path).unwrap();
+        for path in ["", "/untrusted-root"] {
+            let files = inspect_configuration(&f.home, path, agent, WriteScope::User).unwrap();
+            assert_eq!(files.len(), 1);
+            assert_eq!(files[0].path, target);
+            assert_eq!(files[0].hash, Some(sha256(b"User edit")));
+        }
+        assert_eq!(fs::read(&lock_path).unwrap(), lock_before);
+        assert!(inspect_configuration(&f.home, "", agent, WriteScope::Project).is_err());
+        #[cfg(unix)]
+        {
+            fs::remove_file(f.home.join(target)).unwrap();
+            std::os::unix::fs::symlink("/etc/hosts", f.home.join(target)).unwrap();
+            assert!(inspect_configuration(&f.home, "", agent, WriteScope::User).is_err());
+        }
+    }
+}
+
+fn initial_skill_plan(f: &Fixture, agent: &str) -> ProjectPlan {
+    let library = f.home.join(".ageneat/library/skills/demo");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("SKILL.md"), "# Demo").unwrap();
+    fs::write(library.join("resource-meta.json"), r#"{"resourceId":"skill/demo","type":"skill"}"#).unwrap();
+    let registry_path = f.home.join(".ageneat/library/registry.json");
+    let mut registry: serde_json::Value = serde_json::from_slice(&fs::read(&registry_path).unwrap()).unwrap();
+    registry["entries"]["skill/demo"] = serde_json::json!({"type":"skill","status":"active","path":"skills/demo"});
+    fs::write(registry_path, encode(&registry).unwrap()).unwrap();
+    let path = format!("{}/demo", WriteScope::User.skill_prefix(agent).unwrap());
+    fs::create_dir_all(f.home.join(&path)).unwrap();
+    fs::write(f.home.join(&path).join("SKILL.md"), "# Demo").unwrap();
+    let input = AgentConfigurationInput { agent_id: agent.into(), resources: vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }] };
+    ProjectPlan { snapshot: initial_agent_lock_snapshot(&f.home, &input).unwrap(), resources: input.resources,
+        writes: vec![], skills: vec![ProjectSkillWrite { resource_id: Some("skill/demo".into()), path, replace: false }], conflicts: vec![], retained_paths: vec![] }
+}
+
+#[test]
+fn initial_agent_lock_adopts_matching_copy_without_changing_native_files() {
+    for agent in ["claude", "codex"] {
+        let f = Fixture::new();
+        let plan = initial_skill_plan(&f, agent);
+        let source = f.home.join(&plan.skills[0].path).join("SKILL.md");
+        let modified = fs::metadata(&source).unwrap().modified().unwrap();
+        let source_hash = plan.snapshot.resources[0].files[0].hash.clone().unwrap();
+        create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: agent.into(), plans: vec![plan] }).unwrap();
+        let lock = read_agent_lock(&f.home, agent).unwrap().unwrap();
+        assert_eq!(lock.resources.len(), 1);
+        assert_eq!(lock.outputs[0].hash, source_hash);
+        assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
+        assert!(!f.home.join(".ageneat/backups").exists());
+        assert!(pending_agent(&f.home, agent).unwrap().is_none());
+        let lock_path = f.home.join(WriteScope::User.lock_path(agent).unwrap());
+        let bytes = fs::read(&lock_path).unwrap();
+        create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: agent.into(), plans: vec![] }).unwrap();
+        assert_eq!(fs::read(lock_path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn initial_agent_lock_rejects_changed_missing_and_linked_skill_without_creating_lock() {
+    for scenario in ["changed", "missing", "wrongPath", "stale"] {
+        let f = Fixture::new();
+        let mut plan = initial_skill_plan(&f, "claude");
+        let directory = f.home.join(&plan.skills[0].path);
+        match scenario {
+            "changed" | "stale" => fs::write(directory.join("SKILL.md"), "changed").unwrap(),
+            "missing" => fs::remove_dir_all(&directory).unwrap(),
+            "wrongPath" => plan.skills[0].path = ".agents/skills/demo".into(),
+            _ => unreachable!(),
+        }
+        if scenario != "stale" { plan.snapshot = initial_agent_lock_snapshot(&f.home, &AgentConfigurationInput { agent_id: "claude".into(), resources: plan.resources.clone() }).unwrap(); }
+        assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).is_err());
+        assert!(read_agent_lock(&f.home, "claude").unwrap().is_none());
+    }
+    #[cfg(unix)] {
+        let f = Fixture::new();
+        let plan = initial_skill_plan(&f, "claude");
+        let directory = f.home.join(&plan.skills[0].path);
+        fs::remove_dir_all(&directory).unwrap();
+        std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), &directory).unwrap();
+        assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).is_err());
+        assert!(read_agent_lock(&f.home, "claude").unwrap().is_none());
+    }
+}
+
+#[test]
+fn initial_agent_lock_only_accepts_unchanged_file_bytes_and_is_unavailable_after_initialization() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.home.join(".claude")).unwrap();
+    fs::write(f.home.join(".claude/CLAUDE.md"), "Context\n").unwrap();
+    let mut plan = user_plan(&f, "claude", ".claude/CLAUDE.md");
+    plan.writes[0].bytes = Some(b"rewrite".to_vec());
+    assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan.clone()] }).is_err());
+    assert_eq!(fs::read_to_string(f.home.join(".claude/CLAUDE.md")).unwrap(), "Context\n");
+    plan.writes[0].bytes = Some(b"Context\n".to_vec());
+    create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).unwrap();
+    fs::write(f.home.join(".ageneat/setting.json"), r#"{"initialization":{"status":"done"}}"#).unwrap();
+    assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "codex".into(), plans: vec![] }).is_err());
+    assert!(read_agent_lock(&f.home, "codex").unwrap().is_none());
+}

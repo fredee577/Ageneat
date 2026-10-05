@@ -27,7 +27,9 @@ it('未选的新 Skill 仅提交复制入库契约，单项失败继续', async 
 })
 
 it('选中项不进入 libraryOnly，policy 禁止项也不进入', async () => {
-  expect(fixture(['skill']).options.onLibraryOnly).toBeUndefined()
+  const selected = fixture(['skill'])
+  await selected.options.onLibraryOnly!()
+  expect(selected.importLibraryOnly).not.toHaveBeenCalled()
   const { options, importLibraryOnly } = fixture([], 'first')
   await options.onLibraryOnly!()
   expect(importLibraryOnly).toHaveBeenCalledTimes(1)
@@ -56,7 +58,9 @@ it('Instruction 不进入静默入库，共享 Skill 未选时只复制且受 po
   await options.onLibraryOnly!()
   expect(importLibraryOnly).toHaveBeenCalledWith({ kind: 'skill', candidate: { agentId: 'agentsSharedSkills', originalPath: '.agents/skills/shared', expectedEntryType: 'directory' } })
   const protectedOptions = initializationOrganizeOptions({ ...input, resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'skill', organize: false }], agentRules: [] }, user: { rules: [] } } })
-  expect(protectedOptions.onLibraryOnly).toBeUndefined()
+  importLibraryOnly.mockClear()
+  await protectedOptions.onLibraryOnly!()
+  expect(importLibraryOnly).not.toHaveBeenCalled()
 })
 
 it('未选 MCP 和 API Key 通过 Adapter 读取最新快照，仅提交入库请求', async () => {

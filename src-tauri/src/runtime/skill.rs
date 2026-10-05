@@ -1,4 +1,5 @@
 use crate::runtime::storage::library_resource_path;
+use super::skill_checksum::{add_file_record, executable, finish as finish_skill_checksum};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use crate::runtime::backup::read_backup_manifest;
 use crate::runtime::constants::{ATOMIC_FILE_SEQUENCE, DATA_SCHEMA_VERSION};
 use crate::runtime::filesystem::{
     copy_node, file_checksum, node_checksum, node_type, path_to_manifest_string,
-    replace_file_atomically, sha256,
+    replace_file_atomically,
 };
 use crate::runtime::path_guard::{is_safe_backup_id, is_safe_relative_path};
 use crate::runtime::storage::{read_registry, read_registry_or_empty};
@@ -348,16 +349,15 @@ pub(crate) fn conflict_source_name(agent_id: &str) -> String {
 }
 
 pub(crate) fn skill_package_checksum(path: &Path) -> Result<String, AppError> {
-    let mut records = Vec::new();
+    let mut records = BTreeMap::new();
     collect_skill_checksum_records(path, path, &mut records)?;
-    records.sort();
-    Ok(sha256(records.join("\n").as_bytes()))
+    Ok(finish_skill_checksum(records))
 }
 
 pub(crate) fn collect_skill_checksum_records(
     root: &Path,
     path: &Path,
-    records: &mut Vec<String>,
+    records: &mut BTreeMap<String, String>,
 ) -> Result<(), AppError> {
     for child in fs::read_dir(path).map_err(|_| AppError::operation_failed())? {
         let child = child.map_err(|_| AppError::operation_failed())?;
@@ -368,19 +368,18 @@ pub(crate) fn collect_skill_checksum_records(
         if relative == Path::new("resource-meta.json") {
             continue;
         }
+        let relative_text = path_to_manifest_string(relative);
         match node_type(&child_path)? {
-            BackupEntryType::File => records.push(format!(
-                "file:{}:{}",
-                path_to_manifest_string(relative),
-                file_checksum(&child_path)?
-            )),
-            BackupEntryType::Symlink => records.push(format!(
-                "symlink:{}:{}",
-                path_to_manifest_string(relative),
-                node_checksum(&child_path)?
-            )),
+            BackupEntryType::File => {
+                let metadata = fs::symlink_metadata(&child_path)
+                    .map_err(|error| AppError::filesystem(FilesystemOperation::Read, &child_path, &error))?;
+                add_file_record(records, &relative_text, &file_checksum(&child_path)?, executable(&metadata))?;
+            }
+            BackupEntryType::Symlink => {
+                records.insert(relative_text.clone(), format!("symlink:{relative_text}:{}", node_checksum(&child_path)?));
+            }
             BackupEntryType::Directory => {
-                records.push(format!("directory:{}", path_to_manifest_string(relative)));
+                records.insert(relative_text.clone(), format!("directory:{relative_text}"));
                 collect_skill_checksum_records(root, &child_path, records)?;
             }
         }

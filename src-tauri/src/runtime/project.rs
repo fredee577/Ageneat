@@ -1,5 +1,6 @@
 use super::{
     filesystem::{replace_file_atomically_with_mode, sha256},
+    skill_checksum::{add_file_record as add_skill_file_record, executable, finish as finish_skill_checksum},
     library::{guarded_library_path, read_library_at_home},
     path_guard::{boundaries, boundary, is_safe_relative_path},
 };
@@ -59,18 +60,6 @@ fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
         return Err(failure("invalidFolder", path));
     }
     Ok(root)
-}
-fn executable(meta: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = meta;
-        false
-    }
 }
 fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = guard(root, relative)?;
@@ -304,6 +293,73 @@ pub(crate) fn user_snapshot(
     )
 }
 
+// 初始化登记与配置应用分离：读取快照不会清理文件，提交仅创建 Lock。 / Adoption reads without cleanup and only creates a lock.
+pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
+    let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    configuration_snapshot(home, &ProjectInput {
+        path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
+        resources: input.resources.clone(), git_ignore_mode: None,
+    }, WriteScope::User, true)
+}
+
+pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockRequest) -> Result<(), AppError> {
+    use crate::models::initialization::InitializationStage;
+    if super::initialization::get_initialization_status_at_home(home)?.status == InitializationStage::Done {
+        return Err(AppError::precondition_failed());
+    }
+    let scope = WriteScope::User;
+    let lock_path = scope.lock_path(&request.agent_id)?;
+    if read_file(home, &lock_path)?.bytes.is_some() { return Ok(()); }
+    if request.plans.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    let mut resources = Vec::new();
+    let mut ids = BTreeSet::new();
+    let mut outputs: BTreeMap<String, ProjectOutput> = BTreeMap::new();
+    for plan in &request.plans {
+        if plan.snapshot.input.agent_id != request.agent_id || plan.snapshot.lock.is_some()
+            || !plan.conflicts.is_empty() || !plan.retained_paths.is_empty()
+            || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
+        { return Err(AppError::invalid_request()); }
+        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput {
+            agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
+        })?;
+        if encode(&fresh)? != encode(&plan.snapshot)? { return Err(failure("previewExpired", &fresh.input.path)); }
+        if plan.writes.is_empty() && plan.skills.is_empty() { return Err(AppError::invalid_request()); }
+        for reference in &plan.resources {
+            if !ids.insert(reference.resource_id.clone()) { return Err(AppError::invalid_request()); }
+            resources.push(reference.clone());
+        }
+        for write in &plan.writes {
+            if !scope.files(&request.agent_id)?.contains(&write.path) { return Err(AppError::path_out_of_bounds()); }
+            let current = fresh.files.iter().find(|file| file.path == write.path).ok_or_else(AppError::invalid_request)?;
+            if current.hash.is_none() || current.bytes != write.bytes || current.executable != write.executable {
+                return Err(AppError::precondition_failed());
+            }
+            let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput {
+                path: write.path.clone(), hash: current.hash.clone().unwrap(), executable: current.executable, owned_keys: vec![],
+            });
+            if output.hash != current.hash.clone().unwrap() { return Err(AppError::precondition_failed()); }
+            for key in &write.owned_keys {
+                if !output.owned_keys.contains(key) { output.owned_keys.push(key.clone()); }
+            }
+        }
+        for skill in &plan.skills {
+            let id = skill.resource_id.as_ref().ok_or_else(AppError::invalid_request)?;
+            let expected = format!("{}/{}", scope.skill_prefix(&request.agent_id)?, id.strip_prefix("skill/").ok_or_else(AppError::invalid_request)?);
+            if skill.path != expected { return Err(AppError::path_out_of_bounds()); }
+            let current = fresh.files.iter().find(|file| file.path == skill.path && file.directory).ok_or_else(AppError::invalid_request)?;
+            let source = fresh.resources.iter().find(|resource| &resource.resource_id == id && resource.kind == "skill").and_then(|resource| resource.files.first()).ok_or_else(AppError::invalid_request)?;
+            if current.hash.is_none() || current.hash != source.hash { return Err(AppError::precondition_failed()); }
+            outputs.insert(skill.path.clone(), ProjectOutput { path: skill.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+        }
+    }
+    let lock = AgentLock { schema_version: "1.0".into(), agent_id: request.agent_id.clone(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs: outputs.into_values().collect() };
+    let path = guard(home, &lock_path)?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure("writeFailed", &lock_path))?;
+    let path = guard(home, &lock_path)?;
+    super::filesystem::write_file_if_absent(&path, &encode(&lock)?)?;
+    sync_parent(&path)
+}
+
 fn git_ignore_path(mode: &ProjectGitIgnoreMode) -> &'static str {
     match mode {
         ProjectGitIgnoreMode::Gitignore => ".gitignore",
@@ -417,7 +473,11 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
 
 // 展示检查只读目标，不创建项目身份、不清理暂存目录。 / Display inspection reads targets without creating identity or cleaning staging directories.
 pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<Vec<ProjectFile>, AppError> {
-    let root = scope.root(home, path)?;
+    // 用户级检查固定使用系统 Home，不接受前端指定根目录。 / User inspection uses the system home, never a frontend-supplied root.
+    let root = match scope {
+        WriteScope::User => fs::canonicalize(home).map_err(|_| AppError::operation_failed())?,
+        WriteScope::Project => scope.root(home, path)?,
+    };
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
     let Some(bytes) = lock_file.bytes else { return Ok(vec![]); };
     let lock = scope.decode_lock(&bytes)?;
@@ -646,37 +706,6 @@ fn cleanup_stale_skill_stages(root: &Path, agent: &str, write_scope: WriteScope)
     Ok(())
 }
 
-fn add_skill_file_record(
-    records: &mut BTreeMap<String, String>,
-    relative: &str,
-    hash: &str,
-    executable: bool,
-) -> Result<(), AppError> {
-    let parts = Path::new(relative).components().collect::<Vec<_>>();
-    if parts.is_empty()
-        || parts
-            .iter()
-            .any(|part| !matches!(part, std::path::Component::Normal(_)))
-    {
-        return Err(AppError::invalid_request());
-    }
-    for index in 1..parts.len() {
-        let parent = parts[..index]
-            .iter()
-            .fold(PathBuf::new(), |mut path, part| {
-                path.push(part.as_os_str());
-                path
-            });
-        let parent = parent.to_string_lossy().into_owned();
-        records.insert(parent.clone(), format!("directory:{parent}"));
-    }
-    records.insert(
-        relative.into(),
-        format!("file:{relative}:{hash}:{}", u8::from(executable)),
-    );
-    Ok(())
-}
-
 fn skill_hash_from_entries(
     root: &str,
     entries: impl IntoIterator<Item = (String, String, bool)>,
@@ -692,13 +721,7 @@ fn skill_hash_from_entries(
     if records.is_empty() {
         return Err(AppError::invalid_request());
     }
-    Ok(sha256(
-        records
-            .into_values()
-            .collect::<Vec<_>>()
-            .join("\n")
-            .as_bytes(),
-    ))
+    Ok(finish_skill_checksum(records))
 }
 
 fn collect_skill_hash_records(
@@ -771,13 +794,7 @@ fn skill_directory_hash(root: &Path, directory: &str) -> Result<Option<String>, 
     }
     let mut records = BTreeMap::new();
     collect_skill_hash_records(root, directory, directory, &mut records, false)?;
-    Ok(Some(sha256(
-        records
-            .into_values()
-            .collect::<Vec<_>>()
-            .join("\n")
-            .as_bytes(),
-    )))
+    Ok(Some(finish_skill_checksum(records)))
 }
 
 fn skill_source_hash(root: &Path, directory: &str) -> Result<Option<String>, AppError> {
@@ -796,13 +813,7 @@ fn skill_source_hash(root: &Path, directory: &str) -> Result<Option<String>, App
     if records.is_empty() {
         return Err(failure("missingResource", directory));
     }
-    Ok(Some(sha256(
-        records
-            .into_values()
-            .collect::<Vec<_>>()
-            .join("\n")
-            .as_bytes(),
-    )))
+    Ok(Some(finish_skill_checksum(records)))
 }
 
 fn operation_skill_hash(
@@ -842,6 +853,10 @@ fn verify_skill_outputs(
 
 pub(crate) fn snapshot(home: &Path, input: &ProjectInput) -> Result<ProjectSnapshot, AppError> { snapshot_in(home, input, WriteScope::Project) }
 fn snapshot_in(home: &Path, input: &ProjectInput, write_scope: WriteScope) -> Result<ProjectSnapshot, AppError> {
+    configuration_snapshot(home, input, write_scope, false)
+}
+
+fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteScope, read_only: bool) -> Result<ProjectSnapshot, AppError> {
     let scope = boundary(&input.agent_id)?;
     if write_scope == WriteScope::User && input.git_ignore_mode.is_some() { return Err(AppError::invalid_request()); }
     if write_scope.files(&input.agent_id)?.is_empty() {
@@ -855,7 +870,7 @@ fn snapshot_in(home: &Path, input: &ProjectInput, write_scope: WriteScope) -> Re
     {
         return Err(failure("pendingOperation", &input.path));
     }
-    cleanup_stale_skill_stages(&root, &input.agent_id, write_scope)?;
+    if !read_only { cleanup_stale_skill_stages(&root, &input.agent_id, write_scope)?; }
     let mut input = input.clone();
     input.path = info.path;
     let lock_file = read_file(&root, &write_scope.lock_path(&input.agent_id)?)?;

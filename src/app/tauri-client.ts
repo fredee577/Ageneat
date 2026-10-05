@@ -59,6 +59,14 @@ export class TauriNativeGateway implements NativeGateway {
   readProjectHistory(request: import('../contracts/project-discovery').ProjectHistoryRequest): Promise<import('../contracts/project-discovery').ProjectHistorySnapshot> {
     return invoke('read_project_history', { request })
   }
+  async prepareInitialAgentLock(request: import('../contracts/project-write').AgentConfigurationInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
+    try { return { ok: true, value: await invoke('prepare_initial_agent_lock', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async createInitialAgentLock(request: import('../contracts/project-write').InitialAgentLockRequest): Promise<GatewayResult<void>> {
+    try { await invoke('create_initial_agent_lock', { request }); return { ok: true, value: undefined } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async readAgentLock(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').AgentLock | null>> {
     try { return { ok: true, value: await invoke('read_agent_lock', { agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

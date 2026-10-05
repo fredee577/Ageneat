@@ -44,6 +44,8 @@ pub fn run() {
             commands::session::launch_session,
             commands::preset::save_preset,
             commands::agent_configuration::read_agent_lock,
+            commands::agent_configuration::prepare_initial_agent_lock,
+            commands::agent_configuration::create_initial_agent_lock,
             commands::agent_configuration::prepare_agent_configuration,
             commands::agent_configuration::apply_agent_configuration,
             commands::agent_configuration::pending_agent_configuration,

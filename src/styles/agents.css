@@ -1,5 +1,5 @@
 .agents-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
-.agents-sidebar { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+.agents-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
 .agents-card { align-items: center; background: var(--background); border: 1px solid var(--border); border-radius: 13px; color: var(--foreground); cursor: pointer; display: flex; flex-shrink: 0; font: inherit; font-size: 24px; gap: 10px; justify-content: center; min-height: 130px; width: 100%; }
 .agents-card img { width: 24px; height: 24px; object-fit: contain; }
 .agents-card:hover { border-color: var(--border-hover); }
@@ -13,7 +13,7 @@
 .agents-details__root-path { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; }
 .agents-details__root-path:hover { text-decoration: underline; }
 .agents-details__root-path:focus-visible { outline: 1px solid var(--foreground-muted); outline-offset: 2px; }
-.agents-details__versions { font-size: 11px; margin: 18px 0 0; padding-bottom: 18px; }
+.agents-details__versions { font-size: 10px; margin: 18px 0 0; padding-bottom: 18px; }
 .agents-details__versions > div { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .agents-details__versions dt { font-weight: 400; }
 .agents-details__versions dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }

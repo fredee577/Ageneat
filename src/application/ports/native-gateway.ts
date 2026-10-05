@@ -21,6 +21,9 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  readAgentLock?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<import('../../contracts/project-write').AgentLock | null>>
+  prepareInitialAgentLock?(request: import('../../contracts/project-write').AgentConfigurationInput): Promise<GatewayResult<import('../../contracts/project-write').ProjectSnapshot>>
+  createInitialAgentLock?(request: import('../../contracts/project-write').InitialAgentLockRequest): Promise<GatewayResult<void>>
   importLibraryOnly?(request: import('../../contracts/library-only').LibraryOnlyRequest): Promise<GatewayResult<void>>
   readSourceSnapshots?(request: SourceReference[]): Promise<GatewayResult<SourceSnapshot[]>>
   createUserBackup(request: NativeBackupRequest): Promise<GatewayResult<NativeBackupResult>>

@@ -1,3 +1,4 @@
+import { createInitialAgentLocks } from './create-initial-agent-locks'
 import { importUnselectedResources, isLibraryOnlyCandidate } from './library-only'
 import { organizeItem } from '../contracts/organize-report'
 import { addIssue } from './organize-outcome'
@@ -102,7 +103,8 @@ export function initializationOrganizeOptions(input: {
     protectedResources,
     onLibraryOnly: participants.some(({ report, selectedKinds }) => report.resources.some(resource => isLibraryOnlyCandidate(resource) && !selectedKinds.includes(resource.kind))) || (!sharedSkillsSelected && !!sharedSkillReport?.resources.some(isLibraryOnlyCandidate))
       ? () => importUnselectedResources(participants, sharedSkillsSelected ? undefined : sharedSkillReport, adapters, sources, gateway)
-      : undefined,
+      // 无入库项也等待 Start Organize，避免预检阶段提前写 Lock。 / Even empty imports wait for Start Organize before lock persistence.
+      : async () => {},
     onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')
       if (!stage.ok) return stage
@@ -171,6 +173,8 @@ export function initializationOrganizeOptions(input: {
       return result
     } : undefined,
     onOrganizationComplete: async (execution) => {
+      const locks = await createInitialAgentLocks(participants.map(item => item.report), execution, adapters, gateway)
+      if (!locks.ok) return locks
       const initialPresets = await createInitialPresets({
         execution,
         targetAgentIds: participants.filter(item => item.selectedKinds.length > 0).map((participant) => participant.report.agentId).filter((agentId): agentId is ExecutableAgentId => agentId !== 'agentsSharedSkills'),

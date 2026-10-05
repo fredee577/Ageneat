@@ -93,6 +93,14 @@ pub struct ProjectPlan {
     #[serde(default)]
     pub retained_paths: Vec<String>,
 }
+
+// 初始化只登记已存在的输出，不执行计划中的写入。 / Initialization registers existing outputs without executing writes.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InitialAgentLockRequest {
+    pub agent_id: String,
+    pub plans: Vec<ProjectPlan>,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInfo {

@@ -60,3 +60,5 @@ export type ConfigurationScope = 'project' | 'user'
 // 用户输出路径相对 Home，持久化时不含项目专属字段。 / User output paths are Home-relative, with no project-only fields persisted.
 export type AgentLock = Omit<ProjectLock, 'projectId' | 'gitIgnoreMode' | 'gitIgnoreEntries'>
 export interface AgentConfigurationInput { agentId: AgentId; resources: PresetResourceReference[] }
+
+export interface InitialAgentLockRequest { agentId: AgentId; plans: ProjectPlan[] }

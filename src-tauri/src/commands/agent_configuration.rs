@@ -63,3 +63,19 @@ pub async fn resume_agent_configuration(agent_id: String) -> Result<ProjectWrite
     .await
     .map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn prepare_initial_agent_lock(request: AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        with_write_lock(|| project::initial_agent_lock_snapshot(&home, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn create_initial_agent_lock(request: InitialAgentLockRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        with_write_lock(|| project::create_initial_agent_lock(&home, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

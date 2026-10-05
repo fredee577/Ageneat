@@ -11,6 +11,7 @@ pub(crate) mod path_guard;
 pub(crate) mod resource;
 pub(crate) mod scanner;
 pub(crate) mod skill;
+mod skill_checksum;
 pub(crate) mod storage;
 
 pub(crate) mod source_snapshot;
