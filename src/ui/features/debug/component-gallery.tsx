@@ -72,7 +72,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
     {dialogOpen && <ActionDialog title="确认操作示例" onClose={() => setDialogOpen(false)} footer={<>
       <Button variant="secondary" onClick={() => setDialogOpen(false)}>取消</Button>
       <Button onClick={() => { setDialogOpen(false); showToast('演示操作已确认') }}>确认</Button>
-    </>}><p>仅演示焦点管理、Escape 关闭和确认操作，不修改真实数据。</p></ActionDialog>}
+    </>}><p>仅演示焦点管理、Escape 关闭和确认操作，不修改真实数据。</p><HoverInfo showOnFocus={false} content="保留旧指令，追加写入新内容。"><Button variant="secondary">Append</Button></HoverInfo></ActionDialog>}
     <header className="component-gallery__header">
       <div>
         <p className="component-gallery__eyebrow">development / component reference</p>

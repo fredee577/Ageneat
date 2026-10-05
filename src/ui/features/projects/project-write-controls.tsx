@@ -6,6 +6,7 @@ import type { ProjectConflictResolution, ProjectGitIgnoreMode, ProjectPlan, Pend
 import type { ConfigurationWriteServices } from '../../../application/project-write'
 import type { PresetResourceReference } from '../../../contracts/preset'
 import type { AgentId } from '../../../domain/agent'
+import { HoverInfo } from '../../components/hover-info'
 import { Button } from '../../components/button'
 import { ActionDialog } from '../../components/action-dialog'
 import { PresetDialog } from './preset-dialog'
@@ -58,7 +59,7 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
     try {
       const result = await services.prepareProject({ path, agentId, resources, gitIgnoreMode })
       if (result.ok) {
-        if (result.value.snapshot.lock || result.value.skills.some((skill) => !skill.replace) || result.value.conflicts?.length) setPlan(result.value)
+        if (result.value.snapshot.lock || result.value.conflicts?.length) setPlan(result.value)
         else await apply(result.value)
       }
       else {
@@ -84,14 +85,13 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
     finally { setPlan(null); setRecovering(false); setLoading(false) }
   }
   const previousIds = new Set(plan?.snapshot.lock?.resources.map((resource) => resource.resourceId))
-  const nextIds = new Set(plan?.snapshot.input.resources.map((resource) => resource.resourceId))
+  const nextIds = new Set(plan?.resources.map((resource) => resource.resourceId))
   const changes = ['instruction', 'skill', 'mcp', 'plugin'].map((kind) => ({
     kind,
     added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id)).length,
     removed: [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length,
     retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
   })).filter((change) => change.added || change.removed || change.retained)
-  const legacySkillConflicts = plan?.skills.filter((skill) => !skill.replace) ?? []
   const conflicts = plan?.conflicts ?? []
   const setConflictDecision = (id: string, decision: ProjectConflictResolution) => setConflictDecisions((current) => ({ ...current, [id]: decision }))
   const resolveConflicts = async () => {
@@ -104,7 +104,6 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setLoading(false) }
   }
-  const replaceLegacySkills = () => setPlan((current) => current ? { ...current, skills: current.skills.map((skill) => ({ ...skill, replace: true })) } : current)
   const errorMessage = error ? t(`${scope === 'user' && ['identityConflict', 'pendingOperation'].includes(String(error.params.reason)) ? 'agentWrite.errors' : 'projectWrite.errors'}.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
   return <div className="project-write-controls">
     {error && createPortal(<ActionDialog title={t(`${labels}.errorTitle`)} onClose={() => setError(null)}
@@ -112,11 +111,14 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
     {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t(`${labels}.interruptedTitle`)} onClose={() => setPendingNoticeDismissed(true)}
       footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t(`${labels}.interrupted`)}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!resources.length || !readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
-    {(plan || recovering) && createPortal(<PresetDialog title={t(recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
-      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.continue')}</Button></> : legacySkillConflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => setPlan(null)}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={replaceLegacySkills}>{t('projectWrite.replace')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
-      <p className="project-write-path">{plan?.snapshot.input.path ?? path}</p>
-      {conflicts.length > 0 && <div className="project-write-conflicts"><p>{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span>{conflict.kind.toUpperCase()}: {conflict.path}</span><div>{conflict.resolutions.map((resolution) => <Button className={conflictDecisions[conflict.id] === resolution ? 'is-selected' : undefined} key={resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>)}</div></div>)}</div>}
-      {legacySkillConflicts.length > 0 && <><p>{t('projectWrite.skillExists')}</p><ul>{legacySkillConflicts.map((skill) => <li key={skill.path}>{skill.path}</li>)}</ul></>}
+    {(plan || recovering) && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
+      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
+      {!conflicts.length && <p className="project-write-path">{plan?.snapshot.input.path ?? path}</p>}
+      {conflicts.length > 0 && <div className="project-write-conflicts"><p className="project-write-conflicts__hint">{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span title={conflict.path}>{t(`newProject.categories.${conflict.kind}`)}: {conflict.kind === 'mcp' || conflict.kind === 'plugin' ? conflict.path.split(': ').at(-1) : conflict.path.split('/').at(-1)}</span><div>{conflict.resolutions.map((resolution) => {
+        const button = <Button disabled={loading} className={`project-write-conflict__option${conflictDecisions[conflict.id] === resolution ? ' is-selected' : ''}`} aria-pressed={conflictDecisions[conflict.id] === resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>
+        return resolution === 'append' ? <HoverInfo key={resolution} showOnFocus={false} content={t('projectWrite.appendHint')}>{button}</HoverInfo> : <span key={resolution}>{button}</span>
+      })}</div></div>)}</div>}
+      {!conflicts.length && <>
       <p>{t(recovering ? 'projectWrite.resumeDescription' : `${labels}.description`)}</p>
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[
@@ -134,6 +136,7 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
         </details>)}
         {recovering && <ul>{pending?.paths.map((item) => <li key={item}>{item}</li>)}</ul>}
       </details>
+      </>}
     </PresetDialog>, document.body)}
   </div>
 }

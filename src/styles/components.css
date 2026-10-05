@@ -18,7 +18,7 @@
 .icon-button img { display: block; height: 16px; width: 16px; }
 
 .hover-info { display: inline-flex; }
-.hover-info__content { border-radius: 5px; font-size: 11px; font-weight: 300; line-height: 1.4; max-width: 260px; padding: 6px 9px; pointer-events: none; position: fixed; width: max-content; z-index: 15; }
+.hover-info__content { border-radius: 5px; font-size: 11px; font-weight: 300; line-height: 1.4; max-width: 260px; padding: 6px 9px; pointer-events: none; position: fixed; width: max-content; z-index: 21; }
 .hover-info__content--black { background: #252525; border: 1px solid #383838; color: var(--primary-foreground); }
 .hover-info__content--white { background: var(--background); border: 1px solid var(--border); box-shadow: 0 4px 14px rgb(0 0 0 / 8%); color: var(--foreground); }
 .hover-info__content[data-direction="top"] { transform: translate(-50%, -100%); }

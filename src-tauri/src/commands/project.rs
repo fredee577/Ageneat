@@ -107,3 +107,16 @@ pub async fn launch_new_project_session(request: ProjectNewSessionRequest) -> Re
     .await
     .map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn inspect_configuration(path: String, agent_id: String, scope: String) -> Result<Vec<ProjectFile>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        let scope = match scope.as_str() {
+            "project" => crate::runtime::project::WriteScope::Project,
+            "user" => crate::runtime::project::WriteScope::User,
+            _ => return Err(AppError::invalid_request()),
+        };
+        crate::runtime::with_write_lock(|| crate::runtime::project::inspect_configuration(&home, &path, &agent_id, scope))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

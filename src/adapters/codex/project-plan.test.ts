@@ -37,7 +37,7 @@ describe('Codex project planning', () => {
     const source = snapshot()
     source.files[0] = file('AGENTS.md', 'Existing instructions\n')
     add(source, 'instruction/context', 'instruction', 'Context', 0)
-    expect(createProjectPlan(source).conflicts).toEqual([{ id: 'instruction:AGENTS.md', kind: 'instruction', path: 'AGENTS.md', resolutions: ['replace', 'append'] }])
+    expect(createProjectPlan(source).conflicts).toEqual([{ id: 'instruction:AGENTS.md', kind: 'instruction', path: 'AGENTS.md', resolutions: ['append', 'keep', 'replace'] }])
     const appended = createProjectPlan(source, { 'instruction:AGENTS.md': 'append' })
     expect(text(appended.writes.find((write) => write.path === 'AGENTS.md')?.bytes ?? null)).toBe('Existing instructions\n\nContext\n')
     const replaced = createProjectPlan(source, { 'instruction:AGENTS.md': 'replace' })
@@ -53,7 +53,8 @@ describe('Codex project planning', () => {
       outputs: [{ path: 'AGENTS.md', hash: source.files[0].hash!, executable: false, ownedKeys: ['__ageneat_append_only_instruction__'] }],
     }
     const plan = createProjectPlan(source)
-    expect(text(plan.writes.find((write) => write.path === 'AGENTS.md')?.bytes ?? null)).toBe('Existing instructions\n\nContext\n')
+    expect(plan.writes.some(write => write.path === 'AGENTS.md')).toBe(false)
+    expect(plan.retainedPaths).toContain('AGENTS.md')
     expect(plan.resources).toEqual([{ resourceId: 'instruction/context', order: 0 }])
   })
 
@@ -61,7 +62,7 @@ describe('Codex project planning', () => {
     const source = snapshot()
     source.files[1] = file('.codex/config.toml', '# keep\n[mcp_servers.demo]\ncommand = "old"\n\n[mcp_servers.keep]\nurl = "https://example.test"\n')
     add(source, 'mcp/demo', 'mcp', '{"name":"demo","spec":{"connection":{"command":"new"}}}')
-    expect(createProjectPlan(source).conflicts).toEqual([{ id: 'mcp:demo', kind: 'mcp', path: '.codex/config.toml: demo', resourceId: 'mcp/demo', resolutions: ['replace'] }])
+    expect(createProjectPlan(source).conflicts).toEqual([{ id: 'mcp:demo', kind: 'mcp', path: '.codex/config.toml: demo', resourceId: 'mcp/demo', resolutions: ['keep', 'replace'] }])
     const plan = createProjectPlan(source, { 'mcp:demo': 'replace' })
     const content = text(plan.writes.find((write) => write.path === '.codex/config.toml')?.bytes ?? null)
     expect(content).toContain('command = "new"')
@@ -74,8 +75,8 @@ describe('Codex project planning', () => {
     source.input.resources.push({ resourceId: 'skill/demo' })
     source.resources.push({ resourceId: 'skill/demo', kind: 'skill', files: [directory('', 'library')] })
     const unresolved = createProjectPlan(source)
-    expect(unresolved.skills).toEqual([{ resourceId: 'skill/demo', path: '.codex/skills/demo', replace: false }])
-    expect(unresolved.conflicts).toEqual([{ id: 'skill:.codex/skills/demo', kind: 'skill', path: '.codex/skills/demo', resourceId: 'skill/demo', resolutions: ['replace'] }])
+    expect(unresolved.skills).toEqual([])
+    expect(unresolved.conflicts).toEqual([{ id: 'skill:.codex/skills/demo', kind: 'skill', path: '.codex/skills/demo', resourceId: 'skill/demo', resolutions: ['keep', 'replace'] }])
     expect(createProjectPlan(source, { 'skill:.codex/skills/demo': 'replace' }).skills[0].replace).toBe(true)
   })
 })
@@ -96,7 +97,7 @@ it('用户级 Plugin 能力可写入，禁写策略保留原配置', () => {
   const source = snapshot()
   source.files = [file('.codex/AGENTS.md'), file('.codex/AGENTS.override.md'), file('.codex/config.toml', '[plugins."demo@local"]\nenabled = false\n')]
   add(source, 'plugin/codex/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
-  expect(text(createProjectPlan(source, {}, 'user').writes[0].bytes)).toContain('enabled = true')
+  expect(text(createProjectPlan(source, { 'plugin:demo@local': 'replace' }, 'user').writes[0].bytes)).toContain('enabled = true')
   expect(createProjectPlan(source, {}, 'user', ['plugin']).writes).toEqual([])
   source.files[2] = file('.codex/config.toml', '[plugins."demo@local"]\nenabled = true\n')
   expect(createProjectPlan(source, {}, 'user').writes).toHaveLength(1)

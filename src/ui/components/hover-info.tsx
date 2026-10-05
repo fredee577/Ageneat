@@ -9,9 +9,11 @@ export interface HoverInfoProps {
   content: ReactNode
   direction?: HoverInfoDirection
   variant?: HoverInfoVariant
+  // 默认支持聚焦提示；可关闭以避免弹窗自动聚焦触发。 / Focus hints are enabled by default; disable for modal autofocus.
+  showOnFocus?: boolean
 }
 
-export function HoverInfo({ children, content, direction = 'top', variant = 'black' }: HoverInfoProps) {
+export function HoverInfo({ children, content, direction = 'top', variant = 'black', showOnFocus = true }: HoverInfoProps) {
   const triggerRef = useRef<HTMLSpanElement>(null)
   const [visible, setVisible] = useState(false)
   const [position, setPosition] = useState<CSSProperties | null>(null)
@@ -36,7 +38,7 @@ export function HoverInfo({ children, content, direction = 'top', variant = 'bla
     }
   }, [updatePosition, visible])
 
-  return <span className={`hover-info hover-info--${variant}`} ref={triggerRef} onBlur={() => setVisible(false)} onFocus={show} onMouseEnter={show} onMouseLeave={() => setVisible(false)}>
+  return <span className={`hover-info hover-info--${variant}`} ref={triggerRef} onBlur={() => setVisible(false)} onFocus={showOnFocus ? show : undefined} onMouseEnter={show} onMouseLeave={() => setVisible(false)}>
     {children}
     {visible && position && typeof document !== 'undefined' && createPortal(
       <span className={`hover-info__content hover-info__content--${variant}`} data-direction={direction} role="tooltip" style={position}>{content}</span>,

@@ -9,6 +9,7 @@ const resource = (id: string, scope?: 'user' | 'project'): LibraryResource => ({
 function fixture() {
   const catalog = { resources: [resource('instruction/user', 'user'), resource('instruction/project', 'project'), resource('skill/demo'), resource('plugin/codex/demo')], unavailableCount: 0 }
   const gateway: AgentConfigurationGateway = {
+    inspectConfiguration: vi.fn().mockResolvedValue({ ok: true, value: [] }),
     readAgentLock: vi.fn().mockResolvedValue({ ok: true, value: null }),
     readLibrary: vi.fn().mockResolvedValue({ ok: true, value: catalog }),
     prepareAgentConfiguration: vi.fn().mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: {} } }),

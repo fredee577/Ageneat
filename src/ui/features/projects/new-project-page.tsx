@@ -47,6 +47,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const [category, setCategory] = useState<string | null>(null)
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
+  const [modifiedIds, setModifiedIds] = useState<ReadonlySet<string>>(new Set())
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
   const [reload, setReload] = useState(0)
@@ -105,7 +106,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     return () => { active = false }
   }, [agentId, reload, scope, services])
 
-  const resources = state.status === 'ready' ? state.catalog.resources : []
+  const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id) })) : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
   const skills = selected.filter((resource) => resource.kind === 'skill')
@@ -177,6 +178,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     if (id === agentId || interactionBusy) return
     setAppliedPreset(null); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     setAgentId(id)
+    setModifiedIds(new Set())
     setChangeConfig(false)
     setGitIgnoreMode(null)
     setSelectedIds(new Set())
@@ -197,6 +199,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
       if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
       if (!result.value) {
         setChangeConfig(false)
+        setModifiedIds(new Set())
         setPath(selectedPath)
       }
       else if (selectedIds.size) setPendingFolder(result.value)
@@ -211,6 +214,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const commitFolder = (folder: PreparedProjectFolder, mode: 'merge' | 'replace') => {
     setPath(folder.path)
     setChangeConfig(true)
+    setModifiedIds(new Set(folder.selection.filter(resource => resource.modified).map(resource => resource.id)))
     setSelectedIds(new Set(combineProjectResources(selected, folder.selection, mode).map((resource) => resource.id)))
     if (mode === 'replace') setAppliedPreset(null)
     if (mode === 'replace') setGitIgnoreMode(folder.gitIgnoreMode)
@@ -380,7 +384,7 @@ function PreviewResource({ resource, onRemove, disabled, showPath = true }: { re
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
     <button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
-    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}</span>
+    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
     {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">{formatFileSize(metrics.preloadBytes)} ｜ ≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}

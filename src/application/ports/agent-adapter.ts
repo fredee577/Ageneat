@@ -20,6 +20,8 @@ export interface AgentAdapter {
   interpretProjectHistory?(snapshot: import('../../contracts/project-discovery').ProjectHistorySnapshot): { projects: import('../../contracts/project-discovery').DiscoveredProject[]; incomplete: boolean }
   readonly projectInstructionPath?: string
   readonly userInstructionPath?: string
+  // 资源到原生输出的映射，共享文件关联多个资源。 / Map resources to native outputs, including shared files.
+  configurationResourcePaths?(snapshot: import('../../contracts/project-write').ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope, resourceId: string): string[]
   createProjectPlan?(snapshot: import('../../contracts/project-write').ProjectSnapshot, decisions?: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>>, scope?: import('../../contracts/project-write').ConfigurationScope, protectedKinds?: readonly string[]): import('../../contracts/project-write').ProjectPlan
   supportsLibraryResource?(resource: import('../../contracts/library').LibraryResource): boolean
   resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[]

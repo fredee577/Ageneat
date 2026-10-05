@@ -52,6 +52,7 @@ pub fn run() {
             commands::project::is_project_managed,
             commands::project::project_git_info_exclude_available,
             commands::project::read_project_lock,
+            commands::project::inspect_configuration,
             commands::project::apply_project,
             commands::project::pending_project,
             commands::project::resume_project,

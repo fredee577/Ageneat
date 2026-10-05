@@ -90,6 +90,8 @@ pub struct ProjectPlan {
     pub resources: Vec<PresetResourceReference>,
     #[serde(default)]
     pub conflicts: Vec<serde_json::Value>,
+    #[serde(default)]
+    pub retained_paths: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

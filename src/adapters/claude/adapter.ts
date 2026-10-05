@@ -1,5 +1,5 @@
 import { discovery, parseDiscoveryVersion } from './discovery'
-import { createProjectPlan, projectInstructionPath } from './project-plan'
+import { configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
 import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand } from './project-session'
 import { planInstructionSources } from './instruction-plan'
@@ -34,6 +34,7 @@ export class ClaudeAdapter implements AgentAdapter {
   interpretProjectHistory = interpretProjectHistory
   readonly projectInstructionPath = projectInstructionPath
   readonly userInstructionPath = '.claude/CLAUDE.md'
+  configurationResourcePaths = configurationResourcePaths
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources

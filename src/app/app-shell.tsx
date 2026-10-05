@@ -139,7 +139,7 @@ export function AppShell() {
   }), [nativeGateway])
   const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, agentConfig), [adapterRegistry, nativeGateway])
   const projectLibrary = useMemo(() => ({
-    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent)),
+    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent), { adapter: adapterRegistry.get(agentId), scope: 'project', files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),

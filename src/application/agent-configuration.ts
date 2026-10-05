@@ -12,6 +12,7 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  inspectConfiguration(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
   readAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock | null>>
   prepareAgentConfiguration(input: AgentConfigurationInput): Promise<GatewayResult<ProjectSnapshot>>
   applyAgentConfiguration(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
@@ -37,6 +38,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       && (resource.kind === 'preset' || rules?.[resource.kind]?.availability !== 'hidden'),
     ).map(resource => ({ ...resource, disabled: resource.kind !== 'preset' && rules?.[resource.kind]?.availability === 'disabled' })) } }
   }
+  const inspection = { adapter, scope: 'user' as const, files: () => gateway.inspectConfiguration('', agentId, 'user') }
   const writes = createConfigurationWriteServices(adapters, {
     async prepareProject(input) {
       const lock = await gateway.readAgentLock(agentId)
@@ -64,7 +66,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       const catalog = await read()
       if (!catalog.ok) return catalog
       // 概览仅解析已应用引用，复用项目级排序与有效性判断。 / Overview resolves applied references using project ordering and validation.
-      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, projectId: agentId } }))
+      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, projectId: agentId } }), inspection)
       return folder.ok ? { ok: true, value: folder.value?.selection ?? [] } : folder
     },
     instructionTarget: () => adapter?.userInstructionPath,
@@ -72,7 +74,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     prepareFolder: (path, _agentId, catalog) => prepareProjectFolder(path, agentId, catalog, async () => {
       const result = await gateway.readAgentLock(agentId)
       return result.ok ? { ok: true, value: result.value ? { ...result.value, projectId: agentId } : null } : result
-    }),
+    }, inspection),
     async preparePreset(id) {
       const result = await preparePreset(id, adapters, () => gateway.readLibrary())
       if (!result.ok) return result

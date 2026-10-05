@@ -33,3 +33,17 @@ it('preserves current choices and order on merge, replaces on replace', () => {
 it('returns read failure without a prepared change', async () => {
   expect((await prepareProjectFolder('/project', 'claude', catalog, async () => { throw Error('read failed') })).ok).toBe(false)
 })
+
+it('按原生输出映射标记 Modified，同文件资源共享状态，缺失实体不误标', async () => {
+  const { ClaudeAdapter } = await import('../adapters/claude/adapter')
+  const tracked = { ...lock, outputs: [{ path: '.claude/CLAUDE.md', hash: 'baseline', executable: false, ownedKeys: [] }] }
+  const inspect = (hash: string | null) => prepareProjectFolder('/project', 'claude', catalog, async () => ({ ok: true, value: tracked }), {
+    adapter: new ClaudeAdapter(), scope: 'project',
+    files: async () => ({ ok: true, value: [{ path: '.claude/CLAUDE.md', hash, bytes: null, executable: false }] }),
+  })
+  const changed = await inspect('changed')
+  expect(changed.ok && changed.value?.selection.every(resource => resource.modified)).toBe(true)
+  const missing = await inspect(null)
+  expect(missing.ok && missing.value?.selection.some(resource => resource.modified)).toBe(false)
+  expect(tracked.outputs[0].hash).toBe('baseline')
+})

@@ -415,6 +415,25 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
     Ok(Some(lock))
 }
 
+// 展示检查只读目标，不创建项目身份、不清理暂存目录。 / Display inspection reads targets without creating identity or cleaning staging directories.
+pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<Vec<ProjectFile>, AppError> {
+    let root = scope.root(home, path)?;
+    let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
+    let Some(bytes) = lock_file.bytes else { return Ok(vec![]); };
+    let lock = scope.decode_lock(&bytes)?;
+    if lock.agent_id != agent || lock.schema_version != "1.0" { return Err(AppError::invalid_request()); }
+    if lock.outputs.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    lock.outputs.iter().map(|output| {
+        if !scope.allowed(agent, &output.path) { return Err(AppError::path_out_of_bounds()); }
+        if scope.is_skill(agent, &output.path) {
+            Ok(ProjectFile { path: output.path.clone(), bytes: None, hash: skill_directory_hash(&root, &output.path)?, executable: false, directory: true })
+        } else {
+            let file = read_file(&root, &output.path)?;
+            Ok(ProjectFile { bytes: None, ..file })
+        }
+    }).collect()
+}
+
 pub(crate) fn git_info_exclude_available(home: &Path, path: &str) -> Result<bool, AppError> {
     let root = project_root(home, path)?;
     Ok(guard(&root, ".git")?.is_dir())
@@ -1055,6 +1074,8 @@ struct Operation {
     #[serde(default)]
     skills: Vec<OperationSkill>,
     lock: OperationFile,
+    #[serde(default)]
+    retained: Vec<ProjectFile>,
 }
 
 #[derive(Default)]
@@ -1148,9 +1169,23 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
     {
         return Err(AppError::invalid_request());
     }
+    for retained in &op.retained {
+        if !write_scope.allowed(&op.agent_id, &retained.path)
+            || !seen.insert(&retained.path)
+            || op.skills.iter().any(|skill| skill.path == retained.path)
+            || op.files.iter().any(|file| write_scope.skill_root(&op.agent_id, &file.path).as_deref() == Some(&retained.path))
+            || !lock.outputs.iter().any(|output| output.path == retained.path)
+        { return Err(AppError::invalid_request()); }
+        let current = if retained.directory {
+            skill_directory_hash(root, &retained.path)?
+        } else { read_file(root, &retained.path)?.hash };
+        if current.is_none() || current != retained.hash || (!retained.directory && read_file(root, &retained.path)?.executable != retained.executable) {
+            return Err(failure("fileChanged", &retained.path));
+        }
+    }
     let mut output_paths = BTreeSet::new();
     for output in &lock.outputs {
-        let valid = if write_scope.is_skill(&op.agent_id, &output.path) {
+        let valid = if op.retained.iter().any(|file| file.path == output.path) { true } else if write_scope.is_skill(&op.agent_id, &output.path) {
             op.skills
                 .iter()
                 .any(|skill| skill.path == output.path && skill.after_hash == output.hash)
@@ -1451,7 +1486,7 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
             .ok_or_else(AppError::invalid_request)?,
     )
     ?;
-    verify_skill_outputs(&root, &op.agent_id, &lock.outputs, write_scope)?;
+    verify_skill_outputs(&root, &op.agent_id, &lock.outputs.iter().filter(|output| !op.retained.iter().any(|file| file.path == output.path)).cloned().collect::<Vec<_>>(), write_scope)?;
     apply_file(&root, &op.lock)?;
     let journal = guard(home, &write_scope.operation_path(&op.project_id)?)?;
     fs::remove_file(&journal).map_err(|_| AppError::operation_failed())?;
@@ -1474,6 +1509,24 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(failure("previewExpired", &fresh.input.path));
     }
     let root = write_scope.root(home, &fresh.input.path)?;
+    // 保留项不写入，旧 Lock 基线不变；恢复时校验预检时的实体。 / Retained outputs preserve lock baselines and validate their preview state during recovery.
+    let mut retained = Vec::new();
+    let mut retained_names = BTreeSet::new();
+    for path in &plan.retained_paths {
+        if !write_scope.allowed(&fresh.input.agent_id, path) || !retained_names.insert(path)
+            || !fresh.lock.as_ref().is_some_and(|lock| lock.outputs.iter().any(|output| &output.path == path))
+            || plan.writes.iter().any(|write| &write.path == path || write_scope.skill_root(&fresh.input.agent_id, &write.path).as_ref() == Some(path))
+            || plan.skills.iter().any(|skill| &skill.path == path)
+        { return Err(AppError::invalid_request()); }
+        let file = fresh.files.iter().find(|file| &file.path == path && file.hash.is_some()).ok_or_else(AppError::invalid_request)?;
+        retained.push(ProjectFile { bytes: None, ..file.clone() });
+    }
+    if plan.writes.is_empty() && plan.skills.is_empty() {
+        let previous_resources = fresh.lock.as_ref().map(|lock| lock.resources.as_slice()).unwrap_or(&[]);
+        if encode(&plan.resources)? == encode(&previous_resources)? {
+            return Ok(ProjectWriteResult { project_id: fresh.project_id, path: fresh.input.path, skipped_skills: vec![] });
+        }
+    }
     let mut seen = BTreeSet::new();
     let mut files = Vec::new();
     let mut outputs = fresh
@@ -1487,7 +1540,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         })
         .unwrap_or_default();
     let mut budget = MAX_BYTES;
-    if plan.writes.len() > MAX_FILES || (plan.writes.is_empty() && plan.skills.is_empty()) {
+    if plan.writes.len() > MAX_FILES {
         return Err(AppError::invalid_request());
     }
     for write in &plan.writes {
@@ -1548,6 +1601,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         } else {
             outputs.remove(&write.path);
         }
+        if old.hash == after_hash && old.executable == write.executable && after_hash.is_some() {
+            retained.push(ProjectFile { bytes: None, ..old.clone() });
+            continue;
+        }
         files.push(OperationFile {
             path: write.path.clone(),
             before_hash: old.hash.clone(),
@@ -1560,7 +1617,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     if fresh.lock.as_ref().is_some_and(|lock| {
         lock.outputs.iter().any(|output| {
             write_scope.skill_root(&fresh.input.agent_id, &output.path).is_none()
-                && !seen.contains(&output.path)
+                && !seen.contains(&output.path) && !retained_names.contains(&output.path)
         })
     }) {
         return Err(AppError::invalid_request());
@@ -1602,6 +1659,12 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 })
             {
                 return Err(AppError::invalid_request());
+            }
+            let source = fresh.resources.iter().find(|resource| resource.resource_id == *resource_id).and_then(|resource| resource.files.first()).ok_or_else(AppError::invalid_request)?;
+            if current.hash.is_some() && current.hash == source.hash {
+                outputs.insert(action.path.clone(), ProjectOutput { path: action.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+                retained.push(ProjectFile { bytes: None, ..current.clone() });
+                continue;
             }
             match stage_skill(
                 home,
@@ -1747,6 +1810,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         created_at: lock.updated_at.clone(),
         files,
         skills,
+        retained,
         lock: OperationFile {
             path: lock_path,
             before_hash: fresh.lock_hash,

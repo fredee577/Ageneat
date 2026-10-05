@@ -463,6 +463,7 @@ fn scans_organizes_configures_and_restores_skills_for_both_agents() {
             resources: input.resources.clone(),
             writes: vec![],
             conflicts: vec![],
+            retained_paths: vec![],
             skills: vec![crate::models::project::ProjectSkillWrite {
                 resource_id: Some("skill/example-skill".into()),
                 path: format!(".{agent}/skills/example-skill"),

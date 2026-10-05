@@ -12,6 +12,8 @@ export interface SkillMetrics {
 export interface LibraryResource {
   id: string
   disabled?: boolean
+  // 当前目标偏离 Lock 基线；仅用于配置视图，不持久化至 Library。 / Target differs from its lock baseline; view-only, never stored in Library.
+  modified?: boolean
   scope?: 'user' | 'project'
   kind: LibraryResourceKind
   name: string

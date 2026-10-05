@@ -1,5 +1,5 @@
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
-import type { ProjectLock } from '../contracts/project-write'
+import type { ProjectLock, ProjectSnapshot, ProjectFile, ConfigurationScope } from '../contracts/project-write'
 import type { AgentId } from '../domain/agent'
 import type { GatewayResult } from './ports/native-gateway'
 
@@ -15,6 +15,7 @@ export async function prepareProjectFolder(
   agentId: AgentId,
   catalog: LibraryCatalog,
   readLock: (path: string, agentId: AgentId) => Promise<GatewayResult<ProjectLock | null>>,
+  inspection?: { files: () => Promise<GatewayResult<ProjectFile[]>>; adapter: import('./ports/agent-adapter').AgentAdapter | undefined; scope: ConfigurationScope },
 ): Promise<GatewayResult<PreparedProjectFolder | null>> {
   try {
     const result = await readLock(path, agentId)
@@ -33,12 +34,22 @@ export async function prepareProjectFolder(
       seen.add(reference.resourceId)
       if (instruction) orders.add(reference.order!)
     }
-    // 只解析 Library 引用，不读取 Agent 原生资源。 / Resolve Library references only, never read native Agent resources.
+    const modifiedIds = new Set<string>()
+    if (lock.outputs.length && inspection?.adapter?.configurationResourcePaths) {
+      const result = await inspection.files()
+      if (!result.ok) return result
+      const snapshot: ProjectSnapshot = { input: { path, agentId, resources: lock.resources }, projectId: lock.projectId, lock, lockHash: null, files: result.value, resources: [] }
+      const modifiedPaths = new Set(lock.outputs.filter(output => {
+        const current = snapshot.files.find(file => file.path === output.path)
+        return current?.hash != null && (current.hash !== output.hash || current.executable !== output.executable)
+      }).map(output => output.path))
+      for (const reference of lock.resources) if (inspection.adapter.configurationResourcePaths(snapshot, inspection.scope, reference.resourceId).some(path => modifiedPaths.has(path))) modifiedIds.add(reference.resourceId)
+    }
     for (const reference of [...lock.resources].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))) {
       const resource = catalog.resources.find((entry) => entry.id === reference.resourceId)
       if (!resource || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
         skippedCount += 1
-      } else selection.push(resource)
+      } else selection.push({ ...resource, modified: modifiedIds.has(resource.id) })
     }
     return { ok: true, value: { path, selection, skippedCount, gitIgnoreMode: lock.gitIgnoreMode ?? null } }
   } catch {

@@ -29,8 +29,8 @@ export interface ProjectSkillWrite {
   path: string
   replace: boolean
 }
-export type ProjectConflictKind = 'instruction' | 'skill' | 'mcp'
-export type ProjectConflictResolution = 'replace' | 'append'
+export type ProjectConflictKind = 'instruction' | 'skill' | 'mcp' | 'plugin'
+export type ProjectConflictResolution = 'keep' | 'replace' | 'append'
 export interface ProjectConflict {
   id: string
   kind: ProjectConflictKind
@@ -45,6 +45,8 @@ export interface ProjectPlan {
   resources: PresetResourceReference[]
   // Adapter 在计划阶段声明需人工处理的同名内容冲突。 / Adapters declare same-target conflicts requiring a user decision during planning.
   conflicts?: ProjectConflict[]
+  // 保留输出的旧基线，执行器独立验证。 / Preserve output baselines with independent executor validation.
+  retainedPaths?: string[]
 }
 export interface PendingProject { projectId: string; agentId: AgentId; paths: string[] }
 export interface ProjectWriteResult { projectId: string; path: string; skippedSkills: string[] }

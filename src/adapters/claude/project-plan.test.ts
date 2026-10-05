@@ -25,13 +25,13 @@ describe('Claude project planning', () => {
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.claude/settings.json')!.bytes))).toEqual({ permissions: { allow: ['Read'] }, enabledPlugins: { 'keep@market': true, 'example@market': true } })
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.mcp.json')!.bytes))).toEqual({ mcpServers: { keep: { command: 'keep' }, local: { command: 'tool', args: ['serve'] } }, other: 1 })
   })
-  it('rejects unmanaged instruction, colliding entries and malformed JSON', () => {
+  it('同名内容冲突逐项确认，格式错误仍阻断', () => {
     const source = snapshot(); source.files[0] = file('.claude/CLAUDE.md', 'User instructions')
-    expect(() => createProjectPlan(source)).toThrow()
+    expect(createProjectPlan(source).conflicts?.[0].kind).toBe('instruction')
     source.files[0] = file('.claude/CLAUDE.md')
     source.resources.push({ resourceId: 'plugin/claude/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
     source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"example@market":false}}')
-    expect(() => createProjectPlan(source)).toThrow()
+    expect(createProjectPlan(source).conflicts?.[0].kind).toBe('plugin')
     source.files[1] = file('.claude/settings.json', '{broken')
     expect(() => createProjectPlan(source)).toThrow()
   })
@@ -47,9 +47,10 @@ describe('Claude project planning', () => {
     const source = snapshot()
     source.files.push(directory('.claude/skills/example', 'external-hash'))
     source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
-    expect(createProjectPlan(source).skills[0]).toMatchObject({ path: '.claude/skills/example', replace: false })
+    expect(createProjectPlan(source).conflicts?.[0]).toMatchObject({ path: '.claude/skills/example', resolutions: ['keep', 'replace'] })
     source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
-    expect(createProjectPlan(source).skills[0]).toMatchObject({ replace: false })
+    expect(createProjectPlan(source).retainedPaths).toContain('.claude/skills/example')
+    expect(createProjectPlan(source).skills).toEqual([])
   })
   it('plans removal of deselected managed Skill directories', () => {
     const source = snapshot()
