@@ -24,7 +24,7 @@ export const enUs = {
   projectWrite: {
     review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace', append: 'Append', continue: 'Continue',
     errorTitle: 'Project configuration could not be saved',
-    saved: 'Project configuration saved.', before: 'Before', after: 'After',
+    saved: 'Config applied.', before: 'Before', after: 'After',
     description: 'Apply these resource selections to this project?',
     skillExists: 'A Skill already exists at this location. Replace it, or cancel this update.',
     conflictTitle: 'Content conflict', conflictConfirm: 'Confirm', keep: 'Keep existing', appendHint: 'Keep the existing instruction and append the new content.',

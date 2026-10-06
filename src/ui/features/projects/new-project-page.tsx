@@ -1,4 +1,5 @@
 import { ProjectWriteControls } from './project-write-controls'
+import type { InitialSessionOutcome } from '../../../contracts/initial-session'
 import { InitialSessionCard } from './initial-session-card'
 import { ActionDialog } from '../../components/action-dialog'
 import { combineProjectResources, type PreparedProjectFolder } from '../../../application/project-folder'
@@ -73,7 +74,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const [presetDescription, setPresetDescription] = useState('')
   const [presetError, setPresetError] = useState<AppError | null>(null)
   const [returnToSaveDialog, setReturnToSaveDialog] = useState(false)
-  const [initialSessionState, setInitialSessionState] = useState<'running' | 'ready' | 'launchFailed' | 'timeout' | null>(null)
+  const [initialSessionState, setInitialSessionState] = useState<'running' | 'applied' | InitialSessionOutcome | null>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
@@ -272,9 +273,14 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
       setConfigurationError({ code: 'operationFailed', params: { reason: 'writeFailed', path: skippedSkills.join(', ') } })
       return
     }
-    if (scope === 'user' || !startInitialSession) {
-      showToast(skippedSkills.length ? t('projectWrite.partialSaved', { count: skippedSkills.length }) : t(scope === 'user' ? 'agentWrite.saved' : 'projectWrite.saved'), skippedSkills.length ? 'warning' : 'success')
-      onSaved({ agentId, path })
+    if (scope === 'user' || initialProject || !startInitialSession) {
+      if (skippedSkills.length) {
+        showToast(t('projectWrite.partialSaved', { count: skippedSkills.length }), 'warning')
+        onSaved({ agentId, path })
+      } else {
+        // 成功后统一等待关闭弹窗再返回。Wait for the success dialog to close before returning.
+        setInitialSessionState('applied')
+      }
       return
     }
     setInitialSessionState('running')

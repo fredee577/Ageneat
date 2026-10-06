@@ -61,7 +61,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       const result = plan(source, { [`instruction:${instruction}`]: 'replace', [`skill:${skill}`]: 'keep' }, scope)
       expect(result.retainedPaths).toContain(config)
       expect(result.writes.some(write => write.path === config)).toBe(false)
-      expect(result.resources.map(resource => resource.resourceId)).toEqual(['instruction/demo', 'mcp/old'])
+      expect(result.resources.map(resource => resource.resourceId)).toEqual(['instruction/demo', 'skill/demo', 'mcp/old'])
     })
     it('同内容无需确认；MCP 比较忽略对象键顺序', () => {
       const source = fixture()
@@ -71,15 +71,16 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       source.resources[2].files[0] = file('resource-meta.json', '{"name":"demo","spec":{"connection":{"command":"new","args":[]}}}')
       expect(plan(source, {}, scope).conflicts).toEqual([])
     })
-    it('MCP 保留单项不改变原配置，不记录被排除的新引用', () => {
+    it('MCP 保留单项不改变原配置，登记引用和预期条目', () => {
       const source = fixture()
       source.input.resources = [{ resourceId: 'mcp/demo' }]
       source.resources = source.resources.filter(resource => resource.kind === 'mcp')
       source.files[1] = file(config, agent === 'claude' ? '{"mcpServers":{"demo":{"command":"old"}},"other":true}' : '# Keep\n[mcp_servers.demo]\ncommand = "old"\n')
       const result = plan(source, { 'mcp:demo': 'keep' }, scope)
       expect(result.conflicts).toEqual([])
-      expect(result.resources).toEqual([])
-      expect(result.writes).toEqual([])
+      expect(result.resources).toEqual([{ resourceId: 'mcp/demo' }])
+      expect(result.writes[0].bytes).toEqual(source.files[1].bytes)
+      expect(result.writes[0].entries?.[0].value).toEqual({ command: 'new' })
     })
   })
 }

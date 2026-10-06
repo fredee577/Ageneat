@@ -1,4 +1,4 @@
-import { configurationConflicts, planInstruction, planSkills, sameContent } from '../configuration-conflicts'
+import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import { parse } from 'smol-toml'
 import type { ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
@@ -93,6 +93,10 @@ export function configurationResourcePaths(snapshot: ProjectSnapshot, scope: imp
   return kind === 'instruction' ? [instructionPath] : kind === 'skill' ? [`${skillRootPath}/${resourceId.slice(6)}`] : ['mcp', 'plugin'].includes(kind) ? [configPath] : []
 }
 
+export function configurationModifiedResources(snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope): string[] {
+  return modifiedConfigurationResources(snapshot, id => configurationResourcePaths(snapshot, scope, id), file => parseToml(file.bytes, file.path))
+}
+
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   // 用户级优先使用已有 override，包括空文件。 / User scope prefers an existing override, including an empty file.
   const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.hash !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath
@@ -100,9 +104,9 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
   const state = configurationConflicts(snapshot, decisions, resourceId => configurationResourcePaths(snapshot, scope, resourceId))
-  const write = (path: string, bytes: number[] | null, executable = false, ownedKeys: string[] = []) => {
+  const write = (path: string, bytes: number[] | null, executable = false, ownedKeys: string[] = [], entries?: import('../../contracts/project-write').ConfigurationEntryBaseline[]) => {
     if (writes.has(path)) fail('resourceConflict', path)
-    writes.set(path, { path, bytes, executable, ownedKeys })
+    writes.set(path, { path, bytes, executable, ownedKeys, ...(entries?.length ? { entries } : {}) })
   }
 
   if (protectedKinds.includes('instruction')) {
@@ -110,11 +114,13 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (output && !state.blocked(instructionPath)) write(instructionPath, current(instructionPath).bytes, output.executable, output.ownedKeys)
   } else planInstruction(snapshot, instructionPath, state, write)
 
+  let mcp: ReturnType<typeof mcpEntryState> | undefined
   if (!state.blocked(configPath)) {
     const config = current(configPath)
     const configContent = config.bytes ? decoder.decode(new Uint8Array(config.bytes)) : ''
     const configValue = parseToml(config.bytes, configPath)
     const servers = configValue.mcp_servers === undefined ? {} : object(configValue.mcp_servers, configPath)
+    mcp = mcpEntryState(snapshot, configPath, 'mcp_servers', servers)
     const previousConfig = previous.find((output) => output.path === configPath)
     const ownedMcpNames = previousConfig?.ownedKeys ?? []
     const selectedMcps = snapshot.resources.filter((resource) => resource.kind === 'mcp' && !protectedKinds.includes('mcp')).map((resource) => {
@@ -125,20 +131,23 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       if (typeof connection.command !== 'string' && typeof connection.url !== 'string') fail('invalidFile', resource.resourceId)
       return { resourceId: resource.resourceId, name: serverName, connection }
     })
-    const names = new Set<string>()
+    const names = new Set<string>(mcp.kept)
+    const keepNames = new Set<string>(mcp.kept)
     const seenNames = new Set<string>()
     for (const server of selectedMcps) {
       if (seenNames.has(server.name)) fail('resourceConflict', server.name)
       seenNames.add(server.name)
       names.add(server.name)
+      if (mcp.kept.has(server.name)) continue
+      mcp.record(server.resourceId, server.name, server.connection)
       if (Object.hasOwn(servers, server.name) && !ownedMcpNames.includes(server.name) && !sameContent(servers[server.name], server.connection)) {
         const id = `mcp:${server.name}`
         const resolution = state.decide({ id, kind: 'mcp', path: `${configPath}: ${server.name}`, resourceId: server.resourceId })
-        if (resolution === 'keep') { state.exclude(server.resourceId); names.delete(server.name) }
+        if (resolution === 'keep') keepNames.add(server.name)
       }
     }
     const plugins = configValue.plugins === undefined ? {} : object(configValue.plugins, configPath)
-    const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
+    const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin' && !protectedKinds.includes('plugin') && !state.modifiedSharedPaths.has(configPath)).map((resource) => {
       const spec = object(metadata(snapshot, resource.resourceId).spec, resource.resourceId)
       const identifier = name(spec.identifier, resource.resourceId)
       if (Object.hasOwn(plugins, identifier) && object(plugins[identifier], configPath).enabled !== true && !snapshot.lock?.resources.some(prior => prior.resourceId === resource.resourceId)) {
@@ -150,13 +159,13 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (!state.conflicts.some((conflict) => ['mcp', 'plugin'].includes(conflict.kind))) {
       let nextConfig = configContent
       for (const owned of protectedKinds.includes('mcp') ? [] : ownedMcpNames.filter(name => !names.has(name))) nextConfig = removeTable(nextConfig, 'mcp_servers', owned)
-      for (const server of selectedMcps.filter(server => names.has(server.name))) {
+      for (const server of selectedMcps.filter(server => names.has(server.name) && !keepNames.has(server.name))) {
         if (sameContent(servers[server.name], server.connection)) continue
         nextConfig = removeTable(nextConfig, 'mcp_servers', server.name)
         nextConfig = appendMcp(nextConfig, server.name, server.connection, server.resourceId)
       }
       for (const identifier of selectedPlugins) if (identifier) nextConfig = setPluginEnabled(nextConfig, identifier)
-      if (nextConfig !== configContent || previousConfig || names.size > 0 || selectedPlugins.some(Boolean)) write(configPath, [...encoder.encode(nextConfig)], false, protectedKinds.includes('mcp') ? ownedMcpNames : [...names])
+      if (nextConfig !== configContent || previousConfig || names.size > 0 || selectedPlugins.some(Boolean)) write(configPath, [...encoder.encode(nextConfig)], false, protectedKinds.includes('mcp') ? ownedMcpNames : [...names], protectedKinds.includes('mcp') ? previousConfig?.entries : mcp.entries)
     }
   }
   const skills = planSkills(snapshot, skillRootPath, state, protectedKinds.includes('skill'))
@@ -164,5 +173,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     const inactiveInstruction = scope === 'user' && ['.codex/AGENTS.md', '.codex/AGENTS.override.md'].includes(output.path) && output.path !== instructionPath
     write(output.path, inactiveInstruction ? current(output.path).bytes : null, output.executable, inactiveInstruction ? output.ownedKeys : [])
   }
-  return state.finish([...writes.values()], skills)
+  const plan = state.finish([...writes.values()], skills)
+  mcp?.preserveReferences(plan.resources)
+  return plan
 }

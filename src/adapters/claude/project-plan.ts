@@ -1,4 +1,4 @@
-import { configurationConflicts, planInstruction, planSkills, sameContent } from '../configuration-conflicts'
+import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import type { ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
 
@@ -28,25 +28,30 @@ export function configurationResourcePaths(_snapshot: ProjectSnapshot, scope: im
   return kind === 'instruction' ? [projectInstructionPath] : kind === 'skill' ? [`.claude/skills/${resourceId.slice(6)}`] : kind === 'plugin' ? ['.claude/settings.json'] : kind === 'mcp' ? [scope === 'user' ? '.claude.json' : '.mcp.json'] : []
 }
 
+export function configurationModifiedResources(snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope): string[] {
+  return modifiedConfigurationResources(snapshot, id => configurationResourcePaths(snapshot, scope, id), file => parse(file.bytes, file.path))
+}
+
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
   const state = configurationConflicts(snapshot, decisions, resourceId => configurationResourcePaths(snapshot, scope, resourceId))
-  const write = (path: string, bytes: number[] | null, executable = false, ownedKeys: string[] = []) => {
+  const write = (path: string, bytes: number[] | null, executable = false, ownedKeys: string[] = [], entries?: import('../../contracts/project-write').ConfigurationEntryBaseline[]) => {
     if (writes.has(path)) fail('resourceConflict', path)
-    writes.set(path, { path, bytes, executable, ownedKeys })
+    writes.set(path, { path, bytes, executable, ownedKeys, ...(entries?.length ? { entries } : {}) })
   }
   if (!protectedKinds.includes('instruction')) planInstruction(snapshot, projectInstructionPath, state, write)
   const nativeGroups = [
     { kind: 'plugin', path: '.claude/settings.json', field: 'enabledPlugins' },
     { kind: 'mcp', path: scope === 'user' ? '.claude.json' : '.mcp.json', field: 'mcpServers' },
   ] as const
+  const mcpStates: ReturnType<typeof mcpEntryState>[] = []
   for (const { kind, path, field } of nativeGroups) {
     if (state.blocked(path)) continue
     if (protectedKinds.includes(kind)) {
       const owned = previous.find(output => output.path === path)
-      if (owned) write(path, current(path).bytes, owned.executable, owned.ownedKeys)
+      if (owned) write(path, current(path).bytes, owned.executable, owned.ownedKeys, owned.entries)
       continue
     }
     const selected = snapshot.resources.filter((r) => r.kind === kind)
@@ -54,12 +59,15 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (!selected.length && !previous.some((o) => o.path === path)) continue
     const document = parse(current(path).bytes, path)
     const entries = document[field] === undefined ? {} : object(document[field], path)
+    const mcp = kind === 'mcp' ? mcpEntryState(snapshot, path, field, entries) : null
+    if (mcp) mcpStates.push(mcp)
     for (const owned of ownedKeys) {
+      if (mcp?.kept.has(owned)) continue
       key(owned, path)
       if (kind === 'plugin') entries[owned] = false
       else delete entries[owned]
     }
-    const selectedKeys = new Set<string>()
+    const selectedKeys = new Set<string>(mcp?.kept)
     const seenKeys = new Set<string>()
     for (const resource of selected) {
       const meta = parse(resource.files.find((f) => f.path === 'resource-meta.json')?.bytes ?? null, resource.resourceId)
@@ -68,19 +76,24 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       if (seenKeys.has(name)) fail('resourceConflict', name)
       seenKeys.add(name)
       selectedKeys.add(name)
+      if (mcp?.kept.has(name)) continue
       const value = kind === 'plugin' ? true : object(spec.connection, resource.resourceId)
       if (kind === 'mcp' && typeof (value as Record<string, unknown>).command !== 'string' && typeof (value as Record<string, unknown>).url !== 'string') fail('invalidFile', resource.resourceId)
       if (Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {
         const resolution = state.decide({ id: `${kind}:${name}`, kind, path: `${path}: ${name}`, resourceId: resource.resourceId })
+        if (resolution === 'keep' && mcp) { mcp.record(resource.resourceId, name, value); continue }
         if (!resolution || resolution === 'keep') { selectedKeys.delete(name); state.exclude(resource.resourceId); continue }
       }
+      mcp?.record(resource.resourceId, name, value)
       entries[name] = value
     }
     if (!selectedKeys.size && !ownedKeys.length && !previous.some(output => output.path === path)) continue
     document[field] = entries
-    write(path, sameContent(parse(current(path).bytes, path), document) ? current(path).bytes : [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], false, kind === 'plugin' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys])
+    write(path, sameContent(parse(current(path).bytes, path), document) ? current(path).bytes : [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], false, kind === 'plugin' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys], mcp?.entries)
   }
   const skills = planSkills(snapshot, '.claude/skills', state, protectedKinds.includes('skill'))
   for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path) && !state.blocked(output.path) && !state.conflicts.some(conflict => conflict.path === output.path)) write(output.path, protectedKinds.includes('instruction') && output.path === projectInstructionPath ? current(output.path).bytes : null, output.executable, output.ownedKeys)
-  return state.finish([...writes.values()], skills)
+  const plan = state.finish([...writes.values()], skills)
+  mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
+  return plan
 }

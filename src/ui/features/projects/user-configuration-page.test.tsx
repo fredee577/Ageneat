@@ -1,14 +1,17 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactNode, ReactElement } from 'react'
 import { NewProjectPage } from './new-project-page'
 import { ResourceList } from '../../components/resource-list'
 import { ProjectWriteControls } from './project-write-controls'
 import type { ConfigurationLibraryServices } from '../../../application/project-library'
 
+const { setState } = vi.hoisted(() => ({ setState: vi.fn() }))
+beforeEach(() => setState.mockClear())
+
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: vi.fn(), useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useRef: (value: unknown) => ({ current: value }),
-  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, vi.fn()],
+  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, setState],
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 function find(node: ReactNode, match: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | undefined {
@@ -31,17 +34,21 @@ it('用户编辑复用选择器，隐藏项目专属控件，保存不启动会�
   ;(controls.props.onSaved as (result: unknown) => void)({ skippedSkills: [], startInitialSession: true })
   await Promise.resolve()
   expect(start).not.toHaveBeenCalled()
-  expect(onSaved).toHaveBeenCalledWith({ agentId: 'claude', path: '/home/.claude' })
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(setState).toHaveBeenCalledWith('applied')
 })
 
-it('项目编辑仍保留目录、API 分类与初始会话流程', async () => {
+it('项目列表进入配置保留目录和 API 分类，但不启动初始会话', async () => {
   const start = vi.fn().mockResolvedValue('ready')
-  const tree = NewProjectPage({ initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => '.claude/CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { start }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() })
+  const onSaved = vi.fn()
+  const tree = NewProjectPage({ initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => '.claude/CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { start }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved })
   const selector = find(tree, element => element.type === ResourceList)!
   expect((selector.props.categories as { id: string }[]).some(category => category.id === 'api')).toBe(true)
   expect(find(tree, element => element.props.className === 'project-path-picker')).toBeDefined()
   const controls = find(tree, element => element.type === ProjectWriteControls)!
   ;(controls.props.onSaved as (result: unknown) => void)({ skippedSkills: [], startInitialSession: true })
   await Promise.resolve()
-  expect(start).toHaveBeenCalledWith({ agentId: 'claude', path: '/project' })
+  expect(start).not.toHaveBeenCalled()
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(setState).toHaveBeenCalledWith('applied')
 })

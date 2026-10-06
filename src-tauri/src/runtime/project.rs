@@ -334,10 +334,15 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             if current.hash.is_none() || current.bytes != write.bytes || current.executable != write.executable {
                 return Err(AppError::precondition_failed());
             }
-            let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput {
+            let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput { expected_hash: None, entries: vec![],
                 path: write.path.clone(), hash: current.hash.clone().unwrap(), executable: current.executable, owned_keys: vec![],
             });
             if output.hash != current.hash.clone().unwrap() { return Err(AppError::precondition_failed()); }
+            validate_entry_write(current, write, None, &plan.resources)?;
+            for entry in &write.entries {
+                if entry_at(&entry_document(&write.path, current.bytes.as_deref())?, &entry.key_path) != Some(&entry.value) { return Err(AppError::precondition_failed()); }
+                if !output.entries.iter().any(|existing| existing.resource_id == entry.resource_id) { output.entries.push(entry.clone()); }
+            }
             for key in &write.owned_keys {
                 if !output.owned_keys.contains(key) { output.owned_keys.push(key.clone()); }
             }
@@ -349,7 +354,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             let current = fresh.files.iter().find(|file| file.path == skill.path && file.directory).ok_or_else(AppError::invalid_request)?;
             let source = fresh.resources.iter().find(|resource| &resource.resource_id == id && resource.kind == "skill").and_then(|resource| resource.files.first()).ok_or_else(AppError::invalid_request)?;
             if current.hash.is_none() || current.hash != source.hash { return Err(AppError::precondition_failed()); }
-            outputs.insert(skill.path.clone(), ProjectOutput { path: skill.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+            outputs.insert(skill.path.clone(), ProjectOutput { expected_hash: None, entries: vec![], path: skill.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
         }
     }
     let lock = AgentLock { schema_version: "1.0".into(), agent_id: request.agent_id.clone(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs: outputs.into_values().collect() };
@@ -489,7 +494,7 @@ pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope:
             Ok(ProjectFile { path: output.path.clone(), bytes: None, hash: skill_directory_hash(&root, &output.path)?, executable: false, directory: true })
         } else {
             let file = read_file(&root, &output.path)?;
-            Ok(ProjectFile { bytes: None, ..file })
+            Ok(if output.entries.is_empty() { ProjectFile { bytes: None, ..file } } else { file })
         }
     }).collect()
 }
@@ -504,11 +509,15 @@ fn output_changed(root: &Path, agent: &str, output: &ProjectOutput) -> Result<bo
         return Err(AppError::path_out_of_bounds());
     }
     if is_skill_directory_output(agent, &output.path) {
-        return Ok(skill_directory_hash(root, &output.path)?.as_deref() != Some(&output.hash));
+        return Ok(skill_directory_hash(root, &output.path)?.as_deref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash)));
     }
     let file = read_file(root, &output.path)?;
+    if file.bytes.is_some() && !output.entries.is_empty() {
+        let document = entry_document(&output.path, file.bytes.as_deref())?;
+        if output.entries.iter().any(|entry| entry_at(&document, &entry.key_path).is_some_and(|value| value != &entry.value)) { return Ok(true); }
+    }
     Ok(file.bytes.is_some()
-        && (file.hash.as_deref() != Some(&output.hash) || file.executable != output.executable))
+        && (file.hash.as_deref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash)) || file.executable != output.executable))
 }
 
 fn remove_output(root: &Path, agent: &str, output: &ProjectOutput) -> Result<(), AppError> {
@@ -1513,6 +1522,65 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
     })
 }
 
+// 原生业务由 Adapter 解释；这里仅校验结构化字段保留及真实文件前置条件。 / Adapters interpret native semantics; validate structured retention and file preconditions here.
+fn entry_document(path: &str, bytes: Option<&[u8]>) -> Result<serde_json::Value, AppError> {
+    let Some(bytes) = bytes else { return Ok(serde_json::json!({})); };
+    if path.ends_with(".toml") {
+        let text = std::str::from_utf8(bytes).map_err(|_| failure("invalidFile", path))?;
+        let value: toml::Value = toml::from_str(text).map_err(|_| failure("invalidFile", path))?;
+        serde_json::to_value(value).map_err(|_| failure("invalidFile", path))
+    } else {
+        serde_json::from_slice(bytes).map_err(|_| failure("invalidFile", path))
+    }
+}
+fn entry_at<'a>(document: &'a serde_json::Value, keys: &[String]) -> Option<&'a serde_json::Value> {
+    keys.iter().try_fold(document, |value, key| value.as_object()?.get(key))
+}
+fn remove_entry(document: &mut serde_json::Value, keys: &[String]) {
+    let empty = if let Some(parent) = document.get_mut(&keys[0]).and_then(|value| value.as_object_mut()) {
+        parent.remove(&keys[1]);
+        parent.is_empty()
+    } else { false };
+    if empty { if let Some(object) = document.as_object_mut() { object.remove(&keys[0]); } }
+}
+fn validate_entry_write(old: &ProjectFile, write: &ProjectWrite, owned: Option<&ProjectOutput>, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
+    let previous = owned.map(|output| output.entries.as_slice()).unwrap_or(&[]);
+    if write.entries.is_empty() && previous.is_empty() { return Ok(()); }
+    let before = entry_document(&write.path, old.bytes.as_deref())?;
+    let after = entry_document(&write.path, write.bytes.as_deref())?;
+    let mut ids = BTreeSet::new();
+    let mut keys = BTreeSet::new();
+    for entry in previous.iter().chain(write.entries.iter()) {
+        if entry.key_path.len() != 2 || entry.key_path.iter().any(|key| key.is_empty()) || !entry.resource_id.starts_with("mcp/") || !entry.value.is_object() {
+            return Err(AppError::invalid_request());
+        }
+    }
+    for entry in &write.entries {
+        if !previous.is_empty() && !previous.iter().any(|prior| prior.key_path[0] == entry.key_path[0]) { return Err(AppError::invalid_request()); }
+        if !ids.insert(&entry.resource_id) || !keys.insert(&entry.key_path) || !resources.iter().any(|reference| reference.resource_id == entry.resource_id)
+            || entry_at(&after, &entry.key_path).is_none() { return Err(AppError::invalid_request()); }
+        let actual = entry_at(&after, &entry.key_path);
+        // Keep existing 不得借登记基准修改原有条目。 / Registering a baseline must not mutate a kept entry.
+        if actual != Some(&entry.value) && actual != entry_at(&before, &entry.key_path) { return Err(failure("fileChanged", &write.path)); }
+    }
+    for entry in previous {
+        let current = entry_at(&before, &entry.key_path);
+        if current.is_some() && current != Some(&entry.value) {
+            if !write.entries.contains(entry) || entry_at(&after, &entry.key_path) != current { return Err(failure("fileChanged", &write.path)); }
+        }
+    }
+    if owned.is_some_and(|output| old.hash.as_ref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash))) {
+        let mut before_rest = before;
+        let mut after_rest = after;
+        for entry in previous.iter().chain(write.entries.iter()) {
+            remove_entry(&mut before_rest, &entry.key_path);
+            remove_entry(&mut after_rest, &entry.key_path);
+        }
+        if before_rest != after_rest || old.executable != write.executable { return Err(failure("fileChanged", &write.path)); }
+    }
+    Ok(())
+}
+
 pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> { apply_in(home, plan, WriteScope::Project) }
 pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
     // 前端必须先完成所有冲突决策，Rust 不接受带未决冲突的计划。 / The frontend must resolve every conflict before Rust accepts a plan.
@@ -1579,8 +1647,11 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 .iter()
                 .find(|output| output.path == root)
         });
+        if write.entries.iter().any(|entry| !fresh.resources.iter().any(|resource| resource.resource_id == entry.resource_id && resource.kind == "mcp")
+            && !owned.is_some_and(|output| output.entries.iter().any(|previous| previous == entry))) { return Err(AppError::invalid_request()); }
+        validate_entry_write(old, write, owned, &plan.resources)?;
         if let Some(owned) = owned {
-            if old.hash.as_ref() != Some(&owned.hash) || old.executable != owned.executable {
+            if (owned.entries.is_empty() && old.hash.as_ref() != Some(&owned.hash)) || old.executable != owned.executable {
                 return Err(failure("fileChanged", &write.path));
             }
         }
@@ -1605,7 +1676,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() {
                 outputs.insert(
                     write.path.clone(),
-                    ProjectOutput {
+                    ProjectOutput { expected_hash: owned.and_then(|output| {
+                            let baseline = output.expected_hash.as_ref().unwrap_or(&output.hash);
+                            if old.hash.as_ref() != Some(baseline) { Some(baseline.clone()) } else { None }
+                        }), entries: write.entries.clone(),
                         path: write.path.clone(),
                         hash: hash.clone(),
                         executable: write.executable,
@@ -1657,7 +1731,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         });
         let changed = current.hash.is_some()
             && managed.map_or(true, |output| current.hash.as_deref() != Some(&output.hash));
-        if changed && !action.replace {
+        if changed && !action.replace && !action.keep_existing {
             return Err(failure("skillReplaceRequired", &action.path));
         }
         if let Some(resource_id) = &action.resource_id {
@@ -1676,8 +1750,19 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 return Err(AppError::invalid_request());
             }
             let source = fresh.resources.iter().find(|resource| resource.resource_id == *resource_id).and_then(|resource| resource.files.first()).ok_or_else(AppError::invalid_request)?;
+            if action.keep_existing {
+                if action.replace || current.hash.is_none() || managed.is_some() || !plan.resources.iter().any(|reference| reference.resource_id == *resource_id)
+                    || plan.writes.iter().any(|write| write_scope.skill_root(&fresh.input.agent_id, &write.path).as_deref() == Some(&action.path))
+                { return Err(AppError::invalid_request()); }
+                outputs.insert(action.path.clone(), ProjectOutput {
+                    path: action.path.clone(), hash: current.hash.clone().unwrap(), expected_hash: source.hash.clone(),
+                    executable: false, owned_keys: vec![], entries: vec![],
+                });
+                retained.push(ProjectFile { bytes: None, ..current.clone() });
+                continue;
+            }
             if current.hash.is_some() && current.hash == source.hash {
-                outputs.insert(action.path.clone(), ProjectOutput { path: action.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+                outputs.insert(action.path.clone(), ProjectOutput { expected_hash: None, entries: vec![], path: action.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
                 retained.push(ProjectFile { bytes: None, ..current.clone() });
                 continue;
             }
@@ -1699,7 +1784,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                     });
                     outputs.insert(
                         action.path.clone(),
-                        ProjectOutput {
+                        ProjectOutput { expected_hash: None, entries: vec![],
                             path: action.path.clone(),
                             hash: after_hash.clone(),
                             executable: false,
@@ -1718,6 +1803,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 Err(_) => skipped_skills.push(resource_id.clone()),
             }
         } else {
+            if action.keep_existing { return Err(AppError::invalid_request()); }
             outputs.retain(|path, _| {
                 write_scope.skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
             });

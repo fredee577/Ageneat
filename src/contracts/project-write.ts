@@ -8,10 +8,15 @@ export interface ProjectFile {
   // Skill 目录以整体哈希参与校验，不包含可预览的文件字节。 / Skill directories are verified by one hash and have no previewable bytes.
   directory?: boolean
 }
+// 条目基准固定于应用时，不随 Library 更新。 / Entry baselines are pinned at apply time.
+export interface ConfigurationEntryBaseline { resourceId: string; keyPath: string[]; value: unknown }
 export interface ProjectOutput {
   path: string; hash: string; executable: boolean
   // 仅记录 Adapter 管理的原生条目名，不表示通用字段路径。 / Native entry names owned by the Adapter, not generic field paths.
   ownedKeys: string[]
+  entries?: ConfigurationEntryBaseline[]
+  // 保留差异时的预期哈希，不能替代真实文件校验。 / Expected hash for retained differences; never replaces actual file validation.
+  expectedHash?: string
 }
 export interface ProjectLock {
   schemaVersion: string; projectId: string; agentId: AgentId; updatedAt: string
@@ -23,11 +28,13 @@ export interface ProjectSnapshot {
   input: ProjectInput; projectId: string; files: ProjectFile[]; lock: ProjectLock | null; lockHash: string | null
   resources: { resourceId: string; kind: string; files: ProjectFile[] }[]
 }
-export interface ProjectWrite { path: string; bytes: number[] | null; executable: boolean; ownedKeys: string[] }
+export interface ProjectWrite { path: string; bytes: number[] | null; executable: boolean; ownedKeys: string[]; entries?: ConfigurationEntryBaseline[] }
 export interface ProjectSkillWrite {
   resourceId: string | null
   path: string
   replace: boolean
+  // 仅登记已有目录，默认仍执行原有复制流程。 / Register only; default remains the existing copy flow.
+  keepExisting?: boolean
 }
 export type ProjectConflictKind = 'instruction' | 'skill' | 'mcp' | 'plugin'
 export type ProjectConflictResolution = 'keep' | 'replace' | 'append'

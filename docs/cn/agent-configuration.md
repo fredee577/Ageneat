@@ -43,18 +43,31 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 ## 同名内容冲突与 Modified
 
 - 未托管的同名不同内容逐项确认：Instruction 为 Append、Keep existing、Replace；Skill、MCP 和 Plugin 配置值冲突为 Keep existing、Replace。没有默认选择。
-- Append 保留旧指令并追加新内容；后续相同模块不会重复追加，新增模块重新确认。Keep existing 不把被排除的新资源登记成已应用。
-- 同内容不弹窗；执行器对相同输出跳过实体写入，允许建立对应管理记录。全部保留且无其他变更时直接结束。
-- Lock 有对应 output、实体存在且哈希或可执行属性变化时标记 Modified。Skill 按目录整体检查，其他配置按整个文件检查；缺失实体不属于 Modified。
-- 概览及编辑页显示 Modified。关联实体、原资源引用及原写入哈希自动保留，不弹冲突框；取消选择也不删除。共享文件被修改后，该文件的全部写入暂停，其他文件继续执行。
-- `outputs.hash` 是目标写入基线，不是 Library 元数据哈希。不能用外部修改后的哈希更新基线；恢复入口尚未开发。
+- Append 保留旧指令并追加新内容；后续相同模块不会重复追加，新增模块重新确认。Instruction、Plugin 的 Keep existing 保持原规则。
+- Skill、MCP 选择 Keep existing：保留本地内容，将 Library 引用及本次预期内容基准登记到 Lock，并显示 Modified。只有 Lock 需要更新时不改写实体。
+- Skill 按目录整体哈希比较；MCP 按名称对应条目的完整字段比较，忽略对象键顺序，保留数组顺序。同文件其他 MCP 和无关字段不影响该 MCP 状态；实体或条目缺失不标记 Modified。
+- 已有 Modified 的实体和引用自动保留，不重复弹窗；取消选择也不删除，后续保存不重置其预期基准。未修改的其他 MCP 仍可更新。Instruction、Plugin 继续沿用原有文件级保护。
+- 概览和编辑页加载时重新只读计算 Modified，页面内复用结果；没有轮询或文件监听。
+- Library 后续更新不改变 Lock 基准；恢复入口、版本更新提示与应用更新本轮不提供。
+
+### 输出基准字段
+
+`resources` 保存资源引用；`outputs` 保存原生输出及必要的预期内容基准：
+
+- `hash`：真实输出文件或 Skill 目录的校验哈希。正常写入时记录实际结果；整项自动保留时沿用原记录。
+- `expectedHash`（可选）：Skill 首次选择 Keep existing 时记录 Library 本体的预期哈希，与实际目录哈希分开。共用配置文件继续写入其他 MCP 时，也用于保留原文件级保护基准，避免重置非 MCP 资源的 Modified 状态。
+- `entries`（可选）：MCP 的条目基准数组，每项包含 `resourceId`、`keyPath`、`value`。`keyPath` 是 Adapter 提供的两级原生字段路径，例如 `["mcpServers", "demo"]` 或 `["mcp_servers", "demo"]`；`value` 是应用时的完整预期条目，而非动态 Library 引用。
+
+Skill 执行项的 `keepExisting: true` 仅登记引用和基准，不复制、不删除；不能与 `replace: true` 并用。MCP 通过原生文件写入项携带 `entries`，内容未变化时执行器跳过实体写入。Rust 独立验证快照、路径、符号链接、预期来源，以及已修改条目与基准未被覆盖；继续使用现有错误反馈。
+
+旧 Lock 不做迁移。使用新条目级判断前，应重新生成相关 `project-lock.json` / `agent-lock.json`；Library 无需清空。不要删除原生资源配置。
 
 ### 新增 Adapter 接入
 
-1. `configurationResourcePaths(snapshot, scope, resourceId)` 提供资源对应的原生目标，UI 和 application 不判断 Agent 名称。
+1. `configurationResourcePaths(snapshot, scope, resourceId)` 提供原生目标；`configurationModifiedResources(snapshot, scope)` 通过共用比较函数返回 Modified 资源 ID。原生格式由 Adapter 解码，UI 和 application 不判断 Agent 名称。
 2. 规划器复用 `src/adapters/configuration-conflicts.ts` 的逐项决策、指令追加、Skill 和保留逻辑；Adapter 负责 JSON／TOML 等原生解释与渲染。
 3. `retainedPaths` 只声明保留已有输出，Rust 独立验证路径、Lock 归属及预检实体，不允许与写入项重叠。操作日志保存保留实体的预检哈希，原 Lock 仍保存最初写入基线。
-4. 展示通过 `inspect_configuration` 只读检查受管理输出，不生成写入计划、不清理暂存目录、不读取 Library 本体。预检后目标再次变化仍使用原错误反馈。
+4. 展示通过 `inspect_configuration` 只读检查受管理输出，仅包含 MCP 条目基准的文件返回内容供 Adapter 比较，其他文件仍只返回哈希。不会生成写入计划、清理暂存目录或读取 Library 本体。预检后目标再次变化仍使用原错误反馈。
 
 ### Skill 哈希口径
 

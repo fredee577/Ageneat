@@ -35,15 +35,11 @@ export async function prepareProjectFolder(
       if (instruction) orders.add(reference.order!)
     }
     const modifiedIds = new Set<string>()
-    if (lock.outputs.length && inspection?.adapter?.configurationResourcePaths) {
+    if (lock.outputs.length && inspection?.adapter?.configurationModifiedResources) {
       const result = await inspection.files()
       if (!result.ok) return result
       const snapshot: ProjectSnapshot = { input: { path, agentId, resources: lock.resources }, projectId: lock.projectId, lock, lockHash: null, files: result.value, resources: [] }
-      const modifiedPaths = new Set(lock.outputs.filter(output => {
-        const current = snapshot.files.find(file => file.path === output.path)
-        return current?.hash != null && (current.hash !== output.hash || current.executable !== output.executable)
-      }).map(output => output.path))
-      for (const reference of lock.resources) if (inspection.adapter.configurationResourcePaths(snapshot, inspection.scope, reference.resourceId).some(path => modifiedPaths.has(path))) modifiedIds.add(reference.resourceId)
+      inspection.adapter.configurationModifiedResources(snapshot, inspection.scope).forEach(id => modifiedIds.add(id))
     }
     for (const reference of [...lock.resources].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))) {
       const resource = catalog.resources.find((entry) => entry.id === reference.resourceId)

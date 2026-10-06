@@ -27,13 +27,25 @@ pub struct ProjectFile {
     #[serde(default)]
     pub directory: bool,
 }
+// 预期条目与真实文件哈希分离，支持保留本地差异。 / Expected entries are separate from actual file hashes.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConfigurationEntryBaseline {
+    pub resource_id: String,
+    pub key_path: Vec<String>,
+    pub value: serde_json::Value,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectOutput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_hash: Option<String>,
     pub path: String,
     pub hash: String,
     pub executable: bool,
     pub owned_keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<ConfigurationEntryBaseline>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -73,6 +85,8 @@ pub struct ProjectWrite {
     pub bytes: Option<Vec<u8>>,
     pub executable: bool,
     pub owned_keys: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<ConfigurationEntryBaseline>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -80,6 +94,8 @@ pub struct ProjectSkillWrite {
     pub resource_id: Option<String>,
     pub path: String,
     pub replace: bool,
+    #[serde(default)]
+    pub keep_existing: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

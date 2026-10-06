@@ -12,7 +12,7 @@ import type { NativeFileWrite, SourceReference, SourceSnapshot } from '../../con
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, ResourceConflictDecision, ResourcePreparationIntent } from '../../contracts/resource-organize'
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
-import { configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
+import { configurationModifiedResources, configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
 
 const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
@@ -25,6 +25,7 @@ export class CodexAdapter implements AgentAdapter {
   readonly projectInstructionPath = projectInstructionPath
   readonly userInstructionPath = '.codex/AGENTS.md'
   configurationResourcePaths = configurationResourcePaths
+  configurationModifiedResources = configurationModifiedResources
   createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest
   readonly projectListFilters = projectListFilters

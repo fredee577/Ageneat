@@ -37,7 +37,8 @@ export function createInitialSessionServices(adapters: AdapterRegistry, gateway:
           return false
         }
       }
-      if (await hasSession()) return 'ready'
+      // 复用已有会话检查区分成功文案，不增加读取。Reuse this check for success copy without extra reads.
+      if (await hasSession()) return 'existing'
       const launch = await gateway.launchInitialSession(request)
       if (!launch.ok) return 'launchFailed'
       const deadline = Date.now() + pollTimeoutMs

@@ -15,8 +15,9 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
   const previous = snapshot.lock?.outputs ?? []
   const modifiedPaths = previous.filter(output => {
     const file = snapshot.files.find(file => file.path === output.path)
-    return file?.hash != null && (file.hash !== output.hash || file.executable !== output.executable)
+    return !output.entries?.length && file?.hash != null && (file.hash !== (output.expectedHash ?? output.hash) || file.executable !== output.executable)
   }).map(output => output.path)
+  const modifiedSharedPaths = new Set(previous.filter(output => output.entries?.length && snapshot.files.some(file => file.path === output.path && file.hash != null && file.hash !== (output.expectedHash ?? output.hash))).map(output => output.path))
   const retainedPaths = new Set(modifiedPaths)
   let resources = snapshot.input.resources.filter(resource => !pathsFor(resource.resourceId).some(path => retainedPaths.has(path)))
   const retainReferences = (path: string) => {
@@ -24,9 +25,13 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
     resources.push(...(snapshot.lock?.resources.filter(resource => pathsFor(resource.resourceId).includes(path)) ?? []))
   }
   modifiedPaths.forEach(retainReferences)
+  // 共用文件中的非 MCP 资源保持原有整文件保护。 / Preserve whole-file protection for non-MCP resources sharing a file.
+  const sharedProtected = (id: string) => !id.startsWith('mcp/') && pathsFor(id).some(path => modifiedSharedPaths.has(path))
+  resources = resources.filter(resource => !sharedProtected(resource.resourceId))
+  resources.push(...(snapshot.lock?.resources.filter(resource => sharedProtected(resource.resourceId)) ?? []))
   const conflicts: ProjectConflict[] = []
   return {
-    conflicts, modifiedPaths, retainedPaths,
+    conflicts, modifiedPaths, retainedPaths, modifiedSharedPaths,
     blocked: (path: string) => retainedPaths.has(path),
     keep(path: string) { if (previous.some(output => output.path === path)) retainedPaths.add(path); retainReferences(path) },
     exclude(resourceId: string) { resources = resources.filter(resource => resource.resourceId !== resourceId) },
@@ -89,10 +94,58 @@ export function planSkills(snapshot: ProjectSnapshot, rootPath: string, state: R
     if (target.hash !== null && !owned && target.hash !== resource.files[0]?.hash) {
       const resolution = state.decide({ id: `skill:${path}`, kind: 'skill', path, resourceId: resource.resourceId })
       if (!resolution) continue
-      if (resolution === 'keep') { state.exclude(resource.resourceId); continue }
+      if (resolution === 'keep') { skills.push({ resourceId: resource.resourceId, path, replace: false, keepExisting: true }); continue }
     }
     skills.push({ resourceId: resource.resourceId, path, replace: true })
   }
   for (const output of previous) if (!selected.has(output.path) && !state.blocked(output.path)) skills.push({ resourceId: null, path: output.path, replace: true })
   return skills
+}
+
+// 原生字段解释由 Adapter 提供；共用层只比较固定基准。 / Adapters decode native fields; shared logic compares pinned baselines.
+export function entryValue(document: unknown, keys: string[]): unknown {
+  return keys.reduce<unknown>((value, key) => value && typeof value === 'object' && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined, document)
+}
+export function modifiedConfigurationResources(snapshot: ProjectSnapshot, pathsFor: (id: string) => string[], decode: (file: import('../contracts/project-write').ProjectFile) => unknown): string[] {
+  const changed = new Set<string>()
+  for (const output of snapshot.lock?.outputs ?? []) {
+    const current = snapshot.files.find(file => file.path === output.path)
+    if (current?.hash == null) continue
+    if (output.entries?.length) {
+      if (current.hash !== (output.expectedHash ?? output.hash) || current.executable !== output.executable) {
+        for (const ref of snapshot.lock?.resources ?? []) if (!ref.resourceId.startsWith('mcp/') && pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
+      }
+      const document = decode(current)
+      for (const entry of output.entries) {
+        const value = entryValue(document, entry.keyPath)
+        if (value !== undefined && !sameContent(value, entry.value)) changed.add(entry.resourceId)
+      }
+    } else if (current.hash !== (output.expectedHash ?? output.hash) || current.executable !== output.executable) {
+      for (const ref of snapshot.lock?.resources ?? []) if (pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
+    }
+  }
+  return [...changed]
+}
+export function mcpEntryState(snapshot: ProjectSnapshot, path: string, field: string, current: Record<string, unknown>) {
+  const previous = snapshot.lock?.outputs.find(output => output.path === path)?.entries ?? []
+  const entries: import('../contracts/project-write').ConfigurationEntryBaseline[] = []
+  const kept = new Set<string>()
+  for (const entry of previous) {
+    const name = entry.keyPath[1]
+    if (Object.hasOwn(current, name) && !sameContent(current[name], entry.value)) { entries.push(entry); kept.add(name) }
+  }
+  return {
+    entries, kept,
+    record(resourceId: string, name: string, value: unknown) {
+      entries.push({ resourceId, keyPath: [field, name], value })
+    },
+    preserveReferences(resources: import('../contracts/preset').PresetResourceReference[]) {
+      for (const entry of entries.filter(entry => kept.has(entry.keyPath[1]))) {
+        if (!resources.some(ref => ref.resourceId === entry.resourceId)) {
+          const ref = snapshot.lock?.resources.find(ref => ref.resourceId === entry.resourceId)
+          if (ref) resources.push(ref)
+        }
+      }
+    },
+  }
 }

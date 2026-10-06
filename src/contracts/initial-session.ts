@@ -5,4 +5,4 @@ export interface InitialSessionRequest {
   path: string
 }
 
-export type InitialSessionOutcome = 'ready' | 'launchFailed' | 'timeout'
+export type InitialSessionOutcome = 'existing' | 'ready' | 'launchFailed' | 'timeout'

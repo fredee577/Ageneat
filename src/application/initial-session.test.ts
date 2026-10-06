@@ -18,12 +18,11 @@ afterEach(() => { vi.useRealTimers() })
 
 it('does not launch when the project already has a session', async () => {
   const launchInitialSession = vi.fn(async () => ({ ok: true as const, value: undefined }))
-  const service = createInitialSessionServices(registry, {
-    launchInitialSession,
-    readProjectHistory: async () => ({ directories: [], files: [{ name: '/project', directory: '', content: '', truncated: false }], incomplete: false }),
-  })
-  await expect(service.start({ agentId: 'claude', path: '/project' })).resolves.toBe('ready')
+  const readProjectHistory = vi.fn(async () => ({ directories: [], files: [{ name: '/project', directory: '', content: '', truncated: false }], incomplete: false }))
+  const service = createInitialSessionServices(registry, { launchInitialSession, readProjectHistory })
+  await expect(service.start({ agentId: 'claude', path: '/project' })).resolves.toBe('existing')
   expect(launchInitialSession).not.toHaveBeenCalled()
+  expect(readProjectHistory).toHaveBeenCalledTimes(1)
 })
 
 it('reports a launch failure without polling', async () => {
