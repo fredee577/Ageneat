@@ -42,15 +42,15 @@ describe('Agent UI 配置', () => {
     ['不支持 enabled', (value: any) => { value.agents.codex.ui.projects.sessionDelete.availability = 'enabled' }],
     ['错误原因类型', (value: any) => { value.agents.codex.ui.projects.sessionDelete.reason = false }],
     ['未知规则字段', (value: any) => { value.agents.codex.ui.projects.sessionDelete.class = 'delete' }],
-    ['未知资源', (value: any) => { value.agents.codex.resourceAccess = { plugins: { availability: 'hidden' } } }],
-    ['资源条件不在本轮范围', (value: any) => { value.agents.codex.resourceAccess = { plugin: { availability: 'hidden', when: 'desktopInstalled' } } }],
+    ['未知资源', (value: any) => { value.agents.codex.resourcePicker = { plugins: { load: false } } }],
+    ['资源条件不在本轮范围', (value: any) => { value.agents.codex.resourcePicker = { plugin: { load: false, when: 'desktopInstalled' } } }],
   ])('配置错误明确报错：%s', (_, mutate) => {
     const value = fixture()
     mutate(value)
     expect(() => parseAgentConfig(value)).toThrow('Invalid agent-config:')
   })
   it('校验资源声明但不将其隐式映射为 UI 限制', () => {
-    expect(agentConfig.agents.codex?.resourceAccess?.plugin?.availability).toBe('hidden')
+    expect(agentConfig.agents.codex?.resourcePicker?.plugin?.load).toBe(false)
     expect(resolveAgentUi(agentConfig, 'codex', 'newProject', 'apply')).toEqual({ visible: true, disabled: false })
   })
   it('Hook 使用调用方提供的当前 Agent 安装状态', () => {

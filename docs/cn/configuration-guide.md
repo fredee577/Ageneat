@@ -35,7 +35,7 @@
 
 `when: "desktopInstalled"` 依据调用方传入的当前 Agent `installation.desktop === true` 判断，不依据产品支持哪些 editions。Hook 不通过 DOM ID 或 CSS class 自动定位控件。
 
-**只写 JSON 不会自动控制页面。** 控件需要显式接入；`resourceAccess` 当前仅有声明与校验，尚未实现资源加载过滤或项目写入拦截。UI 状态也不能替代业务权限和原生安全校验。
+**只写 JSON 不会自动控制页面。** 控件需要显式接入；`resourcePicker.<类别>.load` 已接入用户级和项目级资源选择器，默认 `true`；`false` 只过滤候选，不影响概览、Lock、Preset 套用或写入权限。UI 状态也不能替代业务权限和原生安全校验。
 
 详细字段参见 [agent-config.jsonc](../agent-config.jsonc)，发现规则参见 [agent-discovery.md](../agent-discovery.md)。
 

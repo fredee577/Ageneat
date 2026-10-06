@@ -5,6 +5,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined
@@ -42,3 +43,9 @@ export function projectTokenEstimate(resources: readonly LibraryResource[]): num
 }
 
 export type ConfigurationLibraryServices = Omit<ProjectLibraryServices, 'inspectProjectClear' | 'clearProject'>
+
+// 仅筛选选择器候选，完整 Catalog 继续用于 Lock、Preset 和配置写入。 / Filter picker candidates only; retain the full catalog for locks, presets and writes.
+export function resourcePickerResources(config: import('../contracts/agent-config').AgentConfig, agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[] {
+  const rules = agentId === 'agentsSharedSkills' ? undefined : config.agents[agentId]?.resourcePicker
+  return resources.filter(resource => resource.kind === 'preset' || rules?.[resource.kind]?.load !== false)
+}

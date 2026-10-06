@@ -14,9 +14,9 @@ function keys(value: Record<string, unknown>, allowed: readonly string[], path: 
 function text(value: unknown, path: string) {
   if (typeof value !== 'string' || !value.trim()) invalid(path)
 }
-function rule(value: unknown, path: string, ui: boolean) {
+function rule(value: unknown, path: string) {
   const item = record(value, path)
-  keys(item, ui ? ['availability', 'reason', 'when'] : ['availability', 'reason'], path)
+  keys(item, ['availability', 'reason', 'when'], path)
   if (item.availability !== 'disabled' && item.availability !== 'hidden') invalid(`${path}.availability`)
   if ('reason' in item) text(item.reason, `${path}.reason`)
   if ('when' in item && item.when !== 'desktopInstalled') invalid(`${path}.when`)
@@ -31,16 +31,22 @@ export function parseAgentConfig(value: unknown): AgentConfig {
   for (const [agentId, value] of Object.entries(agents)) {
     const path = `agents.${agentId}`
     const agent = record(value, path)
-    keys(agent, ['info', 'resourceAccess', 'ui'], path)
+    keys(agent, ['info', 'resourcePicker', 'ui'], path)
     const info = record(agent.info, `${path}.info`)
     keys(info, ['name', 'logo', 'editions'], `${path}.info`)
     text(info.name, `${path}.info.name`)
     text(info.logo, `${path}.info.logo`)
     if (!Array.isArray(info.editions) || !info.editions.length || info.editions.some((edition) => edition !== 'cli' && edition !== 'desktop') || new Set(info.editions).size !== info.editions.length) invalid(`${path}.info.editions`)
-    if ('resourceAccess' in agent) {
-      const resources = record(agent.resourceAccess, `${path}.resourceAccess`)
-      keys(resources, agentResourceKinds, `${path}.resourceAccess`)
-      for (const [kind, value] of Object.entries(resources)) rule(value, `${path}.resourceAccess.${kind}`, false)
+    if ('resourcePicker' in agent) {
+      const resources = record(agent.resourcePicker, `${path}.resourcePicker`)
+      keys(resources, agentResourceKinds, `${path}.resourcePicker`)
+      for (const [kind, value] of Object.entries(resources)) {
+        const entryPath = `${path}.resourcePicker.${kind}`
+        const item = record(value, entryPath)
+        keys(item, ['load', 'reason'], entryPath)
+        if (typeof item.load !== 'boolean') invalid(`${entryPath}.load`)
+        if ('reason' in item) text(item.reason, `${entryPath}.reason`)
+      }
     }
     if ('ui' in agent) {
       const pages = record(agent.ui, `${path}.ui`)
@@ -48,7 +54,7 @@ export function parseAgentConfig(value: unknown): AgentConfig {
       for (const [page, value] of Object.entries(pages)) {
         const controls = record(value, `${path}.ui.${page}`)
         keys(controls, agentUiControls[page as AgentUiPage], `${path}.ui.${page}`)
-        for (const [id, value] of Object.entries(controls)) rule(value, `${path}.ui.${page}.${id}`, true)
+        for (const [id, value] of Object.entries(controls)) rule(value, `${path}.ui.${page}.${id}`)
       }
     }
   }

@@ -1,3 +1,4 @@
+import { resourcePickerResources } from '../application/project-library'
 import { createAgentConfigurationServices } from '../application/agent-configuration'
 import { CliLaunchModal } from '../ui/features/agent-discovery/cli-launch-modal'
 import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
@@ -137,7 +138,7 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, agentConfig), [adapterRegistry, nativeGateway])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, (folder, agent) => nativeGateway.readProjectLock(folder, agent), { adapter: adapterRegistry.get(agentId), scope: 'project', files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
@@ -145,6 +146,7 @@ export function AppShell() {
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
     preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
+    pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),
     loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary()),
   }), [adapterRegistry, nativeGateway])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])

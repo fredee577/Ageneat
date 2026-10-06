@@ -2,7 +2,7 @@
 // 实际配置：src/app/agent-config.json，随应用打包。
 // 静态导入并校验一次；开发修改可由 Vite 热更新，正式版本随发布更新。
 // 不轮询、不读取用户磁盘、不检测安装、不写入原生配置、不注册全局 UI 渲染器。
-// 当前仅支持 UI 状态计算；现有页面尚未接入，业务功能不受本文件自动控制。
+// UI 规则需控件显式接入；resourcePicker 已接入用户级和项目级选择器。
 {
   // 必填，目前只接受 1；不增加旧数据迁移。
   "schemaVersion": 1,
@@ -18,15 +18,14 @@
         // CLI only: ["cli"]；Desktop only: ["desktop"]；Both: ["cli", "desktop"]。
         "editions": ["cli", "desktop"]
       },
-      // 可选：跨页面资源限制声明。本轮只校验，不实现加载过滤或配置写入拦截。
-      // 可用类别：instruction、skill、plugin、mcp、apiKey。
-      // hidden：后续接入时不加载/展示此类资源；disabled：可展示但不可选择新增。
-      // 两者均不意味着删除已有原生配置或 Lock 引用，执行语义须在后续业务接入时落实。
-      // 资源规则不接受 when；没有规则表示不额外限制，不能放开 Adapter 未支持的能力。
-      "resourceAccess": {
+      // 可选：仅控制用户级、项目级资源选择器的候选加载。
+      // 可用类别：instruction、skill、plugin、mcp、apiKey；未配置默认 load:true。
+      // 不影响扫描、入库、概览、已有 Lock、Preset 套用或原生写入权限。
+      // reason 是原因说明；不接受 availability 或 when。
+      "resourcePicker": {
         "plugin": {
-          "availability": "hidden",
-          "reason": "暂不支持由 Ageneat 加载 Codex Plugin"
+          "load": false,
+          "reason": "暂不支持选择 Codex Plugin"
         }
       },
       // 可选：页面 -> 业务控件 ID -> 例外规则。无 sections/actions/fields 嵌套，无父子继承。

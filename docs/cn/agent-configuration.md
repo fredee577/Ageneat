@@ -24,7 +24,7 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 
 用户级选择器排除 Instruction 元数据明确标为 `scope: project` 的内容。配置冲突采用下述共用规则。
 
-`agent-config.json` 的资源限制与写入能力分离：隐藏或禁用资源不得新增，Preset 套用同样排除；已有受限引用和配置保留。当前 Codex Plugin 虽具备写入能力，仍受现有隐藏规则限制。
+`agent-config.json` 的 `resourcePicker.<类别>.load` 仅控制用户级、项目级选择器候选，未配置默认 `true`。完整 Catalog 仍供概览、已有 Lock、Preset 套用和配置写入使用；不以此规则限制写入权限。Adapter 能力及 Instruction scope 校验保持不变。
 
 ## Lock 与恢复
 

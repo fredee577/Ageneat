@@ -10,10 +10,10 @@
           "desktop"
         ]
       },
-      "resourceAccess": {
+      "resourcePicker": {
         "plugin": {
-          "availability": "hidden",
-          "reason": "暂不支持由 Ageneat 加载 Codex Plugin"
+          "load": false,
+          "reason": "暂不支持选择 Codex Plugin"
         }
       },
       "ui": {

@@ -99,7 +99,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
       if (!result.ok) { setState({ status: 'error' }); if (scope === 'user') setConfigurationError(result.error); return }
       setState({ status: 'ready', catalog: result.value })
       // 资源库加载完成后仅选首个非空一级分类，避免为列表页解析额外数据。 / Select the first non-empty category without extra list-page parsing.
-      setCategory(categories.find((kind) => result.value.resources.some((resource) => resource.kind === kind)) ?? null)
+      setCategory(categories.find((kind) => (services.pickerResources?.(agentId, result.value.resources) ?? result.value.resources).some((resource) => resource.kind === kind)) ?? null)
       setTag('')
       setQuery('')
     }).catch(() => { if (active) { setState({ status: 'error' }); if (scope === 'user') setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }) } })
@@ -117,8 +117,9 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     dismissToast()
     setSelectedIds((current) => new Set([...current].filter((id) => !instructions.some((resource) => resource.id === id))))
   }
-  const tags = useMemo(() => [...new Set(resources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [resources, category])
-  const visible = filterLibraryResources(resources, category ?? '', query, tag)
+  const pickerResources = agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources
+  const tags = useMemo(() => [...new Set(pickerResources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [pickerResources, category])
+  const visible = filterLibraryResources(pickerResources, category ?? '', query, tag)
   const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
   const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
   const modified = isPresetModified(appliedPreset, agentId, selected)

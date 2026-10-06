@@ -28,7 +28,7 @@ export interface AgentConfigEntry {
     readonly logo: string
     readonly editions: readonly AgentEdition[]
   }
-  readonly resourceAccess?: Partial<Readonly<Record<AgentResourceKind, AgentAccessRule>>>
+  readonly resourcePicker?: Partial<Readonly<Record<AgentResourceKind, { readonly load: boolean; readonly reason?: string }>>>
   readonly ui?: { readonly [P in AgentUiPage]?: Partial<Readonly<Record<AgentUiControl<P>, AgentUiRule>>> }
 }
 export interface AgentConfig {
