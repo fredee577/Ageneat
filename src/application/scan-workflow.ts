@@ -74,7 +74,7 @@ export async function runResourceScan(
   }
   let report: ScanReport | undefined
   const visibleKinds: ScanResourceKind[] = []
-  for (const activeKind of ['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const) {
+  for (const activeKind of ['instruction', 'skill', 'mcp', 'plugin'] as const) {
     if (cancelled()) return { ok: true, value: undefined }
     if (!isScanKindEnabled(agentId, activeKind, policies)) continue
     await progress({ kind: 'scanning', activeKind, failures, report, sharedSkillError, sharedSkillReport, visibleKinds: [...visibleKinds] })

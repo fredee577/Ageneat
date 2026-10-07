@@ -409,13 +409,13 @@ pub(crate) fn remove_initialization_backup(
     Ok(())
 }
 
+// 仅清理初始化产物；手工凭据由 Library 独立管理。 / Clear initialization outputs only; Library owns manual credentials.
 pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<(), AppError> {
     let ageneat_root = user_home.join(".ageneat");
     let library_root = ageneat_root.join("library");
     if library_root.exists() {
         fs::remove_dir_all(&library_root).map_err(|_| AppError::operation_failed())?;
     }
-    crate::runtime::api_key_registry::clear_api_key_registry(user_home)?;
     Ok(())
 }
 

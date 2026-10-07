@@ -12,7 +12,7 @@ export type AgentUiControl<P extends AgentUiPage> = (typeof agentUiControls)[P][
 export type AgentEdition = 'cli' | 'desktop'
 export type AgentAvailability = 'disabled' | 'hidden'
 export type AgentUiCondition = 'desktopInstalled'
-export const agentResourceKinds = ['instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
+export const agentResourceKinds = ['instruction', 'skill', 'plugin', 'mcp'] as const
 export type AgentResourceKind = (typeof agentResourceKinds)[number]
 
 export interface AgentAccessRule {

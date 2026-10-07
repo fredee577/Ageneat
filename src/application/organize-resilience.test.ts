@@ -51,7 +51,7 @@ describe('整理局部失败隔离', () => {
     const own = { ...report, resources: ['bad', 'github'].map((name) => ({ kind: 'mcp', name, sourcePath: '/home/.claude.json', transport: 'stdio' })) } as ScanReport
     const readSourceSnapshots = vi.fn(async () => ok([fixture.snapshots[0]]))
     const gateway = { initializeAgeneatData: async () => ok(undefined), readSourceSnapshots,
-      prepareResources: async (request: { mcps: object[] }) => ok({ mcps: request.mcps.map((item) => ({ ...item, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/github', transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }),
+      prepareResources: async (request: { mcps: object[] }) => ok({ mcps: request.mcps.map((item) => ({ ...item, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/github', transport: 'stdio' })), plugins: [], conflicts: [] }),
     } as unknown as NativeGateway
     expect(adapter.createResourceOrganizePreparationRequest(own, ['mcp']).mcps).toHaveLength(2)
     const result = await prepareBatchResources([{ report: own, selectedKinds: ['mcp'] }], adapters, gateway)
@@ -73,10 +73,12 @@ describe('整理局部失败隔离', () => {
 
   it('共享配置中的 MCP 保持一次写入，失败不会继续提交该组配置', async () => {
     const source = fixture.snapshots[0] as import('../contracts/source-snapshot').SourceSnapshot
-    const prepared: NativePrepareResourceOrganizeResult = { mcps: ['one', 'two'].map((name) => ({ agentId: 'claude', name, originalPath: source.path, source, definition: { command: 'test' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: `mcp/${name}`, transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }
+    const prepared: NativePrepareResourceOrganizeResult = { mcps: ['one', 'two'].map((name) => ({ agentId: 'claude', name, originalPath: source.path, source, definition: { command: 'test' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: `mcp/${name}`, transport: 'stdio' })), plugins: [], conflicts: [] }
     const organizeResources = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { effect: 'unchanged', sourcePath: source.path, itemName: 'two' } } }))
     const result = await organizeBatchResources([{ report, selectedKinds: ['mcp'] }], backup, prepared, [], adapters, { organizeResources } as unknown as NativeGateway)
     expect(organizeResources).toHaveBeenCalledTimes(1)
+    const request = (organizeResources.mock.calls as unknown as [Record<string, unknown>][])[0][0]
+    expect(Object.keys(request).sort()).toEqual(['backupId', 'decisions', 'mcps', 'nativeWrites', 'plugins', 'prepared'])
     expect(result).toMatchObject({ ok: true, value: { issues: [{ name: 'two' }], outcomes: [{ status: 'failed', name: 'two' }, { status: 'skipped', name: 'one' }] } })
   })
 
@@ -84,7 +86,7 @@ describe('整理局部失败隔离', () => {
     const createUserBackup = vi.fn(async () => ok(backup))
     const gateway = { initializeAgeneatData: async () => ok(undefined), createUserBackup } as unknown as NativeGateway
     const own = { ...report, resources: [{ kind: 'plugin', name: 'bad', sourcePath: '/home/.claude/plugins/bad' }] } as ScanReport
-    await createOrganizeBatchBackup([{ report: own, selectedKinds: ['plugin'] }], adapters, createResourceSourceRegistry(), gateway, 'move', [], [], undefined, { mcps: [], plugins: [], apiKeys: [], conflicts: [] })
+    await createOrganizeBatchBackup([{ report: own, selectedKinds: ['plugin'] }], adapters, createResourceSourceRegistry(), gateway, 'move', [], [], undefined, { mcps: [], plugins: [], conflicts: [] })
     expect(createUserBackup).toHaveBeenCalledWith({ plans: [{ agentId: 'claude', entries: [] }] })
   })
 
@@ -103,12 +105,12 @@ describe('延后配置写入边界', () => {
       { kind: 'mcp', id: 'mcp/demo', name: 'demo', origin: 'user', sourcePath: '/home/.codex/config.toml', resolvedPath: '/home/.codex/config.toml', description: '', transport: 'stdio' },
     ] } as ScanReport
     const content = '[[skills.config]]\npath = "/home/.codex/skills/review/SKILL.md"\nenabled = true\n[mcp_servers.demo]\ncommand = "demo"\n'
-    const organizeResources = vi.fn(async () => resourceFails ? { ok: false as const, error: { code: 'filePermissionDenied' as const, params: { effect: 'unchanged', sourcePath: '.codex/config.toml', itemName: 'demo' } } } : ok({ mcps: [], plugins: [], apiKeys: [] }))
+    const organizeResources = vi.fn(async () => resourceFails ? { ok: false as const, error: { code: 'filePermissionDenied' as const, params: { effect: 'unchanged', sourcePath: '.codex/config.toml', itemName: 'demo' } } } : ok({ mcps: [], plugins: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined), setInitializationStatus: async () => ok({ status: 'organize' }),
       prepareSkills: async () => ok({ candidates: [skill('review', { agentId: 'codex', originalPath: '.codex/skills/review', resolvedEntityPath: '.codex/skills/review' })], conflicts: [] }),
       readSourceSnapshots: async () => ok([{ agentId: 'codex', path: '.codex/config.toml', checksum: 'hash', content, files: [], textFiles: {} }]),
-      prepareResources: async (request: { mcps: object[] }) => ok({ mcps: request.mcps.map((candidate) => ({ ...candidate, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' })), plugins: [], apiKeys: [], conflicts: [] }),
+      prepareResources: async (request: { mcps: object[] }) => ok({ mcps: request.mcps.map((candidate) => ({ ...candidate, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' })), plugins: [], conflicts: [] }),
       organizeSkills: async () => skillFails ? { ok: false, error: { code: 'filePermissionDenied', params: { effect: 'unchanged', sourcePath: '.codex/skills/review' } } } : ok({ skills: [{ agentId: 'codex', originalPath: '.codex/skills/review', libraryPath: 'skills/review', resourceId: 'skill/review', sourceMode: 'move' }] }),
       organizeResources,
     } as unknown as NativeGateway
@@ -132,21 +134,4 @@ describe('延后配置写入边界', () => {
     const { result } = await fixtureOptions(false, true)
     expect(result).toMatchObject({ ok: true, value: { issues: expect.arrayContaining([expect.objectContaining({ kind: 'skill', effect: 'partial', error: expect.objectContaining({ params: expect.objectContaining({ reason: 'deferredSettingsFailed' }) }) })]) } })
   })
-})
-
-it('API Key 在配置改写前独立收录，不把 MCP 与密钥登记合并为同一执行组', async () => {
-  const source = fixture.snapshots[0] as import('../contracts/source-snapshot').SourceSnapshot
-  const apiSource = fixture.snapshots[1] as import('../contracts/source-snapshot').SourceSnapshot
-  const prepared: NativePrepareResourceOrganizeResult = {
-    mcps: [{ ...fixture.resolved.mcps[0], source, checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/github', transport: 'stdio' }], plugins: [], conflicts: [],
-    apiKeys: [{ agentId: 'claude', originalPath: apiSource.path, source: apiSource, keyName: 'KEY', value: 'secret', baseUrl: null, maskedValue: '***', libraryStatus: 'new' }],
-  } as NativePrepareResourceOrganizeResult
-  const requests: { mcps: unknown[]; apiKeys: unknown[]; nativeWrites: unknown[] }[] = []
-  const gateway = { organizeResources: async (request: typeof requests[number]) => { requests.push(request); return ok({ mcps: [], plugins: [], apiKeys: [] }) } } as unknown as NativeGateway
-  await organizeBatchResources([{ report, selectedKinds: ['mcp', 'apiKey'] }], backup, prepared, [], adapters, gateway)
-  expect(requests).toHaveLength(2)
-  expect(requests[0].apiKeys).toHaveLength(1)
-  expect(requests[0].nativeWrites).toHaveLength(0)
-  expect(requests[1].mcps).toHaveLength(1)
-  expect(requests[1].apiKeys).toHaveLength(0)
 })

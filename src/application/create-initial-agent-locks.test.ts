@@ -81,7 +81,7 @@ it('MCP 仅接纳保留的相同配置，记录 ownedKeys，冲突与缺失静�
   const bytes = (value: unknown) => [...new TextEncoder().encode(JSON.stringify(value))]
   Object.assign(f.gateway, {
     readSourceSnapshots: async () => ok([{ agentId: 'claude', path: '.claude.json', checksum: 'current', content: JSON.stringify({ mcpServers: { same: { command: 'run' }, different: { command: 'old' } } }), files: [], textFiles: {} }]),
-    prepareResources: async (request: import('../contracts/resource-organize').NativePrepareResourceOrganizeRequest) => ok({ apiKeys: [], plugins: [], conflicts: [], mcps: request.mcps.map(item => ({ ...item, resourceId: `mcp/${item.name}`, checksum: 'hash', libraryStatus: 'existing', transport: 'stdio' })) }),
+    prepareResources: async (request: import('../contracts/resource-organize').NativePrepareResourceOrganizeRequest) => ok({ plugins: [], conflicts: [], mcps: request.mcps.map(item => ({ ...item, resourceId: `mcp/${item.name}`, checksum: 'hash', libraryStatus: 'existing', transport: 'stdio' })) }),
     prepareInitialAgentLock: async (request: AgentConfigurationInput) => {
       const id = request.resources[0].resourceId
       return ok({ input: { ...request, path: '/home' }, projectId: 'claude', lock: null, lockHash: null,
@@ -102,8 +102,8 @@ it('Plugin 必须用户级、启用且与 Library upToDate 才能登记', async 
   const adapters = createAdapterRegistry()
   const adapter = adapters.get('claude')!
   // 入库比对已单独覆盖；此处隔离结果以验证登记的状态门槛。 / Isolate ingestion results to verify adoption eligibility.
-  vi.spyOn(adapter, 'createResourceOrganizePreparationRequest').mockReturnValue({ mcps: [], plugins: [], apiKeys: [] })
-  vi.spyOn(adapter, 'resolveResourceSources').mockReturnValue({ mcps: [], plugins: [], apiKeys: [] })
+  vi.spyOn(adapter, 'createResourceOrganizePreparationRequest').mockReturnValue({ mcps: [], plugins: [] })
+  vi.spyOn(adapter, 'resolveResourceSources').mockReturnValue({ mcps: [], plugins: [] })
   Object.assign(f.gateway, { readSourceSnapshots: async () => ok([]), prepareResources: vi.fn() })
   f.catalog.resources.push({ ...library('demo'), kind: 'plugin', id: 'plugin/claude/demo', version: '1' })
   const input: ScanReport = { ...report([]), resources: [{ kind: 'plugin', id: 'plugin:demo', name: 'demo', marketplace: 'market', scope: 'user', enabled: true, version: '1', agentCount: 0, hookFileCount: 0, mcpCount: 0, skillCount: 0, description: null, sourcePath: '/home/.claude/plugins/demo', resolvedPath: '/home/.claude/plugins/demo' }] }
@@ -113,7 +113,7 @@ it('Plugin 必须用户级、启用且与 Library upToDate 才能登记', async 
     resources: [{ resourceId: 'plugin/claude/demo', kind: 'plugin', files: [{ path: 'resource-meta.json', bytes: bytes({ spec: { identifier: 'demo@market' } }), hash: 'meta', executable: false }] }],
   }))
   for (const [libraryAction, userEnabled, expected] of [['update', true, 0], ['register', true, 0], ['upToDate', false, 0], ['upToDate', true, 1]] as const) {
-    vi.mocked(f.gateway.prepareResources!).mockResolvedValue(ok({ mcps: [], apiKeys: [], conflicts: [], plugins: [{ libraryAction, userEnabled, resourceId: 'plugin/claude/demo' } as import('../contracts/resource-organize').PreparedPluginCandidate] }))
+    vi.mocked(f.gateway.prepareResources!).mockResolvedValue(ok({ mcps: [], conflicts: [], plugins: [{ libraryAction, userEnabled, resourceId: 'plugin/claude/demo' } as import('../contracts/resource-organize').PreparedPluginCandidate] }))
     await createInitialAgentLocks([input], execution, adapters, f.gateway)
     expect(vi.mocked(f.gateway.createInitialAgentLock!).mock.calls.at(-1)![0].plans).toHaveLength(expected)
   }

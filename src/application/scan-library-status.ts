@@ -15,19 +15,18 @@ export async function enrichScanLibraryStatus(
   if (!adapter || !nativeGateway.prepareResources || !nativeGateway.prepareSkills) return report
 
   const [resources, skills] = await Promise.all([
-    prepareResourceCandidates(report, ['mcp', 'plugin', 'apiKey'], adapterRegistry, nativeGateway),
+    prepareResourceCandidates(report, ['mcp', 'plugin'], adapterRegistry, nativeGateway),
     nativeGateway.prepareSkills(adapter.createSkillOrganizeCandidates(report, 'copy')),
   ])
   if (!resources.ok && !skills.ok) return report
 
   const mcpStatus = new Map(resources.ok ? resources.value.mcps.map((item) => [item.name, item.libraryStatus]) : [])
   const pluginStatus = new Map(resources.ok ? resources.value.plugins.map((item) => [item.name, item.libraryStatus]) : [])
-  const apiKeyStatus = new Map(resources.ok ? resources.value.apiKeys.map((item) => [item.keyName, item.libraryStatus]) : [])
   const skillStatus = new Map(skills.ok ? skills.value.candidates.map((item) => [item.originalPath, item.libraryStatus]) : [])
 
   return {
     ...report,
-    resources: report.resources.map((resource) => withLibraryStatus(resource, mcpStatus, pluginStatus, apiKeyStatus, skillStatus)),
+    resources: report.resources.map((resource) => withLibraryStatus(resource, mcpStatus, pluginStatus, skillStatus)),
   }
 }
 
@@ -48,14 +47,12 @@ function withLibraryStatus(
   resource: ScanResource,
   mcpStatus: ReadonlyMap<string, 'new' | 'existing'>,
   pluginStatus: ReadonlyMap<string, 'new' | 'existing'>,
-  apiKeyStatus: ReadonlyMap<string, 'new' | 'existing'>,
   skillStatus: ReadonlyMap<string, 'new' | 'existing'>,
 ): ScanResource {
   if (resource.kind === 'instruction') return resource
   if (resource.kind === 'skill') return withSkillLibraryStatus(resource, skillStatus)
   if (resource.kind === 'mcp') return { ...resource, libraryStatus: mcpStatus.get(resource.name) }
-  if (resource.kind === 'plugin') return { ...resource, libraryStatus: pluginStatus.get(resource.name) }
-  return { ...resource, libraryStatus: apiKeyStatus.get(resource.name) }
+  return { ...resource, libraryStatus: pluginStatus.get(resource.name) }
 }
 
 function withSkillLibraryStatus(resource: ScanSkill, statuses: ReadonlyMap<string, 'new' | 'existing'>): ScanSkill {

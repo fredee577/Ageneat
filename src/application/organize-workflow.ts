@@ -14,7 +14,7 @@ import type { AgentId } from '../domain/agent'
 
 type Setter<T> = (value: T | ((current: T) => T)) => void
 export type OrganizeStageStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
-export const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
+export const organizeStageKeys = ['conflictCheck', 'instruction', 'skill', 'plugin', 'mcp'] as const
 export type OrganizeStageKey = (typeof organizeStageKeys)[number]
 type BackupStatus = OrganizeStageStatus
 
@@ -77,7 +77,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     skill: 'pending',
     mcp: 'pending',
     plugin: 'pending',
-    apiKey: 'pending',
   }
   let preparedInstructions: NativePrepareInstructionOrganizeResult | null = null
   let preparedSkills: NativePrepareSkillOrganizeResult | null = null
@@ -131,7 +130,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       ...(preparedSkills?.candidates.map((candidate) => organizeItem('skill', candidate.agentId, candidate.originalPath)) ?? []),
       ...(preparedResources?.mcps.map((candidate) => organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name)) ?? []),
       ...(preparedResources?.plugins.map((candidate) => organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier)) ?? []),
-      ...(preparedResources?.apiKeys.map((candidate) => organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName)) ?? []),
     ]
     const known = new Set(outcomes.map((item) => item.itemId))
     outcomes = [...outcomes, ...planned.filter((item) => !known.has(item.itemId)).map((item) => ({ ...item, status: 'skipped' as const }))]
@@ -158,7 +156,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       skill: preparedSkillsForRun?.candidates.length ? 'pending' : 'done',
       plugin: preparedResourcesForRun?.plugins.length ? 'pending' : 'done',
       mcp: preparedResourcesForRun?.mcps.length ? 'pending' : 'done',
-      apiKey: preparedResourcesForRun?.apiKeys.length ? 'pending' : 'done',
     })
     const nextResult = await guardedCall(() => onCreateBackup(
       // 冲突的 remove 可覆盖原复制策略，因此所有待整理节点都先备份。 / Conflict removal may override copy behavior, so every candidate is backed up first.
@@ -205,7 +202,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       const keys: OrganizeStageKey[] = [
         ...(preparedResourcesForRun.plugins.length ? ['plugin' as const] : []),
         ...(preparedResourcesForRun.mcps.length ? ['mcp' as const] : []),
-        ...(preparedResourcesForRun.apiKeys.length ? ['apiKey' as const] : []),
       ]
       await execute(keys, () => onOrganizeResources(backup, preparedResourcesForRun, Object.values(resourceDecisionsForRun)), setResourceResult)
     }
@@ -248,9 +244,8 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       && !preparedSkillsForRun?.candidates.length
       && !preparedResourcesForRun?.mcps.length
       && (preparedResourcesForRun?.plugins ?? []).every((item) => item.libraryAction === 'upToDate' && item.userEnabled === false)
-      && (preparedResourcesForRun?.apiKeys ?? []).every((item) => item.libraryStatus === 'existing')
     if (hasNoChanges) {
-      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
+      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done' })
       setStatus('skipped')
       if (!options.onLibraryOnly) await completeRun()
       return
@@ -288,9 +283,9 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     if (blocked) { setStageStatuses((current) => ({ ...current, conflictCheck: 'failed' })); finish(); return }
     setPreparationComplete(true)
     const candidateCount = (preparedInstructions?.candidates.length ?? 0) + (preparedSkills?.candidates.length ?? 0)
-      + (preparedResources?.mcps.length ?? 0) + (preparedResources?.plugins.length ?? 0) + (preparedResources?.apiKeys.length ?? 0)
+      + (preparedResources?.mcps.length ?? 0) + (preparedResources?.plugins.length ?? 0)
     if (!candidateCount && issues.length) {
-      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done', apiKey: 'done' })
+      setStageStatuses({ conflictCheck: 'done', instruction: 'done', skill: 'done', plugin: 'done', mcp: 'done' })
       setStatus('skipped'); if (!options.onLibraryOnly) await completeRun(); return
     }
     await startPreparedWorkflow(preparedInstructions, preparedSkills, preparedResources)

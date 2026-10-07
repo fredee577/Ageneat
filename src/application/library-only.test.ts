@@ -63,18 +63,16 @@ it('Instruction 不进入静默入库，共享 Skill 未选时只复制且受 po
   expect(importLibraryOnly).not.toHaveBeenCalled()
 })
 
-it('未选 MCP 和 API Key 通过 Adapter 读取最新快照，仅提交入库请求', async () => {
+it('未选 MCP 通过 Adapter 读取最新快照，仅提交入库请求', async () => {
   const { importUnselectedResources } = await import('./library-only')
   const fixture = (await import('../../test/fixtures/resource-plan.json')).default
   const importLibraryOnly = vi.fn().mockResolvedValue(ok(undefined))
   const readSourceSnapshots = vi.fn(async (references: { path: string }[]) => ok(fixture.snapshots.filter(snapshot => references.some(reference => reference.path === snapshot.path))))
   const own: ScanReport = { ...report, resources: [
     { kind: 'mcp', id: 'mcp/github', name: 'github', description: null, transport: 'stdio', sourcePath: '/home/test/.claude.json', resolvedPath: '/home/test/.claude.json' },
-    { kind: 'apiKey', id: 'apiKey/auth', name: 'ANTHROPIC_AUTH_TOKEN', apiKey: 'old-scan-value', baseUrl: null, sourcePath: '/home/test/.claude/settings.json', resolvedPath: '/home/test/.claude/settings.json' },
   ] }
   await importUnselectedResources([{ report: own, selectedKinds: [] }], undefined, createAdapterRegistry(), createResourceSourceRegistry(), { initializeAgeneatData: async () => ok(undefined), readSourceSnapshots, importLibraryOnly } as unknown as NativeGateway)
-  expect(importLibraryOnly.mock.calls.map(([request]) => request.kind)).toEqual(['mcp', 'apiKey'])
-  expect(importLibraryOnly.mock.calls[1]![0].candidate.value).toBe('fixture-secret-only')
+  expect(importLibraryOnly.mock.calls.map(([request]) => request.kind)).toEqual(['mcp'])
   expect(importLibraryOnly.mock.calls.every(([request]) => !('backupId' in request) && !('nativeWrites' in request))).toBe(true)
 })
 

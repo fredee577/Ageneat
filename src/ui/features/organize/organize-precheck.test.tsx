@@ -17,7 +17,7 @@ afterEach(() => vi.restoreAllMocks())
 function render(workflow: ReturnType<typeof workflows.createOrganizeWorkflow>, protectedResources: ComponentProps<typeof BackupStep>['protectedResources'] = []) {
   vi.spyOn(workflows, 'createOrganizeWorkflow').mockReturnValue(workflow)
   return renderToStaticMarkup(<BackupStep
-    agentIds={['claude']} apiKeyValues={{}} onHeaderStatusChange={() => undefined}
+    agentIds={['claude']} onHeaderStatusChange={() => undefined}
     protectedResources={protectedResources}
     onCreateBackup={async () => { throw new Error('unexpected backup') }}
     onRevealBackup={async () => ({ ok: true, value: undefined })}

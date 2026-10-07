@@ -12,7 +12,6 @@ const slug = (value: string) => value.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase(
 export function resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[] {
   const references = [
     ...request.mcps.map((item) => ({ agentId: item.agentId, path: item.originalPath })),
-    ...request.apiKeys.map((item) => ({ agentId: item.agentId, path: item.originalPath })),
     ...request.plugins.flatMap((item) => [{ agentId: item.agentId, path: item.originalPath }, { agentId: item.agentId, path: item.settingsPath }]),
   ]
   return [...new Map(references.map((item) => [`${item.agentId}:${item.path}`, item])).values()]
@@ -44,14 +43,6 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
       const userEnabled = enabled !== null && typeof enabled === 'object' && !Array.isArray(enabled)
         ? (enabled as Record<string, unknown>)[candidate.identifier] === true : false
       return { ...candidate, source: snapshot, settings, manifest, catalog, libraryResourceId: `plugin/claude/${slug(candidate.name)}`, nativeEnabled: userEnabled }
-    }),
-    apiKeys: request.apiKeys.map((candidate) => {
-      const snapshot = source(candidate.originalPath)
-      const env = object(document(snapshot).env)
-      const value = env[candidate.keyName]
-      if (typeof value !== 'string') throw Object.assign(new Error('missing API key'), { code: 'preconditionFailed', params: { reason: 'missing API key' } })
-      const url = candidate.baseUrlKey ? env[candidate.baseUrlKey] : undefined
-      return { ...candidate, source: snapshot, value, baseUrl: typeof url === 'string' ? url : null }
     }),
   }
 }

@@ -12,7 +12,7 @@ import type { ScanReport, ScanResource, ScanResourceKind } from '../contracts/sc
 import type { SharedSkillScanReport } from '../contracts/shared-skill-source'
 import { agentIds, type AgentId } from '../domain/agent'
 
-const resourceKinds: readonly ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
+const resourceKinds: readonly ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
 
 export const emptyBuiltInResourcePolicy: BuiltInResourcePolicy = { topRules: [], globalRules: [], agentRules: [] }
 export const emptyUserResourcePolicy: UserResourcePolicy = { rules: [] }

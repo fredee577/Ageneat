@@ -13,7 +13,7 @@
 | `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/整理策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
 | `~/.ageneat/library/presets/*.json` | 项目资源组合预设。优先通过应用创建、编辑；手动维护须遵守 [Preset 契约](../../src/contracts/preset.ts)。按目录读取，无需在 registry 中注册。 |
 
-资源类型包括 `instruction`、`skill`、`plugin`、`mcp`、`apiKey`。系统规则修改后随应用构建发布；涉及 Rust 内嵌 JSON 时，需要重新编译原生应用。磁盘设置和 Preset 在相应功能重新读取时生效，不保证实时刷新。
+资源类型包括 `instruction`、`skill`、`plugin`、`mcp`。系统规则修改后随应用构建发布；涉及 Rust 内嵌 JSON 时，需要重新编译原生应用。磁盘设置和 Preset 在相应功能重新读取时生效，不保证实时刷新。
 
 ## 扫描策略示例
 
@@ -52,9 +52,9 @@
 
 ## 未选资源的静默入库（libraryOnly）
 
-扫描保持只读。点击 `Start Organize` 后，先执行选中的整理，再收录未选中的 Skill、Plugin、MCP、API Key；Instruction 不参与。`organize: false` 同时禁止静默入库。
+扫描保持只读。点击 `Start Organize` 后，先执行选中的整理，再收录未选中的 Skill、Plugin、MCP；Instruction 不参与。`organize: false` 同时禁止静默入库。
 
-- Skill 仅复制；其他类型仅新增登记，API Key 复用安全凭据存储。
+- Skill 仅复制；其他类型仅新增登记。
 - 按整理后的 Library 状态判重；已有资源（包括不同版本）不覆盖、不提示。
 - 仅有静默入库项时不创建备份，仍等待用户点击启动。单项失败静默继续，不进入整理错误汇总。
 - application 入口为 `src/application/library-only.ts`；Native 契约为 `src/contracts/library-only.ts`，Rust 执行为 `src-tauri/src/runtime/library_only.rs`。契约不携带 `backupId` 或来源写入指令；新资源暂存完成后才提交登记。
@@ -62,3 +62,9 @@
 ## Agent 用户级配置
 
 用户级写入路径、独立 Lock、共享执行流程及策略边界见 [Agent 用户级配置](agent-configuration.md)。
+
+## API Key 边界
+
+API Key 不参与初始化扫描、整理、入库状态比对或未选中资源的静默入库。唯一录入入口为 Library 手工添加；应用到 Agent 用户级或项目级配置尚未实现。
+
+Adapter 仍可为 MCP、Plugin 读取共享配置，备份与恢复仍覆盖这些文件，但不会提取或单独收集其中的 API Key。改写其他资源时保留既有凭据字段，不清理 Agent 原生凭据、历史备份或已有 Registry 数据；初始化中断重置也保留手工凭据库。

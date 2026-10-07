@@ -5,7 +5,7 @@ import type { LibraryOnlyRequest } from '../contracts/library-only'
 import type { AdapterRegistry, ResourceSourceRegistry } from './ports/adapter-registry'
 import type { NativeGateway } from './ports/native-gateway'
 
-const libraryOnlyKinds: readonly ScanResourceKind[] = ['skill', 'mcp', 'plugin', 'apiKey']
+const libraryOnlyKinds: readonly ScanResourceKind[] = ['skill', 'mcp', 'plugin']
 
 export function isLibraryOnlyCandidate(resource: ScanResource): boolean {
   return resource.kind !== 'instruction' && libraryOnlyKinds.includes(resource.kind) && resource.libraryStatus !== 'existing'
@@ -52,7 +52,6 @@ export async function importUnselectedResources(
         const resolved = adapter.resolveResourceSources(intent, snapshots.value)
         for (const candidate of resolved.mcps) await write({ kind: 'mcp', candidate })
         for (const candidate of resolved.plugins) await write({ kind: 'plugin', candidate })
-        for (const candidate of resolved.apiKeys) await write({ kind: 'apiKey', candidate })
       } catch { /* 不影响其他候选及正常完成。 / Do not interrupt other candidates or completion. */ }
     }
   }

@@ -42,7 +42,6 @@ function execution(): OrganizeExecutionSummaryInput {
       ],
     },
     resourceResult: {
-      apiKeys: [{ keyName: 'TOKEN', baseUrl: null, maskedValue: '***', recordId: 'key/ignored' }],
       mcps: [
         { agentId: 'claude', name: 'docs', resourceId: 'mcp/claude-docs', action: 'userScopeDisable', userState: 'disabled' },
         { agentId: 'claude', name: 'kept', resourceId: 'mcp/kept', action: 'userSkip', userState: 'unchanged' },
@@ -57,7 +56,7 @@ function execution(): OrganizeExecutionSummaryInput {
 }
 
 describe('首次环境预设', () => {
-  it('按 Agent 写入成功资源，排除跳过项、未成功写入项与 API Key', async () => {
+  it('按 Agent 写入成功资源，排除跳过项与未成功写入项', async () => {
     const savePreset = vi.fn(async (request) => ({ ok: true as const, value: resource(request.preset.resourceId, 'preset') }))
     const gateway = { readLibrary: async () => ({ ok: true as const, value: catalog }), savePreset } as unknown as NativeGateway
 

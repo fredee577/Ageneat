@@ -29,4 +29,4 @@
 
 操作复用 application 所依赖的原生存储能力，通过独立 `commands/devtool.rs` 命令加写锁调用现有清理流程；发布构建在原生侧拒绝执行。移除工具时一并删除该命令文件、`commands/mod.rs` 声明及 `lib.rs` 注册即可，不删除业务共用的清理函数。
 
-API Key 以 `entries[].value` 明文保存于该文件，`maskedValue` 仅用于界面展示；保留格式校验、按值去重和原子写入。不使用系统凭据存储，不迁移旧数据。旧注册表需清空后重新录入或扫描；清理成功后重新进入 Library 刷新展示。
+API Key 以 `entries[].value` 明文保存于该文件，`maskedValue` 仅用于界面展示；保留格式校验、按值去重和原子写入。不使用系统凭据存储，不迁移旧数据。旧注册表需清空后在 Library 手工重新录入；清理成功后重新进入 Library 刷新展示。

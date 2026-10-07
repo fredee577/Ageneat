@@ -27,7 +27,7 @@ describe('扫描流程', () => {
     const states: ScanState[] = []
     const result = await runResourceScan('codex', f.adapters, f.sources, f.gateway, (state) => { states.push(state) })
     expect(result.ok).toBe(true)
-    expect(f.requests).toHaveLength(5)
+    expect(f.requests).toHaveLength(4)
     expect(f.requests.every((request) => request.agentId === 'codex')).toBe(true)
     expect(states.at(-1)).toMatchObject({ kind: 'ready', report: { agentId: 'codex' } })
     expect(states.some((state) => state.kind === 'checking')).toBe(true)
@@ -49,11 +49,11 @@ describe('扫描流程', () => {
     f.gateway.scanUserResources = scan
     const states: ScanState[] = []
     expect(await runResourceScan('codex', f.adapters, f.sources, f.gateway, (state) => { states.push(state) })).toEqual(ok(undefined))
-    expect(scan).toHaveBeenCalledTimes(5)
+    expect(scan).toHaveBeenCalledTimes(4)
     const last = states.at(-1)
     expect(last).toMatchObject({ kind: 'ready' })
     if (last?.kind === 'ready') {
-      expect(last.failures).toHaveLength(5)
+      expect(last.failures).toHaveLength(4)
       expect(last.failures[0]).toEqual({ kind: 'instruction', phase: 'nativeScan', error })
     }
   })
@@ -73,7 +73,7 @@ describe('扫描流程', () => {
     await runResourceScan('codex', { get: () => adapter, has: () => true }, f.sources, f.gateway, (state) => { states.push(state) })
 
     const last = states.at(-1)
-    expect(f.requests).toHaveLength(5)
+    expect(f.requests.map(request => request.relativePaths)).toEqual(['instruction', 'skill', 'mcp', 'plugin'].map(kind => [`.codex/${kind}`]))
     expect(last).toMatchObject({ kind: 'ready' })
     if (last?.kind === 'ready') expect(last.failures).toEqual([{ kind: 'mcp', phase: 'interpret', error: { code: 'scanFailed', params: {} } }])
   })
@@ -141,7 +141,7 @@ describe('Finding 结果扫描分流', () => {
     const f = fixture()
     const states = new Map<string, ScanState>()
     await runDiscoveredAgentScans([discovered('claude', false, true), discovered('codex', true, false)], f.adapters, f.sources, f.gateway, (id, state) => { states.set(id, state) })
-    expect(f.requests).toHaveLength(5)
+    expect(f.requests).toHaveLength(4)
     expect(f.requests.every(request => request.agentId === 'codex')).toBe(true)
     expect(states.get('claude')).toEqual({ kind: 'configRootMissing' })
     expect(states.get('codex')?.kind).toBe('ready')

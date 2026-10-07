@@ -6,7 +6,7 @@ import { planInstructionSources } from './instruction-plan'
 import { resourceSourceReferences, resolveResourceSources, createResourceWrites } from './resource-plan'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeDanglingLink, NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
-import type { ScanApiKey, ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
+import type { ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
 import type { ScanResourceKind } from '../../contracts/scan-result'
 import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
 import type { InstructionSourceIntent, NativeInstructionOrganizeRequest, NativePrepareInstructionOrganizeRequest, NativePrepareInstructionOrganizeResult } from '../../contracts/instruction-organize'
@@ -21,7 +21,6 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   skill: ['.claude/skills'],
   mcp: ['.claude.json'],
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
-  apiKey: ['.claude/settings.json'],
 }
 export class ClaudeAdapter implements AgentAdapter {
   readonly discovery = discovery
@@ -179,9 +178,6 @@ export class ClaudeAdapter implements AgentAdapter {
             settingsPath: '.claude/settings.json',
           }]
         : []).filter((candidate) => candidate.originalPath.length > 0) : [],
-      apiKeys: selected.has('apiKey') ? report.resources.flatMap((resource) => resource.kind === 'apiKey'
-        ? [{ agentId: this.agentId, baseUrlKey: 'ANTHROPIC_BASE_URL', keyName: resource.name, originalPath: '.claude/settings.json' }]
-        : []) : [],
     }
   }
 
@@ -192,7 +188,7 @@ export class ClaudeAdapter implements AgentAdapter {
     prepared: NativePrepareResourceOrganizeResult,
     decisions: readonly ResourceConflictDecision[],
   ): NativeResourceOrganizeRequest {
-    return { mcps: prepared.mcps, plugins: prepared.plugins, apiKeys: prepared.apiKeys, nativeWrites: createResourceWrites(prepared), backupId, decisions: [...decisions], prepared }
+    return { mcps: prepared.mcps, plugins: prepared.plugins, nativeWrites: createResourceWrites(prepared), backupId, decisions: [...decisions], prepared }
   }
 
   createFollowUpUserScanRequest(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null {
@@ -225,9 +221,7 @@ export class ClaudeAdapter implements AgentAdapter {
         ? this.readSkills(files, result.danglingLinks ?? [])
         : kind === 'mcp'
           ? this.readMcps(files)
-          : kind === 'plugin'
-            ? this.readPlugins(files)
-            : this.readApiKeys(files)
+          : this.readPlugins(files)
 
     return {
       agentId: this.agentId,
@@ -355,25 +349,6 @@ export class ClaudeAdapter implements AgentAdapter {
       if (!pluginsById.has(plugin.id)) pluginsById.set(plugin.id, plugin)
     }
     return [...pluginsById.values()]
-  }
-
-  private readApiKeys(files: NormalizedFile[]): ScanApiKey[] {
-    const settings = files.find((file) => file.normalizedPath.endsWith('/.claude/settings.json'))
-    const environment = getObject(safeJson(settings?.content)?.env)
-    const apiKey = getString(environment?.ANTHROPIC_AUTH_TOKEN)
-    const baseUrl = getString(environment?.ANTHROPIC_BASE_URL)
-    // URL 不是可独立收录的凭据；仅明文 Key 才进入 API Key 入库流。 / A URL alone is not a credential; only plaintext keys enter the API-key flow.
-    if (!settings || !apiKey) return []
-
-    return [{
-      apiKey,
-      baseUrl,
-      id: `apiKey:${settings.normalizedPath}:ANTHROPIC_AUTH_TOKEN`,
-      kind: 'apiKey',
-      name: 'ANTHROPIC_AUTH_TOKEN',
-      resolvedPath: settings.resolvedPath,
-      sourcePath: settings.sourcePath,
-    }]
   }
 }
 

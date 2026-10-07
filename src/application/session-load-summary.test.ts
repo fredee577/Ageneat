@@ -37,7 +37,6 @@ describe('session load summary', () => {
         { agentId: 'claude', libraryPath: 'skills/link', originalPath: '.claude/skills/link', resourceId: 'skill/link', sourceMode: 'copy' },
       ] },
       resourceResult: {
-        apiKeys: [],
         mcps: [{ action: 'userScopeDisable', agentId: 'claude', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
         plugins: [
           { action: 'userScopeDisable', agentId: 'claude', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },

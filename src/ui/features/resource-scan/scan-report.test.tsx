@@ -17,9 +17,11 @@ const reveal = async () => ({ ok: true as const, value: undefined })
 const report = { agentId: 'codex' as const, rootAvailable: true, resources: [], skippedPaths: [] }
 
 describe('只读扫描结果展示', () => {
-  it('空结果统一显示占位符，包括 API key，不显示零数量和零 token', () => {
+  it('仅展示四类资源占位符，不显示 API Key、零数量和零 token', () => {
     const html = renderToStaticMarkup(<ScanReportView reports={[{ report }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
-    expect(html.match(/<span class="scan-summary-empty">—<\/span>/g)).toHaveLength(5)
+    expect(html.match(/<span class="scan-summary-empty">—<\/span>/g)).toHaveLength(4)
+    expect(html).not.toContain('API key')
+    expect(html).not.toContain('apiKey')
     expect(html).not.toContain('×0')
     expect(html).not.toContain('0 tokens')
   })
@@ -206,7 +208,7 @@ it('缺目录仅显示合并提示行，没有资源卡片或错误弹窗，允�
 it('混合结果保留正常资源行，不提供直接完成入口', () => {
   const html = renderToStaticMarkup(<ScanReportView reports={[{ report, configRootMissing: true }, { report: { ...report, agentId: 'claude' } }]} organizeAgentIds={['claude']} onCompleteInitialization={vi.fn()} onSkipOrganize={vi.fn()} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
   expect(html).toContain('config root missing')
-  expect(html.match(/class="scan-summary-card/g)).toHaveLength(5)
+  expect(html.match(/class="scan-summary-card/g)).toHaveLength(4)
   expect(html).not.toContain('Complete initialization')
 })
 

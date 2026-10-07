@@ -5,9 +5,8 @@ use chrono::{SecondsFormat, Utc};
 
 use crate::errors::{AppError, FilesystemOperation};
 use crate::models::api_key_registry::{
-    ApiKeyRegistry, ApiKeyRegistryEntry, ApiKeyUsage, CreateManualApiKeyRequest,
+    ApiKeyRegistry, ApiKeyRegistryEntry, CreateManualApiKeyRequest,
 };
-use crate::models::resource_organize::{OrganizedApiKey, PreparedApiKeyCandidate};
 use crate::runtime::filesystem::replace_file_atomically_with_mode;
 
 const REGISTRY_SCHEMA_VERSION: &str = "1.1";
@@ -44,83 +43,6 @@ pub(crate) fn create_manual_api_key_at_home(
     registry.entries.push(entry.clone());
     write_registry_at_home(user_home, &registry)?;
     Ok(entry)
-}
-
-pub(crate) fn collect_scanned_api_keys(
-    user_home: &Path,
-    candidates: &[PreparedApiKeyCandidate],
-) -> Result<Vec<OrganizedApiKey>, AppError> {
-    if candidates.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut registry = read_registry_at_home(user_home)?;
-    let mut changed = false;
-    let mut organized = Vec::new();
-
-    for candidate in candidates
-        .iter()
-        .filter(|candidate| candidate.library_status == "new")
-    {
-        let value = validate_secret_value(&candidate.candidate.value)?;
-        let base_url = candidate.candidate.base_url.clone();
-        let entry = match find_entry_by_value(&registry.entries, &value) {
-            Some(existing) => existing.clone(),
-            None => {
-                let record_id = next_record_id(&registry.entries);
-                let entry = ApiKeyRegistryEntry {
-                    display_name: scanned_display_name(
-                        base_url.as_deref(),
-                        &candidate.candidate.key_name,
-                    ),
-                    masked_value: mask_api_key(&value),
-                    origin: "scanned".to_owned(),
-                    provider_id: scanned_provider_id(
-                        base_url.as_deref(),
-                        &candidate.candidate.key_name,
-                    ),
-                    record_id: record_id.clone(),
-                    value: value.clone(),
-                    usages: Vec::new(),
-                };
-                registry.entries.push(entry.clone());
-                changed = true;
-                entry
-            }
-        };
-        let usage = ApiKeyUsage {
-            agent_id: candidate.candidate.agent_id.clone(),
-            base_url: base_url.clone(),
-            env_var: candidate.candidate.key_name.clone(),
-            scope: "user".to_owned(),
-            source_path: candidate.candidate.original_path.clone(),
-        };
-        if let Some(stored) = registry
-            .entries
-            .iter_mut()
-            .find(|item| item.record_id == entry.record_id)
-        {
-            if !stored.usages.iter().any(|item| item == &usage) {
-                stored.usages.push(usage);
-                changed = true;
-            }
-        }
-        organized.push(OrganizedApiKey {
-            base_url,
-            key_name: candidate.candidate.key_name.clone(),
-            masked_value: candidate.masked_value.clone(),
-            record_id: entry.record_id,
-        });
-    }
-    if changed {
-        write_registry_at_home(user_home, &registry)?;
-    }
-    Ok(organized)
-}
-
-pub(crate) fn scanned_api_key_exists(user_home: &Path, value: &str) -> Result<bool, AppError> {
-    let value = validate_secret_value(value)?;
-    let registry = read_registry_at_home(user_home)?;
-    Ok(find_entry_by_value(&registry.entries, &value).is_some())
 }
 
 /// 密钥与注册信息同存，清理只删除 Registry 文件。 / Keys live in the registry; cleanup only removes that file.
@@ -257,28 +179,6 @@ fn provider_display_name(provider_id: &str) -> String {
         .join(" ")
 }
 
-fn scanned_provider_id(base_url: Option<&str>, fallback: &str) -> String {
-    let host = base_url
-        .and_then(|url| url.split("://").nth(1))
-        .and_then(|value| value.split('/').next())
-        .unwrap_or("");
-    let segments = host.split('.').collect::<Vec<_>>();
-    if segments.len() >= 2 && !segments[segments.len() - 2].is_empty() {
-        normalize_provider_id(segments[segments.len() - 2]).unwrap_or_else(|_| "unknown".to_owned())
-    } else {
-        normalize_provider_id(fallback).unwrap_or_else(|_| "unknown".to_owned())
-    }
-}
-
-fn scanned_display_name(base_url: Option<&str>, fallback: &str) -> String {
-    let provider_id = scanned_provider_id(base_url, fallback);
-    if provider_id == "unknown" {
-        "Imported key".to_owned()
-    } else {
-        provider_display_name(&provider_id)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,35 +217,19 @@ mod tests {
         fs::remove_dir_all(home).expect("应清理临时 Registry");
     }
     #[test]
-    fn repeated_collection_reuses_record_and_invalid_registry_blocks_writes() {
+    fn repeated_manual_import_reuses_record_and_invalid_registry_blocks_writes() {
         let home = std::env::temp_dir().join(format!("ageneat-key-dedup-{}", uuid::Uuid::new_v4()));
-        let id = format!("api-key-{}", uuid::Uuid::new_v4());
-        let value = "fixture-dedup-secret";
-        let entry = ApiKeyRegistryEntry {
-            record_id: id.clone(), value: value.into(), display_name: "Fixture".into(),
-            masked_value: mask_api_key(value), origin: "scanned".into(), provider_id: "fixture".into(), usages: vec![],
-        };
-        write_registry_at_home(&home, &ApiKeyRegistry { entries: vec![entry.clone()], schema_version: REGISTRY_SCHEMA_VERSION.into(), updated_at: String::new() }).unwrap();
-        let candidate = PreparedApiKeyCandidate {
-            candidate: crate::models::resource_organize::NativeApiKeyOrganizeCandidate {
-                source: None, value: value.into(), base_url: None, agent_id: "claude".into(),
-                base_url_key: None, key_name: "ANTHROPIC_AUTH_TOKEN".into(), original_path: ".claude/settings.json".into(),
-            }, masked_value: mask_api_key(value), library_status: "new".into(),
-        };
-        assert!(scanned_api_key_exists(&home, &format!(" {value} ")).unwrap());
+        let manual = CreateManualApiKeyRequest { provider_id: "fixture".into(), value: "fixture-dedup-secret".into() };
+        let entry = create_manual_api_key_at_home(&home, &manual).unwrap();
         for _ in 0..2 {
-            let result = collect_scanned_api_keys(&home, &[candidate.clone()]).unwrap();
-            assert_eq!(result[0].record_id, id);
+            assert_eq!(create_manual_api_key_at_home(&home, &manual).unwrap().record_id, entry.record_id);
         }
-        let stored = read_registry_at_home(&home).unwrap();
-        assert_eq!(stored.entries.len(), 1);
-        assert_eq!(stored.entries[0].usages.len(), 1);
-        let manual = CreateManualApiKeyRequest { provider_id: "fixture".into(), value: value.into() };
-        assert_eq!(create_manual_api_key_at_home(&home, &manual).unwrap().record_id, id);
+        let registry = read_registry_at_home(&home).unwrap();
+        assert_eq!(registry.entries.len(), 1);
+        assert_eq!(registry.entries[0].origin, "manual");
+        assert!(registry.entries[0].usages.is_empty());
         fs::write(registry_path(&home), "invalid json").unwrap();
         let before = fs::read(registry_path(&home)).unwrap();
-        assert!(scanned_api_key_exists(&home, value).is_err());
-        assert!(collect_scanned_api_keys(&home, &[candidate]).is_err());
         assert!(create_manual_api_key_at_home(&home, &manual).is_err());
         assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
         fs::remove_dir_all(home).unwrap();

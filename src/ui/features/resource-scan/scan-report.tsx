@@ -8,7 +8,6 @@ import { LocalFileActions } from '../../components/local-file-actions'
 import { Button } from '../../components/button'
 import { ActionDialog } from '../../components/action-dialog'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
-import { ApiKeyValue } from '../../components/api-key-value'
 import { LoadingDots } from '../../components/loading-dots'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
@@ -18,7 +17,7 @@ import type { AgentId } from '../../../domain/agent'
 
 const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.png' }
 
-const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
+const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
 type ScanStatus = 'preparing' | 'scanning' | 'checking' | 'done'
 type OrganizeMode = 'neat' | 'custom'
 export interface OrganizeSelection { agentId: AgentId, selectedKinds: ScanResourceKind[] }
@@ -408,9 +407,7 @@ function DetailHeader({ kind }: { kind: ScanResourceKind }) {
       ? ['name', 'type', 'fullLoad', 'path']
     : kind === 'mcp'
       ? ['name', 'description', 'transport', 'path']
-      : kind === 'plugin'
-        ? ['name', 'description', 'components', 'userStatus', 'path']
-        : ['apiKey', 'baseUrl', 'path']
+      : ['name', 'description', 'components', 'userStatus', 'path']
 
   return <div className="scan-detail-row scan-detail-header">{keys.map((key) => <span key={key}>{t(`scanReport.columns.${key}`)}</span>)}</div>
 }
@@ -455,17 +452,6 @@ function DetailRow({ onRevealLocalFile, resource }: {
     )
   }
 
-  if (resource.kind === 'apiKey') {
-    return (
-      <div className="scan-detail-row">
-        <NewResourceTag resource={resource} />
-        <span className="scan-resource-name"><ApiKeyValue value={resource.apiKey} /></span>
-        <span>{resource.baseUrl ?? '—'}</span>
-        <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
-      </div>
-    )
-  }
-
   return (
     <div className="scan-detail-row">
       <ResourceName resource={resource} />
@@ -477,11 +463,11 @@ function DetailRow({ onRevealLocalFile, resource }: {
   )
 }
 
-function ResourceName({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' | 'apiKey' }> }) {
+function ResourceName({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {
   return <><UnavailableSymlinkTag resource={resource} /><NewResourceTag resource={resource} /><span className="scan-resource-name">{resource.name}</span></>
 }
 
-function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' | 'apiKey' }> }) {
+function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {
   return resource.kind === 'skill' && resource.linkStatus === 'unavailable'
     ? <small className="scan-resource-new scan-resource-unavailable" title="Unavailable symlink">🚫</small>
     : null

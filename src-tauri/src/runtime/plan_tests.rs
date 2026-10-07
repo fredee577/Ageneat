@@ -74,7 +74,6 @@ fn fixture() -> Fixture {
             backup_id: backup.backup_id,
             mcps: request.mcps,
             plugins: request.plugins,
-            api_keys: request.api_keys,
             decisions: vec![],
             prepared,
             native_writes,
@@ -85,26 +84,18 @@ fn fixture() -> Fixture {
 #[test]
 fn executes_the_typescript_fixture_without_interpreting_native_fields() {
     let fixture = fixture();
+    let settings_before = fs::read(fixture.home.join(".claude/settings.json")).unwrap();
     let result = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap();
     assert_eq!(result.mcps.len(), 1);
-    assert_eq!(result.api_keys.len(), 1);
     assert_eq!(
         fs::read_to_string(fixture.home.join(".claude.json")).unwrap(),
         fixture.plan.native_writes[0].content
     );
-    let source = read_source_at_home(
-        &fixture.home,
-        &SourceReference {
-            agent_id: "claude".into(),
-            allow_read_only_symlinks: false,
-            path: ".claude/settings.json".into(),
-        },
-    )
-    .unwrap();
     assert_eq!(
-        source.checksum,
-        fixture.plan.api_keys[0].source.as_ref().unwrap().checksum
+        fs::read(fixture.home.join(".claude/settings.json")).unwrap(),
+        settings_before
     );
+    assert!(!fixture.home.join(".ageneat/secrets/api-registry.json").exists());
 }
 
 #[test]
@@ -211,7 +202,6 @@ fn user_skip_mixed_mcp_plan_keeps_selected_entry_and_imports_both() {
         &NativePrepareResourceOrganizeRequest {
             mcps: fixture.plan.mcps.clone(),
             plugins: vec![],
-            api_keys: fixture.plan.api_keys.clone(),
         },
     )
     .unwrap();
@@ -271,7 +261,6 @@ fn user_skip_plugin_registers_and_updates_without_disabling() {
         ..Default::default()
     };
     fixture.plan.mcps.clear();
-    fixture.plan.api_keys.clear();
     fixture.plan.native_writes.clear();
     fixture.plan.plugins = vec![plugin];
     for revision in 0..2 {
@@ -284,7 +273,6 @@ fn user_skip_plugin_registers_and_updates_without_disabling() {
             &fixture.home,
             &NativePrepareResourceOrganizeRequest {
                 mcps: vec![],
-                api_keys: vec![],
                 plugins: fixture.plan.plugins.clone(),
             },
         )

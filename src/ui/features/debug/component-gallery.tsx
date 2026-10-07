@@ -143,7 +143,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         /></div></ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
-        <ComponentRow name="ApiKeyValue"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /></ComponentRow>
+        <ComponentRow name="ApiKeyValue"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} /><ApiKeyValue value={null} /></ComponentRow>
         <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
       </GallerySection>

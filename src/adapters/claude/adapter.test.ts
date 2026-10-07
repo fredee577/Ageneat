@@ -60,7 +60,7 @@ describe('ClaudeAdapter', () => {
       skippedPaths: [],
     }
     const report = {
-      resources: (['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const)
+      resources: (['instruction', 'skill', 'mcp', 'plugin'] as const)
         .flatMap((kind) => adapter.interpretUserScan(kind, scanResult).resources),
     }
 
@@ -77,8 +77,8 @@ describe('ClaudeAdapter', () => {
       expect.objectContaining({ kind: 'skill', name: 'example-skill', description: 'A useful skill', extraFileCount: 1 }),
       expect.objectContaining({ kind: 'mcp', name: 'github', description: 'GitHub access', transport: 'stdio' }),
       expect.objectContaining({ kind: 'plugin', id: 'plugin:superpowers@marketplace', name: 'superpowers', enabled: true, skillCount: 2, agentCount: 1, hookFileCount: 1, mcpCount: 2, version: '1.0' }),
-      expect.objectContaining({ kind: 'apiKey', name: 'ANTHROPIC_AUTH_TOKEN', apiKey: 'sk-test-12345678', baseUrl: 'https://gateway.example.com/v1' }),
     ]))
+    expect(JSON.stringify(report.resources)).not.toContain('sk-test-12345678')
     expect(report.resources.find((resource) => resource.kind === 'mcp')).not.toHaveProperty('fullLoadTokens')
     expect(report.resources.find((resource) => resource.kind === 'plugin')).not.toHaveProperty('fullLoadTokens')
     expect(report.resources.filter((resource) => resource.kind === 'plugin')).toHaveLength(1)
@@ -201,7 +201,7 @@ describe('ClaudeAdapter', () => {
         plugin('/Users/example/.claude/settings.json'),
         mcp('/Users/example/.claude.json'),
       ],
-    }, ['instruction', 'skill', 'plugin', 'mcp', 'apiKey'])
+    }, ['instruction', 'skill', 'plugin', 'mcp'])
 
     expect(plan).toEqual({
       agentId: 'claude',

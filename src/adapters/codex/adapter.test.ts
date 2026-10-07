@@ -68,17 +68,28 @@ describe('Codex 原有资源契约', () => {
     expect(adapter.createFollowUpUserScanRequest('plugin', scan(cfg))?.relativePaths).toEqual(['.codex/plugins/cache/test/demo'])
   })
 
-  it('API Key 只输出明文凭据，不新增模型或环境变量资源', () => {
-    const report = adapter.interpretUserScan('apiKey', scan(config('model = "model-a"\n[model_providers.env]\nenv_key = "CUSTOM_KEY"\n[model_providers.direct]\nexperimental_bearer_token = "fixture-secret"\nbase_url = "https://example.test/v1"')))
-    expect(report.resources).toHaveLength(1)
-    expect(report.resources[0]).toMatchObject({ name: 'direct', apiKey: 'fixture-secret', baseUrl: 'https://example.test/v1' })
-    expect(Object.keys(report.resources[0]).sort()).toEqual(['apiKey', 'baseUrl', 'id', 'kind', 'name', 'resolvedPath', 'sourcePath'])
+  it('共享配置中的凭据不生成资源，整理 MCP 保留 provider 原文', () => {
+    const provider = '[model_providers.direct]\nexperimental_bearer_token = "fixture-secret"\nbase_url = "https://example.test/v1"\n'
+    const content = provider + '[mcp_servers.demo]\ncommand = "node"\n'
+    const result = scan(config(content))
+    for (const kind of ['instruction', 'skill', 'mcp', 'plugin'] as const) {
+      const report = adapter.interpretUserScan(kind, result)
+      expect(report.resources.every(resource => resource.kind === kind)).toBe(true)
+      expect(JSON.stringify(report)).not.toContain('fixture-secret')
+    }
+    const report = adapter.interpretUserScan('mcp', result)
+    const source = { agentId: 'codex' as const, path: '.codex/config.toml', checksum: 'hash', content, files: [], textFiles: {} }
+    const resolved = adapter.resolveResourceSources(adapter.createResourceOrganizePreparationRequest(report, ['mcp']), [source])
+    const prepared: NativePrepareResourceOrganizeResult = { ...resolved, plugins: [], conflicts: [], mcps: resolved.mcps.map(candidate => ({ ...candidate, checksum: 'hash', resourceId: 'mcp/demo', libraryStatus: 'new', transport: 'stdio' })) }
+    const request = adapter.createResourceOrganizeRequest(report, ['mcp'], 'backup', prepared, [])
+    expect(Object.keys(request).sort()).toEqual(['backupId', 'decisions', 'mcps', 'nativeWrites', 'plugins', 'prepared'])
+    expect(request.nativeWrites[0].content).toBe(provider)
   })
 
   it('缺失配置为空，损坏配置走原扫描错误，不创建 diagnostics', () => {
     expect(adapter.interpretUserScan('mcp', scan()).resources).toEqual([])
     expect(() => adapter.interpretUserScan('mcp', scan(config('[')))).toThrow()
-    expect(() => adapter.interpretUserScan('apiKey', scan(config(null)))).toThrow()
+    expect(() => adapter.interpretUserScan('mcp', scan(config(null)))).toThrow()
   })
 
   it('只将用户 MCP 纳入整理，插件和宿主注入项继续可见但不管理', () => {
@@ -114,7 +125,7 @@ describe('Codex 原有资源契约', () => {
     expect(skillWrites[0].content).toContain('skills/other/SKILL.md')
 
     const preparedResources = {
-      apiKeys: [], plugins: [], conflicts: [],
+      plugins: [], conflicts: [],
       mcps: [{ agentId: 'codex', name: 'demo', originalPath: '.codex/config.toml', source }],
     } as unknown as NativePrepareResourceOrganizeResult
     const request = adapter.createResourceOrganizeRequest(skillReport, ['mcp'], 'backup', preparedResources, [], preparedSkills)

@@ -19,7 +19,7 @@
         "editions": ["cli", "desktop"]
       },
       // 可选：仅控制用户级、项目级资源选择器的候选加载。
-      // 可用类别：instruction、skill、plugin、mcp、apiKey；未配置默认 load:true。
+      // 可用类别：instruction、skill、plugin、mcp；未配置默认 load:true。
       // 不影响扫描、入库、概览、已有 Lock、Preset 套用或原生写入权限。
       // reason 是原因说明；不接受 availability 或 when。
       "resourcePicker": {

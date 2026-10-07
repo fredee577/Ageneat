@@ -87,21 +87,6 @@ pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Resul
                 },
             )
         }
-        LibraryOnlyRequest::ApiKey(input) => {
-            // 凭据目录不得借软链接写到外部。 / Credential storage must not follow symlinks outside its directory.
-            for relative in [".ageneat/secrets", ".ageneat/secrets/api-registry.json"] {
-                if fs::symlink_metadata(home.join(relative))
-                    .is_ok_and(|m| m.file_type().is_symlink())
-                {
-                    return Err(AppError::path_out_of_bounds());
-                }
-            }
-            let candidate = resource::prepare_api_key_candidate(home, input)?;
-            if candidate.library_status == "new" {
-                super::api_key_registry::collect_scanned_api_keys(home, &[candidate])?;
-            }
-            Ok(())
-        }
     }
 }
 
@@ -165,7 +150,7 @@ mod tests {
         backup::BackupEntryType,
         library_only::LibraryOnlySkill,
         resource_organize::{
-            NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate,
+            NativeMcpOrganizeCandidate,
             NativePluginOrganizeCandidate,
         },
         source_snapshot::{SourceReference, SourceSnapshot},
@@ -245,7 +230,7 @@ mod tests {
     }
 
     #[test]
-    fn registers_mcp_plugin_and_secret_without_native_writes() {
+    fn registers_mcp_and_plugin_without_native_or_secret_writes() {
         let home = Home::new();
         let source = home.snapshot(".claude.json", "{}");
         let settings = home.snapshot(".claude/settings.json", "{}");
@@ -315,21 +300,7 @@ mod tests {
             )
             .unwrap()
         );
-        let key = NativeApiKeyOrganizeCandidate {
-            source: Some(source),
-            value: "library-only-test-secret".into(),
-            agent_id: "claude".into(),
-            original_path: ".claude.json".into(),
-            key_name: "ANTHROPIC_API_KEY".into(),
-            ..Default::default()
-        };
-        import_at_home(&home.0, &LibraryOnlyRequest::ApiKey(key.clone())).unwrap();
-        import_at_home(&home.0, &LibraryOnlyRequest::ApiKey(key)).unwrap();
-        let registry: serde_json::Value = serde_json::from_slice(
-            &fs::read(home.0.join(".ageneat/secrets/api-registry.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(registry["entries"].as_array().unwrap().len(), 1);
+        assert!(!home.0.join(".ageneat/secrets/api-registry.json").exists());
         assert_eq!(
             fs::read_to_string(home.0.join(".claude.json")).unwrap(),
             "{}"

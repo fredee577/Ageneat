@@ -1,7 +1,7 @@
 use super::{
     backup::BackupEntryType,
     resource_organize::{
-        NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
+        NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     },
 };
 use serde::Deserialize;
@@ -26,5 +26,4 @@ pub enum LibraryOnlyRequest {
     Skill(LibraryOnlySkill),
     Mcp(NativeMcpOrganizeCandidate),
     Plugin(NativePluginOrganizeCandidate),
-    ApiKey(NativeApiKeyOrganizeCandidate),
 }

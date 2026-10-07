@@ -473,10 +473,6 @@ export function AppShell() {
         <section aria-live="polite" className={`agent-discovery-panel${isOrganizing && newInstructionState === 'active' ? ' is-new-instruction' : ''}`}>
           {isOrganizing && newInstructionState === 'inactive' && organizeReports.length ? <BackupStep
             agentIds={backupAgentIds}
-            // 详情展示复用扫描结果，不写入日志。 / Details reuse scan results without logging plaintext.
-            apiKeyValues={Object.fromEntries(selectedOrganizeReports.flatMap(({ report }) => report.resources
-              .filter((resource) => resource.kind === 'apiKey')
-              .map((resource) => [`${report.agentId}:${resource.name}`, resource.apiKey]))) }
             {...initializationOrganizeOptions({
               participants: organizeReports,
               sharedSkillReport,
@@ -508,7 +504,7 @@ export function AppShell() {
               reports={scanAgentIds.flatMap((agentId) => {
                 const state = agentScanStates[agentId]
                 if (!state) return []
-                return [{ skippedKinds: (['instruction', 'skill', 'mcp', 'plugin', 'apiKey'] as const).filter((kind) => !isScanKindEnabled(agentId, kind, resourcePolicies)),
+                return [{ skippedKinds: (['instruction', 'skill', 'mcp', 'plugin'] as const).filter((kind) => !isScanKindEnabled(agentId, kind, resourcePolicies)),
                   report: 'report' in state && state.report ? state.report : emptyScanReport(state.kind !== 'configRootMissing', agentId),
                   configRootMissing: state.kind === 'configRootMissing',
                   failures: 'failures' in state ? state.failures : [],

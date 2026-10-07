@@ -1,7 +1,8 @@
 import type { AgentId } from '../domain/agent'
 import type { AppError } from './app-error'
 
-export type ScanResourceKind = 'instruction' | 'skill' | 'mcp' | 'plugin' | 'apiKey'
+// 扫描不收集凭据；API Key 仅由 Library 手工录入。 / Scanning excludes credentials; API keys enter through manual Library input only.
+export type ScanResourceKind = 'instruction' | 'skill' | 'mcp' | 'plugin'
 export type ScanLibraryStatus = 'new' | 'existing'
 
 /** 单个资源类别扫描失败不会中断同一 Agent 的其他类别。 / A failed resource kind never interrupts the remaining kinds for the same Agent. */
@@ -71,16 +72,7 @@ export interface ScanPlugin extends ScanFileLocation {
   version: string | null
 }
 
-export interface ScanApiKey extends ScanFileLocation {
-  apiKey: string | null
-  baseUrl: string | null
-  id: string
-  kind: 'apiKey'
-  libraryStatus?: ScanLibraryStatus
-  name: string
-}
-
-export type ScanResource = ScanInstruction | ScanSkill | ScanMcp | ScanPlugin | ScanApiKey
+export type ScanResource = ScanInstruction | ScanSkill | ScanMcp | ScanPlugin
 
 export interface ScanReport {
   agentId: AgentId

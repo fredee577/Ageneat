@@ -5,7 +5,7 @@ import type { NativePrepareResourceOrganizeResult } from '../contracts/resource-
 
 const backup: NativeBackupResult = { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] }
 const error = { code: 'preconditionFailed' as const, params: {} }
-const resources: NativePrepareResourceOrganizeResult = { apiKeys: [], mcps: [], plugins: [], conflicts: [] }
+const resources: NativePrepareResourceOrganizeResult = { mcps: [], plugins: [], conflicts: [] }
 const instruction = { agentId: 'claude' as const, originalPath: '.claude/CLAUDE.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }
 function options(calls: string[]): OrganizeWorkflowOptions {
   return {
@@ -15,7 +15,7 @@ function options(calls: string[]): OrganizeWorkflowOptions {
     onCreateBackup: async () => { calls.push('backup'); return { ok: true, value: backup } },
     onOrganizeInstructions: async () => { calls.push('instruction'); return { ok: true, value: { modules: [] } } },
     onOrganizeSkills: async () => { calls.push('skill'); return { ok: true, value: { skills: [] } } },
-    onOrganizeResources: async () => { calls.push('resource'); return { ok: true, value: { mcps: [], plugins: [], apiKeys: [] } } },
+    onOrganizeResources: async () => { calls.push('resource'); return { ok: true, value: { mcps: [], plugins: [] } } },
     onOrganizationComplete: async () => { calls.push('complete'); return { ok: true, value: undefined } },
   }
 }
@@ -91,7 +91,7 @@ describe('整理错误延后反馈', () => {
     dependencies.onOrganizeResources = async () => {
       expect(workflow.getSnapshot().issuesVisible).toBe(false)
       calls.push('resource')
-      return { ok: true, value: { mcps: [], plugins: [], apiKeys: [] } }
+      return { ok: true, value: { mcps: [], plugins: [] } }
     }
     const workflow = createOrganizeWorkflow(dependencies)
     await workflow.start(); await workflow.startOrganize()
@@ -143,9 +143,6 @@ describe('确定无操作时跳过备份', () => {
     settingsPath: source.path, source, settings: source, manifest: {}, catalog: {}, libraryResourceId: 'plugin/example',
     nativeEnabled: false, checksum: 'hash', libraryAction: 'upToDate', libraryStatus: 'existing', resourceId: 'plugin/example', userEnabled: false,
   }
-  const apiKey: NativePrepareResourceOrganizeResult['apiKeys'][number] = {
-    agentId: 'claude', originalPath: source.path, keyName: 'KEY', source, value: 'fixture', baseUrl: null, libraryStatus: 'existing', maskedValue: '***',
-  }
   function noOpOptions(calls: string[], prepared = resources): OrganizeWorkflowOptions {
     return { ...options(calls),
       onPrepareInstructions: async () => ({ ok: true, value: { candidates: [] } }),
@@ -153,7 +150,7 @@ describe('确定无操作时跳过备份', () => {
     }
   }
 
-  it.each([resources, { ...resources, plugins: [plugin], apiKeys: [apiKey] }])('无操作直接完成，重复启动不会备份或执行', async (prepared) => {
+  it.each([resources, { ...resources, plugins: [plugin] }])('无操作直接完成，重复启动不会备份或执行', async (prepared) => {
     const calls: string[] = []
     const created = vi.fn()
     const workflow = createOrganizeWorkflow({ ...noOpOptions(calls, prepared), onBackupCreated: created })
@@ -177,7 +174,6 @@ describe('确定无操作时跳过备份', () => {
     { ...resources, plugins: [{ ...plugin, userEnabled: true }] },
     { ...resources, plugins: [{ ...plugin, libraryAction: 'update' as const }] },
     { ...resources, plugins: [{ ...plugin, libraryAction: 'register' as const }] },
-    { ...resources, apiKeys: [{ ...apiKey, libraryStatus: 'new' as const }] },
     { ...resources, conflicts: [{ kind: 'plugin' as const, candidateKey: 'example', existingChecksum: 'hash', existingName: 'example', existingPath: 'example', existingRevealPath: 'example', existingSource: 'library', candidateRevealPath: 'example', name: 'example' }] },
     { ...resources, plugins: [plugin], issues: [{ phase: 'preflight' as const, operation: 'prepare', error, effect: 'unchanged' as const }] },
   ])('实际操作、冲突或预检问题保留原备份流程', async (prepared) => {

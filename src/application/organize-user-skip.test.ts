@@ -14,7 +14,7 @@ import type { NativeGateway } from './ports/native-gateway'
 const skill: PreparedSkillCandidate = { agentId: 'codex', originalPath: '.codex/skills/demo', expectedEntryType: 'directory', sourceMode: 'move', removeSource: true, checksum: 'hash', description: 'demo', entityScope: 'source', importOrigin: 'native', libraryStatus: 'new', resolvedEntityPath: '.codex/skills/demo', resourceId: 'skill/demo', skillName: 'demo' }
 const instructions = { candidates: [{ agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', sourceType: 'main' as const, checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main' }] }
 const source = { agentId: 'claude' as const, path: '.claude.json', checksum: 'hash', content: '{"mcpServers":{"demo":{"command":"node"},"keep":{"command":"node"}},"enabledPlugins":{"demo":true,"keep":true}}', files: [], textFiles: {} }
-const resources: NativePrepareResourceOrganizeResult = { conflicts: [], apiKeys: [],
+const resources: NativePrepareResourceOrganizeResult = { conflicts: [],
   mcps: [{ agentId: 'claude', originalPath: source.path, name: 'demo', source, definition: { command: 'node' }, definitionTransport: 'stdio', checksum: 'hash', libraryStatus: 'new', resourceId: 'mcp/demo', transport: 'stdio' }],
   plugins: [{ agentId: 'claude', originalPath: '.claude/plugins/demo', settingsPath: source.path, identifier: 'demo', name: 'demo', source, settings: source, manifest: {}, catalog: {}, libraryResourceId: 'plugin/demo', nativeEnabled: true, checksum: 'hash', libraryStatus: 'new', resourceId: 'plugin/demo', libraryAction: 'register', userEnabled: true }],
 }
@@ -97,7 +97,7 @@ describe('用户主动跳过', () => {
     const content = '[[skills.config]]\npath = "/home/test/.codex/skills/demo/SKILL.md"\nenabled = true\n[mcp_servers.demo]\ncommand = "node"\n'
     const config = { ...source, agentId: 'codex' as const, path: '.codex/config.toml', content }
     let current = config
-    const organizeResources = vi.fn(async () => ({ ok: true as const, value: { mcps: [], plugins: [], apiKeys: [] } }))
+    const organizeResources = vi.fn(async () => ({ ok: true as const, value: { mcps: [], plugins: [] } }))
     const gateway = {
       setInitializationStatus: async () => ({ ok: true, value: {} }),
       readSourceSnapshots: async () => ({ ok: true, value: [current] }),

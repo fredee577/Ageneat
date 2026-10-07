@@ -6,12 +6,9 @@ export type ResourceConflictResolution = 'remove' | 'replace' | 'new'
 
 export interface McpSource { agentId: AgentId; name: string; originalPath: string }
 export interface PluginSource { agentId: AgentId; identifier: string; name: string; originalPath: string; settingsPath: string }
-export interface ApiKeySource { agentId: AgentId; baseUrlKey?: string; keyName: string; originalPath: string }
-
 export interface ResourcePreparationIntent {
   mcps: McpSource[]
   plugins: PluginSource[]
-  apiKeys: ApiKeySource[]
 }
 
 export interface NativeMcpOrganizeCandidate extends McpSource {
@@ -32,14 +29,7 @@ export interface NativePluginOrganizeCandidate extends PluginSource {
   nativeEnabled: boolean
 }
 
-export interface NativeApiKeyOrganizeCandidate extends ApiKeySource {
-  source: SourceSnapshot
-  value: string
-  baseUrl: string | null
-}
-
 export interface NativePrepareResourceOrganizeRequest {
-  apiKeys: NativeApiKeyOrganizeCandidate[]
   mcps: NativeMcpOrganizeCandidate[]
   plugins: NativePluginOrganizeCandidate[]
 }
@@ -60,11 +50,6 @@ export interface PreparedPluginCandidate extends NativePluginOrganizeCandidate {
   userEnabled: boolean
 }
 
-export interface PreparedApiKeyCandidate extends NativeApiKeyOrganizeCandidate {
-  libraryStatus: 'new' | 'existing'
-  maskedValue: string
-}
-
 export interface NativeResourceConflict {
   candidateKey: string
   existingChecksum: string | null
@@ -78,7 +63,6 @@ export interface NativeResourceConflict {
 }
 
 export interface NativePrepareResourceOrganizeResult extends OrganizeReport {
-  apiKeys: PreparedApiKeyCandidate[]
   conflicts: NativeResourceConflict[]
   mcps: PreparedMcpCandidate[]
   plugins: PreparedPluginCandidate[]
@@ -113,17 +97,7 @@ export interface OrganizedPlugin {
   userState: 'disabled' | 'unchanged'
 }
 
-export interface OrganizedApiKey {
-  agentId?: AgentId
-  originalPath?: string
-  baseUrl: string | null
-  keyName: string
-  maskedValue: string
-  recordId: string
-}
-
 export interface NativeResourceOrganizeResult extends OrganizeReport {
-  apiKeys: OrganizedApiKey[]
   mcps: OrganizedMcp[]
   plugins: OrganizedPlugin[]
 }

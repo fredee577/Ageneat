@@ -24,8 +24,7 @@ describe('整理反馈展示', () => {
 
   it('不以结果 outcome 补回无操作的既有资源', () => {
     const plugin = organizeItem('plugin', 'codex', '.codex/plugins/cache/openai/browser/1', 'browser@openai')
-    const apiKey = organizeItem('apiKey', 'codex', '.codex/config.toml', 'openai')
-    const rows = applyExecutionOutcomes([], [{ ...plugin, status: 'done' }, { ...apiKey, status: 'done' }], true, new Set([plugin.itemId, apiKey.itemId]))
+    const rows = applyExecutionOutcomes([], [{ ...plugin, status: 'done' }], true, new Set([plugin.itemId]))
 
     expect(rows).toEqual([])
   })

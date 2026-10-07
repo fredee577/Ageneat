@@ -67,7 +67,7 @@ export function initializationOrganizeOptions(input: {
       : []
   )))
   const instructionParticipants = participants.filter((participant) => participant.selectedKinds.includes('instruction'))
-  const resourceParticipants = participants.filter((participant) => participant.selectedKinds.some((kind) => ['mcp', 'plugin', 'apiKey'].includes(kind)))
+  const resourceParticipants = participants.filter((participant) => participant.selectedKinds.some((kind) => ['mcp', 'plugin'].includes(kind)))
   const rawSharedSkillReport = input.sharedSkillReport
   const sharedSkillReport = rawSharedSkillReport
     ? filterOrganizeDisabledSharedSkillReport(rawSharedSkillReport, policies)
@@ -142,7 +142,7 @@ export function initializationOrganizeOptions(input: {
         if (!latest.ok) return latest
         if (writes.some((write) => !latest.value.some((source) => source.agentId === write.agentId && source.path === write.originalPath && source.content === write.content))) return { ok: false, error: { code: 'preconditionFailed', params: { reason: 'sourceChanged' } } }
         const refresh = (source: import('../contracts/source-snapshot').SourceSnapshot) => latest.value.find((item) => item.agentId === source.agentId && item.path === source.path) ?? source
-        prepared = { ...prepared, mcps: prepared.mcps.map((item) => ({ ...item, source: refresh(item.source) })), plugins: prepared.plugins.map((item) => ({ ...item, settings: refresh(item.settings) })), apiKeys: prepared.apiKeys.map((item) => ({ ...item, source: refresh(item.source) })) }
+        prepared = { ...prepared, mcps: prepared.mcps.map((item) => ({ ...item, source: refresh(item.source) })), plugins: prepared.plugins.map((item) => ({ ...item, settings: refresh(item.settings) })) }
       }
       const deferred = deferredSettingsAgents()
       const unsafeAgents = new Set((skillExecution?.issues ?? []).filter((issue) => issue.effect !== 'unchanged').map((issue) => issue.agentId))
@@ -153,7 +153,6 @@ export function initializationOrganizeOptions(input: {
       const safe = {
         mcps: prepared.mcps.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
         plugins: prepared.plugins.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
-        apiKeys: prepared.apiKeys.filter((candidate) => !unsafeAgents.has(candidate.agentId)),
         conflicts: prepared.conflicts,
       }
       const result = await execute(backup.backupId, () => organizeBatchResources(resourceParticipants, backup, safe, decisions, adapters, gateway, completedSkills, deferred))
@@ -161,7 +160,6 @@ export function initializationOrganizeOptions(input: {
         const omitted = [
           ...prepared.mcps.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name)),
           ...prepared.plugins.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier)),
-          ...prepared.apiKeys.filter((candidate) => unsafeAgents.has(candidate.agentId)).map((candidate) => organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName)),
         ]
         ;(result.value.outcomes ??= []).push(...omitted.map((item) => ({ ...item, status: 'skipped' as const })))
         for (const candidate of completedSkills?.candidates ?? []) {

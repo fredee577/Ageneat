@@ -78,7 +78,7 @@ Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用
 ## 初始化登记保留配置
 
 - 仅初始化入口在 `organize → libraryOnly` 完成后调用 `src/application/create-initial-agent-locks.ts`，再进入原有完成流程。日常扫描维护不调用此步骤；Native 接口在初始化已完成后拒绝创建。
-- 从已按最终 `organize` 策略过滤的扫描资源中核对保留实体。普通 Skill 的复制入库、userSkip、libraryOnly，以及 Library 中已存在的同内容资源均可登记；API Key、共享目录 Skill、软链接、非用户级 Plugin、派生 MCP 不登记。
+- 从已按最终 `organize` 策略过滤的扫描资源中核对保留实体。普通 Skill 的复制入库、userSkip、libraryOnly，以及 Library 中已存在的同内容资源均可登记；共享目录 Skill、软链接、非用户级 Plugin、派生 MCP 不登记。
 - MCP 复用入库冲突比对，Plugin 必须启用且 `upToDate`；Instruction 仅检查本轮实际复制入库的模块。Adapter 的用户级计划必须无需改写任何原生内容；同名不同内容静默排除，之后在配置编辑时处理。
 - `prepare_initial_agent_lock` 读取快照且不清理暂存文件；`create_initial_agent_lock` 重新验证快照、路径、软链接和 Skill 哈希，只原子创建 Lock，不执行配置写入、不生成备份。共享配置文件的 `ownedKeys` 仅合并实际登记的条目；`outputs.hash` 记录登记时实体的实际基线。
 - 已有 Lock 保留；没有可登记资源的已发现 Agent 创建空清单。单个 Agent 失败仍继续其他 Agent，技术错误复用整理流程的最终错误反馈。libraryOnly 单项失败仍静默，失败资源不会因此登记成功。

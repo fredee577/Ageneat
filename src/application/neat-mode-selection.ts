@@ -17,7 +17,7 @@ export function neatModeSelections(
   agentIds: readonly AgentId[],
   options: NeatModeOptions,
 ): { agentId: AgentId; selectedKinds: ScanResourceKind[] }[] {
-  const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin', 'apiKey']
+  const kinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
   return rows.flatMap((row) => {
     if (!agentIds.includes(row.report.agentId) || row.error) return []
     // 与扫描汇总一致：每个 Agent 先汇总字节再估算，1500 本身不排除。 / Match scan totals: sum bytes per Agent before estimating; retain exactly 1500.

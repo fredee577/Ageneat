@@ -41,22 +41,9 @@ pub struct NativePluginOrganizeCandidate {
     pub settings_path: String,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NativeApiKeyOrganizeCandidate {
-    pub source: Option<SourceSnapshot>,
-    pub value: String,
-    pub base_url: Option<String>,
-    pub agent_id: String,
-    pub base_url_key: Option<String>,
-    pub key_name: String,
-    pub original_path: String,
-}
-
 #[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NativePrepareResourceOrganizeRequest {
-    pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
     pub mcps: Vec<NativeMcpOrganizeCandidate>,
     pub plugins: Vec<NativePluginOrganizeCandidate>,
 }
@@ -84,15 +71,6 @@ pub struct PreparedPluginCandidate {
     pub user_enabled: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PreparedApiKeyCandidate {
-    #[serde(flatten)]
-    pub candidate: NativeApiKeyOrganizeCandidate,
-    pub masked_value: String,
-    pub library_status: String,
-}
-
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeResourceConflict {
@@ -110,7 +88,6 @@ pub struct NativeResourceConflict {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePrepareResourceOrganizeResult {
-    pub api_keys: Vec<PreparedApiKeyCandidate>,
     pub conflicts: Vec<NativeResourceConflict>,
     pub mcps: Vec<PreparedMcpCandidate>,
     pub plugins: Vec<PreparedPluginCandidate>,
@@ -125,10 +102,9 @@ pub struct ResourceConflictDecision {
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NativeResourceOrganizeRequest {
     pub native_writes: Vec<NativeFileWrite>,
-    pub api_keys: Vec<NativeApiKeyOrganizeCandidate>,
     pub backup_id: String,
     pub decisions: Vec<ResourceConflictDecision>,
     pub mcps: Vec<NativeMcpOrganizeCandidate>,
@@ -158,17 +134,31 @@ pub struct OrganizedPlugin {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OrganizedApiKey {
-    pub base_url: Option<String>,
-    pub key_name: String,
-    pub masked_value: String,
-    pub record_id: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct NativeResourceOrganizeResult {
-    pub api_keys: Vec<OrganizedApiKey>,
     pub mcps: Vec<OrganizedMcp>,
     pub plugins: Vec<OrganizedPlugin>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_api_key_scan_ingestion_contracts() {
+        let prepare = serde_json::json!({ "mcps": [], "plugins": [] });
+        assert!(serde_json::from_value::<NativePrepareResourceOrganizeRequest>(prepare.clone()).is_ok());
+        let mut removed = prepare.clone();
+        removed["apiKeys"] = serde_json::json!([{ "value": "fixture-secret" }]);
+        assert!(serde_json::from_value::<NativePrepareResourceOrganizeRequest>(removed).is_err());
+        let mut execute = serde_json::json!({
+            "mcps": [], "plugins": [], "nativeWrites": [], "backupId": "fixture",
+            "decisions": [], "prepared": { "mcps": [], "plugins": [], "conflicts": [] }
+        });
+        assert!(serde_json::from_value::<NativeResourceOrganizeRequest>(execute.clone()).is_ok());
+        execute["apiKeys"] = serde_json::json!([{ "value": "fixture-secret" }]);
+        assert!(serde_json::from_value::<NativeResourceOrganizeRequest>(execute).is_err());
+        assert!(serde_json::from_value::<crate::models::library_only::LibraryOnlyRequest>(
+            serde_json::json!({ "kind": "apiKey", "candidate": { "value": "fixture-secret" } })
+        ).is_err());
+    }
 }

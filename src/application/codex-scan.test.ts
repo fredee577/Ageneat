@@ -70,7 +70,7 @@ describe('Codex Finding → Scan 边界', () => {
     const f = fixture()
     const states: ScanState[] = []
     expect(await runResourceScan('codex', adapters, sources, f.gateway, (state) => { states.push(state) })).toEqual(ok(undefined))
-    expect(f.read).toHaveBeenCalledTimes(5)
+    expect(f.read).toHaveBeenCalledTimes(4)
     expect(f.shared).toHaveBeenCalledTimes(1)
     expect(f.touched).not.toHaveBeenCalled()
     const last = states.at(-1)

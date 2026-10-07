@@ -55,9 +55,9 @@ export async function prepareBatchResources(
   if (!gateway.prepareResources || !gateway.readSourceSnapshots) return { ok: false, error: { code: 'unsupported', params: {} } }
   const initialized = await gateway.initializeAgeneatData()
   if (!initialized.ok) return initialized
-  const value: NativePrepareResourceOrganizeResult = { mcps: [], plugins: [], apiKeys: [], conflicts: [], issues: [], outcomes: [] }
+  const value: NativePrepareResourceOrganizeResult = { mcps: [], plugins: [], conflicts: [], issues: [], outcomes: [] }
   const snapshots = new Map<string, Awaited<ReturnType<NonNullable<NativeGateway['readSourceSnapshots']>>>>()
-  const resolved: NativePrepareResourceOrganizeRequest = { mcps: [], plugins: [], apiKeys: [] }
+  const resolved: NativePrepareResourceOrganizeRequest = { mcps: [], plugins: [] }
   for (const { report, selectedKinds } of participants) {
     const adapter = adapterRegistry.get(report.agentId)
     if (!adapter) { addIssue(value, { code: 'unsupported', params: {} }, 'preflight', 'prepareResource'); value.blocked = true; break }
@@ -65,9 +65,8 @@ export async function prepareBatchResources(
     try { request = adapter.createResourceOrganizePreparationRequest(report, selectedKinds) }
     catch (reason) { addIssue(value, { ...operationError(reason), params: { ...operationError(reason).params, agentId: report.agentId } }, 'preflight', 'prepareResource'); continue }
     const units = [
-      ...request.mcps.map((candidate) => ({ intent: { mcps: [candidate], plugins: [], apiKeys: [] }, item: organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name) })),
-      ...request.plugins.map((candidate) => ({ intent: { mcps: [], plugins: [candidate], apiKeys: [] }, item: organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier) })),
-      ...request.apiKeys.map((candidate) => ({ intent: { mcps: [], plugins: [], apiKeys: [candidate] }, item: organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName) })),
+      ...request.mcps.map((candidate) => ({ intent: { mcps: [candidate], plugins: [] }, item: organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name) })),
+      ...request.plugins.map((candidate) => ({ intent: { mcps: [], plugins: [candidate] }, item: organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier) })),
     ]
     for (const { intent, item } of units) {
       if (value.blocked) break
@@ -89,13 +88,13 @@ export async function prepareBatchResources(
         addIssue(value, result.error, 'preflight', 'prepareResource', item)
         value.blocked ||= result.error.params.blocked === true
       } else {
-        resolved.mcps.push(...native.mcps); resolved.plugins.push(...native.plugins); resolved.apiKeys.push(...native.apiKeys)
+        resolved.mcps.push(...native.mcps); resolved.plugins.push(...native.plugins)
       }
     }
   }
-  if (!value.blocked && (resolved.mcps.length || resolved.plugins.length || resolved.apiKeys.length)) {
+  if (!value.blocked && (resolved.mcps.length || resolved.plugins.length)) {
     const result = await guardedCall(() => gateway.prepareResources!(resolved))
-    if (result.ok) { Object.assign(value, { mcps: result.value.mcps, plugins: result.value.plugins, apiKeys: result.value.apiKeys, conflicts: result.value.conflicts }); mergeReport(value, result.value) }
+    if (result.ok) { Object.assign(value, { mcps: result.value.mcps, plugins: result.value.plugins, conflicts: result.value.conflicts }); mergeReport(value, result.value) }
     else { addIssue(value, result.error, 'preflight', 'prepareResourceBatch'); value.blocked = true }
   }
   return { ok: true, value }
@@ -106,23 +105,20 @@ export async function organizeBatchResources(
   prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], adapterRegistry: AdapterRegistry, gateway: NativeGateway, deferredSkills?: NativePrepareSkillOrganizeResult, deferredSettingsAgents: ReadonlySet<AgentId> = new Set(),
 ): Promise<GatewayResult<NativeResourceOrganizeResult>> {
   if (!gateway.organizeResources) return { ok: false, error: { code: 'unsupported', params: {} } }
-  const value: NativeResourceOrganizeResult = { mcps: [], plugins: [], apiKeys: [], issues: [], outcomes: [] }
+  const value: NativeResourceOrganizeResult = { mcps: [], plugins: [], issues: [], outcomes: [] }
   type Unit = { item: OrganizeItem; keys: string[]; prepared: NativePrepareResourceOrganizeResult }
-  const empty = (): NativePrepareResourceOrganizeResult => ({ mcps: [], plugins: [], apiKeys: [], conflicts: [] })
+  const empty = (): NativePrepareResourceOrganizeResult => ({ mcps: [], plugins: [], conflicts: [] })
   const units: Unit[] = [
     ...prepared.mcps.map((candidate) => ({ item: organizeItem('mcp', candidate.agentId, candidate.originalPath, candidate.name), keys: [`source:${candidate.agentId}:${candidate.source.path}`, `resource:${candidate.resourceId}`], prepared: { ...empty(), mcps: [candidate] } })),
     ...prepared.plugins.map((candidate) => ({ item: organizeItem('plugin', candidate.agentId, candidate.originalPath, candidate.identifier), keys: [`source:${candidate.agentId}:${candidate.settings.path}`, `resource:${candidate.resourceId}`], prepared: { ...empty(), plugins: [candidate] } })),
-    ...prepared.apiKeys.map((candidate) => ({ item: organizeItem('apiKey', candidate.agentId, candidate.originalPath, candidate.keyName), keys: ['apiRegistry'], prepared: { ...empty(), apiKeys: [candidate] } })),
   ]
   // 重命名可能命中另一候选目标，保守保留同批 MCP 的关联。 / A rename can target another candidate, so keep same-batch MCPs together.
   if (decisions.some((decision) => decision.resolution === 'new')) for (const unit of units) if (unit.item.kind === 'mcp') unit.keys.push('mcpRenameBatch')
-  // 密钥只读原生配置，先收录再改写配置，避免把所有 Agent 经密钥登记文件串成一组。 / Collect keys before settings writes without coupling all agents through the key registry.
-  const orderedUnits = [...units.filter((unit) => unit.item.kind === 'apiKey'), ...units.filter((unit) => unit.item.kind !== 'apiKey')]
-  for (const group of relatedGroups(orderedUnits, (unit) => unit.keys)) {
+  for (const group of relatedGroups(units, (unit) => unit.keys)) {
     const items = group.map((unit) => unit.item)
     if (value.blocked) { value.outcomes!.push(...items.map((item) => ({ ...item, status: 'skipped' as const }))); continue }
     const selected: NativePrepareResourceOrganizeResult = {
-      mcps: group.flatMap((unit) => unit.prepared.mcps), plugins: group.flatMap((unit) => unit.prepared.plugins), apiKeys: group.flatMap((unit) => unit.prepared.apiKeys),
+      mcps: group.flatMap((unit) => unit.prepared.mcps), plugins: group.flatMap((unit) => unit.prepared.plugins),
       conflicts: prepared.conflicts.filter((conflict) => group.some((unit) => unit.prepared.mcps.some((candidate) => conflict.candidateKey === `mcp:${candidate.agentId}:${candidate.originalPath}:${candidate.name}`))),
     }
     let request: NativeResourceOrganizeRequest
@@ -130,21 +126,18 @@ export async function organizeBatchResources(
       const requests = participants.filter(({ report }) => items.some((item) => item.agentId === report.agentId)).map(({ report, selectedKinds }) => {
         const adapter = adapterRegistry.get(report.agentId)
         if (!adapter) throw { code: 'unsupported', params: {} }
-        const own = { mcps: selected.mcps.filter((item) => item.agentId === report.agentId), plugins: selected.plugins.filter((item) => item.agentId === report.agentId), apiKeys: selected.apiKeys.filter((item) => item.agentId === report.agentId), conflicts: selected.conflicts }
+        const own = { mcps: selected.mcps.filter((item) => item.agentId === report.agentId), plugins: selected.plugins.filter((item) => item.agentId === report.agentId), conflicts: selected.conflicts }
         const writesSettings = own.mcps.some((candidate) => !candidate.userSkip) || own.plugins.some((candidate) => !candidate.userSkip && (candidate.userEnabled || candidate.libraryAction === 'register'))
         return adapter.createResourceOrganizeRequest(report, selectedKinds, backup.backupId, own, decisions, writesSettings && deferredSettingsAgents.has(report.agentId) ? deferredSkills : undefined)
       })
-      request = { ...selected, backupId: backup.backupId, prepared: selected, decisions: decisions.filter((decision) => selected.conflicts.some((conflict) => conflict.candidateKey === decision.candidateKey)), nativeWrites: requests.flatMap((request) => request.nativeWrites) }
+      request = { mcps: selected.mcps, plugins: selected.plugins, backupId: backup.backupId, prepared: selected, decisions: decisions.filter((decision) => selected.conflicts.some((conflict) => conflict.candidateKey === decision.candidateKey)), nativeWrites: requests.flatMap((request) => request.nativeWrites) }
     } catch (reason) {
       for (const item of items) addIssue(value, operationError(reason), 'execute', 'prepareSettings', item)
       continue
     }
     const result = await guardedCall(() => gateway.organizeResources!(request))
     if (result.ok) {
-      value.mcps.push(...result.value.mcps); value.plugins.push(...result.value.plugins); value.apiKeys.push(...result.value.apiKeys.map((key, index) => {
-        const candidate = selected.apiKeys.filter((candidate) => candidate.libraryStatus === 'new')[index]
-        return { ...key, agentId: candidate?.agentId, originalPath: candidate?.originalPath }
-      }))
+      value.mcps.push(...result.value.mcps); value.plugins.push(...result.value.plugins)
       mergeReport(value, result.value); value.outcomes!.push(...items.map((item) => ({ ...item, status: 'done' as const })))
     } else failExecutionGroup(value, items, result.error)
   }

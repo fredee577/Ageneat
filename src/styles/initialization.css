@@ -362,7 +362,6 @@
 .execution-result-table.is-backup .backup-path { justify-content: flex-start; }
 .execution-result-table.is-plugin .execution-result-row,
 .execution-result-table.is-mcp .execution-result-row { grid-template-columns: minmax(100px, 1fr) minmax(100px, 1fr) minmax(90px, 1fr) 96px 24px; }
-.execution-result-table.is-apiKey .execution-result-row { grid-template-columns: minmax(220px, 1.4fr) minmax(180px, 1.35fr) 96px; }
 .execution-result-row span { font-size: 11px; font-weight: 300; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .execution-result-user-skip { align-items: center; display: flex; justify-content: center; overflow: visible !important; }
 .execution-result-row.is-header { background: var(--surface-subtle); color: var(--foreground-muted); min-height: 31px; }
@@ -499,7 +498,6 @@
 .scan-detail-table[data-kind="plugin"] .scan-detail-row { grid-template-columns: minmax(110px, 1.1fr) minmax(190px, 2fr) minmax(88px, .55fr) minmax(90px, .48fr) minmax(150px, 1.25fr); }
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:first-child { align-self: center; }
 .scan-detail-table[data-kind="plugin"] .scan-detail-row:not(.scan-detail-header) > span:nth-child(2) { -webkit-box-orient: vertical; -webkit-line-clamp: 5; display: -webkit-box; line-height: 1.45; overflow: hidden; }
-.scan-detail-table[data-kind="apiKey"] .scan-detail-row { grid-template-columns: 1.4fr 1.35fr 1fr; }
 .scan-resource-path { color: var(--foreground-muted); }
 
 .organize-issues-modal { max-height: 85vh; overflow-y: auto; }

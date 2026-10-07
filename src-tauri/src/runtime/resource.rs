@@ -7,10 +7,10 @@ use chrono::{SecondsFormat, Utc};
 use crate::errors::{AppError, FilesystemOperation};
 use crate::models::backup::{BackupManifest, BackupModule, BackupPlannedOperation};
 use crate::models::resource_organize::{
-    NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
+    NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
     NativeResourceConflict, NativeResourceOrganizeRequest, NativeResourceOrganizeResult,
-    OrganizedMcp, OrganizedPlugin, PreparedApiKeyCandidate, PreparedMcpCandidate,
+    OrganizedMcp, OrganizedPlugin, PreparedMcpCandidate,
     PreparedPluginCandidate, ResourceConflictDecision, ResourceConflictResolution,
 };
 
@@ -62,19 +62,6 @@ pub(crate) fn prepare_resources_at_home(
                     &candidate.original_path,
                     "prepareResource",
                     &candidate.identifier,
-                )
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let api_keys = request
-        .api_keys
-        .iter()
-        .map(|candidate| {
-            prepare_api_key_candidate(user_home, candidate).map_err(|error| {
-                error.organize_item(
-                    &candidate.original_path,
-                    "prepareResource",
-                    &candidate.key_name,
                 )
             })
         })
@@ -144,7 +131,6 @@ pub(crate) fn prepare_resources_at_home(
         first_by_resource.insert(candidate.resource_id.clone(), candidate);
     }
     Ok(NativePrepareResourceOrganizeResult {
-        api_keys,
         conflicts,
         mcps,
         plugins,
@@ -172,7 +158,6 @@ pub(crate) fn organize_resources_at_home(
         let recomputed = prepare_resources_at_home(
             user_home,
             &NativePrepareResourceOrganizeRequest {
-                api_keys: request.api_keys.clone(),
                 mcps: request.mcps.clone(),
                 plugins: request.plugins.clone(),
             },
@@ -407,14 +392,6 @@ pub(crate) fn organize_resources_at_home(
             &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
         )?;
         progress.step(
-            "writeApiKeys",
-            &user_home.join(".ageneat/secrets/api-registry.json"),
-            "",
-            !recomputed.api_keys.is_empty(),
-            true,
-        );
-        let organized_api_keys = crate::runtime::api_key_registry::collect_scanned_api_keys(user_home, &recomputed.api_keys)?;
-        progress.step(
             "writeSettings",
             user_home,
             "",
@@ -423,7 +400,6 @@ pub(crate) fn organize_resources_at_home(
         );
         crate::runtime::source_snapshot::execute_native_writes(user_home, &request.native_writes)?;
         Ok(NativeResourceOrganizeResult {
-            api_keys: organized_api_keys,
             mcps: organized_mcps,
             plugins: organized_plugins,
         })
@@ -542,26 +518,6 @@ pub(crate) fn prepare_plugin_candidate(
         library_status,
         resource_id,
         user_enabled: candidate.native_enabled,
-    })
-}
-
-pub(crate) fn prepare_api_key_candidate(
-    user_home: &Path,
-    candidate: &NativeApiKeyOrganizeCandidate,
-) -> Result<PreparedApiKeyCandidate, AppError> {
-    validate_candidate_source(
-        user_home,
-        &candidate.agent_id,
-        &candidate.original_path,
-        candidate.source.as_ref(),
-    )?;
-    if !is_safe_resource_name(&candidate.key_name) {
-        return Err(AppError::invalid_request());
-    }
-    Ok(PreparedApiKeyCandidate {
-        candidate: candidate.clone(),
-        masked_value: mask_api_key(&candidate.value),
-        library_status: if crate::runtime::api_key_registry::scanned_api_key_exists(user_home, &candidate.value)? { "existing".to_owned() } else { "new".to_owned() },
     })
 }
 
@@ -787,23 +743,5 @@ pub(crate) fn mcp_candidate_key(candidate: &NativeMcpOrganizeCandidate) -> Strin
     format!(
         "mcp:{}:{}:{}",
         candidate.agent_id, candidate.original_path, candidate.name
-    )
-}
-pub(crate) fn mask_api_key(value: &str) -> String {
-    let characters = value.chars().collect::<Vec<_>>();
-    if characters.len() <= 4 {
-        return "•".repeat(characters.len());
-    }
-
-    // 展示字段仅返回掩码；原始配置只用于 Adapter 计划与集中存储。 / Display fields stay masked; source contents are used only for Adapter plans and central storage.
-    let visible_length = usize::min(4, (characters.len() - 1) / 2);
-    let hidden_length = characters.len() - (visible_length * 2);
-    format!(
-        "{}{}{}",
-        characters[..visible_length].iter().collect::<String>(),
-        "•".repeat(hidden_length),
-        characters[characters.len() - visible_length..]
-            .iter()
-            .collect::<String>()
     )
 }

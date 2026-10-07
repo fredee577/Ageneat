@@ -47,7 +47,6 @@ export class CodexAdapter implements AgentAdapter {
       skill: ['.codex/skills'],
       mcp: [configPath],
       plugin: [configPath],
-      apiKey: [configPath],
     }
     return { agentId: this.agentId, relativePaths: paths[kind] }
   }
@@ -82,13 +81,6 @@ export class CodexAdapter implements AgentAdapter {
             origin: pluginMcps.has(name) ? 'pluginDerived' as const : isHostManagedMcp(name, record) ? 'hostManaged' as const : 'user' as const,
             sourcePath: config.file.sourcePath, resolvedPath: config.file.resolvedPath,
           }] : []
-        })
-      } else if (config && kind === 'apiKey') {
-        resources = Object.entries(object(config.value.model_providers) ?? {}).flatMap(([name, value]) => {
-          const record = object(value)
-          const apiKey = string(record?.experimental_bearer_token)
-          // 沿用明文 Key 收录口径，不把模型或环境变量引用作为凭据。 / Keep the plaintext-key rule; models and environment references are not credentials.
-          return apiKey ? [{ kind: 'apiKey', id: `apiKey:${name}`, name, apiKey, baseUrl: string(record?.base_url), sourcePath: config.file.sourcePath, resolvedPath: config.file.resolvedPath }] : []
         })
       } else if (config && kind === 'plugin') {
         resources = Object.entries(object(config.value.plugins) ?? {}).flatMap(([identifier, value]) => {
@@ -205,14 +197,12 @@ export class CodexAdapter implements AgentAdapter {
       plugins: selected.has('plugin') ? report.resources.flatMap((resource) => resource.kind === 'plugin'
         ? [{ agentId: this.agentId, identifier: pluginIdentifier(resource.id), name: resource.name, originalPath: codexPluginPath(resource.sourcePath) ?? '', settingsPath: configPath }]
         : []).filter((candidate) => candidate.originalPath.length > 0) : [],
-      apiKeys: selected.has('apiKey') ? report.resources.flatMap((resource) => resource.kind === 'apiKey'
-        ? [{ agentId: this.agentId, keyName: resource.name, originalPath: configPath }] : []) : [],
     }
   }
 
   resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[] {
     const references = [
-      ...(request.mcps.length || request.apiKeys.length || request.plugins.length ? [{ agentId: this.agentId, path: configPath }] : []),
+      ...(request.mcps.length || request.plugins.length ? [{ agentId: this.agentId, path: configPath }] : []),
       // Plugin cache 仅用于读取 manifest/catalog；允许受边界约束的版本别名软链接。 / Plugin cache is read only for manifest/catalog, so allow bounded version-alias links.
       ...request.plugins.map((plugin) => ({ agentId: this.agentId, allowReadOnlySymlinks: true, path: plugin.originalPath })),
     ]
@@ -243,17 +233,12 @@ export class CodexAdapter implements AgentAdapter {
       const setting = object(object(config.plugins)?.[candidate.identifier])
       if (typeof setting?.enabled !== 'boolean') throw Object.assign(new Error('missing plugin setting'), { code: 'preconditionFailed', params: { reason: 'missing plugin setting' } })
       return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
-    }), apiKeys: request.apiKeys.map((candidate) => {
-      const provider = object(object(config.model_providers)?.[candidate.keyName])
-      const value = string(provider?.experimental_bearer_token)
-      if (!value) throw Object.assign(new Error('missing API key'), { code: 'preconditionFailed', params: { reason: 'missing API key' } })
-      return { ...candidate, source, value, baseUrl: string(provider?.base_url) }
     }) }
   }
 
   createResourceOrganizeRequest(report: ScanReport, _selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], deferredSkills?: NativePrepareSkillOrganizeResult): NativeResourceOrganizeRequest {
     const writes = createCodexResourceWrites(prepared, deferredSkills ? codexSkillConfigPaths(report, deferredSkills) : new Set())
-    return { ...prepared, backupId, decisions: [...decisions], nativeWrites: writes, prepared }
+    return { mcps: prepared.mcps, plugins: prepared.plugins, backupId, decisions: [...decisions], nativeWrites: writes, prepared }
   }
 }
 
@@ -366,7 +351,7 @@ function codexSkillConfigPaths(report: ScanReport, prepared: NativePrepareSkillO
 }
 
 function createCodexResourceWrites(prepared: NativePrepareResourceOrganizeResult, deferredSkillPaths: ReadonlySet<string>): NativeFileWrite[] {
-  const source = prepared.mcps[0]?.source ?? prepared.plugins[0]?.settings ?? prepared.apiKeys[0]?.source
+  const source = prepared.mcps[0]?.source ?? prepared.plugins[0]?.settings
   if (!source?.content) throw Object.assign(new Error('missing config'), { code: 'preconditionFailed', params: { reason: 'missing config' } })
   if (prepared.mcps.some((candidate) => candidate.source.path !== source.path || candidate.source.checksum !== source.checksum)
     || prepared.plugins.some((candidate) => candidate.settings.path !== source.path || candidate.settings.checksum !== source.checksum)) throw new Error('multiple config sources')

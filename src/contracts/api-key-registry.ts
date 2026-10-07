@@ -14,7 +14,7 @@ export interface ApiKeyUsage {
 export interface ApiKeyRegistryEntry {
   displayName: string
   maskedValue: string
-  origin: 'manual' | 'scanned'
+  origin: 'manual'
   providerId: string
   recordId: string
   // Registry 直接保存明文。 / Registry stores the plaintext value directly.

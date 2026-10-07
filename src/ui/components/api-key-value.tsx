@@ -10,11 +10,11 @@ export function ApiKeyValue({ maskedValue, value }: { maskedValue?: string; valu
   return (
     <span className="api-key-value">
       {value && <button
-        aria-label={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
+        aria-label={t(revealed ? 'apiKeyValue.hide' : 'apiKeyValue.reveal')}
         className="api-key-toggle"
         aria-pressed={revealed}
         onClick={() => setRevealed((current) => !current)}
-        title={t(revealed ? 'scanReport.hideApiKey' : 'scanReport.revealApiKey')}
+        title={t(revealed ? 'apiKeyValue.hide' : 'apiKeyValue.reveal')}
         type="button"
       >
         <ApiKeyVisibilityIcon hidden={revealed} />

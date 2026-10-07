@@ -21,7 +21,7 @@ use crate::models::new_instruction::{
     NativePrepareNewInstructionRequest, NewInstructionTarget,
 };
 use crate::models::resource_organize::{
-    NativeApiKeyOrganizeCandidate, NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
+    NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
     NativeResourceOrganizeRequest, NativeResourceOrganizeResult,
 };
@@ -156,13 +156,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
     initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
 
     let preparation_request = NativePrepareResourceOrganizeRequest {
-        api_keys: vec![NativeApiKeyOrganizeCandidate {
-            agent_id: "claude".to_owned(),
-            base_url_key: Some("ANTHROPIC_BASE_URL".to_owned()),
-            key_name: "ANTHROPIC_AUTH_TOKEN".to_owned(),
-            original_path: ".claude/settings.json".to_owned(),
-            ..Default::default()
-        }],
         mcps: vec![NativeMcpOrganizeCandidate {
             agent_id: "claude".to_owned(),
             name: "github".to_owned(),
@@ -218,7 +211,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
         &temporary_home,
         &NativeResourceOrganizeRequest {
             native_writes: vec![],
-            api_keys: preparation_request.api_keys,
             backup_id: backup.backup_id,
             decisions: vec![],
             mcps: preparation_request.mcps,
@@ -234,7 +226,7 @@ fn registers_resources_then_disables_only_their_native_entries() {
         .plugins
         .iter()
         .all(|plugin| plugin.action == "userScopeDisable"));
-    assert_eq!(result.api_keys[0].masked_value, "sk-t••••••cret");
+    assert!(!temporary_home.join(".ageneat/secrets/api-registry.json").exists());
     let mcp_config: serde_json::Value = serde_json::from_slice(
         &fs::read(temporary_home.join(".claude.json")).expect("应读取更新后的 MCP 配置"),
     )
@@ -250,7 +242,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
     let unchanged_plugin = prepare_resources_at_home(
         &temporary_home,
         &NativePrepareResourceOrganizeRequest {
-            api_keys: vec![],
             mcps: vec![],
             plugins: vec![NativePluginOrganizeCandidate {
                 agent_id: "claude".to_owned(),
@@ -274,7 +265,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
     let updated_plugin = prepare_resources_at_home(
         &temporary_home,
         &NativePrepareResourceOrganizeRequest {
-            api_keys: vec![],
             mcps: vec![],
             plugins: vec![NativePluginOrganizeCandidate {
                 agent_id: "claude".to_owned(),
@@ -292,22 +282,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
         "Plugin 变化应自动更新而非冲突"
     );
     assert_eq!(updated_plugin.plugins[0].library_action, "update");
-    let existing_key = prepare_resources_at_home(
-        &temporary_home,
-        &NativePrepareResourceOrganizeRequest {
-            api_keys: vec![NativeApiKeyOrganizeCandidate {
-                agent_id: "claude".to_owned(),
-                base_url_key: Some("ANTHROPIC_BASE_URL".to_owned()),
-                key_name: "ANTHROPIC_AUTH_TOKEN".to_owned(),
-                original_path: ".claude/settings.json".to_owned(),
-                ..Default::default()
-            }],
-            mcps: vec![],
-            plugins: vec![],
-        },
-    )
-    .expect("既有 API Key 应可预检");
-    assert_eq!(existing_key.api_keys[0].library_status, "existing");
     assert!(temporary_home
         .join(".ageneat/library/mcp/github/resource-meta.json")
         .is_file());
@@ -331,7 +305,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
     let changed_mcp = prepare_resources_at_home(
         &temporary_home,
         &NativePrepareResourceOrganizeRequest {
-            api_keys: vec![],
             mcps: vec![NativeMcpOrganizeCandidate {
                 agent_id: "claude".to_owned(),
                 name: "github".to_owned(),
@@ -343,12 +316,6 @@ fn registers_resources_then_disables_only_their_native_entries() {
     )
     .expect("变更后的 MCP 应可预检");
     assert_eq!(changed_mcp.conflicts.len(), 1, "同名但参数不同必须冲突");
-    let keys: serde_json::Value = serde_json::from_slice(
-        &fs::read(temporary_home.join(".ageneat/secrets/api-registry.json"))
-            .expect("应读取密钥注册表"),
-    )
-    .expect("密钥注册表应为 JSON");
-    assert_eq!(keys["entries"][0]["value"], "sk-test-secret");
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 
@@ -1143,6 +1110,14 @@ fn restores_backup_and_resets_first_run_data_after_organize_interruption() {
     fs::create_dir_all(source.parent().expect("应有父目录")).expect("应创建 Claude 目录");
     fs::write(&source, "整理前内容").expect("应写入原始提示词");
     initialize_ageneat_data_at_home(&temporary_home).expect("应初始化数据目录");
+    crate::runtime::api_key_registry::create_manual_api_key_at_home(
+        &temporary_home,
+        &crate::models::api_key_registry::CreateManualApiKeyRequest {
+            provider_id: "fixture".into(), value: "manual-secret".into(),
+        },
+    ).expect("应手工保存凭据");
+    let registry_path = temporary_home.join(".ageneat/secrets/api-registry.json");
+    let registry_before = fs::read(&registry_path).unwrap();
     let backup = create_user_backup_at_home(
         &temporary_home,
         &NativeBackupRequest {
@@ -1182,6 +1157,7 @@ fn restores_backup_and_resets_first_run_data_after_organize_interruption() {
         "整理前内容"
     );
     assert!(!temporary_home.join(".ageneat/library").exists());
+    assert_eq!(fs::read(registry_path).unwrap(), registry_before);
     assert!(!temporary_home
         .join(".ageneat/backups")
         .join(backup.backup_id)
@@ -2232,18 +2208,6 @@ fn resource_fixture(
         item.source = Some(source);
         item.settings = Some(settings);
     }
-    for item in &mut request.api_keys {
-        let source = snapshot(&item.original_path);
-        let config: serde_json::Value =
-            serde_json::from_str(source.content.as_ref().unwrap()).unwrap();
-        item.value = config["env"][&item.key_name].as_str().unwrap().to_owned();
-        item.base_url = item
-            .base_url_key
-            .as_ref()
-            .and_then(|key| config["env"][key].as_str())
-            .map(str::to_owned);
-        item.source = Some(source);
-    }
     request
 }
 
@@ -2305,11 +2269,6 @@ fn organize_resources_at_home(
             .collect(),
         plugins: prepared
             .plugins
-            .iter()
-            .map(|item| item.candidate.clone())
-            .collect(),
-        api_keys: prepared
-            .api_keys
             .iter()
             .map(|item| item.candidate.clone())
             .collect(),
