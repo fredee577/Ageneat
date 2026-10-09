@@ -24,9 +24,9 @@ export function NewInstructionStep({
   onSkip,
   nativeGateway,
 }: {
-  onComplete: (result: { estimatedTokens: number }) => void
+  onComplete: (result: { writtenAgentIds: import('../../../domain/agent').AgentId[] }) => void | Promise<void>
   onPrepare: () => Promise<GatewayResult<NativePrepareNewInstructionResult>>
-  onSkip: () => void
+  onSkip: () => void | Promise<void>
   nativeGateway: NativeGateway
 }) {
   const { t } = useTranslation()
@@ -111,13 +111,14 @@ export function NewInstructionStep({
     setApplying(true)
     setError(null)
     const result = await applyNewInstruction(content, selectedTargets, nativeGateway)
-    setApplying(false)
     if (!result.ok) {
+      setApplying(false)
       setError(result.error)
       return
     }
     setShowConfirm(false)
-    onComplete({ estimatedTokens })
+    await onComplete({ writtenAgentIds: result.value.writtenAgentIds })
+    setApplying(false)
   }
 
   return <section className="new-instruction-step">
@@ -155,7 +156,7 @@ export function NewInstructionStep({
     </div>
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <footer className="new-instruction-actions">
-      <Button className="new-instruction-skip" disabled={isApplying} onClick={onSkip} variant="secondary">{t('newInstruction.skip')}</Button>
+      <Button className="new-instruction-skip" disabled={isApplying} onClick={async () => { setApplying(true); try { await onSkip() } finally { setApplying(false) } }} variant="secondary">{t('newInstruction.skip')}</Button>
       <Button className="new-instruction-apply" disabled={isPreparing || isApplying || !content.trim()} onClick={() => setShowConfirm(true)}><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</Button>
     </footer>
     {showConfirm && <ConfirmDialog

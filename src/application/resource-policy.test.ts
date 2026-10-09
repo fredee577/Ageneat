@@ -5,6 +5,7 @@ import {
   parseBuiltInResourcePolicy,
   parseUserResourcePolicy,
   resolveResourcePolicy,
+  isScanKindFullyEnabled,
 } from './resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 
@@ -14,6 +15,16 @@ const emptyPolicies: ResourcePolicies = {
 }
 
 describe('资源维护策略', () => {
+  it('完整扫描判断采用有效规则，用户开启可覆盖内置资源禁用', () => {
+    const policies: ResourcePolicies = {
+      builtIn: { ...emptyPolicies.builtIn, topRules: [{ agentId: 'claude', kind: 'instruction', resourceId: 'instruction/private', scan: false }] },
+      user: { rules: [] },
+    }
+    expect(isScanKindFullyEnabled('claude', 'instruction', policies)).toBe(false)
+    expect(isScanKindFullyEnabled('codex', 'instruction', policies)).toBe(true)
+    policies.user.rules.push({ agentId: 'claude', kind: 'instruction', scan: true })
+    expect(isScanKindFullyEnabled('claude', 'instruction', policies)).toBe(true)
+  })
   it('用户类别规则覆盖所有系统规则，系统规则按固定范围解析', () => {
     const policies: ResourcePolicies = {
       builtIn: {

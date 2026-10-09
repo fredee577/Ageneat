@@ -61,6 +61,14 @@
 
 ## Agent 用户级配置
 
+### 初始化完成页统计
+
+Instruction 显示 `EST. TOKENS`：以初始化扫描为基线，在整理完成及 New Instruction 成功写入后，通过同一 Adapter 只读复查最终文件，计算“最终估算 − 初始估算”。每个 Agent 按去重后的 Instruction 总 UTF-8 字节数除以 4 向上取整。未整理、仅复制、受保护或跳过的文件只要仍在扫描范围内，就继续计入最终估算；New Instruction 只刷新原生层确认写入的 Agent。跳过新指令会复查最终状态，保留整理产生的变化。
+
+整体跳过整理仍保留 Agent 行；已知无变化显示 `0`，扫描被策略隐藏、读取失败或存在漏读时显示 `—`。这是 Adapter 可识别的静态 Instruction 估算，不代表模型真实分词或条件规则在某个会话中的实际加载量。
+
+默认标题为 `Initialization complete`；仅全部统计行的 Instruction 变化已知且不增加，并至少存在一项 Instruction、Skill、Plugin 或 MCP 减少时显示 `Now, every new session will start lighter!`。标题沿用原有样式；其他资源的移除/禁用计数口径不变。
+
 用户级写入路径、独立 Lock、共享执行流程及策略边界见 [Agent 用户级配置](agent-configuration.md)。
 
 ## API Key 边界

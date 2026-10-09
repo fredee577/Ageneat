@@ -420,6 +420,8 @@ export const enUs = {
     },
   },
   done: {
+    initializationComplete: 'Initialization complete',
+    estimatedTokens: 'EST. TOKENS',
     headline: 'Now, every new session will start lighter!',
     userScope: 'USER-SCOPE:',
     instruction: 'INSTRUCTION',

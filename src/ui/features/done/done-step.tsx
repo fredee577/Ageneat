@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SessionLoadSummary } from '../../../application/session-load-summary'
+import { hasConfirmedLoadReduction, type SessionLoadSummary } from '../../../application/session-load-summary'
 import { Button } from '../../components/button'
 
 export function DoneStep({ onEnter, onStartAgeneat, summaries }: { onEnter: () => void, onStartAgeneat: () => void, summaries: readonly SessionLoadSummary[] }) {
@@ -13,12 +13,12 @@ export function DoneStep({ onEnter, onStartAgeneat, summaries }: { onEnter: () =
   return <section className="done-step">
     <div className="done-card">
       <header className="done-heading">
-        <p>{t('done.headline')}</p>
+        <p>{t(hasConfirmedLoadReduction(summaries) ? 'done.headline' : 'done.initializationComplete')}</p>
       </header>
       <div className="done-summary-table">
         <div className="done-summary-row is-header">
           <span>{t('done.userScope')}</span>
-          <SummaryHeading label={t('done.instruction')} unit={t('done.tokens')} />
+          <SummaryHeading label={t('done.instruction')} unit={t('done.estimatedTokens')} />
           <SummaryHeading label={t('done.skill')} unit={t('done.removed')} />
           <SummaryHeading label={t('done.plugin')} unit={t('done.disabled')} />
           <SummaryHeading label={t('done.mcp')} unit={t('done.disabled')} />
@@ -49,7 +49,7 @@ function agentName(agentId: SessionLoadSummary['agentId'], t: (key: string) => s
 }
 
 function formatTokenDelta(delta: number | null, t: (key: string) => string): string {
-  return delta === null || delta === 0 ? '—' : `${formatDelta(delta)} ${t('done.tokens').toLowerCase()}`
+  return delta === null ? '—' : delta === 0 ? '0' : `${formatDelta(delta)} ${t('done.tokens').toLowerCase()}`
 }
 
 function formatCountDelta(count: number): string {

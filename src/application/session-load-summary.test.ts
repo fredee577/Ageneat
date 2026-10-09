@@ -1,72 +1,79 @@
-import { describe, expect, it } from 'vitest'
-import { applyNewInstructionToSessionLoad, createSessionLoadSummaries } from './session-load-summary'
+import { describe, expect, it, vi } from 'vitest'
+import { createBatchSessionLoadSummaries, refreshInstructionSummaries, hasConfirmedLoadReduction } from './session-load-summary'
 import type { ScanReport } from '../contracts/scan-result'
+import type { NativeGateway } from './ports/native-gateway'
+import { createAdapterRegistry } from '../app/adapter-registry'
 
-describe('session load summary', () => {
-  it('全部整理主文件与规则时，以扫描到的 Instruction 总 tokens 作为新提示词对比基线', () => {
-    const summaries = createSessionLoadSummaries(report(), {
-      instructionResult: { modules: [
-        { moduleFileName: 'claude-main-CLAUDE.md', originalPath: '.claude/CLAUDE.md', resourceId: 'instruction/claude-main-claude', sourceAction: 'remove', sourceType: 'main' },
-        { moduleFileName: 'claude-rule-style.md', originalPath: '.claude/rules/style.md', resourceId: 'instruction/claude-rule-style', sourceAction: 'remove', sourceType: 'rule' },
-      ] },
-      preparedInstructions: { candidates: [
-        candidate('.claude/CLAUDE.md', 'main'),
-        candidate('.claude/rules/style.md', 'rule'),
-        candidate('.claude/additional.md', 'included'),
-      ] },
-      preparedSkills: null,
-      resourceResult: null,
-      skillResult: null,
-    })
+const adapters = createAdapterRegistry()
+function report(agentId: 'claude' | 'codex' = 'claude', sizes = [1200, 2800]): ScanReport {
+  return { agentId, rootAvailable: true, skippedPaths: [], resources: sizes.map((bytes, index) => ({
+    kind: 'instruction', type: index ? 'rule' : 'main', id: String(index), name: index ? 'rule.md' : 'CLAUDE.md', importOrigin: null,
+    fullLoadBytes: bytes, fullLoadTokens: 999, sourcePath: `/home/.${agentId}/${index ? 'rules/rule.md' : 'CLAUDE.md'}`, resolvedPath: `/home/.${agentId}/${index ? 'rules/rule.md' : 'CLAUDE.md'}`,
+  })) }
+}
+function gateway(sizes: number[]) {
+  return { scanUserResources: vi.fn(async () => ({ ok: true as const, value: {
+    rootAvailable: true, skippedPaths: [], files: sizes.map((bytes, index) => ({
+      sourcePath: `/home/.claude/${index ? 'rules/rule.md' : 'CLAUDE.md'}`, resolvedPath: `/home/.claude/${index ? 'rules/rule.md' : 'CLAUDE.md'}`,
+      sizeBytes: bytes, content: 'a'.repeat(bytes),
+    })),
+  } })) } as unknown as NativeGateway
+}
 
-    expect(applyNewInstructionToSessionLoad(summaries, 'claude', 40)[0].instructionDeltaTokens).toBe(-185)
+describe('初始化静态 Instruction 净变化', () => {
+  it.each([
+    ['未整理，仅替换主文件', [800, 2800], -100],
+    ['全部整理后写入新主文件', [800], -800],
+    ['全部整理后跳过新主文件', [], -1000],
+    ['部分规则移除，主文件保留', [1200], -700],
+    ['仅复制、跳过或受保护的文件仍在', [1200, 2800], 0],
+    ['新内容增加', [2000, 2800], 200],
+  ] as const)('%s', async (_label, sizes, expected) => {
+    const baseline = createBatchSessionLoadSummaries([report()])
+    expect(baseline[0].instructionBaselineTokens).toBe(1000)
+    const result = await refreshInstructionSummaries(baseline, adapters, gateway([...sizes]))
+    expect(result[0].instructionDeltaTokens).toBe(expected)
   })
 
-  it('未完整整理 Instruction 时只比较主文件，并只统计实际移除或禁用的资源', () => {
-    const summaries = createSessionLoadSummaries(report(), {
-      instructionResult: null,
-      preparedInstructions: null,
-      preparedSkills: { candidates: [
-        { agentId: 'claude', checksum: 'sha256:a', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/moved', removeSource: true, resolvedEntityPath: '.claude/skills/moved', resourceId: 'skill/moved', skillName: 'moved', sourceMode: 'move' },
-        { agentId: 'agentsSharedSkills', checksum: 'sha256:b', description: '', entityScope: 'source', expectedEntryType: 'directory', importOrigin: 'shared', libraryStatus: 'new', originalPath: '.agents/skills/shared', removeSource: true, resolvedEntityPath: '.agents/skills/shared', resourceId: 'skill/shared', skillName: 'shared', sourceMode: 'move' },
-        { agentId: 'claude', checksum: 'sha256:c', description: '', entityScope: 'externalTarget', expectedEntryType: 'symlink', importOrigin: 'native', libraryStatus: 'new', originalPath: '.claude/skills/link', removeSource: false, resolvedEntityPath: '.other/skill', resourceId: 'skill/link', skillName: 'link', sourceMode: 'copy' },
-      ], conflicts: [] },
-      skillResult: { skills: [
-        { agentId: 'claude', libraryPath: 'skills/moved', originalPath: '.claude/skills/moved', resourceId: 'skill/moved', sourceMode: 'move' },
-        { agentId: 'agentsSharedSkills', libraryPath: 'skills/shared', originalPath: '.agents/skills/shared', resourceId: 'skill/shared', sourceMode: 'move' },
-        { agentId: 'claude', libraryPath: 'skills/link', originalPath: '.claude/skills/link', resourceId: 'skill/link', sourceMode: 'copy' },
-      ] },
-      resourceResult: {
-        mcps: [{ action: 'userScopeDisable', agentId: 'claude', name: 'github', resourceId: 'mcp/github', userState: 'disabled' }],
-        plugins: [
-          { action: 'userScopeDisable', agentId: 'claude', name: 'enabled-plugin', resourceId: 'plugin/enabled', userState: 'disabled' },
-          { action: 'update', agentId: 'claude', name: 'already-disabled', resourceId: 'plugin/already-disabled', userState: 'disabled' },
-        ],
-      },
-    })
+  it('整理和新写入连续复查都使用原始基线，未写入 Agent 保持原统计', async () => {
+    const baseline = createBatchSessionLoadSummaries([report(), report('codex')])
+    const organized = await refreshInstructionSummaries(baseline, adapters, gateway([]), ['claude'])
+    const result = await refreshInstructionSummaries(organized, adapters, gateway([800]), ['claude'])
+    expect(result[0].instructionDeltaTokens).toBe(-800)
+    expect(result[1]).toEqual(baseline[1])
+  })
 
-    expect(summaries).toEqual(expect.arrayContaining([
-      expect.objectContaining({ agentId: 'claude', instructionBaselineTokens: 100, mcpDisabledCount: 1, pluginDisabledCount: 1, skillRemovedCount: 1 }),
-      expect.objectContaining({ agentId: 'agentsSharedSkills', skillRemovedCount: 1 }),
-    ]))
+  it('跳过整理保留所有 Agent 行，已知无变化为零，缺失统计为 null', () => {
+    const summaries = createBatchSessionLoadSummaries([report(), report('codex')], undefined, ['codex'])
+    expect(summaries.map(summary => summary.instructionDeltaTokens)).toEqual([0, null])
+  })
+
+  it('按总字节取整，重复来源只计一次', async () => {
+    const original = report('claude', [1, 1])
+    original.resources.push(original.resources[0])
+    const result = await refreshInstructionSummaries(createBatchSessionLoadSummaries([original]), adapters, gateway([2]))
+    expect(result[0]).toMatchObject({ instructionBaselineTokens: 1, instructionDeltaTokens: 0 })
+  })
+
+  it('读取失败、漏读和未知基线都不冒充零或减负', async () => {
+    const baseline = createBatchSessionLoadSummaries([report()])
+    const failed = { scanUserResources: async () => { throw new Error('read failed') } } as unknown as NativeGateway
+    expect((await refreshInstructionSummaries(baseline, adapters, failed))[0].instructionDeltaTokens).toBeNull()
+    const skipped = { scanUserResources: async () => ({ ok: true, value: { rootAvailable: true, files: [], skippedPaths: ['private'] } }) } as unknown as NativeGateway
+    expect((await refreshInstructionSummaries(baseline, adapters, skipped))[0].instructionDeltaTokens).toBeNull()
+    expect(createBatchSessionLoadSummaries([{ ...report(), skippedPaths: ['private'] }])[0].instructionDeltaTokens).toBeNull()
+    const unknown = createBatchSessionLoadSummaries([report()], undefined, ['claude'])
+    expect((await refreshInstructionSummaries(unknown, adapters, gateway([])))[0].instructionDeltaTokens).toBeNull()
+  })
+
+  it('动态标题要求所有 Agent 已知且不增加，并至少一项减少', () => {
+    const base = createBatchSessionLoadSummaries([report()])[0]
+    expect(hasConfirmedLoadReduction([])).toBe(false)
+    expect(hasConfirmedLoadReduction([base])).toBe(false)
+    expect(hasConfirmedLoadReduction([{ ...base, instructionDeltaTokens: -1 }])).toBe(true)
+    expect(hasConfirmedLoadReduction([{ ...base, mcpDisabledCount: 1 }])).toBe(true)
+    for (const delta of [1, null]) {
+      expect(hasConfirmedLoadReduction([{ ...base, instructionDeltaTokens: -10 }, { ...base, agentId: 'codex', instructionDeltaTokens: delta }])).toBe(false)
+    }
   })
 })
-
-function report(): ScanReport {
-  return {
-    agentId: 'claude',
-    rootAvailable: true,
-    resources: [
-      { fullLoadBytes: 400, fullLoadTokens: 100, id: 'main', importOrigin: null, kind: 'instruction', name: 'CLAUDE.md', resolvedPath: '/Users/example/.claude/CLAUDE.md', sourcePath: '/Users/example/.claude/CLAUDE.md', type: 'main' },
-      { fullLoadBytes: 300, fullLoadTokens: 70, id: 'rule', importOrigin: null, kind: 'instruction', name: 'style.md', resolvedPath: '/Users/example/.claude/rules/style.md', sourcePath: '/Users/example/.claude/rules/style.md', type: 'rule' },
-      { fullLoadBytes: 200, fullLoadTokens: 30, id: 'included', importOrigin: 'claudeMdReference', kind: 'instruction', name: 'additional.md', resolvedPath: '/Users/example/.claude/additional.md', sourcePath: '/Users/example/.claude/additional.md', type: 'included' },
-      { agentCount: 0, description: null, enabled: true, hookFileCount: 0, id: 'plugin:enabled', kind: 'plugin', marketplace: 'official', mcpCount: 0, name: 'enabled-plugin', resolvedPath: '/Users/example/.claude/plugins/enabled', scope: 'user', skillCount: 0, sourcePath: '/Users/example/.claude/plugins/enabled', version: null },
-      { agentCount: 0, description: null, enabled: false, hookFileCount: 0, id: 'plugin:disabled', kind: 'plugin', marketplace: 'official', mcpCount: 0, name: 'already-disabled', resolvedPath: '/Users/example/.claude/plugins/disabled', scope: 'user', skillCount: 0, sourcePath: '/Users/example/.claude/plugins/disabled', version: null },
-    ],
-    skippedPaths: [],
-  }
-}
-
-function candidate(originalPath: string, sourceType: 'main' | 'rule' | 'included') {
-  return { checksum: 'sha256:test', moduleFileName: 'module.md', originalPath, resourceId: 'instruction/test', sourceType }
-}

@@ -23,7 +23,7 @@ import { runDiscoveredAgentScans, planDiscoveredAgentScans, onlyMissingConfigRoo
 import { ActionDialog } from '../ui/components/action-dialog'
 import { discardPreparedBackup } from '../application/discard-prepared-backup'
 import { prepareBatchNewInstruction } from '../application/new-instruction-prepare'
-import { applyNewInstructionToSessionLoad, type SessionLoadSummary } from '../application/session-load-summary'
+import { createBatchSessionLoadSummaries, refreshInstructionSummaries, type SessionLoadSummary } from '../application/session-load-summary'
 import type { InitialPresetSummary } from '../application/create-initial-presets'
 import type { AppError } from '../contracts/app-error'
 import type { InitializationStatus } from '../contracts/initialization'
@@ -52,7 +52,7 @@ import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './
 import { loadProjectUiState, saveProjectUiState } from './project-ui-state'
 import { loadWindowSettings, saveWindowSettings } from './window-settings'
 import { createLatestVersionChecker } from '../application/agent-version-check'
-import { emptyResourcePolicies, isScanKindEnabled } from '../application/resource-policy'
+import { emptyResourcePolicies, isScanKindEnabled, isScanKindFullyEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
@@ -267,6 +267,11 @@ export function AppShell() {
     const selectedKinds = organizeSelections.find(selection => selection.agentId === agentId)?.selectedKinds ?? []
     const state = agentScanStates[agentId]
     return state?.kind === 'ready' ? [{ report: state.report, selectedKinds }] : []
+  })
+  const instructionUnknownAgentIds = scanAgentIds.filter(agentId => {
+    const state = agentScanStates[agentId]
+    return state?.kind !== 'ready' || !isScanKindFullyEnabled(agentId, 'instruction', resourcePolicies)
+      || state.failures.some(failure => failure.kind === 'instruction')
   })
   const selectedOrganizeReports = organizeReports.filter(item => item.selectedKinds.length > 0)
   const newInstructionReports = selectedOrganizeReports.length ? selectedOrganizeReports : organizeReports
@@ -483,6 +488,7 @@ export function AppShell() {
               resourcePolicies,
               onBackupCreated: (backup) => setLastBackupId(backup.backupId),
               onCompleted: setSessionLoadSummaries,
+              instructionUnknownAgentIds,
               onInitialPresetsCreated: setInitialPresetSummary,
             })}
             initialPresetSummary={initialPresetSummary}
@@ -493,12 +499,15 @@ export function AppShell() {
             onContinueToNewInstruction={beginNewInstruction}
           /> : isOrganizing && newInstructionState === 'active' && newInstructionReports.length ? <NewInstructionStep
             nativeGateway={nativeGateway}
-            onComplete={({ estimatedTokens }) => {
-              setSessionLoadSummaries((current) => newInstructionReports.reduce((summaries, { report }) => applyNewInstructionToSessionLoad(summaries, report.agentId, estimatedTokens), current))
+            onComplete={async ({ writtenAgentIds }) => {
+              setSessionLoadSummaries(await refreshInstructionSummaries(sessionLoadSummaries, adapterRegistry, nativeGateway, writtenAgentIds))
               setNewInstructionState('done')
             }}
             onPrepare={() => prepareBatchNewInstruction(newInstructionReports.map((item) => item.report), adapterRegistry, nativeGateway)}
-            onSkip={() => setNewInstructionState('done')}
+            onSkip={async () => {
+              setSessionLoadSummaries(await refreshInstructionSummaries(sessionLoadSummaries, adapterRegistry, nativeGateway))
+              setNewInstructionState('done')
+            }}
           /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanStates.length > 0 && (
             <ScanReportView
               reports={scanAgentIds.flatMap((agentId) => {
@@ -537,7 +546,10 @@ export function AppShell() {
                 setOrganizeSelections([])
                 setSharedSkillsSelected(false)
                 setLastBackupId(null)
-                setSessionLoadSummaries([])
+                setSessionLoadSummaries(createBatchSessionLoadSummaries(scanAgentIds.map(agentId => {
+                  const state = agentScanStates[agentId]
+                  return state && 'report' in state && state.report ? state.report : emptyScanReport(false, agentId)
+                }), undefined, instructionUnknownAgentIds))
                 setInitialPresetSummary(null)
                 setNewInstructionState('done')
                 setOrganizing(true)

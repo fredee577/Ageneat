@@ -49,6 +49,14 @@ export function isScanKindEnabled(agentId: AgentId, kind: ScanResourceKind, poli
   return resolveResourcePolicy({ agentId, kind }, policies).scan
 }
 
+// 完整统计要求类别和资源规则均允许扫描，并遵守覆盖优先级。 / Complete totals require category and resource scans, respecting policy precedence.
+export function isScanKindFullyEnabled(agentId: AgentId, kind: ScanResourceKind, policies: ResourcePolicies): boolean {
+  const rules = [...policies.builtIn.topRules, ...policies.builtIn.globalRules, ...policies.builtIn.agentRules, ...policies.user.rules]
+  return isScanKindEnabled(agentId, kind, policies) && rules
+    .filter(rule => rule.kind === kind && (!('agentId' in rule) || rule.agentId === agentId))
+    .every(rule => resolveResourcePolicy({ agentId, kind, resourceId: 'resourceId' in rule ? rule.resourceId : undefined }, policies).scan)
+}
+
 export function filterScanDisabledReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
   return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).scan) }
 }

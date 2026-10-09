@@ -7,6 +7,31 @@ import { createResourceSourceRegistry } from '../app/resource-source-registry'
 
 const ok = <T>(value: T) => ({ ok: true as const, value })
 
+it('完成统计保留受保护 Instruction 基线，并等待只读复查结果', async () => {
+  const onCompleted = vi.fn()
+  const gateway = {
+    readLibrary: async () => ok({ resources: [] }),
+    readAgentLock: async () => ok({}),
+    prepareInitialAgentLock: vi.fn(),
+    createInitialAgentLock: vi.fn(),
+    setInitializationStatus: async () => ok(undefined),
+    scanUserResources: async () => ok({ rootAvailable: true, skippedPaths: [], files: [{
+      sourcePath: '/home/.claude/CLAUDE.md', resolvedPath: '/home/.claude/CLAUDE.md', sizeBytes: 400, content: 'a'.repeat(400),
+    }] }),
+  } as unknown as NativeGateway
+  const options = initializationOrganizeOptions({
+    report: { agentId: 'claude', rootAvailable: true, skippedPaths: [], resources: [{
+      kind: 'instruction', type: 'main', id: 'instruction/main', name: 'CLAUDE.md', importOrigin: null,
+      sourcePath: '/home/.claude/CLAUDE.md', resolvedPath: '/home/.claude/CLAUDE.md', fullLoadBytes: 400, fullLoadTokens: 100,
+    }] },
+    selectedKinds: [], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
+    resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'instruction', organize: false }], agentRules: [] }, user: { rules: [] } },
+    onBackupCreated: vi.fn(), onCompleted,
+  })
+  await options.onOrganizationComplete!({ instructionResult: null, preparedInstructions: null, preparedSkills: null, resourceResult: null, skillResult: null })
+  expect(onCompleted).toHaveBeenCalledWith([expect.objectContaining({ instructionBaselineTokens: 100, instructionDeltaTokens: 0 })])
+})
+
 describe('初始化恢复边界', () => {
   it('已完成直接返回，整理中断等待确认；其他阶段调用恢复', async () => {
     for (const status of ['done', 'organize', 'backup', 'newInstruction'] as const) {
