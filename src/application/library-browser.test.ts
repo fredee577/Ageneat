@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from 'vitest'
+import { filterLibraryBrowser, loadLibraryBrowser } from './library-browser'
+import type { LibraryCatalog } from '../contracts/library'
+
+const catalog: LibraryCatalog = { unavailableCount: 2, resources: [
+  { id: 'skill/design', kind: 'skill', name: 'Design', description: 'Visual review', tags: ['ui'], path: '~/.ageneat/library/skills/design', skillMetrics: { skillTotalBytes: 800, preloadBytes: 40, fullLoadBytes: 400, extraFileCount: 1 }, estimatedTokens: 0 },
+  { id: 'mcp/search', kind: 'mcp', name: 'Search', description: '', tags: [], path: 'mcp/search', estimatedTokens: 0 },
+] }
+
+describe('Library 浏览数据', () => {
+  it('一次读取合并名称列表，筛选不重新读取且不改变分类总数', async () => {
+    const library = vi.fn(async () => ({ ok: true as const, value: catalog }))
+    const keys = vi.fn(async () => ({ ok: true as const, value: [{ recordId: 'one', displayName: 'Example', value: 'must-not-reach-view' }] }))
+    const result = await loadLibraryBrowser(library, keys)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.items[0]).toMatchObject({ path: catalog.resources[0].path, skillMetrics: catalog.resources[0].skillMetrics })
+    expect(result.value.items).toHaveLength(3)
+    expect(result.value.unavailableCount).toBe(2)
+    expect(JSON.stringify(result)).not.toContain('must-not-reach-view')
+    expect(filterLibraryBrowser(result.value.items, 'skill', 'ui', ' VISUAL ')).toHaveLength(1)
+    expect(filterLibraryBrowser(result.value.items, 'skill', 'other', '')).toHaveLength(0)
+    expect(result.value.items).toHaveLength(3)
+    expect(library).toHaveBeenCalledTimes(1)
+    expect(keys).toHaveBeenCalledTimes(1)
+  })
+  it('来源读取失败交由现有错误反馈处理', async () => {
+    const error = { code: 'operationFailed' as const, params: {} }
+    expect(await loadLibraryBrowser(async () => ({ ok: true, value: catalog }), async () => ({ ok: false, error }))).toEqual({ ok: false, error })
+  })
+})
+
+it('Preset 从本次目录按顺序解析引用，跳过丢失项并去重', async () => {
+  const { resolvePresetResources } = await import('./library-browser')
+  expect(resolvePresetResources({ resourceId: 'preset/demo', type: 'preset', name: 'Demo', agentId: 'claude', resources: [
+    { resourceId: 'skill/design', order: 2 }, { resourceId: 'mcp/search', order: 1 }, { resourceId: 'skill/missing' }, { resourceId: 'skill/design', order: 3 },
+  ] }, catalog).map(item => item.id)).toEqual(['mcp/search', 'skill/design'])
+})
+
+it('Skill 标签保存传递原标签校验，整理输入并保留写入错误', async () => {
+  const { saveLibrarySkillTags } = await import('./library-browser')
+  const resource = catalog.resources[0]
+  const error = { code: 'preconditionFailed' as const, params: {} }
+  const write = vi.fn(async () => ({ ok: false as const, error }))
+  expect(await saveLibrarySkillTags(resource, [' coding ', 'coding', ''], write)).toEqual({ ok: false, error })
+  expect(write).toHaveBeenCalledWith({ resourceId: resource.id, path: resource.path, expectedTags: resource.tags, tags: ['coding'] })
+  await saveLibrarySkillTags(catalog.resources[1], [], write)
+  expect(write).toHaveBeenCalledTimes(1)
+})

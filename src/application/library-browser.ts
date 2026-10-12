@@ -1,0 +1,44 @@
+import type { ApiKeySummary } from '../contracts/api-key-registry'
+import type { LibraryCatalog, LibraryResource } from '../contracts/library'
+import type { GatewayResult } from './ports/native-gateway'
+
+export interface LibraryBrowserItem { id: string; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryBrowserData { items: LibraryBrowserItem[]; unavailableCount: number }
+
+// 单次加载合并两种来源，筛选与展示不再访问文件。
+export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResult<LibraryCatalog>>, readKeys: () => Promise<GatewayResult<ApiKeySummary[]>>): Promise<GatewayResult<LibraryBrowserData>> {
+  try {
+    const [library, keys] = await Promise.all([readLibrary(), readKeys()])
+    if (!library.ok) return library
+    if (!keys.ok) return keys
+    return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
+      ...library.value.resources.map(({ id, kind, name, tags, description, path, skillMetrics, preset }) => ({ id, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
+      ...keys.value.map(key => ({ id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: '' })),
+    ] } }
+  } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+}
+
+export function filterLibraryBrowser(items: readonly LibraryBrowserItem[], kind: string, tag: string, query: string): LibraryBrowserItem[] {
+  const search = query.trim().toLocaleLowerCase()
+  return items.filter(item => item.kind === kind && (!tag || item.tags.includes(tag))
+    && (!search || [item.name, item.description, ...item.tags].some(value => value.toLocaleLowerCase().includes(search))))
+}
+
+// 展示复用本次目录，仅解析已有引用，不扫描或写入配置。 / Resolve existing references from this load without scanning or writing configuration.
+export function resolvePresetResources(preset: import('../contracts/preset').PresetDefinition, catalog: LibraryCatalog): LibraryResource[] {
+  const resources = new Map(catalog.resources.map(resource => [resource.id, resource]))
+  const seen = new Set<string>()
+  return [...preset.resources].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).flatMap(reference => {
+    const resource = resources.get(reference.resourceId)
+    if (!resource || resource.kind === 'preset' || seen.has(resource.id)) return []
+    seen.add(resource.id)
+    return [resource]
+  })
+}
+
+export async function saveLibrarySkillTags(resource: LibraryBrowserItem, tags: string[], write: (request: import('../contracts/library').SaveSkillTagsRequest) => Promise<GatewayResult<string[]>>): Promise<GatewayResult<string[]>> {
+  if (resource.kind !== 'skill' || !resource.path) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+  try {
+    return await write({ resourceId: resource.id, path: resource.path, expectedTags: resource.tags, tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))] })
+  } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+}

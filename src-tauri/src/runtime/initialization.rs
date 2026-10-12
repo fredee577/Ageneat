@@ -433,7 +433,7 @@ pub(crate) fn preset_instruction_module(
 ) -> String {
     let body = format!("# {title}\n\n{instruction_body}");
     format!(
-        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: instruction/{module_name}\ntype: instruction\nscope: {scope}\ndescription: {description}\nauthorOrigin: preset\ncontentStats:\n  bodySizeBytes: {}\ntags: [ageneat, preset]\n---\n\n{body}",
+        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: instruction/{module_name}\ntype: instruction\nscope: {scope}\ndescription: {description}\nauthorOrigin: preset\ncontentStats:\n  bodySizeBytes: {}\ntags: [Ageneat]\n---\n\n{body}",
         body.as_bytes().len(),
     )
 }

@@ -21,3 +21,5 @@ export interface ApiKeyRegistryEntry {
   value: string
   usages: ApiKeyUsage[]
 }
+
+export interface ApiKeySummary { recordId: string; displayName: string }

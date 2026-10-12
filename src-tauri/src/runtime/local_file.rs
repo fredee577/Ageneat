@@ -21,7 +21,11 @@ pub(crate) fn resolve_local_file_at_home(
     user_home: &Path,
     reference: &LocalFileReference,
 ) -> Result<PathBuf, AppError> {
-    let requested_path = Path::new(&reference.path);
+    // Library 展示路径使用 ~，仅在 Library 边界内展开。 / Expand display paths only within the Library boundary.
+    let expanded = if matches!(reference.boundary, LocalFileBoundary::AgeneatLibrary) {
+        reference.path.strip_prefix("~/.ageneat/library/").map(|relative| user_home.join(".ageneat/library").join(relative))
+    } else { None };
+    let requested_path = expanded.as_deref().unwrap_or_else(|| Path::new(&reference.path));
     if !requested_path.is_absolute() {
         return Err(AppError::invalid_request());
     }
@@ -83,4 +87,20 @@ fn canonical_dangling_link_node(requested_path: &Path) -> Result<PathBuf, AppErr
         .ok_or_else(AppError::invalid_request)?;
     let canonical_parent = fs::canonicalize(parent).map_err(|_| AppError::not_found())?;
     Ok(canonical_parent.join(file_name))
+}
+
+#[cfg(test)]
+mod library_display_path_tests {
+    use super::*;
+
+    #[test]
+    fn expands_library_display_path_without_allowing_escape() {
+        let home = std::env::temp_dir().join(format!("ageneat-reveal-{}", uuid::Uuid::new_v4()));
+        let skill = home.join(".ageneat/library/skills/demo");
+        fs::create_dir_all(&skill).unwrap();
+        let reference = |path: &str| LocalFileReference { boundary: LocalFileBoundary::AgeneatLibrary, path: path.into() };
+        assert_eq!(resolve_local_file_at_home(&home, &reference("~/.ageneat/library/skills/demo")).unwrap(), fs::canonicalize(&skill).unwrap());
+        assert!(resolve_local_file_at_home(&home, &reference("~/.ageneat/library/../..")).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
 }

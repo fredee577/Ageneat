@@ -1,3 +1,4 @@
+import { Tag } from './tag'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListContainer } from './list-container'
@@ -39,8 +40,7 @@ export function ResourceList({ title, subtitle, categories, activeCategory, onCa
       <div className="resource-list__detail" id={listId} aria-busy={loading}>
         {activeCategory !== null ? <>
           <div className="resource-list__tags" aria-label={t('resourceList.tags')}>
-            {['', ...tags].map((tag) => <button type="button" key={tag} aria-pressed={activeTag === tag}
-              className={`resource-list__tag${activeTag === tag ? ' is-active' : ''}`} onClick={() => onTagChange(tag)}>{tag || t('resourceList.allTags')}</button>)}
+            {['', ...tags].map((tag) => <Tag key={tag} size="small" selected={activeTag === tag} onClick={() => onTagChange(tag)} label={tag || t('resourceList.allTags')} />)}
           </div>
           <div className="resource-list__search"><SearchInput value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
           <div className="resource-list__items">

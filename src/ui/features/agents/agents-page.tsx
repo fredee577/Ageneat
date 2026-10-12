@@ -1,3 +1,4 @@
+import { PanelHeader } from '../../components/panel-header'
 import { ManagedResources } from '../projects/project-overview'
 import type { LibraryResource } from '../../../contracts/library'
 import { DottedDivider } from '../../components/dotted-divider'
@@ -80,10 +81,7 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
       </>}
     </section>
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
-      <header className="projects-overview-header agents-content__header">
-        <h2>{t('agentsPage.overviewTitle')}<span>{t('agentsPage.configurationHint')}</span></h2>
-        <div className="projects-overview-actions"><Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button></div>
-      </header>
+      <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
       {overview?.agentId === selected && <ManagedResources resources={overview.resources} />}
     </section>

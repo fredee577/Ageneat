@@ -74,3 +74,15 @@ pub async fn read_agent_installations() -> Result<std::collections::BTreeMap<Str
     tauri::async_runtime::spawn_blocking(|| crate::runtime::agent_discovery::read_installations(&crate::platform::current_user_home()?))
         .await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_skill_tree(resource_id: String, path: String) -> Result<Vec<crate::runtime::library_tree::LibraryFileNode>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::read_skill_tree(&crate::platform::current_user_home()?, &resource_id, &path))
+        .await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn save_skill_tags(request: crate::runtime::library_tags::SaveSkillTagsRequest) -> Result<Vec<String>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_tags::save(&crate::platform::current_user_home()?, &request)))
+        .await.map_err(|_| AppError::operation_failed())?
+}

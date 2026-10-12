@@ -226,3 +226,38 @@ mod tests {
     }
 
 }
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ApiKeySummary {
+    record_id: String,
+    display_name: String,
+}
+
+// 列表仅返回身份和名称，不传输密钥正文。
+pub(crate) fn list_api_keys() -> Result<Vec<ApiKeySummary>, AppError> {
+    let home = crate::platform::current_user_home()?;
+    list_api_keys_at_home(&home)
+}
+
+fn list_api_keys_at_home(home: &Path) -> Result<Vec<ApiKeySummary>, AppError> {
+    Ok(read_registry_at_home(home)?.entries.into_iter().map(|entry| ApiKeySummary {
+        record_id: entry.record_id, display_name: entry.display_name,
+    }).collect())
+}
+
+#[cfg(test)]
+#[test]
+fn list_summaries_omits_values_and_does_not_create_missing_registry() {
+    let home = std::env::temp_dir().join(format!("ageneat-key-list-{}", uuid::Uuid::new_v4()));
+    assert!(list_api_keys_at_home(&home).unwrap().is_empty());
+    assert!(!home.exists());
+    create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "example".into(), value: "test-secret-12345678".into() }).unwrap();
+    let bytes = fs::read(registry_path(&home)).unwrap();
+    let summaries = serde_json::to_value(list_api_keys_at_home(&home).unwrap()).unwrap();
+    assert_eq!(summaries[0]["displayName"], "Example");
+    assert!(summaries[0].get("value").is_none());
+    assert_eq!(summaries[0].as_object().unwrap().len(), 2);
+    assert_eq!(bytes, fs::read(registry_path(&home)).unwrap());
+    fs::remove_dir_all(home).unwrap();
+}

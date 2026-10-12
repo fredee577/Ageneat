@@ -18,8 +18,7 @@ function findByClass(node: unknown, className: string): { props: Record<string, 
   if (!node || typeof node !== 'object') return undefined
   const element = node as { props?: Record<string, unknown> }
   if (typeof element.props?.className === 'string' && element.props.className.split(/\s+/).includes(className)) return element as { props: Record<string, unknown> }
-  const children = element.props?.children
-  return Array.isArray(children) ? children.map((child) => findByClass(child, className)).find(Boolean) : findByClass(children, className)
+  return [element.props?.children, element.props?.actions].flat().map(child => findByClass(child, className)).find(Boolean)
 }
 
 describe('项目列表缓存', () => {

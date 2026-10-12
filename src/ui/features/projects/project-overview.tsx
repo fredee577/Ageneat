@@ -106,30 +106,30 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
 }
 
 
-export function ManagedResources({ resources }: { resources: readonly LibraryResource[] }) {
+export function ManagedResources({ resources, hideEmpty = false }: { resources: readonly LibraryResource[]; hideEmpty?: boolean }) {
   const { t } = useTranslation()
   const instructions = resources.filter((resource) => resource.kind === 'instruction')
   const skills = resources.filter((resource) => resource.kind === 'skill')
   const plugins = resources.filter((resource) => resource.kind === 'plugin')
   const mcps = resources.filter((resource) => resource.kind === 'mcp')
   return <div className="projects-overview-resources">
-    <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+    {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
-    </ResourcePreviewSection>
-    <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
+    </ResourcePreviewSection>}
+    {(!hideEmpty || skills.length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
         <span /><span className="project-preview-resource__symlink"><SkillModeHint /></span>
         <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
         <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
       </div>}
       {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
-    </ResourcePreviewSection>
-    <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
+    </ResourcePreviewSection>}
+    {(!hideEmpty || plugins.length > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
-    </ResourcePreviewSection>
-    <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
+    </ResourcePreviewSection>}
+    {(!hideEmpty || mcps.length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
       {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
-    </ResourcePreviewSection>
+    </ResourcePreviewSection>}
   </div>
 }
 

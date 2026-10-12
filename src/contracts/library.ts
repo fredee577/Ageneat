@@ -32,3 +32,16 @@ export interface LibraryCatalog {
   resources: LibraryResource[]
   unavailableCount: number
 }
+
+export interface LibraryFileNode {
+  name: string
+  kind: 'file' | 'directory' | 'symlink'
+  children: LibraryFileNode[]
+}
+
+export interface SaveSkillTagsRequest {
+  resourceId: string
+  path: string
+  expectedTags: string[]
+  tags: string[]
+}

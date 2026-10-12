@@ -23,8 +23,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 function findButton(node: ReactNode, className: string): (() => void) | undefined {
   if (Array.isArray(node)) return node.map(child => findButton(child, className)).find(Boolean)
   if (!node || typeof node !== 'object' || !('props' in node)) return undefined
-  const { props } = node as ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>
-  return props.className === className ? props.onClick : findButton(props.children, className)
+  const { props } = node as ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode; actions?: ReactNode }>
+  return props.className === className ? props.onClick : findButton([props.children, props.actions], className)
 }
 
 beforeEach(() => { hooks.states = []; hooks.cursor = 0; hooks.effects = [] })

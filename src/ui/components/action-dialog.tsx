@@ -25,5 +25,5 @@ export function ActionDialog({ title, children, footer, onClose, busy = false }:
     document.addEventListener('keydown', onKeyDown)
     return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus() }
   }, [])
-  return <div ref={container}><Modal className="preset-dialog" title={title} titleId={id} footer={footer}>{children}</Modal></div>
+  return <div className="action-dialog" ref={container}><Modal className="preset-dialog" title={title} titleId={id} footer={footer}>{children}</Modal></div>
 }

@@ -1,3 +1,6 @@
+import { TagPicker } from '../../components/tag-picker'
+import { Tag, TagAddButton } from '../../components/tag'
+import { PanelHeader } from '../../components/panel-header'
 import { DottedDivider } from '../../components/dotted-divider'
 import { FailureCount } from '../../components/failure-count'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -55,6 +58,11 @@ interface ComponentGalleryProps {
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [tagPickerOpen, setTagPickerOpen] = useState(false)
+  const [pickerTags, setPickerTags] = useState(['larks'])
+  const [availableDemoTags, setAvailableDemoTags] = useState(['doc', 'larks'])
+  const [demoTagSelected, setDemoTagSelected] = useState(false)
+  const [demoTagVisible, setDemoTagVisible] = useState(true)
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [galleryListActive, setGalleryListActive] = useState<string | null>('skill')
   const [galleryAgent, setGalleryAgent] = useState('all')
@@ -85,6 +93,34 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
     <div className="component-gallery__content">
       <GallerySection title="基础 UI">
+        <ComponentRow name="Tag / TagAddButton">
+          <div className="component-gallery__tags">
+            <Tag label="Read only" /><Tag label="Selected" selected />
+            <Tag label="Toggle" selected={demoTagSelected} onClick={() => setDemoTagSelected(value => !value)} />
+            <Tag label="Small" size="small" onClick={() => setDemoTagSelected(value => !value)} selected={demoTagSelected} />
+            {demoTagVisible && <Tag label="doc" selected removeLabel="Remove doc" onRemove={() => setDemoTagVisible(false)} />}
+            <TagAddButton label="Add demo tag" onClick={() => setDemoTagVisible(true)} />
+            <TagAddButton label="Disabled add tag" disabled onClick={() => undefined} />
+            <Tag label="Disabled" disabled onClick={() => undefined} />
+            <Tag label="Disabled selected" selected disabled onClick={() => undefined} />
+            <Tag label="Disabled remove" selected disabled removeLabel="Remove disabled tag" onRemove={() => undefined} />
+          </div>
+        </ComponentRow>
+        <ComponentRow name="TagPicker">
+          <div className="component-gallery__tags">
+            {pickerTags.map(tag => <Tag key={tag} label={tag} selected removeLabel={`Remove ${tag}`} onRemove={() => setPickerTags(current => current.filter(value => value !== tag))} />)}
+            <TagAddButton label="Choose tags" onClick={() => setTagPickerOpen(true)} />
+            {tagPickerOpen && <TagPicker availableTags={availableDemoTags} selectedTags={pickerTags} onClose={() => setTagPickerOpen(false)} onApply={tags => { setPickerTags(tags); setAvailableDemoTags(current => [...new Set([...current, ...tags])]) }} />}
+          </div>
+        </ComponentRow>
+        <ComponentRow name="PanelHeader">
+          <div className="component-gallery__panel-headers">
+            <PanelHeader title="Project Overview" description="Applies to this project session only." actions={<Button onClick={() => setDialogOpen(true)}>Edit</Button>} />
+            <PanelHeader title="Project Sessions" actions={<Button variant="ghost" onClick={() => setDialogOpen(true)}>＋ New</Button>} />
+            <PanelHeader title="brand-guidelines" actions={<IconButton disabled iconSrc="/asset/trash.svg" label="Delete resource" />} />
+            <PanelHeader title="Long resource name that wraps inside a narrow panel" />
+          </div>
+        </ComponentRow>
         <ComponentRow name="Button">
           <div className="component-gallery__button-variants">
             <Button onClick={() => undefined}>Primary</Button>

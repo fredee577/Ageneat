@@ -41,6 +41,8 @@ export interface NativeGateway {
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
+  saveSkillTags?(request: import('../../contracts/library').SaveSkillTagsRequest): Promise<GatewayResult<string[]>>
+  readSkillTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryFileNode[]>>
   readLibrary?(): Promise<GatewayResult<import('../../contracts/library').LibraryCatalog>>
   savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
@@ -53,6 +55,7 @@ export interface NativeGateway {
   launchInitialSession?(request: import('../../contracts/initial-session').InitialSessionRequest): Promise<GatewayResult<void>>
   inspectProjectClear?(request: import('../../contracts/project-write').ProjectClearRequest): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearCheck>>
   clearProject?(request: import('../../contracts/project-write').ProjectClearRequest, mode: import('../../contracts/project-write').ProjectClearMode): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearResult>>
+  listApiKeys?(): Promise<GatewayResult<import('../../contracts/api-key-registry').ApiKeySummary[]>>
   createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>

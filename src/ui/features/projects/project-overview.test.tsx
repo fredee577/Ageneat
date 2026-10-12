@@ -27,3 +27,16 @@ it('Skill 概览回显只读 Symlink 状态', async () => {
   expect(html).toContain('≈ 5 tokens')
   expect(html).not.toContain('｜')
 })
+
+it('Preset 隐藏空分类，普通 Overview 保留空分类', async () => {
+  const { ManagedResources } = await import('./project-overview')
+  const resources = [{ id: 'mcp/demo', kind: 'mcp' as const, name: 'Demo', path: '', description: '', tags: [], estimatedTokens: 0 }]
+  const html = renderToStaticMarkup(<ManagedResources resources={resources} hideEmpty />)
+  expect(html).toContain('MCP')
+  expect(html).toContain('Demo')
+  expect(html).not.toContain('PLUGIN')
+  expect(html).not.toContain('INSTRUCTION')
+  expect(html).not.toContain('SKILL')
+  expect(renderToStaticMarkup(<ManagedResources resources={[]} />)).toContain('PLUGIN')
+  expect(renderToStaticMarkup(<ManagedResources resources={[]} hideEmpty />)).not.toContain('PLUGIN')
+})

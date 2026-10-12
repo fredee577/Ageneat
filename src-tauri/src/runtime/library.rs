@@ -354,7 +354,10 @@ pub(crate) fn read_resource(
                 &guarded_library_path(home, &format!("{relative}/SKILL.md"))?,
                 budget,
             )?;
-            tags.extend(frontmatter_tags(split_frontmatter(&skill).0));
+            // 显式标签覆盖原始标签，允许删除；未编辑时沿用正文元数据。 / Explicit tags override source tags so removals persist; otherwise use frontmatter.
+            if !meta["tags"].is_array() {
+                tags.extend(frontmatter_tags(split_frontmatter(&skill).0));
+            }
         }
     }
     tags.sort();

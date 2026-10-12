@@ -989,6 +989,7 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
     assert!(!data_root.join("library/registry.json").exists());
 
     let user_module = data_root.join("library/instructions/user/ageneat-default-user.md");
+    assert!(fs::read_to_string(&user_module).unwrap().contains("tags: [Ageneat]"));
     let project_module = data_root.join("library/instructions/project/ageneat-default-project.md");
     assert!(user_module.is_file());
     assert!(project_module.is_file());
@@ -1438,6 +1439,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         .collect::<Result<Vec<_>, _>>()
         .expect("应读取迁移文件");
     assert_eq!(migrated_files.len(), 3);
+    assert!(migrated_files.iter().all(|entry| fs::read_to_string(entry.path()).unwrap().contains("tags: []")));
     let migrated_contents = migrated_files
         .iter()
         .map(|entry| fs::read_to_string(entry.path()).expect("应读取迁移 Module"))

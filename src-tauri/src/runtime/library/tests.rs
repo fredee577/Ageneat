@@ -154,7 +154,7 @@ fn reads_skill_tags_and_mcp_metadata_without_returning_connection_details() {
             .find(|resource| resource.kind == "skill")
             .unwrap()
             .tags,
-        ["code", "review"]
+        ["review"]
     );
     assert_eq!(
         catalog

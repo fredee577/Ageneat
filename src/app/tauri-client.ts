@@ -39,6 +39,10 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async listApiKeys(): Promise<GatewayResult<import('../contracts/api-key-registry').ApiKeySummary[]>> {
+    try { return { ok: true, value: await invoke('list_api_keys') } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async createManualApiKey(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>> {
     try { return { ok: true, value: await invoke<ApiKeyRegistryEntry>('create_manual_api_key', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -128,6 +132,16 @@ export class TauriNativeGateway implements NativeGateway {
   async savePreset(request: import('../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
     try { return { ok: true, value: await invoke('save_preset', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async saveSkillTags(request: import('../contracts/library').SaveSkillTagsRequest): Promise<GatewayResult<string[]>> {
+    try { return { ok: true, value: await invoke('save_skill_tags', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+
+  async readSkillTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryFileNode[]>> {
+    try { return { ok: true, value: await invoke('read_skill_tree', { resourceId, path }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
