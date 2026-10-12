@@ -22,46 +22,187 @@ pub(crate) fn read_library() -> Result<LibraryCatalog, AppError> {
     })
 }
 
-// Preset 从目录读取，其他资源沿用 Registry。 / Read presets from their directory; other resources use the registry.
-pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppError> {
-    let registry_path = guarded_library_path(home, "registry.json")?;
-    let mut catalog = LibraryCatalog {
-        resources: Vec::new(),
-        unavailable_count: 0,
-    };
-    if !registry_path
-        .try_exists()
-        .map_err(|_| AppError::operation_failed())?
-    {
-        read_presets(home, &mut catalog)?;
-        return Ok(catalog);
+// 每轮读取构建内存目录；不持久化路径索引。 / Build an in-memory catalog per load, without a persisted path index.
+pub(crate) struct LibraryInventory {
+    pub catalog: LibraryCatalog,
+    paths: std::collections::BTreeMap<String, String>,
+    rejected: std::collections::BTreeSet<String>,
+}
+
+impl LibraryInventory {
+    pub fn record_written(&mut self, id: &str, path: String) {
+        self.paths.insert(id.to_owned(), path);
     }
+    pub fn path(&self, id: &str) -> Result<Option<&str>, AppError> {
+        if self.rejected.contains(id) {
+            return Err(AppError::precondition_failed());
+        }
+        Ok(self.paths.get(id).map(String::as_str))
+    }
+}
+
+pub(crate) fn read_library_at_home(home: &Path) -> Result<LibraryCatalog, AppError> {
+    Ok(discover_library(home)?.catalog)
+}
+
+pub(crate) fn discover_library(home: &Path) -> Result<LibraryInventory, AppError> {
+    let mut inventory = LibraryInventory {
+        catalog: LibraryCatalog {
+            resources: Vec::new(),
+            unavailable_count: 0,
+        },
+        paths: Default::default(),
+        rejected: Default::default(),
+    };
     let mut budget = 16 * MAX_TEXT_FILE_BYTES;
-    let registry: Value = serde_json::from_str(&read_text(&registry_path, &mut budget)?)
-        .map_err(|_| AppError::precondition_failed())?;
-    let entries = registry["entries"]
-        .as_object()
-        .ok_or_else(AppError::precondition_failed)?;
-    if entries.len() > MAX_SCANNED_FILE_COUNT {
+    let mut remaining = MAX_SCANNED_FILE_COUNT;
+    let mut seen = std::collections::BTreeSet::new();
+    for (root, kind) in [
+        ("instructions", "instruction"),
+        ("skills", "skill"),
+        ("mcp", "mcp"),
+        ("plugins", "plugin"),
+    ] {
+        discover_directory(
+            home,
+            root,
+            kind,
+            0,
+            &mut remaining,
+            &mut budget,
+            &mut seen,
+            &mut inventory,
+        )?;
+    }
+    read_presets(home, &mut inventory.catalog)?;
+    Ok(inventory)
+}
+
+fn discover_directory(
+    home: &Path,
+    relative: &str,
+    kind: &str,
+    depth: usize,
+    remaining: &mut usize,
+    budget: &mut u64,
+    seen: &mut std::collections::BTreeSet<String>,
+    inventory: &mut LibraryInventory,
+) -> Result<(), AppError> {
+    if depth > 32 {
         return Err(AppError::precondition_failed());
     }
-    for (id, entry) in entries {
-        if entry["status"].as_str() != Some("active") {
+    let directory = guarded_library_path(home, relative)?;
+    let entries = match fs::read_dir(&directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(AppError::operation_failed()),
+    };
+    let mut bounded = Vec::new();
+    for entry in entries {
+        if bounded.len() >= *remaining {
+            return Err(AppError::precondition_failed());
+        }
+        bounded.push(entry.map_err(|_| AppError::operation_failed())?);
+    }
+    let mut entries = bounded;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        if *remaining == 0 {
+            return Err(AppError::precondition_failed());
+        }
+        *remaining -= 1;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
             continue;
         }
-        if !matches!(
-            entry["type"].as_str(),
-            Some("instruction" | "skill" | "plugin" | "mcp")
+        let path = format!("{relative}/{name}");
+        let file_type = entry
+            .file_type()
+            .map_err(|_| AppError::operation_failed())?;
+        if file_type.is_symlink() {
+            inventory.catalog.unavailable_count += 1;
+            continue;
+        }
+        if file_type.is_dir() && kind == "instruction" {
+            discover_directory(
+                home,
+                &path,
+                kind,
+                depth + 1,
+                remaining,
+                budget,
+                seen,
+                inventory,
+            )?;
+            continue;
+        }
+        let identity = if kind == "instruction" && file_type.is_file() && name.ends_with(".md") {
+            read_text(&guarded_library_path(home, &path)?, budget).and_then(|text| {
+                let (header, _) = split_frontmatter(&text);
+                frontmatter_value(header, "resourceId").ok_or_else(AppError::precondition_failed)
+            })
+        } else if kind != "instruction" && file_type.is_dir() {
+            let meta = entry.path().join("resource-meta.json");
+            if fs::symlink_metadata(&meta)
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+            {
+                discover_directory(
+                    home,
+                    &path,
+                    kind,
+                    depth + 1,
+                    remaining,
+                    budget,
+                    seen,
+                    inventory,
+                )?;
+                continue;
+            }
+            guarded_library_path(home, &format!("{path}/resource-meta.json")).and_then(|meta| {
+                let value: Value = serde_json::from_str(&read_text(&meta, budget)?)
+                    .map_err(|_| AppError::precondition_failed())?;
+                value["resourceId"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(AppError::precondition_failed)
+            })
+        } else {
+            continue;
+        };
+        let Ok(id) = identity else {
+            inventory.catalog.unavailable_count += 1;
+            continue;
+        };
+        // 重复身份全部排除，写入时不能将其当作新资源。 / Reject every duplicate identity; writes must not treat it as new.
+        if !seen.insert(id.clone()) {
+            if inventory.paths.remove(&id).is_some() {
+                inventory
+                    .catalog
+                    .resources
+                    .retain(|resource| resource.id != id);
+                inventory.catalog.unavailable_count += 1;
+            }
+            inventory.rejected.insert(id);
+            inventory.catalog.unavailable_count += 1;
+            continue;
+        }
+        match read_resource(
+            home,
+            &id,
+            &serde_json::json!({"type": kind, "path": path}),
+            budget,
         ) {
-            continue;
-        }
-        match read_resource(home, id, entry, &mut budget) {
-            Ok(resource) => catalog.resources.push(resource),
-            Err(_) => catalog.unavailable_count += 1,
+            Ok(resource) => {
+                inventory.paths.insert(id, path);
+                inventory.catalog.resources.push(resource);
+            }
+            Err(_) => {
+                inventory.rejected.insert(id);
+                inventory.catalog.unavailable_count += 1;
+            }
         }
     }
-    read_presets(home, &mut catalog)?;
-    Ok(catalog)
+    Ok(())
 }
 
 fn read_presets(home: &Path, catalog: &mut LibraryCatalog) -> Result<(), AppError> {

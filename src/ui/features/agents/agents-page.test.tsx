@@ -1,3 +1,4 @@
+import { ManagedResources } from '../projects/project-overview'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import { AgentsPage } from './agents-page'
@@ -85,4 +86,24 @@ it('切换 Agent 后不让较晚返回的旧概览覆盖当前配置', async () 
   pending[0]({ ok: true, value: [] })
   await Promise.resolve()
   expect(hooks.states[5]).toEqual({ agentId: 'codex', resources: [] })
+})
+
+it('有效空 Lock 的概览展示资源区域，未加载或其他 Agent 的结果不展示', () => {
+  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn() }
+  const hasResources = (node: ReactNode): boolean => {
+    if (Array.isArray(node)) return node.some(hasResources)
+    if (!node || typeof node !== 'object' || !('props' in node)) return false
+    const element = node as ReactElement<{ resources?: unknown[]; children?: ReactNode }>
+    return element.type === ManagedResources || hasResources(element.props.children)
+  }
+  hooks.states[0] = 'claude'
+  for (const [overview, expected] of [
+    [null, false],
+    [{ agentId: 'codex', resources: [] }, false],
+    [{ agentId: 'claude', resources: [] }, true],
+  ] as const) {
+    hooks.cursor = 0
+    hooks.states[5] = overview
+    expect(hasResources(AgentsPage(props))).toBe(expected)
+  }
 })

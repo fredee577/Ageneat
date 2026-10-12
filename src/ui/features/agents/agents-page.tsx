@@ -85,7 +85,7 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
         <div className="projects-overview-actions"><Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button></div>
       </header>
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
-      {overview?.agentId === selected && overview.resources.length > 0 && <ManagedResources resources={overview.resources} />}
+      {overview?.agentId === selected && <ManagedResources resources={overview.resources} />}
     </section>
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

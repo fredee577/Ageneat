@@ -70,7 +70,7 @@ export async function createInitialAgentLocks(
         if (plan.conflicts?.length || !plan.writes.length && !plan.skills.length) continue
         if (plan.writes.some(write => {
           const file = snapshot.files.find(item => item.path === write.path)
-          return !file?.hash || file.executable !== write.executable || JSON.stringify(file.bytes) !== JSON.stringify(write.bytes)
+          return !file?.hash || JSON.stringify(file.bytes) !== JSON.stringify(write.bytes)
         })) continue
         if (plan.skills.some(skill => {
           const target = snapshot.files.find(file => file.path === skill.path)

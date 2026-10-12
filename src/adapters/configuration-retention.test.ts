@@ -5,7 +5,7 @@ import { createProjectPlan as codexPlan, configurationModifiedResources as codex
 import type { ConfigurationScope, ProjectFile, ProjectPlan, ProjectSnapshot } from '../contracts/project-write'
 
 const bytes = (value: string) => [...new TextEncoder().encode(value)]
-const file = (path: string, text: string | null): ProjectFile => ({ path, bytes: text === null ? null : bytes(text), hash: text === null ? null : text, executable: false })
+const file = (path: string, text: string | null): ProjectFile => ({ path, bytes: text === null ? null : bytes(text), hash: text === null ? null : text, })
 for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', 'project'] as ConfigurationScope[]) {
   describe(`${agent} ${scope} 保留冲突资源`, () => {
     const plan = agent === 'claude' ? claudePlan : codexPlan
@@ -19,7 +19,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
     })
     const applied = (source: ProjectSnapshot, result: ProjectPlan): ProjectSnapshot => ({ ...source, lock: {
       schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: result.resources,
-      outputs: result.writes.map(write => ({ path: write.path, hash: 'saved', executable: false, ownedKeys: write.ownedKeys, entries: write.entries })),
+      outputs: result.writes.map(write => ({ path: write.path, ...(write.trackHash === false ? {} : { hash: 'saved' }), ownedKeys: write.ownedKeys, entries: write.entries })),
     }, files: result.writes.map(write => ({ ...write, hash: 'saved' })) })
 
     it('Keep existing 登记预期条目，保留本地内容，仅该 MCP 标记 Modified', () => {
@@ -55,16 +55,27 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       expect(modified(next, scope)).toEqual([])
     })
 
+    it('MCP 仅保存条目基线，格式或无关字段变化不标记 Modified', () => {
+      const source = make()
+      const result = plan(source, { 'mcp:demo': 'replace' }, scope)
+      expect(result.writes[0].trackHash).toBe(false)
+      const next = applied(source, result)
+      expect(next.lock!.outputs[0].hash).toBeUndefined()
+      const original = new TextDecoder().decode(new Uint8Array(next.files[0].bytes!))
+      next.files[0] = file(configPath, agent === 'codex' ? `model = "external"\n${original}` : JSON.stringify({ ...JSON.parse(original), other: true }, null, 2))
+      expect(modified(next, scope)).toEqual([])
+    })
+
     it('Skill Keep existing 生成只登记计划且保留资源引用', () => {
       const source = make()
       source.input.resources = [{ resourceId: 'skill/demo' }]
-      source.resources = [{ resourceId: 'skill/demo', kind: 'skill', files: [{ path: '', hash: 'library', bytes: null, executable: false, directory: true }] }]
+      source.resources = [{ resourceId: 'skill/demo', kind: 'skill', files: [{ path: '', hash: 'library', bytes: null, directory: true }] }]
       const path = `.${agent}/skills/demo`
-      source.files.push({ path, hash: 'local', bytes: null, executable: false, directory: true })
+      source.files.push({ path, hash: 'local', bytes: null, directory: true })
       const result = plan(source, { [`skill:${path}`]: 'keep' }, scope)
       expect(result.resources).toEqual(source.input.resources)
       expect(result.skills).toEqual([{ path, resourceId: 'skill/demo', replace: false, keepExisting: true }])
-      source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: agent, updatedAt: '', resources: result.resources, outputs: [{ path, hash: 'local', expectedHash: 'library', executable: false, ownedKeys: [] }] }
+      source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: agent, updatedAt: '', resources: result.resources, outputs: [{ path, hash: 'local', expectedHash: 'library', ownedKeys: [] }] }
       expect(modified(source, scope)).toEqual(['skill/demo'])
       const repeat = plan(source, {}, scope)
       expect(repeat.skills).toEqual([])

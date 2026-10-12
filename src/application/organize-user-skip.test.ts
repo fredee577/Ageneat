@@ -54,7 +54,7 @@ describe('用户主动跳过', () => {
     const workflow = createOrganizeWorkflow({ onPrepareInstructions: async () => ({ ok: true, value: instructions }), onCreateBackup, onOrganizeInstructions })
     workflow.changeUserSkip(instructionId, true)
     expect(workflow.getSnapshot().userSkips).toEqual({})
-    await workflow.start()
+    await workflow.prepareOrganize()
     workflow.changeUserSkip(instructionId, true)
     workflow.changeUserSkip(instructionId, false)
     expect(workflow.getSnapshot().userSkips[instructionId]).toBe(false)

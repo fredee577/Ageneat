@@ -34,7 +34,7 @@ describe('预检与备份展示', () => {
       onPrepareInstructions: async () => ({ ok: true, value: { candidates: [candidate, { ...candidate, originalPath: '.codex/AGENTS.override.md', isSymlink: true }] } }),
       onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
     })
-    await workflow.start()
+    await workflow.prepareOrganize()
     let html = render(workflow)
     expect(html.match(/type="checkbox"/g)).toHaveLength(1)
     expect(html).toContain('SKIP AGENTS.md')
@@ -58,7 +58,7 @@ describe('预检与备份展示', () => {
 
   it('无操作时备份为横线、不可展开，直接显示下一步', async () => {
     const workflow = workflows.createOrganizeWorkflow({ onCreateBackup: vi.fn() })
-    await workflow.start()
+    await workflow.prepareOrganize()
     const html = render(workflow)
     expect(html).toContain('backup-step is-skipped')
     expect(html).toContain('organize-stage-empty')
@@ -75,11 +75,64 @@ describe('预检与备份展示', () => {
       onPrepareInstructions: async () => ({ ok: true, value: { candidates: [{ agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }] } }),
       onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
     })
-    await workflow.start()
+    await workflow.prepareOrganize()
 
     const html = render(workflow)
     expect(html).toContain('>back</button>')
     expect(html).toContain('start organize')
+    expect(html).not.toContain('Nothing to organize')
+  })
+
+  it('无整理项时提示确认，收尾完成后才显示下一步，重复确认只执行一次', async () => {
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => { finish = resolve })
+    const onCreateBackup = vi.fn()
+    const onLibraryOnly = vi.fn(async () => {})
+    const onOrganizationComplete = vi.fn(async () => { await pending; return { ok: true as const, value: undefined } })
+    const workflow = workflows.createOrganizeWorkflow({ onCreateBackup, onLibraryOnly, onOrganizationComplete })
+    await workflow.prepareOrganize()
+    let html = render(workflow)
+    expect(html).toContain('Neat ✨')
+    expect(html).toContain('Nothing to organize')
+    expect(html).toContain('>OK</button>')
+    expect(html).not.toContain('start organize')
+    expect(html).not.toContain('new instruction')
+    expect(onOrganizationComplete).not.toHaveBeenCalled()
+    const completion = workflow.startOrganize()
+    await workflow.startOrganize()
+    html = render(workflow)
+    expect(html).not.toContain('Nothing to organize')
+    expect(html).not.toContain('new instruction')
+    finish()
+    await completion
+    expect(render(workflow)).toContain('new instruction')
+    expect(onCreateBackup).not.toHaveBeenCalled()
+    expect(onLibraryOnly).toHaveBeenCalledTimes(1)
+    expect(onOrganizationComplete).toHaveBeenCalledTimes(1)
+  })
+
+  it('预检存在问题时不提示无需整理', async () => {
+    const issue = { phase: 'preflight' as const, operation: 'prepare', effect: 'unchanged' as const, error: { code: 'operationFailed' as const, params: {} } }
+    const workflow = workflows.createOrganizeWorkflow({
+      onCreateBackup: vi.fn(),
+      onLibraryOnly: async () => {},
+      onPrepareInstructions: async () => ({ ok: true, value: { candidates: [], issues: [issue] } }),
+    })
+    await workflow.prepareOrganize()
+    expect(render(workflow)).not.toContain('Nothing to organize')
+    expect(render(workflow)).toContain('start organize')
+  })
+
+  it('空批次收尾失败仍展示错误，不出现下一步', async () => {
+    const failed = workflows.createOrganizeWorkflow({
+      onCreateBackup: vi.fn(), onLibraryOnly: async () => {},
+      onOrganizationComplete: async () => ({ ok: false, error: { code: 'operationFailed', params: {} } }),
+    })
+    await failed.prepareOrganize()
+    await failed.startOrganize()
+    expect(render(failed)).not.toContain('Nothing to organize')
+    expect(render(failed)).not.toContain('new instruction')
+    expect(failed.getSnapshot()).toMatchObject({ completed: false, issuesVisible: true })
   })
 
   it('阻断预检显示失败和错误数字，不显示备份转圈', async () => {
@@ -87,7 +140,7 @@ describe('预检与备份展示', () => {
       onCreateBackup: vi.fn(),
       onPrepareInstructions: async () => ({ ok: false, error: { code: 'operationFailed', params: {} } }),
     })
-    await workflow.start()
+    await workflow.prepareOrganize()
     const html = render(workflow)
     expect(html).toContain('organize-stage-failed')
     expect(html).toContain('failure-count')

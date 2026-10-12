@@ -4,7 +4,7 @@ import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
 import type { AppError } from '../../../contracts/app-error'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { AgentPicker } from '../../components/agent-picker'
@@ -16,6 +16,7 @@ import { IconButton } from '../../components/icon-button'
 import { CollapsibleStage } from '../../components/collapsible-stage'
 import { ConflictCheck, type ConflictCheckItem } from '../../components/conflict-check'
 import { Checkbox, FormField, Input, Radio, SearchInput, Select, Textarea } from '../../components/form-controls'
+import { SkillModeHint } from '../projects/skill-mode-hint'
 import { HoverInfo } from '../../components/hover-info'
 import { LoadingDots } from '../../components/loading-dots'
 import { ListContainer } from '../../components/list-container'
@@ -54,6 +55,7 @@ interface ComponentGalleryProps {
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [galleryListActive, setGalleryListActive] = useState<string | null>('skill')
   const [galleryAgent, setGalleryAgent] = useState('all')
   const [gallerySelect, setGallerySelect] = useState('claude')
@@ -96,6 +98,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="IconButton"><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
         <ComponentRow name="HoverInfo" previewClassName="component-gallery__preview--overflow-visible">
           <div className="component-gallery__hover-info-examples">
+            <SkillModeHint><span ref={skillHintAnchor}>Symlink</span></SkillModeHint>
+            <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label="Symlink default" /></SkillModeHint>
+            <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label="Symlink selected" defaultChecked /></SkillModeHint>
+            <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label="Symlink disabled" disabled /></SkillModeHint>
             <HoverInfo content="黑色提示，向上弹出" direction="top"><Button variant="secondary">黑色 · 上</Button></HoverInfo>
             <HoverInfo content="白色提示，向右弹出" direction="right" variant="white"><Button variant="secondary">白色 · 右</Button></HoverInfo>
             <HoverInfo content="黑色提示，向下弹出" direction="bottom"><Button variant="secondary">黑色 · 下</Button></HoverInfo>

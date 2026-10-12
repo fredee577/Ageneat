@@ -67,6 +67,10 @@ export class TauriNativeGateway implements NativeGateway {
     try { await invoke('create_initial_agent_lock', { request }); return { ok: true, value: undefined } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
+  async ensureAgentLock(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').AgentLock>> {
+    try { return { ok: true, value: await invoke('ensure_agent_lock', { agentId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async readAgentLock(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').AgentLock | null>> {
     try { return { ok: true, value: await invoke('read_agent_lock', { agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -129,6 +133,11 @@ export class TauriNativeGateway implements NativeGateway {
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
     try { return { ok: true, value: await invoke('read_library') } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
+  async validateProjectFolder(path: string): Promise<GatewayResult<void>> {
+    try { await invoke('validate_project_folder', { path }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
   async readProjectLock(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>> {

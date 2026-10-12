@@ -26,7 +26,7 @@ describe('独立整理流程', () => {
     const workflow = createOrganizeWorkflow(options(calls))
     const listener = vi.fn()
     const unsubscribe = workflow.subscribe(listener)
-    await Promise.all([workflow.start(), workflow.start()])
+    await Promise.all([workflow.prepareOrganize(), workflow.prepareOrganize()])
     expect(calls).toEqual(['prepareInstruction', 'prepareSkill', 'prepareResource', 'backup'])
     expect(workflow.getSnapshot().completed).toBe(false)
     await Promise.all([workflow.startOrganize(), workflow.startOrganize()])
@@ -42,7 +42,7 @@ describe('独立整理流程', () => {
       const dependencies = options(calls)
       dependencies[point] = async () => ({ ok: false, error })
       const workflow = createOrganizeWorkflow(dependencies)
-      await workflow.start()
+      await workflow.prepareOrganize()
       if (point === 'onOrganizeSkills') await workflow.startOrganize()
       expect(workflow.getSnapshot().error).toEqual(error)
       expect(workflow.getSnapshot().completed).toBe(false)
@@ -56,7 +56,7 @@ describe('独立整理流程', () => {
     const dependencies = options([])
     dependencies.onOrganizationComplete = async () => ({ ok: false, error })
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start()
+    await workflow.prepareOrganize()
     await workflow.startOrganize()
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, error })
   })
@@ -70,7 +70,7 @@ describe('独立整理流程', () => {
       conflicts: [{ kind: 'mcp', candidateKey: 'mcp:claude:.claude.json:example', name: 'example', existingName: 'example', existingChecksum: 'old', existingPath: 'old', existingRevealPath: 'old', existingSource: 'library', candidateRevealPath: 'source' }],
     } })
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).not.toContain('instruction')
     await workflow.startOrganize()
     expect(calls).not.toContain('instruction')
@@ -94,7 +94,7 @@ describe('整理错误延后反馈', () => {
       return { ok: true, value: { mcps: [], plugins: [] } }
     }
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start(); await workflow.startOrganize()
+    await workflow.prepareOrganize(); await workflow.startOrganize()
     expect(calls).toContain('resource')
     expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: true, blocked: false, issuesVisible: true, stageStatuses: { skill: 'done' } })
     workflow.dismissError()
@@ -108,7 +108,7 @@ describe('整理错误延后反馈', () => {
     const dependencies = options(calls)
     dependencies.onOrganizeSkills = async () => ({ ok: true, value: { skills: [], issues: [{ ...issue, effect: 'partial' }] } })
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start(); await workflow.startOrganize()
+    await workflow.prepareOrganize(); await workflow.startOrganize()
     expect(calls).toContain('resource')
     expect(calls).not.toContain('complete')
     expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: false, blocked: true, issuesVisible: true })
@@ -120,7 +120,7 @@ describe('整理错误延后反馈', () => {
     dependencies.onPrepareInstructions = async () => ({ ok: true, value: { candidates: [] } })
     dependencies.onPrepareSkills = async () => ({ ok: true, value: { candidates: [], conflicts: [], issues: [{ ...issue, phase: 'preflight' }] } })
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).not.toContain('backup')
     expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: true, issuesVisible: true })
   })
@@ -130,7 +130,7 @@ describe('整理错误延后反馈', () => {
     const dependencies = options(calls)
     dependencies.onOrganizeSkills = async () => ({ ok: true, value: { skills: [], issues: [issue], blocked: true } })
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start(); await workflow.startOrganize(); workflow.dismissError()
+    await workflow.prepareOrganize(); await workflow.startOrganize(); workflow.dismissError()
     expect(calls).not.toContain('resource')
     expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: false, blocked: true, issuesVisible: false, issues: [issue] })
   })
@@ -154,8 +154,8 @@ describe('确定无操作时跳过备份', () => {
     const calls: string[] = []
     const created = vi.fn()
     const workflow = createOrganizeWorkflow({ ...noOpOptions(calls, prepared), onBackupCreated: created })
-    await workflow.start()
-    await workflow.start()
+    await workflow.prepareOrganize()
+    await workflow.prepareOrganize()
     await workflow.startOrganize()
     expect(calls).toEqual(['prepareSkill', 'complete'])
     expect(created).not.toHaveBeenCalled()
@@ -166,7 +166,7 @@ describe('确定无操作时跳过备份', () => {
   it('无预检回调也不会创建空备份', async () => {
     const calls: string[] = []
     const workflow = createOrganizeWorkflow({ ...noOpOptions(calls), onPrepareInstructions: undefined, onPrepareSkills: undefined, onPrepareResources: undefined })
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).toEqual(['complete'])
   })
 
@@ -179,7 +179,7 @@ describe('确定无操作时跳过备份', () => {
   ])('实际操作、冲突或预检问题保留原备份流程', async (prepared) => {
     const calls: string[] = []
     const workflow = createOrganizeWorkflow(noOpOptions(calls, prepared))
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).toContain('backup')
     expect(workflow.getSnapshot().completed).toBe(false)
   })
@@ -187,7 +187,7 @@ describe('确定无操作时跳过备份', () => {
   it('无操作完成状态保存失败仍然反馈错误', async () => {
     const calls: string[] = []
     const workflow = createOrganizeWorkflow({ ...noOpOptions(calls), onOrganizationComplete: async () => ({ ok: false, error }) })
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).not.toContain('backup')
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, finished: true, blocked: true, issuesVisible: true })
     expect(workflow.getSnapshot().issues[0].phase).toBe('completion')
@@ -200,7 +200,7 @@ describe('末尾静默入库', () => {
     const onLibraryOnly = vi.fn(async () => { throw new Error('write failed') })
     const onOrganizationComplete = vi.fn(async () => ({ ok: true as const, value: undefined }))
     const workflow = createOrganizeWorkflow({ onCreateBackup, onLibraryOnly, onOrganizationComplete })
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(workflow.getSnapshot()).toMatchObject({ status: 'skipped', finished: false })
     expect(onLibraryOnly).not.toHaveBeenCalled()
     await workflow.startOrganize()
@@ -215,7 +215,7 @@ describe('末尾静默入库', () => {
     const dependencies = options(calls)
     dependencies.onLibraryOnly = async () => { calls.push('libraryOnly') }
     const workflow = createOrganizeWorkflow(dependencies)
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(calls).not.toContain('libraryOnly')
     await workflow.startOrganize()
     expect(calls.slice(-3)).toEqual(['resource', 'libraryOnly', 'complete'])

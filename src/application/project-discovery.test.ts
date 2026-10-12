@@ -70,3 +70,17 @@ it('filters Adapter-tagged projects without scanning history again', async () =>
   expect((await service.load({ 'claude.scratch': true })).projects.map((project) => project.path)).toEqual(['/project'])
   expect(read).toHaveBeenCalledTimes(1)
 })
+
+it('Home 历史保留会话并标记继承，普通子目录仍检查项目配置', async () => {
+  const adapter = new ClaudeAdapter()
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [
+    { agentId: 'claude', source: 'home', path: '/home/user', sessionIds: ['one'] },
+    { agentId: 'claude', source: 'child', path: '/home/user/project', sessionIds: ['two'] },
+  ] })
+  const isManaged = vi.fn(async () => true)
+  const services = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }), isManaged, async path => path === '/home/user')
+  const { projects } = await services.load()
+  expect(projects.find(project => project.path === '/home/user')).toMatchObject({ isHomeDirectory: true, managed: false, sessionCount: 1 })
+  expect(projects.find(project => project.path === '/home/user/project')).toMatchObject({ isHomeDirectory: false, managed: true })
+  expect(isManaged).toHaveBeenCalledTimes(1)
+})

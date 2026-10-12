@@ -22,8 +22,8 @@ function fixture(names = ['demo']) {
     const id = input.resources[0].resourceId
     const name = id.slice(6)
     const snapshot: ProjectSnapshot = { input: { ...input, path: '/home' }, projectId: input.agentId, lock: null, lockHash: null,
-      files: [{ path: `.claude/skills/${name}`, hash: name === 'different' ? 'other' : name === 'removed' ? null : 'same', bytes: null, executable: false, directory: true }],
-      resources: [{ resourceId: id, kind: 'skill', files: [{ path: '', hash: 'same', bytes: null, executable: false, directory: true }] }],
+      files: [{ path: `.claude/skills/${name}`, hash: name === 'different' ? 'other' : name === 'removed' ? null : 'same', bytes: null, directory: true }],
+      resources: [{ resourceId: id, kind: 'skill', files: [{ path: '', hash: 'same', bytes: null, directory: true }] }],
     }
     return ok(snapshot)
   })
@@ -62,13 +62,13 @@ it('只有 libraryOnly 时先入库再生成 Lock；policy 禁止项不参与，
     resourcePolicies: { builtIn: { globalRules: [], agentRules: [], topRules: [{ agentId: 'claude', kind: 'skill', resourceId: 'skill:protected', organize: false }] }, user: { rules: [] } },
   })
   const workflow = createOrganizeWorkflow(options)
-  await workflow.start()
+  await workflow.prepareOrganize()
   expect(calls).toEqual([])
   await workflow.startOrganize()
   expect(calls).toEqual(['libraryOnly', 'lock', 'complete'])
   expect(f.prepareInitialAgentLock).toHaveBeenCalledTimes(1)
   const daily = createOrganizeWorkflow({ onCreateBackup: vi.fn(), onLibraryOnly: async () => { calls.push('daily') } })
-  await daily.start()
+  await daily.prepareOrganize()
   await daily.startOrganize()
   expect(f.createInitialAgentLock).toHaveBeenCalledTimes(1)
 })
@@ -85,8 +85,8 @@ it('MCP 仅接纳保留的相同配置，记录 ownedKeys，冲突与缺失静�
     prepareInitialAgentLock: async (request: AgentConfigurationInput) => {
       const id = request.resources[0].resourceId
       return ok({ input: { ...request, path: '/home' }, projectId: 'claude', lock: null, lockHash: null,
-        files: [{ path: '.claude.json', bytes: bytes({ mcpServers: { same: { command: 'run' }, different: { command: 'old' } } }), hash: 'current', executable: false }],
-        resources: [{ resourceId: id, kind: 'mcp', files: [{ path: 'resource-meta.json', bytes: bytes({ name: id.slice(4), spec: { connection: { command: 'run' } } }), hash: 'meta', executable: false }] }],
+        files: [{ path: '.claude.json', bytes: bytes({ mcpServers: { same: { command: 'run' }, different: { command: 'old' } } }), hash: 'current', }],
+        resources: [{ resourceId: id, kind: 'mcp', files: [{ path: 'resource-meta.json', bytes: bytes({ name: id.slice(4), spec: { connection: { command: 'run' } } }), hash: 'meta', }] }],
       })
     },
   })
@@ -109,8 +109,8 @@ it('Plugin 必须用户级、启用且与 Library upToDate 才能登记', async 
   const input: ScanReport = { ...report([]), resources: [{ kind: 'plugin', id: 'plugin:demo', name: 'demo', marketplace: 'market', scope: 'user', enabled: true, version: '1', agentCount: 0, hookFileCount: 0, mcpCount: 0, skillCount: 0, description: null, sourcePath: '/home/.claude/plugins/demo', resolvedPath: '/home/.claude/plugins/demo' }] }
   const bytes = (value: unknown) => [...new TextEncoder().encode(JSON.stringify(value))]
   vi.mocked(f.gateway.prepareInitialAgentLock!).mockImplementation(async request => ok({ input: { ...request, path: '/home' }, projectId: 'claude', lock: null, lockHash: null,
-    files: [{ path: '.claude/settings.json', bytes: bytes({ enabledPlugins: { 'demo@market': true } }), hash: 'current', executable: false }],
-    resources: [{ resourceId: 'plugin/claude/demo', kind: 'plugin', files: [{ path: 'resource-meta.json', bytes: bytes({ spec: { identifier: 'demo@market' } }), hash: 'meta', executable: false }] }],
+    files: [{ path: '.claude/settings.json', bytes: bytes({ enabledPlugins: { 'demo@market': true } }), hash: 'current', }],
+    resources: [{ resourceId: 'plugin/claude/demo', kind: 'plugin', files: [{ path: 'resource-meta.json', bytes: bytes({ spec: { identifier: 'demo@market' } }), hash: 'meta', }] }],
   }))
   for (const [libraryAction, userEnabled, expected] of [['update', true, 0], ['register', true, 0], ['upToDate', false, 0], ['upToDate', true, 1]] as const) {
     vi.mocked(f.gateway.prepareResources!).mockResolvedValue(ok({ mcps: [], conflicts: [], plugins: [{ libraryAction, userEnabled, resourceId: 'plugin/claude/demo' } as import('../contracts/resource-organize').PreparedPluginCandidate] }))
@@ -127,7 +127,7 @@ it('没有新入库项也必须点击 Start Organize 才创建初始化 Lock', a
   const workflow = createOrganizeWorkflow(initializationOrganizeOptions({ participants: [{ report: own, selectedKinds: [] }], sharedSkillsSelected: false,
     adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway: f.gateway, onBackupCreated: vi.fn(), onCompleted: vi.fn(),
   }))
-  await workflow.start()
+  await workflow.prepareOrganize()
   expect(f.createInitialAgentLock).not.toHaveBeenCalled()
   await workflow.startOrganize()
   expect(f.createInitialAgentLock).toHaveBeenCalledTimes(1)

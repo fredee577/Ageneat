@@ -2,16 +2,14 @@ use super::filesystem::{path_to_manifest_string, sha256};
 use crate::errors::AppError;
 use std::{
     collections::BTreeMap,
-    fs,
     path::{Path, PathBuf},
 };
 
-// 入库、目标及恢复共用路径排序与可执行属性，元数据排除由调用方决定。 / Import, target and recovery share path ordering and executable bits; callers decide metadata exclusion.
+// 入库、目标及恢复共用路径排序与内容哈希，元数据排除由调用方决定。 / Import, target and recovery share path ordering and content hashes; callers decide metadata exclusion.
 pub(crate) fn add_file_record(
     records: &mut BTreeMap<String, String>,
     relative: &str,
     hash: &str,
-    executable: bool,
 ) -> Result<(), AppError> {
     let parts = Path::new(relative).components().collect::<Vec<_>>();
     if parts.is_empty()
@@ -33,7 +31,7 @@ pub(crate) fn add_file_record(
     }
     records.insert(
         relative.into(),
-        format!("file:{relative}:{hash}:{}", u8::from(executable)),
+        format!("file:{relative}:{hash}"),
     );
     Ok(())
 }
@@ -46,17 +44,4 @@ pub(crate) fn finish(records: BTreeMap<String, String>) -> String {
             .join("\n")
             .as_bytes(),
     )
-}
-
-pub(crate) fn executable(meta: &fs::Metadata) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        meta.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = meta;
-        false
-    }
 }

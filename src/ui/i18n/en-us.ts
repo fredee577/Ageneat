@@ -9,6 +9,7 @@ export const enUs = {
     deleteFailed: 'Could not delete the session. It may have changed; the list will refresh.', newFailed: 'Could not open a new session. Check the project folder and terminal permissions.',
   },
   projects: {
+    inheritUserScope: 'Inherit {{agentName}} User Scope Settings',
     managed: 'Managed by Ageneat', unmanaged: 'Not managed by Ageneat',
     title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit', new: 'New',
     loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom', previousSetupHint: 'Apply your previous setup to this project.', usePreviousSetup: 'Use Previous Setup', newSession: 'New',
@@ -23,6 +24,7 @@ export const enUs = {
     errors: { identityConflict: 'The Agent lock is invalid or belongs to another Agent.', pendingOperation: 'This Agent has an unfinished write. Resume it first.' },
   },
   projectWrite: {
+    folderErrorTitle: 'Invalid project folder', folderErrorConfirm: 'OK',
     review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace', append: 'Append', continue: 'Continue',
     errorTitle: 'Project configuration could not be saved',
     saved: 'Config applied.', before: 'Before', after: 'After',
@@ -44,6 +46,7 @@ export const enUs = {
       unmanagedFile: 'An existing unmanaged file would be overwritten. Keep or move it before retrying: {{path}}',
       resourceConflict: 'A configuration entry conflicts with the selected resource: {{path}}',
       previewExpired: 'Files or Library resources changed after preview. Review the changes again.',
+      homeFolder: "You can't create project settings in your home folder. Please choose another folder.",
       invalidFolder: 'Choose an existing project folder, outside Agent and Ageneat user directories.',
       unsafePath: 'A symbolic link prevents safe access: {{path}}',
       invalidFile: 'A required file has an unsupported format: {{path}}',
@@ -135,7 +138,8 @@ export const enUs = {
   },
   daily: {
     home: { title: 'Home', description: 'Your Ageneat workspace is ready.' },
-    projects: { title: 'Projects', description: 'Project-level capabilities will appear here.' },
+    projects: {
+    inheritUserScope: 'Inherit {{agentName}} User Scope Settings', title: 'Projects', description: 'Project-level capabilities will appear here.' },
     library: { title: 'Library', description: 'Your organized resources will appear here.' },
     agents: { title: 'Agents', description: 'Agent management will appear here.' },
     setting: { title: 'Setting', description: 'Application settings will appear here.' },
@@ -150,11 +154,6 @@ export const enUs = {
   },
   debug: {
     title: 'devtool',
-    clearApiKeys: 'Clear Ageneat API Key data',
-    cleanupDescription: 'Delete the local Ageneat API registry and the keys stored in it. You will need to enter your keys again in Library. Agent configuration and other applications’ credentials will remain unchanged.',
-    cleanupConfirm: 'Clear', cleanupCancel: 'Cancel', cleanupClose: 'Close', cleanupRunning: 'Clearing…',
-    cleanupSuccess: 'Ageneat API Key data cleared. Reopen the library to refresh the displayed data.',
-    cleanupFailed: 'Cleanup failed. The registry has been retained. Some credentials may already have been removed; you can retry.',
     openMenu: 'Open devtool',
     openComponentGallery: 'Open component gallery',
     closeComponentGallery: 'Return to current page',
@@ -357,6 +356,7 @@ export const enUs = {
     back: 'back',
     backRetry: 'Retry',
     startOrganize: 'start organize >',
+    nothingToOrganize: { title: 'Neat ✨', message: 'Nothing to organize', confirm: 'OK' },
     initialPreset: {
       created: 'Initial environment preset saved: {{agents}}',
       existing: 'Initial environment preset already exists: {{agents}}',
@@ -449,8 +449,8 @@ export const enUs = {
       prepare: 'Prepare resources', readSource: 'Read source', parseSource: 'Parse source', prepareInstruction: 'Prepare instruction',
       prepareSkill: 'Validate skill', prepareSkillBatch: 'Validate skill relationships', prepareResource: 'Validate resource', prepareResourceBatch: 'Validate resource conflicts',
       createBackup: 'Create backup', execute: 'Execute', validatePlan: 'Validate plan', validateSource: 'Validate source', validateBackup: 'Validate backup',
-      prepareSettings: 'Prepare settings', validateSettings: 'Validate settings', readRegistry: 'Read library registry', stageSkill: 'Stage skill',
-      writeLibrary: 'Write library', writeRegistry: 'Write library registry', removeSource: 'Remove source', relinkSource: 'Update source link',
+      prepareSettings: 'Prepare settings', validateSettings: 'Validate settings', readLibrary: 'Read library', stageSkill: 'Stage skill',
+      writeLibrary: 'Write library', removeSource: 'Remove source', relinkSource: 'Update source link',
       writeOperationRecord: 'Save operation record', writeSettings: 'Update settings', persistCompletion: 'Save completion state',
     },
     effects: { unchanged: 'This operation did not modify the resource.', partial: 'Some files may already have changed; this operation did not finish.', unknown: 'The modification state could not be confirmed.' },

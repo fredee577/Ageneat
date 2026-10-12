@@ -107,7 +107,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const [expandedExecutionStages, setExpandedExecutionStages] = useState({ instruction: true, skill: true, plugin: true, mcp: true })
   const [isReturningToScan, setReturningToScan] = useState(false)
   const [backError, setBackError] = useState<import('../../../contracts/app-error').AppError | null>(null)
-  useEffect(() => { void workflow.start() }, [workflow])
+  useEffect(() => { void workflow.prepareOrganize() }, [workflow])
   const eligibleUserSkips = userSkipItems(preparedInstructions, preparedSkills, preparedResources)
   const selectedPlan = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
 
@@ -145,6 +145,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     && !finished
     && !error
     && conflictItems.every((item) => item.resolution && (item.resolution !== 'new' || item.newName.trim()))
+  const showNothingToOrganize = canStartOrganize && status === 'skipped' && issues.length === 0
   const stageHasSecondaryContent: Record<OrganizeStageKey, boolean> = {
     conflictCheck: (preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0,
     instruction: instructionRows.length > 0,
@@ -244,7 +245,14 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     >
       <p>{t('backup.discardFailed')}</p>
     </ActionDialog>}
-    {canStartOrganize && <div className="organize-action-footer-slot">
+    {showNothingToOrganize && <ActionDialog
+      title={t('organizeStages.nothingToOrganize.title')}
+      onClose={() => undefined}
+      footer={<Button onClick={() => void workflow.startOrganize()}>{t('organizeStages.nothingToOrganize.confirm')}</Button>}
+    >
+      <p>{t('organizeStages.nothingToOrganize.message')}</p>
+    </ActionDialog>}
+    {canStartOrganize && !showNothingToOrganize && <div className="organize-action-footer-slot">
       <div className="organize-complete-footer organize-action-footer">
         <div className="organize-next-step">
           <Button className="organize-back-button" disabled={isReturningToScan} onClick={() => void backToScan()} variant="secondary">

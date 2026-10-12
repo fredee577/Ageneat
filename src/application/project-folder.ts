@@ -45,7 +45,10 @@ export async function prepareProjectFolder(
       const resource = catalog.resources.find((entry) => entry.id === reference.resourceId)
       if (!resource || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
         skippedCount += 1
-      } else selection.push({ ...resource, modified: modifiedIds.has(resource.id) })
+      } else {
+        const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined
+        selection.push({ ...resource, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy' } : {}) })
+      }
     }
     return { ok: true, value: { path, selection, skippedCount, gitIgnoreMode: lock.gitIgnoreMode ?? null } }
   } catch {

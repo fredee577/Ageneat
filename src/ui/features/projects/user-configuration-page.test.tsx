@@ -5,13 +5,14 @@ import { ResourceList } from '../../components/resource-list'
 import { ProjectWriteControls } from './project-write-controls'
 import type { ConfigurationLibraryServices } from '../../../application/project-library'
 
-const { setState } = vi.hoisted(() => ({ setState: vi.fn() }))
-beforeEach(() => setState.mockClear())
+const hooks = vi.hoisted(() => ({ setState: vi.fn(), ready: false }))
+const { setState } = hooks
+beforeEach(() => { setState.mockClear(); hooks.ready = false })
 
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: vi.fn(), useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useRef: (value: unknown) => ({ current: value }),
-  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, setState],
+  useState: (initial: unknown) => [hooks.ready && initial && typeof initial === 'object' && 'status' in initial && initial.status === 'loading' ? { status: 'ready', catalog: { resources: [] } } : typeof initial === 'function' ? initial() : initial, setState],
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 function find(node: ReactNode, match: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | undefined {
@@ -51,4 +52,16 @@ it('项目列表进入配置保留目录和 API 分类，但不启动初始会�
   expect(start).not.toHaveBeenCalled()
   expect(onSaved).not.toHaveBeenCalled()
   expect(setState).toHaveBeenCalledWith('applied')
+})
+
+it('选择 Home 后展示专用错误并保留原有目录', async () => {
+  hooks.ready = true
+  const error = { code: 'operationFailed', params: { reason: 'homeFolder' } }
+  const prepareFolder = vi.fn(async () => ({ ok: false, error }))
+  const tree = NewProjectPage({ initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => '.claude/CLAUDE.md', prepareFolder } as unknown as ConfigurationLibraryServices, initialSessions: { start: vi.fn() }, onChooseProjectFolder: async () => '/home/user', onCancel: vi.fn(), onSaved: vi.fn() })
+  const picker = find(tree, element => element.props.className === 'project-path-picker')!
+  ;(picker.props.onClick as () => void)()
+  await vi.waitFor(() => expect(setState).toHaveBeenCalledWith(error))
+  expect(prepareFolder).toHaveBeenCalledWith('/home/user', 'claude', { resources: [] })
+  expect(setState).not.toHaveBeenCalledWith('/home/user')
 })

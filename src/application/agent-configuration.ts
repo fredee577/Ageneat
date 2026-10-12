@@ -12,6 +12,7 @@ import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
   inspectConfiguration(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
+  ensureAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock>>
   readAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock | null>>
   prepareAgentConfiguration(input: AgentConfigurationInput): Promise<GatewayResult<ProjectSnapshot>>
   applyAgentConfiguration(plan: ProjectPlan): Promise<GatewayResult<ProjectWriteResult>>
@@ -43,7 +44,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId))) {
         return { ok: false, error: { code: 'invalidRequest', params: {} } }
       }
-      return gateway.prepareAgentConfiguration({ agentId, resources })
+      return gateway.prepareAgentConfiguration({ agentId, resources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
     },
     applyProject: plan => gateway.applyAgentConfiguration(plan),
     pendingProject: () => gateway.pendingAgentConfiguration(agentId),
@@ -52,9 +53,9 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   return {
     ...writes,
     async loadOverview() {
-      const lock = await gateway.readAgentLock(agentId)
+      const lock = await gateway.ensureAgentLock(agentId)
       if (!lock.ok) return lock
-      if (!lock.value) return { ok: true, value: [] }
+      if (lock.value.resources.length === 0) return { ok: true, value: [] }
       const catalog = await read()
       if (!catalog.ok) return catalog
       // 概览仅解析已应用引用，复用项目级排序与有效性判断。 / Overview resolves applied references using project ordering and validation.

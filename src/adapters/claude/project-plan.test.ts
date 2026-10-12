@@ -3,8 +3,8 @@ import { createProjectPlan } from './project-plan'
 import type { ProjectSnapshot, ProjectFile } from '../../contracts/project-write'
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)]
-const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : 'hash', executable: false })
-const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
+const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : 'hash', })
+const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, directory: true })
 function snapshot(): ProjectSnapshot {
   return { input: { path: '/project', agentId: 'claude', resources: [{ resourceId: 'instruction/context', order: 0 }] }, projectId: 'id', files: ['.claude/CLAUDE.md', '.claude/settings.json', '.mcp.json'].map((p) => file(p)), resources: [{ resourceId: 'instruction/context', kind: 'instruction', files: [file('content.md', '---\nresourceId: instruction/context\ntype: instruction\n---\nContext')] }], lock: null, lockHash: null }
 }
@@ -41,21 +41,21 @@ describe('Claude project planning', () => {
     source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
     const plan = createProjectPlan(source)
     expect(plan.writes.some((write) => write.path.includes('.claude/skills/example'))).toBe(false)
-    expect(plan.skills).toEqual([{ resourceId: 'skill/example', path: '.claude/skills/example', replace: true }])
+    expect(plan.skills).toEqual([{ resourceId: 'skill/example', path: '.claude/skills/example', replace: true, mode: 'copy' }])
   })
   it('requires confirmation before replacing unmanaged or modified Skill directories', () => {
     const source = snapshot()
     source.files.push(directory('.claude/skills/example', 'external-hash'))
     source.resources.push({ resourceId: 'skill/example', kind: 'skill', files: [directory('', 'source-hash')] })
     expect(createProjectPlan(source).conflicts?.[0]).toMatchObject({ path: '.claude/skills/example', resolutions: ['keep', 'replace'] })
-    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/example' }], outputs: [{ path: '.claude/skills/example', hash: 'managed-hash', ownedKeys: [] }] }
     expect(createProjectPlan(source).retainedPaths).toContain('.claude/skills/example')
     expect(createProjectPlan(source).skills).toEqual([])
   })
   it('plans removal of deselected managed Skill directories', () => {
     const source = snapshot()
     source.files.push(directory('.claude/skills/old', 'managed-hash'))
-    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/old' }], outputs: [{ path: '.claude/skills/old', hash: 'managed-hash', executable: false, ownedKeys: [] }] }
+    source.lock = { schemaVersion: '1.0', projectId: 'id', agentId: 'claude', updatedAt: '', resources: [{ resourceId: 'skill/old' }], outputs: [{ path: '.claude/skills/old', hash: 'managed-hash', ownedKeys: [] }] }
     expect(createProjectPlan(source).skills).toEqual([{ resourceId: null, path: '.claude/skills/old', replace: true }])
   })
 })

@@ -14,6 +14,16 @@ pub async fn read_agent_lock(agent_id: String) -> Result<Option<AgentLock>, AppE
     .map_err(|_| AppError::operation_failed())?
 }
 #[tauri::command]
+pub async fn ensure_agent_lock(agent_id: String) -> Result<AgentLock, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        with_write_lock(|| project::ensure_agent_lock(&home, &agent_id))
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
 pub async fn prepare_agent_configuration(
     request: AgentConfigurationInput,
 ) -> Result<ProjectSnapshot, AppError> {

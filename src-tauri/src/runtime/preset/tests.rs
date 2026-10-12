@@ -141,16 +141,14 @@ fn rejects_symlinked_preset_or_backup_directory_and_path_traversal() {
 }
 
 #[test]
-fn recovers_interrupted_pair_but_keeps_external_edits() {
+fn recovers_completed_preset_but_keeps_external_edits() {
     let fixture = Fixture::new();
     let previous_registry = fixture.read("registry.json");
     let next_preset = serde_json::to_string(&fixture.request().preset).unwrap();
     let journal = PresetWriteJournal {
         resource_id: "preset/new-preset".to_owned(),
         previous_preset: None,
-        previous_registry: Some(previous_registry.clone()),
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: Some(sha256(b"next-registry")),
     };
     fixture.write(
         "preset-write.json",
@@ -159,7 +157,7 @@ fn recovers_interrupted_pair_but_keeps_external_edits() {
     fixture.write("presets/new-preset.json", &next_preset);
     recover_pending(&fixture.0).unwrap();
     assert_eq!(fixture.read("registry.json"), previous_registry);
-    assert!(!fixture
+    assert!(fixture
         .0
         .join(".ageneat/library/presets/new-preset.json")
         .exists());
@@ -208,13 +206,10 @@ fn records_plugin_version_and_rejects_stale_version_or_metadata_updates() {
 fn finalizes_completed_transaction_and_rejects_empty_definition() {
     let fixture = Fixture::new();
     let next_preset = serde_json::to_string(&fixture.request().preset).unwrap();
-    let registry = fixture.read("registry.json");
     let journal = PresetWriteJournal {
         resource_id: "preset/new-preset".to_owned(),
         previous_preset: None,
-        previous_registry: Some(registry.clone()),
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: Some(sha256(registry.as_bytes())),
     };
     fixture.write(
         "preset-write.json",
@@ -287,10 +282,10 @@ fn discovers_unregistered_files_without_registry_and_ignores_stale_entries() {
     );
     fs::remove_file(fixture.0.join(".ageneat/library/registry.json")).unwrap();
     let catalog = read_library_at_home(&fixture.0).unwrap();
-    assert_eq!(catalog.resources.len(), 3);
+    assert_eq!(catalog.resources.iter().filter(|r| r.kind == "preset").count(), 3);
     fixture.write("registry.json", &json!({"entries": {"preset/missing": {"type":"preset", "status":"active", "path":"presets/missing.json"}}}).to_string());
     let catalog = read_library_at_home(&fixture.0).unwrap();
-    assert_eq!(catalog.resources.len(), 3);
+    assert_eq!(catalog.resources.iter().filter(|r| r.kind == "preset").count(), 3);
     assert_eq!(catalog.unavailable_count, 0);
 }
 
@@ -324,9 +319,7 @@ fn new_journal_recovery_does_not_read_or_restore_registry() {
     let journal = PresetWriteJournal {
         resource_id: "preset/new-preset".into(),
         previous_preset: None,
-        previous_registry: None,
         next_preset_checksum: sha256(next.as_bytes()),
-        next_registry_checksum: None,
     };
     let text = serde_json::to_string(&journal).unwrap();
     assert!(!text.contains("Registry"));

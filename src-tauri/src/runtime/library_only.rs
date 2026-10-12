@@ -1,9 +1,8 @@
 use super::{
     constants::ATOMIC_FILE_SEQUENCE,
-    filesystem::{copy_node, replace_file_atomically},
-    library::guarded_library_path,
+    filesystem::copy_node,
+    library::{discover_library, guarded_library_path, LibraryInventory},
     resource, skill,
-    storage::read_registry,
 };
 use crate::{
     errors::AppError,
@@ -12,12 +11,10 @@ use crate::{
         skill_organize::{NativeSkillOrganizeCandidate, SkillSourceMode},
     },
 };
-use chrono::{SecondsFormat, Utc};
 use std::{fs, path::Path, sync::atomic::Ordering};
 
 pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Result<(), AppError> {
-    let registry_path = guarded_library_path(home, "registry.json")?;
-    let registry = read_registry(&registry_path)
+    let inventory = discover_library(home)
         .map_err(|error| error.with_reason("libraryOnlyStorageUnavailable"))?;
     match request {
         LibraryOnlyRequest::Skill(input) => {
@@ -35,9 +32,8 @@ pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Resul
             let relative = format!("skills/{}", candidate.skill_name);
             insert_resource(
                 home,
-                registry,
+                &inventory,
                 &candidate.resource_id,
-                "skill",
                 &relative,
                 |staging| {
                     let entity = skill::resolved_skill_entity_path(home, &candidate)?;
@@ -62,25 +58,23 @@ pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Resul
             )
         }
         LibraryOnlyRequest::Mcp(input) => {
-            let candidate = resource::prepare_mcp_candidate(home, input)?;
+            let candidate = resource::prepare_mcp_candidate(home, input, &inventory)?;
             let relative = resource::mcp_library_path(&candidate.resource_id);
             insert_resource(
                 home,
-                registry,
+                &inventory,
                 &candidate.resource_id,
-                "mcp",
                 &relative,
                 |staging| resource::write_mcp_resource(staging, &candidate.resource_id, &candidate),
             )
         }
         LibraryOnlyRequest::Plugin(input) => {
-            let candidate = resource::prepare_plugin_candidate(home, input)?;
+            let candidate = resource::prepare_plugin_candidate(home, input, &inventory)?;
             let relative = resource::plugin_library_path(&candidate.resource_id);
             insert_resource(
                 home,
-                registry,
+                &inventory,
                 &candidate.resource_id,
-                "plugin",
                 &relative,
                 |staging| {
                     resource::write_plugin_resource(staging, &candidate.resource_id, &candidate)
@@ -92,15 +86,14 @@ pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Resul
 
 fn insert_resource(
     home: &Path,
-    mut registry: serde_json::Value,
+    inventory: &LibraryInventory,
     id: &str,
-    kind: &str,
     relative: &str,
     write: impl FnOnce(&Path) -> Result<(), AppError>,
 ) -> Result<(), AppError> {
     let target = guarded_library_path(home, relative)?;
-    // 已登记或已有本体均不覆盖，包括不同版本。 / Never overwrite registered or existing resources, including different versions.
-    if registry["entries"].get(id).is_some() || fs::symlink_metadata(&target).is_ok() {
+    // 已发现或已有本体均不覆盖，包括不同版本。 / Never overwrite discovered or existing resources, including different versions.
+    if inventory.path(id)?.is_some() || fs::symlink_metadata(&target).is_ok() {
         return Ok(());
     }
     let staging = guarded_library_path(
@@ -127,16 +120,7 @@ fn insert_resource(
         if fs::symlink_metadata(&target).is_ok() {
             return Ok(());
         }
-        resource::update_resource_registry(&mut registry, id, kind, relative)?;
-        registry["updatedAt"] = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true).into();
-        let bytes =
-            serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?;
         fs::rename(staging.join(relative), &target).map_err(|_| AppError::operation_failed())?;
-        let saved = replace_file_atomically(&guarded_library_path(home, "registry.json")?, &bytes);
-        if let Err(error) = saved {
-            let _ = fs::remove_dir_all(&target);
-            return Err(error.with_reason("libraryOnlyStorageUnavailable"));
-        }
         Ok(())
     })();
     let _ = fs::remove_dir_all(staging);
@@ -149,10 +133,7 @@ mod tests {
     use crate::models::{
         backup::BackupEntryType,
         library_only::LibraryOnlySkill,
-        resource_organize::{
-            NativeMcpOrganizeCandidate,
-            NativePluginOrganizeCandidate,
-        },
+        resource_organize::{NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate},
         source_snapshot::{SourceReference, SourceSnapshot},
     };
 
@@ -165,11 +146,7 @@ mod tests {
                 ATOMIC_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir_all(path.join(".ageneat/library")).unwrap();
-            fs::write(
-                path.join(".ageneat/library/registry.json"),
-                r#"{"entries":{}}"#,
-            )
-            .unwrap();
+
             Self(path)
         }
         fn snapshot(&self, path: &str, text: &str) -> SourceSnapshot {
@@ -217,15 +194,16 @@ mod tests {
             original,
             fs::read(home.0.join(".claude/skills/sample/SKILL.md")).unwrap()
         );
-        let registry = fs::read(home.0.join(".ageneat/library/registry.json")).unwrap();
+        assert!(discover_library(&home.0)
+            .unwrap()
+            .path("skill/sample")
+            .unwrap()
+            .is_some());
         import_at_home(&home.0, &request).unwrap();
         let changed = home.skill("sample", "changed");
         import_at_home(&home.0, &changed).unwrap();
         assert_eq!(original, fs::read(target).unwrap());
-        assert_eq!(
-            registry,
-            fs::read(home.0.join(".ageneat/library/registry.json")).unwrap()
-        );
+        assert!(!home.0.join(".ageneat/library/registry.json").exists());
         assert!(!home.0.join(".ageneat/backups").exists());
     }
 
@@ -321,9 +299,9 @@ mod tests {
         }
         assert!(import_at_home(&home.0, &bad).is_err());
         import_at_home(&home.0, &home.skill("good", "good")).unwrap();
-        let registry = read_registry(&home.0.join(".ageneat/library/registry.json")).unwrap();
-        assert!(registry["entries"].get("skill/bad").is_none());
-        assert!(registry["entries"].get("skill/good").is_some());
+        let inventory = discover_library(&home.0).unwrap();
+        assert!(inventory.path("skill/bad").unwrap().is_none());
+        assert!(inventory.path("skill/good").unwrap().is_some());
     }
 
     #[cfg(unix)]

@@ -2,6 +2,10 @@
   "claude": {
     "directory": "claude",
     "label": "Claude Code",
+    "pluginConfigPath": ".claude/settings.json",
+    "pluginConfigKey": "enabledPlugins",
+    "mcpConfigPaths": [".claude.json", ".mcp.json"],
+    "mcpConfigKey": "mcpServers",
     "roots": [
       ".claude",
       ".claude.json"
@@ -51,6 +55,10 @@
   "codex": {
     "directory": "codex",
     "label": "Codex",
+    "pluginConfigPath": ".codex/config.toml",
+    "pluginConfigKey": "plugins",
+    "mcpConfigPaths": [".codex/config.toml"],
+    "mcpConfigKey": "mcp_servers",
     "roots": [
       ".codex/config.toml",
       ".codex/AGENTS.md",

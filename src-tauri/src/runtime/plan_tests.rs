@@ -137,8 +137,7 @@ fn user_skip_mcp_imports_without_changing_source_or_backup() {
         fs::read(backup_path.join("manifest.json")).unwrap(),
         manifest
     );
-    let registry = fs::read_to_string(fixture.home.join(".ageneat/library/registry.json")).unwrap();
-    assert!(registry.contains(&result.mcps[0].resource_id));
+    assert!(super::library::discover_library(&fixture.home).unwrap().path(&result.mcps[0].resource_id).unwrap().is_some());
 }
 
 #[test]
@@ -372,14 +371,9 @@ fn changed_library_baseline_stops_before_native_writes() {
     fs::create_dir_all(&resource).unwrap();
     fs::write(
         resource.join("resource-meta.json"),
-        r#"{"spec":{"definitionChecksum":"different"}}"#,
+        r#"{"resourceId":"mcp/github","type":"mcp","spec":{"definitionChecksum":"different"}}"#,
     )
     .unwrap();
-    let path = fixture.home.join(".ageneat/library/registry.json");
-    let mut registry: serde_json::Value =
-        serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-    registry["entries"]["mcp/github"] = serde_json::json!({ "path": "mcp/github" });
-    fs::write(path, serde_json::to_vec(&registry).unwrap()).unwrap();
     let error = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap_err();
     assert_eq!(error.code, "preconditionFailed");
     assert_eq!(
@@ -406,17 +400,17 @@ fn organization_failure_reports_source_and_no_mutation_after_source_change() {
 }
 
 #[test]
-fn shared_registry_failure_blocks_before_mutation() {
+fn library_discovery_failure_blocks_before_mutation() {
     let fixture = fixture();
     fs::write(
-        fixture.home.join(".ageneat/library/registry.json"),
+        fixture.home.join(".ageneat/library/mcp"),
         "invalid",
     )
     .unwrap();
     let error = organize_resources_at_home(&fixture.home, &fixture.plan).unwrap_err();
     assert_eq!(error.params["blocked"], true);
     assert_eq!(error.params["effect"], "unchanged");
-    assert_eq!(error.params["operation"], "readRegistry");
+    assert_eq!(error.params["operation"], "readLibrary");
     assert_eq!(
         fs::read_to_string(fixture.home.join(".claude.json")).unwrap(),
         fixture.plan.mcps[0]
@@ -439,7 +433,8 @@ fn library_write_failure_reports_partial_and_preserves_native_settings() {
     assert_eq!(error.params["effect"], "partial");
     assert_eq!(error.params["sourcePath"], ".claude.json");
     assert_eq!(error.params["itemName"], "github");
-    assert!(library.join("resource-meta.json").is_file());
+    assert!(!library.join("resource-meta.json").exists());
+    assert!(super::library::discover_library(&fixture.home).unwrap().path("mcp/github").unwrap().is_none());
     assert_eq!(
         fs::read_to_string(fixture.home.join(".claude.json")).unwrap(),
         fixture.plan.mcps[0]

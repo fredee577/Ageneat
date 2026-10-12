@@ -25,7 +25,8 @@ export interface DiscoveredProject {
   sessionFiles?: { id: string; path: string; title?: string }[]
   filterReasons?: string[]
 }
-export interface ProjectListItem extends DiscoveredProject { id: string; name: string; sessionCount: number; managed?: boolean }
+// 原生真实路径判断 Home，仅继承用户级配置。 / Canonical native Home detection means user-scope settings only.
+export interface ProjectListItem extends DiscoveredProject { id: string; name: string; sessionCount: number; managed?: boolean; isHomeDirectory?: boolean }
 export interface ProjectDiscoveryResult { projects: ProjectListItem[]; incomplete: boolean }
 export interface ProjectDiscoveryServices {
   agentIds: AgentId[]

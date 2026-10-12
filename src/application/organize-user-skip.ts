@@ -16,6 +16,7 @@ export function userSkipItems(instructions: NativePrepareInstructionOrganizeResu
   ])
 }
 
+// 保留来源不等于禁止入库；Instruction 跳过整项，其他类别保留来源后仍可入库。 / Retaining sources does not prohibit import; instructions skip entirely, other kinds may still import.
 export function applyUserSkips(instructions: NativePrepareInstructionOrganizeResult | null, skills: NativePrepareSkillOrganizeResult | null, resources: NativePrepareResourceOrganizeResult | null, choices: Readonly<Record<string, boolean>>) {
   const eligible = userSkipItems(instructions, skills, resources)
   const selected = (id: string) => eligible.has(id) && choices[id] === true

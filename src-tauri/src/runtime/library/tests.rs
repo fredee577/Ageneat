@@ -34,11 +34,11 @@ impl Drop for Fixture {
 }
 
 #[test]
-fn reads_registered_library_resources_without_native_agent_directories() {
+fn discovers_library_resources_without_native_agent_directories() {
     let fixture = Fixture::new();
     fixture.write(
         "instructions/project/example.md",
-        "---\ntags: [review, project]\n---\n# Hello\n",
+        "---\nresourceId: instruction/example\ntype: instruction\ntags: [review, project]\n---\n# Hello\n",
     );
     fixture.write("plugins/claude/example/resource-meta.json", &json!({"resourceId":"plugin/claude/example","type":"plugin","description":"Plugin description","tags":["review"],"spec":{"secret":"not exposed"}}).to_string());
     fixture.registry(json!({
@@ -61,18 +61,18 @@ fn reads_registered_library_resources_without_native_agent_directories() {
 }
 
 #[test]
-fn missing_registry_is_empty_but_malformed_registry_is_an_error() {
+fn ignores_missing_and_malformed_obsolete_registry() {
     let fixture = Fixture::new();
     assert!(read_library_at_home(&fixture.0)
         .unwrap()
         .resources
         .is_empty());
     fixture.write("registry.json", "{broken");
-    assert!(read_library_at_home(&fixture.0).is_err());
+    assert!(read_library_at_home(&fixture.0).unwrap().resources.is_empty());
 }
 
 #[test]
-fn invalid_missing_archived_and_out_of_bounds_entries_are_not_selectable() {
+fn ignores_obsolete_entries_and_rejects_skill_without_entrypoint() {
     let fixture = Fixture::new();
     fixture.registry(json!({
         "instruction/escape": {"type":"instruction","path":"instructions/../../outside.md","status":"active"},
@@ -86,12 +86,12 @@ fn invalid_missing_archived_and_out_of_bounds_entries_are_not_selectable() {
     );
     let catalog = read_library_at_home(&fixture.0).unwrap();
     assert!(catalog.resources.is_empty());
-    assert_eq!(catalog.unavailable_count, 3);
+    assert_eq!(catalog.unavailable_count, 1);
 }
 
 #[cfg(unix)]
 #[test]
-fn rejects_symlinks_in_registry_and_resource_ancestors() {
+fn ignores_obsolete_registry_link_and_rejects_resource_ancestor_links() {
     use std::os::unix::fs::symlink;
     let fixture = Fixture::new();
     fixture.write("real.json", "{\"entries\":{}}");
@@ -100,17 +100,12 @@ fn rejects_symlinks_in_registry_and_resource_ancestors() {
         fixture.0.join(".ageneat/library/registry.json"),
     )
     .unwrap();
-    assert_eq!(
-        read_library_at_home(&fixture.0).unwrap_err().code,
-        "pathOutOfBounds"
-    );
+    assert!(read_library_at_home(&fixture.0).unwrap().resources.is_empty());
     fs::remove_file(fixture.0.join(".ageneat/library/registry.json")).unwrap();
     fixture.write("actual/example.md", "# Hidden");
     symlink("actual", fixture.0.join(".ageneat/library/instructions")).unwrap();
     fixture.registry(json!({"instruction/example":{"type":"instruction","path":"instructions/example.md","status":"active"}}));
-    let catalog = read_library_at_home(&fixture.0).unwrap();
-    assert_eq!(catalog.unavailable_count, 1);
-    assert!(catalog.resources.is_empty());
+    assert_eq!(read_library_at_home(&fixture.0).unwrap_err().code, "pathOutOfBounds");
 }
 
 #[test]
@@ -126,10 +121,10 @@ fn supports_block_tags_and_crlf_without_reading_body_as_metadata() {
 fn refuses_oversized_files_and_exhausted_read_budget() {
     let fixture = Fixture::new();
     fixture.write(
-        "registry.json",
+        "instructions/oversized.md",
         &"x".repeat(MAX_TEXT_FILE_BYTES as usize + 1),
     );
-    assert!(read_library_at_home(&fixture.0).is_err());
+    assert_eq!(read_library_at_home(&fixture.0).unwrap().unavailable_count, 1);
     fixture.write("small.md", "1234");
     assert!(read_text(&fixture.0.join(".ageneat/library/small.md"), &mut 3).is_err());
 }
@@ -181,10 +176,54 @@ fn rejects_instruction_identity_mismatch() {
     let fixture = Fixture::new();
     fixture.write(
         "instructions/example.md",
-        "---\nresourceId: instruction/other\ntype: instruction\n---\n# Example",
+        "---\nresourceId: instruction/other\ntype: skill\n---\n# Example",
     );
     fixture.registry(json!({"instruction/example":{"type":"instruction","path":"instructions/example.md","status":"active"}}));
     let catalog = read_library_at_home(&fixture.0).unwrap();
     assert!(catalog.resources.is_empty());
     assert_eq!(catalog.unavailable_count, 1);
+}
+
+#[test]
+fn discovers_moved_resources_and_rejects_duplicate_identity_for_writes() {
+    let fixture = Fixture::new();
+    fixture.write("skills/design/demo/resource-meta.json", r#"{"resourceId":"skill/demo","type":"skill"}"#);
+    fixture.write("skills/design/demo/SKILL.md", "# Demo");
+    let inventory = discover_library(&fixture.0).unwrap();
+    assert_eq!(inventory.path("skill/demo").unwrap(), Some("skills/design/demo"));
+    assert_eq!(inventory.catalog.resources.len(), 1);
+    assert!(!fixture.0.join(".ageneat/library/registry.json").exists());
+    fixture.write("skills/duplicate/resource-meta.json", r#"{"resourceId":"skill/demo","type":"skill"}"#);
+    fixture.write("skills/duplicate/SKILL.md", "# Duplicate");
+    let inventory = discover_library(&fixture.0).unwrap();
+    assert!(inventory.catalog.resources.is_empty());
+    assert_eq!(inventory.catalog.unavailable_count, 2);
+    assert!(inventory.path("skill/demo").is_err());
+}
+
+#[test]
+fn skips_staging_and_blocks_identified_invalid_resources() {
+    let fixture = Fixture::new();
+    fixture.write("skills/.pending/demo/resource-meta.json", r#"{"resourceId":"skill/pending","type":"skill"}"#);
+    fixture.write("skills/.pending/demo/SKILL.md", "# Pending");
+    fixture.write("skills/broken/resource-meta.json", r#"{"resourceId":"skill/broken","type":"skill"}"#);
+    fixture.write("mcp/unpublished/catalog.json", "{}");
+    let inventory = discover_library(&fixture.0).unwrap();
+    assert!(inventory.catalog.resources.is_empty());
+    assert!(inventory.path("skill/pending").unwrap().is_none());
+    assert!(inventory.path("mcp/unpublished").unwrap().is_none());
+    assert!(inventory.path("skill/broken").is_err());
+    assert_eq!(inventory.catalog.unavailable_count, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn metadata_symlinks_are_not_followed() {
+    let fixture = Fixture::new();
+    fixture.write("outside.json", r#"{"resourceId":"skill/demo","type":"skill"}"#);
+    fixture.write("skills/demo/SKILL.md", "# Demo");
+    std::os::unix::fs::symlink("../../outside.json", fixture.0.join(".ageneat/library/skills/demo/resource-meta.json")).unwrap();
+    let inventory = discover_library(&fixture.0).unwrap();
+    assert!(inventory.catalog.resources.is_empty());
+    assert_eq!(inventory.catalog.unavailable_count, 1);
 }

@@ -120,3 +120,11 @@ pub async fn inspect_configuration(path: String, agent_id: String, scope: String
         crate::runtime::with_write_lock(|| crate::runtime::project::inspect_configuration(&home, &path, &agent_id, scope))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn validate_project_folder(path: String) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::validate_project_folder(&home, &path)
+    }).await.map_err(|_| AppError::operation_failed())?
+}

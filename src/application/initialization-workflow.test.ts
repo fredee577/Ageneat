@@ -61,7 +61,7 @@ describe('初始化恢复边界', () => {
       checksum: 'hash', moduleFileName: 'main.md', resourceId: 'instruction/main',
     }] })
     const workflow = createOrganizeWorkflow(options)
-    await workflow.start()
+    await workflow.prepareOrganize()
     expect(createUserBackup).not.toHaveBeenCalled()
     expect(onCompleted).not.toHaveBeenCalled()
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })

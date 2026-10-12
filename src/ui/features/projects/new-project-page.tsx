@@ -1,3 +1,5 @@
+import { SkillModeHint } from './skill-mode-hint'
+import type { SkillWriteMode } from '../../../contracts/project-write'
 import { ProjectWriteControls } from './project-write-controls'
 import type { InitialSessionOutcome } from '../../../contracts/initial-session'
 import { InitialSessionCard } from './initial-session-card'
@@ -10,7 +12,7 @@ import { isPresetModified, mergeSavedPreset, presetReferences, type PreparedPres
 import type { AppError } from '../../../contracts/app-error'
 import type { ProjectGitIgnoreMode } from '../../../contracts/project-write'
 import type { InitialSessionServices } from '../../../application/initial-session'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filterLibraryResources, projectTokenEstimate, type ConfigurationLibraryServices } from '../../../application/project-library'
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
@@ -39,6 +41,7 @@ type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'rea
 
 export function NewProjectPage({ scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t } = useTranslation()
+  const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
   // 初始项目仅提供候选目录；是否为修改配置必须由 project-lock 决定。 / An initial project only provides a candidate directory; the lock decides whether this is a change.
@@ -76,6 +79,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const [returnToSaveDialog, setReturnToSaveDialog] = useState(false)
   const [initialSessionState, setInitialSessionState] = useState<'running' | 'applied' | InitialSessionOutcome | null>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [skillModes, setSkillModes] = useState<Record<string, SkillWriteMode>>({})
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
   useEffect(() => {
@@ -107,7 +111,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     return () => { active = false }
   }, [agentId, reload, scope, services])
 
-  const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id) })) : []
+  const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id), skillMode: skillModes[resource.id] ?? 'copy' })) : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
   const skills = selected.filter((resource) => resource.kind === 'skill')
@@ -180,7 +184,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     if (id === agentId || interactionBusy) return
     setAppliedPreset(null); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     setAgentId(id)
-    setModifiedIds(new Set())
+    setModifiedIds(new Set()); setSkillModes({})
     setChangeConfig(false)
     setGitIgnoreMode(null)
     setSelectedIds(new Set())
@@ -198,10 +202,14 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
       if (!selectedPath || !mounted.current) return
       const result = await services.prepareFolder(selectedPath, agentId, state.catalog)
       if (!mounted.current) return
-      if (!result.ok) { showToast(t('newProject.folderReadFailed'), 'warning'); return }
+      if (!result.ok) {
+        if (result.error.params.reason === 'homeFolder') setConfigurationError(result.error)
+        else showToast(t('newProject.folderReadFailed'), 'warning')
+        return
+      }
       if (!result.value) {
         setChangeConfig(false)
-        setModifiedIds(new Set())
+        setModifiedIds(new Set()); setSkillModes({})
         setPath(selectedPath)
       }
       else if (selectedIds.size) setPendingFolder(result.value)
@@ -214,6 +222,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     }
   }
   const commitFolder = (folder: PreparedProjectFolder, mode: 'merge' | 'replace') => {
+    setSkillModes(Object.fromEntries(folder.selection.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode ?? 'copy'])))
     setPath(folder.path)
     setChangeConfig(true)
     setModifiedIds(new Set(folder.selection.filter(resource => resource.modified).map(resource => resource.id)))
@@ -228,7 +237,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     initialProjectPrepared.current = true
     void services.prepareFolder(initialProject.path, initialProject.agentId, state.catalog).then((result) => {
       if (!mounted.current) return
-      if (!result.ok) { if (scope === 'user') setConfigurationError(result.error); else showToast(t('newProject.folderReadFailed'), 'warning'); return }
+      if (!result.ok) { if (scope === 'user' || result.error.params.reason === 'homeFolder') setConfigurationError(result.error); else showToast(t('newProject.folderReadFailed'), 'warning'); return }
       if (result.value) commitFolder(result.value, 'replace')
       else setChangeConfig(false)
       setConfigurationReady(true)
@@ -335,10 +344,10 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
           </div>}
           </ResourcePreviewSection>
           {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
-          {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header" aria-hidden="true">
-            <span /><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
+          {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
+            <span /><span className="project-preview-resource__symlink"><SkillModeHint><span ref={skillHintAnchor}>Symlink</span></SkillModeHint></span><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
           </div>}
-          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
           </ResourcePreviewSection>)}
         </div>
       </div>
@@ -353,15 +362,15 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
                 : <HoverInfo content={t('newProject.gitIgnore.excludeUnavailable')}><label className="project-git-ignore__disabled"><Radio disabled name="project-git-ignore" />{t('newProject.gitIgnore.gitInfoExclude')}</label></HoverInfo>}
             </div>}
           </div>}
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls scope={scope} readyToPrepare={configurationReady} path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={scope === 'user' || changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls skillModes={Object.fromEntries(selected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode]))} scope={scope} readyToPrepare={configurationReady} path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={scope === 'user' || changeConfig} /></div>
         </div>
       </footer>
     </section>
   </div>
-    {configurationError && <ActionDialog title={t(scope === 'user' ? 'agentWrite.errorTitle' : 'projectWrite.errorTitle')} onClose={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}
-      footer={<Button onClick={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}>{t('operationError.close')}</Button>}>
+    {configurationError && <ActionDialog title={t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorTitle' : scope === 'user' ? 'agentWrite.errorTitle' : 'projectWrite.errorTitle')} onClose={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}
+      footer={<Button onClick={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}>{t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}>
       <p>{t(`projectWrite.errors.${configurationError.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: configurationError.params.path ?? '' })}</p>
-      {configurationError.params.path && <code>{configurationError.params.path}</code>}
+      {configurationError.params.reason !== 'homeFolder' && configurationError.params.path && <code>{configurationError.params.path}</code>}
     </ActionDialog>}
     {pendingFolder && <ActionDialog title={t('newProject.folderConfigTitle')} onClose={() => setPendingFolder(null)}
       footer={<><Button variant="secondary" onClick={() => setPendingFolder(null)}>{t('preset.cancel')}</Button><Button variant="secondary" onClick={() => commitFolder(pendingFolder, 'merge')}>{t('newProject.merge')}</Button><Button onClick={() => commitFolder(pendingFolder, 'replace')}>{t('newProject.replace')}</Button></>}>
@@ -386,7 +395,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   </>
 }
 
-function PreviewResource({ resource, onRemove, disabled, showPath = true }: { resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
+function PreviewResource({ skillHintAnchor, resource, onRemove, disabled, onSkillModeChange, showPath = true }: { skillHintAnchor?: RefObject<HTMLElement | null>; onSkillModeChange?: (mode: SkillWriteMode) => void; resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
   const { t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
@@ -394,6 +403,7 @@ function PreviewResource({ resource, onRemove, disabled, showPath = true }: { re
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
-    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">{formatFileSize(metrics.preloadBytes)} ｜ ≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}
+    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>
 }

@@ -4,8 +4,8 @@ import type { ProjectFile, ProjectSnapshot } from '../../contracts/project-write
 
 const bytes = (text: string) => [...new TextEncoder().encode(text)]
 const text = (data: number[] | null) => new TextDecoder().decode(new Uint8Array(data ?? []))
-const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : `hash:${path}:${content}`, executable: false })
-const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, executable: false, directory: true })
+const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content === null ? null : `hash:${path}:${content}`, })
+const directory = (path: string, hash: string | null = null): ProjectFile => ({ path, bytes: null, hash, directory: true })
 function snapshot(): ProjectSnapshot {
   return {
     input: { path: '/project', agentId: 'codex', resources: [] }, projectId: 'id', lock: null, lockHash: null,
@@ -50,7 +50,7 @@ describe('Codex project planning', () => {
     source.lock = {
       schemaVersion: '1.0', projectId: 'id', agentId: 'codex', updatedAt: '',
       resources: [{ resourceId: 'instruction/context', order: 0 }],
-      outputs: [{ path: 'AGENTS.md', hash: source.files[0].hash!, executable: false, ownedKeys: ['__ageneat_append_only_instruction__'] }],
+      outputs: [{ path: 'AGENTS.md', hash: source.files[0].hash!, ownedKeys: ['__ageneat_append_only_instruction__'] }],
     }
     const plan = createProjectPlan(source)
     expect(plan.writes.some(write => write.path === 'AGENTS.md')).toBe(false)

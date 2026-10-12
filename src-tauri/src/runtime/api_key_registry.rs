@@ -45,16 +45,6 @@ pub(crate) fn create_manual_api_key_at_home(
     Ok(entry)
 }
 
-/// 密钥与注册信息同存，清理只删除 Registry 文件。 / Keys live in the registry; cleanup only removes that file.
-pub(crate) fn clear_api_key_registry(user_home: &Path) -> Result<(), AppError> {
-    let path = registry_path(user_home);
-    if !path.exists() {
-        return Ok(());
-    }
-    fs::remove_file(&path)
-        .map_err(|error| AppError::filesystem(FilesystemOperation::Remove, &path, &error))
-}
-
 pub(crate) fn mask_api_key(value: &str) -> String {
     let characters = value.chars().collect::<Vec<_>>();
     if characters.len() <= 4 {
@@ -235,16 +225,4 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
     }
 
-    #[test]
-    fn cleanup_removes_registry_and_allows_missing_or_invalid_file() {
-        let home = std::env::temp_dir().join(format!("ageneat-clear-{}", uuid::Uuid::new_v4()));
-        create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "fixture".into(), value: "cleanup-fixture".into() }).unwrap();
-        clear_api_key_registry(&home).unwrap();
-        assert!(!registry_path(&home).exists());
-        clear_api_key_registry(&home).unwrap();
-        fs::write(registry_path(&home), "invalid json").unwrap();
-        clear_api_key_registry(&home).unwrap();
-        assert!(!registry_path(&home).exists());
-        fs::remove_dir_all(home).unwrap();
-    }
 }

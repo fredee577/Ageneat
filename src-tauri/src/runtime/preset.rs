@@ -111,11 +111,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
 struct PresetWriteJournal {
     resource_id: String,
     previous_preset: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    previous_registry: Option<String>,
     next_preset_checksum: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    next_registry_checksum: Option<String>,
 }
 
 fn read_optional(home: &Path, relative: &str) -> Result<Option<String>, AppError> {
@@ -143,26 +139,12 @@ pub(crate) fn recover_pending(home: &Path) -> Result<(), AppError> {
         serde_json::from_str(&text).map_err(|_| failure("recoveryFailed"))?;
     let relative = preset_relative_path(&journal.resource_id)?;
     let preset = read_optional(home, &relative)?;
-    let registry = if journal.next_registry_checksum.is_some() {
-        read_optional(home, "registry.json")?
-    } else {
-        None
-    };
     let preset_done = checksum(&preset).as_deref() == Some(&journal.next_preset_checksum);
-    let registry_done = journal
-        .next_registry_checksum
-        .as_ref()
-        .is_none_or(|expected| checksum(&registry).as_ref() == Some(expected));
-    if (!preset_done && checksum(&preset) != checksum(&journal.previous_preset))
-        || (!registry_done && checksum(&registry) != checksum(&journal.previous_registry))
-    {
+    if !preset_done && checksum(&preset) != checksum(&journal.previous_preset) {
         return Err(failure("recoveryFailed"));
     }
-    if !(preset_done && registry_done) {
-        let mut targets = vec![(&relative[..], &journal.previous_preset)];
-        if journal.next_registry_checksum.is_some() {
-            targets.push(("registry.json", &journal.previous_registry));
-        }
+    if !preset_done {
+        let targets = vec![(&relative[..], &journal.previous_preset)];
         for (path, previous) in targets {
             let target = guarded_library_path(home, path)?;
             if let Some(contents) = previous {
@@ -239,9 +221,7 @@ pub(crate) fn save_preset_at_home(
     let journal = PresetWriteJournal {
         resource_id: preset.resource_id.clone(),
         previous_preset,
-        previous_registry: None,
         next_preset_checksum: sha256(next_preset.as_bytes()),
-        next_registry_checksum: None,
     };
     let backup = serde_json::to_string(&journal).map_err(|_| AppError::operation_failed())?;
     if [next_preset.len(), backup.len()]

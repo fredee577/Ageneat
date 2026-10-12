@@ -45,7 +45,6 @@
 .projects-overview-header > h2 { border: 0; flex: 1; font-size: 18px; font-weight:500; margin: 0; padding: 0; }
 .projects-overview-header > h2 span { color: var(--foreground-placeholder); font-size: 11px; font-weight: 200; margin-left: 12px; white-space: nowrap; }
 .projects-overview-actions { align-items: center; display: flex; gap: 8px; height: calc(100% - 10px); position: absolute; right: 0; top: 0; }
-.projects-overview-edit { color: var(--foreground-placeholder); font-size: 13px; height: 22px; max-height: 22px; min-height: 22px; padding: 2px 7px; }
 .projects-overview-clear { color: var(--foreground-placeholder); min-height: 0; min-width: 16px; }
 .projects-overview-clear > span { background: currentColor; display: block; height: 16px; mask-position: center; mask-repeat: no-repeat; mask-size: contain; width: 16px; }
 .projects-overview-clear.button--text:hover:not(:disabled) { color: var(--danger); }
@@ -72,6 +71,9 @@
 .projects-overview-resource { gap: 0; }
 .projects-overview-unmanaged { display: flex; flex: 1; flex-direction: column; margin-top: 16px; min-height: 0; }
 .projects-overview-divider { display: flex; flex: 0 0 1px; width: 100%; }
+.projects-overview-inherit { display: flex; flex: 1; align-items: center; justify-content: center; padding: 24px; transform: translateY(-5%); }
+.projects-overview-inherit p { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; color: var(--foreground-placeholder); text-align: center; }
+.projects-overview-inherit__icon { flex: 0 0 18px; width: 18px; height: 18px; background: currentColor; -webkit-mask: url('../../asset/circle-alert.svg') center / contain no-repeat; mask: url('../../asset/circle-alert.svg') center / contain no-repeat; }
 .projects-overview-unmanaged__sections { display: grid; flex: 1; grid-template-rows: minmax(0, 2fr) minmax(0, 1fr); min-height: 0; }
 .projects-overview-unmanaged--single .projects-overview-unmanaged__sections { grid-template-rows: minmax(0, 1fr); }
 .projects-overview-create { align-items: center; display: flex; flex-direction: column; gap: 28px; justify-content: center; min-height: 0; }
@@ -136,8 +138,8 @@
 .project-preview-resource__tokens { color: var(--foreground-placeholder); flex: 0 0 auto; font-size: 10px; }
 .project-preview-resource__metrics-header { align-items: center; color: var(--foreground-placeholder); column-gap: 6px; display: grid; font-size: 9px;font-weight: 300; grid-template-columns: minmax(0, 1fr) 68px 128px; padding-left: 19px; }
 .project-preview-resource__metrics-header > .hover-info { justify-self: end; }
-.project-preview-resource__size-header { justify-self: end; transform: translateX(-50px); }
-.project-preview-resource__size { color: var(--foreground-placeholder); flex: 0 0 68px; font-weight: 300; font-size: 10px; text-align: right; transform: translateX(-50px); white-space: nowrap; }
+.project-preview-resource__size-header { justify-self: end; }
+.project-preview-resource__size { color: var(--foreground-placeholder); flex: 0 0 68px; font-weight: 300; font-size: 10px; text-align: right; white-space: nowrap; }
 .project-preview-resource__preload { color: var(--foreground-placeholder); flex: 0 0 128px; font-weight: 300; font-size: 10px; text-align: right; white-space: nowrap; }
 .project-preview__footer { border-top: 1px solid var(--foreground-secondary); box-sizing: border-box; flex: 0 0 62px; height: 62px; padding-top: 12px; }
 .project-preview__footer-row { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
@@ -215,3 +217,10 @@
 .project-write-conflict .project-write-conflict__option.is-selected { background: var(--foreground); color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .project-write-conflicts__hint { color: #ef3333; }
 .configuration-modified { color: var(--accent); white-space: nowrap; }
+
+.project-preview-resource__metrics-header--skill { grid-template-columns: minmax(0, 1fr) 64px 68px 128px; }
+.project-preview-resource__symlink { display: inline-flex; justify-content: center; flex: 0 0 64px; }
+
+.project-preview-resource__symlink-check { width: 16px; height: 16px; opacity: 0.4; }
+
+.project-preview-resource__symlink-placeholder { color: var(--foreground-placeholder); }

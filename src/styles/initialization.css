@@ -203,7 +203,7 @@
 }
 .scan-summary-table { margin-top: 0px; }
 .scan-summary-header,
-.scan-summary-row { display: grid; gap:18px; grid-template-columns: 90px repeat(5, minmax(0, 1fr)); }
+.scan-summary-row { display: grid; gap:18px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .scan-summary-header { border-bottom: 1px solid var(--border); }
 .scan-summary-header > span { align-items: center; display: flex; font-size: 14px; font-weight: 400; justify-content: center; min-height: 48px; text-align: center; }
 .scan-summary-row { align-items: center; min-height: 86px; }

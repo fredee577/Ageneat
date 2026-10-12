@@ -5,7 +5,6 @@ export function DevelopmentTools({
   errorMessage,
   hasBackup,
   isRestoring,
-  onClearApiKeys,
   onToggleBrandLogo,
   onResetWindowSize,
   onEnterDaily,
@@ -17,7 +16,6 @@ export function DevelopmentTools({
   errorMessage: string | null
   hasBackup: boolean
   isRestoring: boolean
-  onClearApiKeys: () => void
   onToggleBrandLogo: () => void
   onResetWindowSize: () => void
   onEnterDaily: () => void
@@ -56,7 +54,6 @@ export function DevelopmentTools({
       <button onClick={onEnterDaily} style={menuButtonStyle} type="button">{t('debug.enterDaily')}</button>
       <button disabled={!hasBackup || isRestoring} onClick={() => void onRestoreBackup()} style={{ ...menuButtonStyle, ...(!hasBackup || isRestoring ? disabledMenuButtonStyle : {}) }} type="button">{t('debug.restoreBackup')}</button>
       <button onClick={onReturnToInitialization} style={menuButtonStyle} type="button">{t('debug.returnToInitialization')}</button>
-      <button disabled={isRestoring} onClick={() => { setOpen(false); onClearApiKeys() }} style={menuButtonStyle} type="button">{t('debug.clearApiKeys')}</button>
       {isRestoring && <span style={menuStatusStyle}>{t('backup.status.running')}</span>}
       {errorMessage && <span role="alert" style={menuErrorStyle}>{errorMessage}</span>}
     </div>}

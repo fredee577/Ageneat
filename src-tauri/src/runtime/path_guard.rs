@@ -32,6 +32,14 @@ pub(crate) struct AgentBoundary {
     #[serde(default)]
     pub user_files: Vec<String>,
     #[serde(default)]
+    pub plugin_config_path: Option<String>,
+    #[serde(default)]
+    pub plugin_config_key: Option<String>,
+    #[serde(default)]
+    pub mcp_config_paths: Vec<String>,
+    #[serde(default)]
+    pub mcp_config_key: Option<String>,
+    #[serde(default)]
     pub project_skill_root: Option<String>,
     pub native_agent: bool,
     pub directory: String,

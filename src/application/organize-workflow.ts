@@ -263,7 +263,8 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     if (!hasConflicts) setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
   }
 
-  const start = async () => {
+  // 准备包含预检、必要备份与等待执行；不执行来源整理。 / Preparation covers preflight, required backup and waiting, without source organization.
+  const prepareOrganize = async () => {
     if (started) return
     started = true
     if (!onPrepareInstructions && !onPrepareSkills && !onPrepareResources) {
@@ -314,7 +315,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     },
     getSnapshot: () => current,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-    start: async () => { try { await start() } catch { failure({ code: 'operationFailed', params: {} }, 'preflight', 'prepare'); setStatus('failed'); finish() } },
+    prepareOrganize: async () => { try { await prepareOrganize() } catch { failure({ code: 'operationFailed', params: {} }, 'preflight', 'prepare'); setStatus('failed'); finish() } },
     startOrganize: async () => { try { await startOrganize() } catch { failure({ code: 'operationFailed', params: {} }, 'execute', 'execute'); finish() } },
     dismissError: () => { issuesVisible = false; publish() },
     changeResolution: (id: string, resolution: SkillConflictDecision['resolution']) => {

@@ -1,7 +1,7 @@
 import type { AgentAdapter } from './ports/agent-adapter'
 import type { DiscoveredProject, ProjectDiscoveryServices, ProjectHistoryRequest, ProjectHistorySnapshot, ProjectListFilterDefinition, ProjectListItem } from '../contracts/project-discovery'
 
-export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (request: ProjectHistoryRequest) => Promise<ProjectHistorySnapshot>, isManaged: (path: string, agentId: ProjectListItem['agentId']) => Promise<boolean> = async () => false): ProjectDiscoveryServices {
+export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (request: ProjectHistoryRequest) => Promise<ProjectHistorySnapshot>, isManaged: (path: string, agentId: ProjectListItem['agentId']) => Promise<boolean> = async () => false, isHomeDirectory: (path: string) => Promise<boolean> = async () => false): ProjectDiscoveryServices {
   const supported = adapters.filter((adapter) => adapter.projectHistoryRequest && adapter.interpretProjectHistory)
   const filters = supported.flatMap((adapter) => adapter.projectListFilters ?? [])
   let cached: { projects: DiscoveredProject[]; incomplete: boolean } | null = null
@@ -36,7 +36,10 @@ export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (
       const items = [...projects.values()]
       for (let offset = 0; offset < items.length; offset += 8) {
         await Promise.all(items.slice(offset, offset + 8).map(async (project) => {
-          try { project.managed = project.path ? await isManaged(project.path, project.agentId) : false }
+          try {
+            project.isHomeDirectory = project.path ? await isHomeDirectory(project.path) : false
+            project.managed = project.path && !project.isHomeDirectory ? await isManaged(project.path, project.agentId) : false
+          }
           catch { project.managed = false; incomplete = true }
         }))
       }

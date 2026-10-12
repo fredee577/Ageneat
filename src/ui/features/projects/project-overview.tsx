@@ -1,3 +1,4 @@
+import { SkillModeHint } from './skill-mode-hint'
 import { DottedDivider } from '../../components/dotted-divider'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -14,6 +15,7 @@ import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 
+const checkIcon = new URL('../../../../asset/check.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
@@ -32,6 +34,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
   const [fastPresetBusy, setFastPresetBusy] = useState(false)
 
   useEffect(() => {
+    if (project.isHomeDirectory) return
     let active = true
     setState({ status: 'loading' })
     setFastPreset(null)
@@ -58,6 +61,12 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
     finally { setFastPresetBusy(false) }
   }
 
+  if (project.isHomeDirectory) return <div className="projects-overview-unmanaged">
+    <DottedDivider className="projects-overview-divider" />
+    <div className="projects-overview-inherit">
+      <p><span aria-hidden="true" className="projects-overview-inherit__icon" />{t('projects.inheritUserScope', { agentName: t(`initialization.agents.${project.agentId}`) })}</p>
+    </div>
+  </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <p className="projects-overview-message">{t('projects.failed')}</p>
   if (project.managed) return <ManagedResources resources={state.data.resources} />
@@ -108,8 +117,8 @@ export function ManagedResources({ resources }: { resources: readonly LibraryRes
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
     </ResourcePreviewSection>
     <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
-      {skills.length > 0 && <div className="project-preview-resource__metrics-header" aria-hidden="true">
-        <span />
+      {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
+        <span /><span className="project-preview-resource__symlink"><SkillModeHint /></span>
         <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
         <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
       </div>}
@@ -129,6 +138,7 @@ function ReadonlyResource({ resource }: { resource: LibraryResource }) {
   return <div className="project-preview-resource projects-overview-resource">
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens.toLocaleString()} tokens</span>}
-    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">{formatFileSize(metrics.preloadBytes)} ｜ ≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
+    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>
 }

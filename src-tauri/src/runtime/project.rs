@@ -1,6 +1,6 @@
 use super::{
     filesystem::{replace_file_atomically_with_mode, sha256},
-    skill_checksum::{add_file_record as add_skill_file_record, executable, finish as finish_skill_checksum},
+    skill_checksum::{add_file_record as add_skill_file_record, finish as finish_skill_checksum},
     library::{guarded_library_path, read_library_at_home},
     path_guard::{boundaries, boundary, is_safe_relative_path},
 };
@@ -49,8 +49,9 @@ fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
     }
     let root = fs::canonicalize(path).map_err(|_| failure("invalidFolder", path))?;
     let home = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    // Home 仅允许用户级配置；别名也按真实路径判断。 / Home is user-scope only, including canonical aliases.
+    if root == home { return Err(failure("homeFolder", path)); }
     if !root.is_dir()
-        || root == home
         || root.parent().is_none()
         || root.starts_with(home.join(".ageneat"))
         || boundaries()
@@ -61,14 +62,18 @@ fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
     }
     Ok(root)
 }
+pub(crate) fn validate_project_folder(home: &Path, path: &str) -> Result<(), AppError> {
+    project_root(home, path).map(|_| ())
+}
+
 fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = guard(root, relative)?;
     match fs::metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile {
+            target: None,
             path: relative.into(),
             bytes: None,
             hash: None,
-            executable: false,
             directory: false,
         }),
         Err(_) => Err(failure("readFailed", relative)),
@@ -86,10 +91,10 @@ fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
                 return Err(failure("tooLarge", relative));
             }
             Ok(ProjectFile {
+                target: None,
                 path: relative.into(),
                 hash: Some(sha256(&bytes)),
                 bytes: Some(bytes),
-                executable: executable(&meta),
                 directory: false,
             })
         }
@@ -103,18 +108,10 @@ fn encode<T: Serialize>(value: &T) -> Result<Vec<u8>, AppError> {
     serde_json::to_vec_pretty(value).map_err(|_| AppError::operation_failed())
 }
 fn store(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), AppError> {
-    store_with_mode(root, relative, bytes, false)
-}
-fn store_with_mode(
-    root: &Path,
-    relative: &str,
-    bytes: &[u8],
-    executable: bool,
-) -> Result<(), AppError> {
     let path = guard(root, relative)?;
     fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure("writeFailed", relative))?;
     let path = guard(root, relative)?;
-    replace_file_atomically_with_mode(&path, bytes, Some(if executable { 0o700 } else { 0o600 }))?;
+    replace_file_atomically_with_mode(&path, bytes, Some(0o600))?;
     sync_parent(&path)
 }
 fn sync_parent(path: &Path) -> Result<(), AppError> {
@@ -266,7 +263,7 @@ pub(crate) fn read_agent_lock(home: &Path, agent: &str) -> Result<Option<AgentLo
         return Ok(None);
     }
     let lock: AgentLock = json(&file)?;
-    if lock.agent_id != agent || lock.schema_version != "1.0" || file.executable {
+    if lock.agent_id != agent || lock.schema_version != "1.0" {
         return Err(failure("identityConflict", &file.path));
     }
     for output in &lock.outputs {
@@ -276,6 +273,24 @@ pub(crate) fn read_agent_lock(home: &Path, agent: &str) -> Result<Option<AgentLo
     }
     Ok(Some(lock))
 }
+// 缺失时仅创建空 Lock，不扫描或接管原生资源。 / Create only a missing empty lock, without scanning or adopting native resources.
+pub(crate) fn ensure_agent_lock(home: &Path, agent: &str) -> Result<AgentLock, AppError> {
+    if let Some(lock) = read_agent_lock(home, agent)? {
+        return Ok(lock);
+    }
+    let relative = WriteScope::User.lock_path(agent)?;
+    let lock = AgentLock {
+        schema_version: "1.0".into(), agent_id: agent.into(),
+        updated_at: chrono::Utc::now().to_rfc3339(), resources: vec![], outputs: vec![],
+    };
+    let path = guard(home, &relative)?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure("writeFailed", &relative))?;
+    let path = guard(home, &relative)?;
+    super::filesystem::write_file_if_absent(&path, &encode(&lock)?)?;
+    sync_parent(&path)?;
+    read_agent_lock(home, agent)?.ok_or_else(AppError::not_found)
+}
+
 pub(crate) fn user_snapshot(
     home: &Path,
     input: &AgentConfigurationInput,
@@ -284,6 +299,7 @@ pub(crate) fn user_snapshot(
     snapshot_in(
         home,
         &ProjectInput {
+            skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
             resources: input.resources.clone(),
@@ -297,6 +313,7 @@ pub(crate) fn user_snapshot(
 pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     configuration_snapshot(home, &ProjectInput {
+        skill_modes: Default::default(),
         path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
         resources: input.resources.clone(), git_ignore_mode: None,
     }, WriteScope::User, true)
@@ -320,6 +337,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
         { return Err(AppError::invalid_request()); }
         let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput {
+            skill_modes: Default::default(),
             agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
         })?;
         if encode(&fresh)? != encode(&plan.snapshot)? { return Err(failure("previewExpired", &fresh.input.path)); }
@@ -331,14 +349,15 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
         for write in &plan.writes {
             if !scope.files(&request.agent_id)?.contains(&write.path) { return Err(AppError::path_out_of_bounds()); }
             let current = fresh.files.iter().find(|file| file.path == write.path).ok_or_else(AppError::invalid_request)?;
-            if current.hash.is_none() || current.bytes != write.bytes || current.executable != write.executable {
+            if current.hash.is_none() || current.bytes != write.bytes {
                 return Err(AppError::precondition_failed());
             }
-            let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput { expected_hash: None, entries: vec![],
-                path: write.path.clone(), hash: current.hash.clone().unwrap(), executable: current.executable, owned_keys: vec![],
+            let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput { mode: None, target: None,  expected_hash: None, entries: vec![],
+                path: write.path.clone(), hash: if write.track_hash { current.hash.clone() } else { None }, owned_keys: vec![],
             });
-            if output.hash != current.hash.clone().unwrap() { return Err(AppError::precondition_failed()); }
-            validate_entry_write(current, write, None, &plan.resources)?;
+            if write.track_hash { output.hash = current.hash.clone(); }
+            if output.hash.is_some() && output.hash != current.hash { return Err(AppError::precondition_failed()); }
+            validate_entry_write(&request.agent_id, current, write, None, &plan.resources)?;
             for entry in &write.entries {
                 if entry_at(&entry_document(&write.path, current.bytes.as_deref())?, &entry.key_path) != Some(&entry.value) { return Err(AppError::precondition_failed()); }
                 if !output.entries.iter().any(|existing| existing.resource_id == entry.resource_id) { output.entries.push(entry.clone()); }
@@ -354,7 +373,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             let current = fresh.files.iter().find(|file| file.path == skill.path && file.directory).ok_or_else(AppError::invalid_request)?;
             let source = fresh.resources.iter().find(|resource| &resource.resource_id == id && resource.kind == "skill").and_then(|resource| resource.files.first()).ok_or_else(AppError::invalid_request)?;
             if current.hash.is_none() || current.hash != source.hash { return Err(AppError::precondition_failed()); }
-            outputs.insert(skill.path.clone(), ProjectOutput { expected_hash: None, entries: vec![], path: skill.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+            outputs.insert(skill.path.clone(), ProjectOutput { mode: Some(SkillWriteMode::Copy), target: None,  expected_hash: None, entries: vec![], path: skill.path.clone(), hash: current.hash.clone(), owned_keys: vec![] });
         }
     }
     let lock = AgentLock { schema_version: "1.0".into(), agent_id: request.agent_id.clone(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs: outputs.into_values().collect() };
@@ -491,7 +510,7 @@ pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope:
     lock.outputs.iter().map(|output| {
         if !scope.allowed(agent, &output.path) { return Err(AppError::path_out_of_bounds()); }
         if scope.is_skill(agent, &output.path) {
-            Ok(ProjectFile { path: output.path.clone(), bytes: None, hash: skill_directory_hash(&root, &output.path)?, executable: false, directory: true })
+            skill_file(home, &root, &output.path)
         } else {
             let file = read_file(&root, &output.path)?;
             Ok(if output.entries.is_empty() { ProjectFile { bytes: None, ..file } } else { file })
@@ -504,26 +523,30 @@ pub(crate) fn git_info_exclude_available(home: &Path, path: &str) -> Result<bool
     Ok(guard(&root, ".git")?.is_dir())
 }
 
-fn output_changed(root: &Path, agent: &str, output: &ProjectOutput) -> Result<bool, AppError> {
+fn output_changed(home: &Path, root: &Path, agent: &str, output: &ProjectOutput) -> Result<bool, AppError> {
     if !allowed(agent, &output.path) {
         return Err(AppError::path_out_of_bounds());
     }
     if is_skill_directory_output(agent, &output.path) {
-        return Ok(skill_directory_hash(root, &output.path)?.as_deref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash)));
+        if output.mode == Some(SkillWriteMode::Symlink) { return Ok(!skill_output_matches(home, root, output)?); }
+        return Ok(skill_node_hash(root, &output.path)?.as_deref() != output.expected_hash.as_deref().or(output.hash.as_deref()));
     }
     let file = read_file(root, &output.path)?;
     if file.bytes.is_some() && !output.entries.is_empty() {
         let document = entry_document(&output.path, file.bytes.as_deref())?;
         if output.entries.iter().any(|entry| entry_at(&document, &entry.key_path).is_some_and(|value| value != &entry.value)) { return Ok(true); }
     }
-    Ok(file.bytes.is_some()
-        && (file.hash.as_deref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash)) || file.executable != output.executable))
+    Ok(output.hash.is_some() && file.bytes.is_some()
+        && (file.hash.as_deref() != output.expected_hash.as_deref().or(output.hash.as_deref())))
 }
 
 fn remove_output(root: &Path, agent: &str, output: &ProjectOutput) -> Result<(), AppError> {
     if !allowed(agent, &output.path) {
         return Err(AppError::path_out_of_bounds());
     }
+    if is_skill_directory_output(agent, &output.path) { return remove_skill_node(root, &output.path); }
+    // 条目状态不拥有整个共享配置文件。 / Entry state does not own the entire shared configuration file.
+    if output.hash.is_none() { return Ok(()); }
     let path = guard(root, &output.path)?;
     let metadata = match fs::symlink_metadata(&path) {
         Ok(metadata) => metadata,
@@ -572,7 +595,7 @@ pub(crate) fn inspect_clear(home: &Path, request: &ProjectClearRequest) -> Resul
     let lock = read_lock(&path, &request.agent_id)?.ok_or_else(AppError::not_found)?;
     let mut modified_paths = Vec::new();
     for output in &lock.outputs {
-        if output_changed(&root, &request.agent_id, output)? {
+        if output_changed(home, &root, &request.agent_id, output)? {
             modified_paths.push(output.path.clone());
         }
     }
@@ -586,7 +609,7 @@ pub(crate) fn clear(home: &Path, request: &ProjectClearRequest, mode: ProjectCle
     let lock = read_lock(&path, &request.agent_id)?.ok_or_else(AppError::not_found)?;
     let mut failed_paths = Vec::new();
     for output in &lock.outputs {
-        let changed = output_changed(&root, &request.agent_id, output)?;
+        let changed = output_changed(home, &root, &request.agent_id, output)?;
         if changed && matches!(mode, ProjectClearMode::KeepModified) {
             continue;
         }
@@ -717,15 +740,15 @@ fn cleanup_stale_skill_stages(root: &Path, agent: &str, write_scope: WriteScope)
 
 fn skill_hash_from_entries(
     root: &str,
-    entries: impl IntoIterator<Item = (String, String, bool)>,
+    entries: impl IntoIterator<Item = (String, String)>,
 ) -> Result<String, AppError> {
     let prefix = format!("{root}/");
     let mut records = BTreeMap::new();
-    for (path, hash, executable) in entries {
+    for (path, hash) in entries {
         let relative = path
             .strip_prefix(&prefix)
             .ok_or_else(AppError::invalid_request)?;
-        add_skill_file_record(&mut records, relative, &hash, executable)?;
+        add_skill_file_record(&mut records, relative, &hash)?;
     }
     if records.is_empty() {
         return Err(AppError::invalid_request());
@@ -766,7 +789,7 @@ fn collect_skill_hash_records(
             collect_skill_hash_records(root, base, &path, records, exclude_resource_meta)?;
         } else if metadata.is_file() {
             let file_hash = hash_skill_file(&absolute, &path)?;
-            add_skill_file_record(records, child, &file_hash, executable(&metadata))?;
+            add_skill_file_record(records, child, &file_hash)?;
         } else {
             return Err(failure("invalidFile", &path));
         }
@@ -825,6 +848,58 @@ fn skill_source_hash(root: &Path, directory: &str) -> Result<Option<String>, App
     Ok(Some(finish_skill_checksum(records)))
 }
 
+// 只允许 Skill 末级链接；父目录仍拒绝链接，绝不沿链接删除本体。 / Only a Skill leaf may be a link; parents remain guarded and removal never follows it.
+fn skill_leaf(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
+    if !is_safe_relative_path(relative) { return Err(AppError::path_out_of_bounds()); }
+    let (parent, name) = relative.rsplit_once('/').ok_or_else(AppError::invalid_request)?;
+    Ok(guard(root, parent)?.join(name))
+}
+fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppError> {
+    let path = skill_leaf(root, relative)?;
+    if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        let target = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
+        return Ok(Some(sha256(format!("symlink:{}", target.to_string_lossy()).as_bytes())));
+    }
+    skill_directory_hash(root, relative)
+}
+fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
+    let path = skill_leaf(root, relative)?;
+    let target = if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        let target = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
+        // 只读取链接本身；不访问外部目标。 / Read the link itself without accessing external targets.
+        Some(target.strip_prefix(home).map(|value| value.to_string_lossy().into_owned()).unwrap_or_else(|_| target.to_string_lossy().into_owned()))
+    } else { None };
+    if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
+        if !library_skill_target(home, target)?.is_dir() { return Err(failure("missingResource", relative)); }
+    }
+    Ok(ProjectFile { path: relative.into(), bytes: None, hash: skill_node_hash(root, relative)?, directory: true, target })
+}
+fn library_skill_target(home: &Path, target: &str) -> Result<PathBuf, AppError> {
+    let relative = target.strip_prefix(".ageneat/library/skills/").ok_or_else(AppError::path_out_of_bounds)?;
+    if relative.is_empty() { return Err(AppError::path_out_of_bounds()); }
+    guarded_library_path(home, &format!("skills/{relative}"))
+}
+fn skill_output_matches(home: &Path, root: &Path, output: &ProjectOutput) -> Result<bool, AppError> {
+    let current = skill_file(home, root, &output.path)?;
+    if output.mode == Some(SkillWriteMode::Symlink) {
+        let target = output.target.as_deref().ok_or_else(AppError::invalid_request)?;
+        library_skill_target(home, target)?;
+        return Ok(current.target.as_deref() == Some(target));
+    }
+    Ok(current.target.is_none() && current.hash == output.hash)
+}
+fn remove_skill_node(root: &Path, relative: &str) -> Result<(), AppError> {
+    let path = skill_leaf(root, relative)?;
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(failure("readFailed", relative)),
+    };
+    if meta.file_type().is_symlink() { crate::platform::remove_directory_symlink(&path) } else { fs::remove_dir_all(&path) }
+        .map_err(|_| failure("writeFailed", relative))?;
+    sync_parent(&path)
+}
+
 fn operation_skill_hash(
     root: &str,
     files: &[OperationFile],
@@ -837,13 +912,14 @@ fn operation_skill_hash(
             (write_scope.skill_root(agent, &file.path).as_deref() == Some(root)).then(|| {
                 file.after_hash
                     .as_ref()
-                    .map(|hash| (file.path.clone(), hash.clone(), file.executable))
+                    .map(|hash| (file.path.clone(), hash.clone()))
             })?
         }),
     )
 }
 
 fn verify_skill_outputs(
+    home: &Path,
     root: &Path,
     agent: &str,
     outputs: &[ProjectOutput],
@@ -853,7 +929,7 @@ fn verify_skill_outputs(
         .iter()
         .filter(|output| write_scope.is_skill(agent, &output.path))
     {
-        if skill_directory_hash(root, &output.path)?.as_deref() != Some(&output.hash) {
+        if !skill_output_matches(home, root, output)? {
             return Err(failure("skillChanged", &output.path));
         }
     }
@@ -883,9 +959,6 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
     let mut input = input.clone();
     input.path = info.path;
     let lock_file = read_file(&root, &write_scope.lock_path(&input.agent_id)?)?;
-    if lock_file.executable {
-        return Err(failure("invalidFile", &lock_file.path));
-    }
     let lock: Option<ProjectLock> = if lock_file.bytes.is_some() {
         Some(write_scope.decode_lock(lock_file.bytes.as_deref().unwrap()).map_err(|_| failure("invalidFile", &lock_file.path))?)
     } else {
@@ -902,6 +975,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
     if input.resources.is_empty() || input.resources.len() > MAX_FILES {
         return Err(AppError::invalid_request());
     }
+    if input.skill_modes.keys().any(|id| !id.starts_with("skill/") || !input.resources.iter().any(|item| &item.resource_id == id)) { return Err(AppError::invalid_request()); }
     let catalog = read_library_at_home(home)?;
     let mut resources = Vec::new();
     let mut ids = BTreeSet::new();
@@ -959,10 +1033,10 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
                 return Err(failure("missingResource", &resource.id));
             }
             files.push(ProjectFile {
-                path: String::new(),
+                target: None,
+                path: format!(".ageneat/library/{relative}"),
                 bytes: None,
                 hash: skill_source_hash(&library, relative)?,
-                executable: false,
                 directory: true,
             });
         } else {
@@ -1016,17 +1090,6 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             skill_directories.insert(prefix.clone());
         }
     }
-    for directory in &skill_directories {
-        let dir = guard(&root, directory)?;
-        if dir.exists() {
-            if !fs::metadata(&dir)
-                .map_err(|_| failure("readFailed", directory))?
-                .is_dir()
-            {
-                return Err(failure("invalidFile", directory));
-            }
-        }
-    }
     let git_info_exclude_available = write_scope == WriteScope::Project && guard(&root, ".git")?.is_dir();
     if input.git_ignore_mode == Some(ProjectGitIgnoreMode::GitInfoExclude) && !git_info_exclude_available {
         return Err(failure("gitInfoExcludeUnavailable", ".git"));
@@ -1045,13 +1108,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
         files.push(file);
     }
     for directory in skill_directories {
-        files.push(ProjectFile {
-            path: directory.clone(),
-            bytes: None,
-            hash: skill_directory_hash(&root, &directory)?,
-            executable: false,
-            directory: true,
-        });
+        files.push(skill_file(home, &root, &directory)?);
     }
     if files.len() > MAX_FILES {
         return Err(AppError::invalid_request());
@@ -1071,10 +1128,8 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
 struct OperationFile {
     path: String,
     before_hash: Option<String>,
-    before_executable: bool,
     bytes: Option<Vec<u8>>,
     after_hash: Option<String>,
-    executable: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1110,7 +1165,7 @@ struct StagedSkillDirectories {
 
 impl StagedSkillDirectories {
     fn remember(&mut self, root: &Path, stage_path: &str) -> Result<(), AppError> {
-        let parent = guard(root, stage_path)?
+        let parent = skill_leaf(root, stage_path)?
             .parent()
             .map(Path::to_path_buf)
             .ok_or_else(AppError::invalid_request)?;
@@ -1201,29 +1256,37 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
             || !lock.outputs.iter().any(|output| output.path == retained.path)
         { return Err(AppError::invalid_request()); }
         let current = if retained.directory {
-            skill_directory_hash(root, &retained.path)?
+            skill_node_hash(root, &retained.path)?
         } else { read_file(root, &retained.path)?.hash };
-        if current.is_none() || current != retained.hash || (!retained.directory && read_file(root, &retained.path)?.executable != retained.executable) {
+        if current.is_none() || current != retained.hash {
             return Err(failure("fileChanged", &retained.path));
         }
     }
     let mut output_paths = BTreeSet::new();
     for output in &lock.outputs {
+        if output.hash.is_none() && output.mode != Some(SkillWriteMode::Symlink) && !boundaries().get(&op.agent_id).is_some_and(|boundary| boundary.plugin_config_path.as_deref() == Some(&output.path) || boundary.mcp_config_paths.contains(&output.path)) { return Err(AppError::invalid_request()); }
+        if output.mode == Some(SkillWriteMode::Symlink) {
+            let target = output.target.as_deref().ok_or_else(AppError::invalid_request)?;
+            let expected = library_skill_target(home, target)?;
+            if !write_scope.is_skill(&op.agent_id, &output.path) || output.hash.is_some() || output.expected_hash.is_some() { return Err(AppError::invalid_request()); }
+            for skill in op.skills.iter().filter(|skill| skill.path == output.path) {
+                if skill.after_hash != sha256(format!("symlink:{}", expected.to_string_lossy()).as_bytes()) { return Err(AppError::invalid_request()); }
+            }
+        }
         let valid = if op.retained.iter().any(|file| file.path == output.path) { true } else if write_scope.is_skill(&op.agent_id, &output.path) {
             op.skills
                 .iter()
-                .any(|skill| skill.path == output.path && skill.after_hash == output.hash)
+                .any(|skill| skill.path == output.path && (output.mode == Some(SkillWriteMode::Symlink) || Some(&skill.after_hash) == output.hash.as_ref()))
                 || operation_skill_hash(&output.path, &op.files, &op.agent_id, write_scope)
-                    .is_ok_and(|hash| hash == output.hash)
+                    .is_ok_and(|hash| Some(hash) == output.hash)
                 || (write_scope == WriteScope::User
                     && !op.skills.iter().any(|skill| skill.path == output.path)
                     && !op.files.iter().any(|file| write_scope.skill_root(&op.agent_id, &file.path).as_deref() == Some(&output.path))
-                    && skill_directory_hash(root, &output.path)?.as_deref() == Some(&output.hash))
+                    && skill_directory_hash(root, &output.path)?.as_deref() == output.hash.as_deref())
         } else {
             op.files.iter().any(|file| {
                 file.path == output.path
-                    && file.after_hash.as_ref() == Some(&output.hash)
-                    && file.executable == output.executable
+                    && (output.hash.is_none() || file.after_hash == output.hash)
             })
         };
         if !write_scope.allowed(&op.agent_id, &output.path) || !output_paths.insert(&output.path) || !valid {
@@ -1261,17 +1324,15 @@ pub(crate) fn pending_agent(home: &Path, agent: &str) -> Result<Option<PendingPr
         paths: op.files.into_iter().map(|file| file.path).chain(op.skills.into_iter().map(|skill| skill.path)).chain(std::iter::once(op.lock.path)).collect(),
     }))
 }
-fn matches(file: &ProjectFile, hash: &Option<String>, executable: bool) -> bool {
-    &file.hash == hash && (hash.is_none() || file.executable == executable)
+fn matches(file: &ProjectFile, hash: &Option<String>) -> bool {
+    &file.hash == hash
 }
 fn check(root: &Path, file: &OperationFile) -> Result<bool, AppError> {
     let current = read_file(root, &file.path)?;
-    if matches(&current, &file.after_hash, file.executable) {
+    if matches(&current, &file.after_hash) {
         return Ok(true);
     }
-    if matches(&current, &file.before_hash, file.before_executable)
-        || (current.hash == file.after_hash && current.executable == file.before_executable)
-    {
+    if matches(&current, &file.before_hash) {
         return Ok(false);
     }
     Err(failure("fileChanged", &file.path))
@@ -1281,7 +1342,7 @@ fn apply_file(root: &Path, file: &OperationFile) -> Result<(), AppError> {
         return Ok(());
     }
     if let Some(bytes) = &file.bytes {
-        store_with_mode(root, &file.path, bytes, file.executable)?;
+        store(root, &file.path, bytes)?;
     } else {
         let target = guard(root, &file.path)?;
         fs::remove_file(&target).map_err(|_| failure("writeFailed", &file.path))?;
@@ -1290,7 +1351,6 @@ fn apply_file(root: &Path, file: &OperationFile) -> Result<(), AppError> {
     if !matches(
         &read_file(root, &file.path)?,
         &file.after_hash,
-        file.executable,
     ) {
         return Err(failure("writeFailed", &file.path));
     }
@@ -1370,6 +1430,7 @@ fn stage_skill(
     target: &str,
     sequence: &str,
     write_scope: WriteScope,
+    mode: &SkillWriteMode,
 ) -> Result<(String, String), AppError> {
     let catalog = read_library_at_home(home)?;
     let resource = catalog
@@ -1399,6 +1460,11 @@ fn stage_skill(
         fs::remove_dir_all(&stage_path).map_err(|_| failure("writeFailed", &stage))?;
     }
     let prepared = (|| -> Result<(), AppError> {
+        if *mode == SkillWriteMode::Symlink {
+            fs::create_dir_all(stage_path.parent().unwrap()).map_err(|_| failure("writeFailed", &stage))?;
+            crate::platform::create_directory_symlink(&source, &stage_path).map_err(|_| failure("writeFailed", &stage))?;
+            return Ok(());
+        }
         copy_skill_tree(&source, &stage_path, "")?;
         let actual =
             skill_directory_hash(root, &stage)?.ok_or_else(|| failure("writeFailed", &stage))?;
@@ -1422,7 +1488,7 @@ fn stage_skill(
 }
 
 fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
-    let current = skill_directory_hash(root, &skill.path)?;
+    let current = skill_node_hash(root, &skill.path)?;
     if skill.resource_id == "__remove__" {
         if current.is_none() {
             return Ok(());
@@ -1430,16 +1496,15 @@ fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
         if current != skill.before_hash {
             return Err(failure("skillChanged", &skill.path));
         }
-        fs::remove_dir_all(guard(root, &skill.path)?)
-            .map_err(|_| failure("writeFailed", &skill.path))?;
+        remove_skill_node(root, &skill.path)?;
         return Ok(());
     }
     if current.as_deref() == Some(&skill.after_hash) {
-        let backup = guard(root, &skill.backup_path)?;
-        if backup.exists() {
-            fs::remove_dir_all(backup).map_err(|_| failure("writeFailed", &skill.backup_path))?;
+        let backup = skill_leaf(root, &skill.backup_path)?;
+        if fs::symlink_metadata(&backup).is_ok() {
+            remove_skill_node(root, &skill.backup_path)?;
         }
-        let stage_parent = guard(root, &skill.stage_path)?
+        let stage_parent = skill_leaf(root, &skill.stage_path)?
             .parent()
             .map(Path::to_path_buf);
         if let Some(stage_parent) = stage_parent.filter(|path| path.exists()) {
@@ -1447,33 +1512,33 @@ fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
         }
         return Ok(());
     }
-    let backup = guard(root, &skill.backup_path)?;
+    let backup = skill_leaf(root, &skill.backup_path)?;
     if current != skill.before_hash {
         if !(current.is_none()
-            && backup.exists()
-            && skill_directory_hash(root, &skill.backup_path)? == skill.before_hash)
+            && fs::symlink_metadata(&backup).is_ok()
+            && skill_node_hash(root, &skill.backup_path)? == skill.before_hash)
         {
             return Err(failure("skillChanged", &skill.path));
         }
     }
-    let stage = guard(root, &skill.stage_path)?;
-    if skill_directory_hash(root, &skill.stage_path)?.as_deref() != Some(&skill.after_hash) {
+    let stage = skill_leaf(root, &skill.stage_path)?;
+    if skill_node_hash(root, &skill.stage_path)?.as_deref() != Some(&skill.after_hash) {
         return Err(failure("writeFailed", &skill.stage_path));
     }
-    let target = guard(root, &skill.path)?;
-    if target.exists() {
-        if backup.exists() {
+    let target = skill_leaf(root, &skill.path)?;
+    if fs::symlink_metadata(&target).is_ok() {
+        if fs::symlink_metadata(&backup).is_ok() {
             return Err(failure("writeFailed", &skill.backup_path));
         }
         fs::rename(&target, &backup).map_err(|_| failure("writeFailed", &skill.path))?;
     }
     fs::rename(&stage, &target).map_err(|_| failure("writeFailed", &skill.path))?;
     sync_parent(&target)?;
-    if skill_directory_hash(root, &skill.path)?.as_deref() != Some(&skill.after_hash) {
+    if skill_node_hash(root, &skill.path)?.as_deref() != Some(&skill.after_hash) {
         return Err(failure("writeFailed", &skill.path));
     }
-    if backup.exists() {
-        fs::remove_dir_all(&backup).map_err(|_| failure("writeFailed", &skill.backup_path))?;
+    if fs::symlink_metadata(&backup).is_ok() {
+        remove_skill_node(root, &skill.backup_path)?;
     }
     if let Some(stage_parent) = stage.parent() {
         let _ = fs::remove_dir(stage_parent);
@@ -1498,7 +1563,6 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
         if !matches(
             &read_file(&root, &file.path)?,
             &file.after_hash,
-            file.executable,
         ) {
             return Err(failure("fileChanged", &file.path));
         }
@@ -1510,7 +1574,7 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
             .ok_or_else(AppError::invalid_request)?,
     )
     ?;
-    verify_skill_outputs(&root, &op.agent_id, &lock.outputs.iter().filter(|output| !op.retained.iter().any(|file| file.path == output.path)).cloned().collect::<Vec<_>>(), write_scope)?;
+    verify_skill_outputs(home, &root, &op.agent_id, &lock.outputs.iter().filter(|output| !op.retained.iter().any(|file| file.path == output.path)).cloned().collect::<Vec<_>>(), write_scope)?;
     apply_file(&root, &op.lock)?;
     let journal = guard(home, &write_scope.operation_path(&op.project_id)?)?;
     fs::remove_file(&journal).map_err(|_| AppError::operation_failed())?;
@@ -1543,7 +1607,10 @@ fn remove_entry(document: &mut serde_json::Value, keys: &[String]) {
     } else { false };
     if empty { if let Some(object) = document.as_object_mut() { object.remove(&keys[0]); } }
 }
-fn validate_entry_write(old: &ProjectFile, write: &ProjectWrite, owned: Option<&ProjectOutput>, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
+fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, owned: Option<&ProjectOutput>, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
+    let boundary = boundaries().get(agent).ok_or_else(AppError::unsupported)?;
+    let plugin_key = (boundary.plugin_config_path.as_deref() == Some(&write.path)).then(|| boundary.plugin_config_key.as_deref()).flatten();
+    if !write.track_hash && plugin_key.is_none() && !boundary.mcp_config_paths.contains(&write.path) { return Err(AppError::invalid_request()); }
     let previous = owned.map(|output| output.entries.as_slice()).unwrap_or(&[]);
     if write.entries.is_empty() && previous.is_empty() { return Ok(()); }
     let before = entry_document(&write.path, old.bytes.as_deref())?;
@@ -1551,7 +1618,7 @@ fn validate_entry_write(old: &ProjectFile, write: &ProjectWrite, owned: Option<&
     let mut ids = BTreeSet::new();
     let mut keys = BTreeSet::new();
     for entry in previous.iter().chain(write.entries.iter()) {
-        if entry.key_path.len() != 2 || entry.key_path.iter().any(|key| key.is_empty()) || !entry.resource_id.starts_with("mcp/") || !entry.value.is_object() {
+        if !boundary.mcp_config_paths.contains(&write.path) || entry.key_path.first().map(String::as_str) != boundary.mcp_config_key.as_deref() || entry.key_path.len() != 2 || entry.key_path.iter().any(|key| key.is_empty()) || !entry.resource_id.starts_with("mcp/") || !entry.value.is_object() {
             return Err(AppError::invalid_request());
         }
     }
@@ -1569,14 +1636,19 @@ fn validate_entry_write(old: &ProjectFile, write: &ProjectWrite, owned: Option<&
             if !write.entries.contains(entry) || entry_at(&after, &entry.key_path) != current { return Err(failure("fileChanged", &write.path)); }
         }
     }
-    if owned.is_some_and(|output| old.hash.as_ref() != Some(output.expected_hash.as_ref().unwrap_or(&output.hash))) {
+    if owned.is_some_and(|output| old.hash.as_deref() != output.expected_hash.as_deref().or(output.hash.as_deref())) {
         let mut before_rest = before;
         let mut after_rest = after;
         for entry in previous.iter().chain(write.entries.iter()) {
             remove_entry(&mut before_rest, &entry.key_path);
             remove_entry(&mut after_rest, &entry.key_path);
         }
-        if before_rest != after_rest || old.executable != write.executable { return Err(failure("fileChanged", &write.path)); }
+        // Plugin 开关独立于 MCP 基线；其他外部字段仍必须保留。 / Plugin switches are independent of MCP baselines; preserve other external fields.
+        if let Some(key) = plugin_key {
+            if let Some(object) = before_rest.as_object_mut() { object.remove(key); }
+            if let Some(object) = after_rest.as_object_mut() { object.remove(key); }
+        }
+        if before_rest != after_rest { return Err(failure("fileChanged", &write.path)); }
     }
     Ok(())
 }
@@ -1649,9 +1721,9 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         });
         if write.entries.iter().any(|entry| !fresh.resources.iter().any(|resource| resource.resource_id == entry.resource_id && resource.kind == "mcp")
             && !owned.is_some_and(|output| output.entries.iter().any(|previous| previous == entry))) { return Err(AppError::invalid_request()); }
-        validate_entry_write(old, write, owned, &plan.resources)?;
+        validate_entry_write(&fresh.input.agent_id, old, write, owned, &plan.resources)?;
         if let Some(owned) = owned {
-            if (owned.entries.is_empty() && old.hash.as_ref() != Some(&owned.hash)) || old.executable != owned.executable {
+            if owned.hash.is_some() && owned.entries.is_empty() && old.hash.as_ref() != owned.hash.as_ref() {
                 return Err(failure("fileChanged", &write.path));
             }
         }
@@ -1661,7 +1733,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 .iter()
                 .find(|file| file.path == owned.path)
                 .ok_or_else(AppError::invalid_request)?;
-            if !current.directory || current.hash.as_deref() != Some(&owned.hash) {
+            if !current.directory || current.hash != owned.hash {
                 return Err(failure("skillChanged", &owned.path));
             }
         }
@@ -1676,13 +1748,12 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() {
                 outputs.insert(
                     write.path.clone(),
-                    ProjectOutput { expected_hash: owned.and_then(|output| {
-                            let baseline = output.expected_hash.as_ref().unwrap_or(&output.hash);
+                    ProjectOutput { mode: None, target: None,  expected_hash: if !write.track_hash { None } else { owned.and_then(|output| {
+                            let baseline = output.expected_hash.as_ref().or(output.hash.as_ref())?;
                             if old.hash.as_ref() != Some(baseline) { Some(baseline.clone()) } else { None }
-                        }), entries: write.entries.clone(),
+                        }) }, entries: write.entries.clone(),
                         path: write.path.clone(),
-                        hash: hash.clone(),
-                        executable: write.executable,
+                        hash: write.track_hash.then(|| hash.clone()),
                         owned_keys: write.owned_keys.clone(),
                     },
                 );
@@ -1690,17 +1761,15 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         } else {
             outputs.remove(&write.path);
         }
-        if old.hash == after_hash && old.executable == write.executable && after_hash.is_some() {
+        if old.hash == after_hash && after_hash.is_some() {
             retained.push(ProjectFile { bytes: None, ..old.clone() });
             continue;
         }
         files.push(OperationFile {
             path: write.path.clone(),
             before_hash: old.hash.clone(),
-            before_executable: old.executable,
             bytes: write.bytes.clone(),
             after_hash,
-            executable: write.executable,
         });
     }
     if fresh.lock.as_ref().is_some_and(|lock| {
@@ -1730,10 +1799,12 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 .find(|output| output.path == action.path)
         });
         let changed = current.hash.is_some()
-            && managed.map_or(true, |output| current.hash.as_deref() != Some(&output.hash));
+            && managed.map_or(true, |output| if output.mode == Some(SkillWriteMode::Symlink) { current.target != output.target } else { current.hash != output.hash });
         if changed && !action.replace && !action.keep_existing {
             return Err(failure("skillReplaceRequired", &action.path));
         }
+        if managed.is_some() && changed && !plan.retained_paths.contains(&action.path) { return Err(failure("skillChanged", &action.path)); }
+
         if let Some(resource_id) = &action.resource_id {
             let expected_path = format!(
                 "{}/{}",
@@ -1754,15 +1825,22 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 if action.replace || current.hash.is_none() || managed.is_some() || !plan.resources.iter().any(|reference| reference.resource_id == *resource_id)
                     || plan.writes.iter().any(|write| write_scope.skill_root(&fresh.input.agent_id, &write.path).as_deref() == Some(&action.path))
                 { return Err(AppError::invalid_request()); }
-                outputs.insert(action.path.clone(), ProjectOutput {
-                    path: action.path.clone(), hash: current.hash.clone().unwrap(), expected_hash: source.hash.clone(),
-                    executable: false, owned_keys: vec![], entries: vec![],
+                outputs.insert(action.path.clone(), ProjectOutput { mode: Some(if current.target.is_some() { SkillWriteMode::Symlink } else { SkillWriteMode::Copy }), target: current.target.as_ref().map(|_| source.path.clone()),
+                    path: action.path.clone(), hash: if current.target.is_some() { None } else { current.hash.clone() }, expected_hash: if current.target.is_some() { None } else { source.hash.clone() },
+                    owned_keys: vec![], entries: vec![],
                 });
                 retained.push(ProjectFile { bytes: None, ..current.clone() });
                 continue;
             }
-            if current.hash.is_some() && current.hash == source.hash {
-                outputs.insert(action.path.clone(), ProjectOutput { expected_hash: None, entries: vec![], path: action.path.clone(), hash: current.hash.clone().unwrap(), executable: false, owned_keys: vec![] });
+            let requested_mode = fresh.input.skill_modes.get(resource_id).cloned().or_else(|| managed.and_then(|output| output.mode.clone())).unwrap_or_default();
+            if action.mode != requested_mode { return Err(AppError::invalid_request()); }
+            if action.mode == SkillWriteMode::Symlink && current.target.as_deref() == Some(&source.path) {
+                outputs.insert(action.path.clone(), ProjectOutput { path: action.path.clone(), mode: Some(SkillWriteMode::Symlink), target: current.target.clone(), hash: None, expected_hash: None, owned_keys: vec![], entries: vec![] });
+                retained.push(ProjectFile { bytes: None, ..current.clone() });
+                continue;
+            }
+            if action.mode == SkillWriteMode::Copy && current.target.is_none() && current.hash.is_some() && current.hash == source.hash {
+                outputs.insert(action.path.clone(), ProjectOutput { mode: Some(SkillWriteMode::Copy), target: None,  expected_hash: None, entries: vec![], path: action.path.clone(), hash: current.hash.clone(), owned_keys: vec![] });
                 retained.push(ProjectFile { bytes: None, ..current.clone() });
                 continue;
             }
@@ -1774,20 +1852,20 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 &action.path,
                 &sequence,
                 write_scope,
+                &action.mode,
             ) {
                 Ok((stage_path, backup_path)) => {
                     staged.remember(&root, &stage_path)?;
-                    let after_hash = skill_directory_hash(&root, &stage_path)?
+                    let after_hash = skill_node_hash(&root, &stage_path)?
                         .ok_or_else(AppError::operation_failed)?;
                     outputs.retain(|path, _| {
                         write_scope.skill_root(&fresh.input.agent_id, path).as_deref() != Some(&action.path)
                     });
                     outputs.insert(
                         action.path.clone(),
-                        ProjectOutput { expected_hash: None, entries: vec![],
+                        ProjectOutput { mode: Some(action.mode.clone()), target: skill_file(home, &root, &stage_path)?.target, expected_hash: None, entries: vec![],
                             path: action.path.clone(),
-                            hash: after_hash.clone(),
-                            executable: false,
+                            hash: (action.mode == SkillWriteMode::Copy).then(|| after_hash.clone()),
                             owned_keys: vec![],
                         },
                     );
@@ -1860,10 +1938,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         files.push(OperationFile {
             path: old.path.clone(),
             before_hash: old.hash.clone(),
-            before_executable: old.executable,
             after_hash: Some(sha256(&bytes)),
             bytes: Some(bytes),
-            executable: false,
         });
     }
     let previous_resources = fresh
@@ -1915,10 +1991,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         lock: OperationFile {
             path: lock_path,
             before_hash: fresh.lock_hash,
-            before_executable: false,
             after_hash: Some(sha256(&bytes)),
             bytes: Some(bytes),
-            executable: false,
         },
     };
     let journal = encode(&op)?;

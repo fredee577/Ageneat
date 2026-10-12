@@ -6,12 +6,12 @@
 
 | 入口 | 用途与使用方法 |
 | --- | --- |
-| [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、整理开关。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan`、`organize` 控制是否扫描、是否整理。 |
-| [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 名称、Logo、支持的 `editions`，以及资源访问和页面控件例外规则。UI 规则只写 `disabled` 或 `hidden`；默认可用时省略规则。 |
+| [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、整理开关。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan` 控制扫描，`organize` 同时控制整理、入库及初始化 Lock 登记。 |
+| [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 名称、Logo、支持的 `editions`，以及资源选择器加载和页面控件例外规则。UI 规则只写 `disabled` 或 `hidden`；默认可用时省略规则。 |
 | [src/adapters/agent-discovery.json](../../src/adapters/agent-discovery.json) | Finding 检测规则。调整默认目录、CLI 候选、Desktop 名称/Bundle ID、包内 CLI 路径和默认启动命令。`cliPaths` 支持单层 `*`；`launch.versionPattern` 用命名捕获组 `version` 提取语义版本。 |
 | [src/adapters/agent-boundaries.json](../../src/adapters/agent-boundaries.json) | 原生操作边界与路径声明，包括扫描根目录、指令/Skill 位置、项目会话位置及启动参数。修改时必须核对 Adapter 与 Rust 校验，不是任意目录的放行配置。 |
 | `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/整理策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
-| `~/.ageneat/library/presets/*.json` | 项目资源组合预设。优先通过应用创建、编辑；手动维护须遵守 [Preset 契约](../../src/contracts/preset.ts)。按目录读取，无需在 registry 中注册。 |
+| `~/.ageneat/library/presets/*.json` | 项目资源组合预设。优先通过应用创建、编辑；手动维护须遵守 [Preset 契约](../../src/contracts/preset.ts)。按目录读取。 |
 
 资源类型包括 `instruction`、`skill`、`plugin`、`mcp`。系统规则修改后随应用构建发布；涉及 Rust 内嵌 JSON 时，需要重新编译原生应用。磁盘设置和 Preset 在相应功能重新读取时生效，不保证实时刷新。
 
@@ -23,9 +23,25 @@
 { "agentId": "codex", "kind": "plugin", "scan": true, "organize": false }
 ```
 
-表示允许扫描 Codex Plugin，但不整理它。若作为本机覆盖规则，放入 `setting.json` 的 `resourcePolicy.rules`。
+表示允许扫描 Codex Plugin，但不整理、不入库，也不加入初始化 agent-lock。若作为本机覆盖规则，放入 `setting.json` 的 `resourcePolicy.rules`。
 
-当前按字段取值的优先级：**用户规则 → topRules → agentRules → globalRules → 默认允许**。用户规则按 `agentId + kind` 配置；不要仅根据 `topRules` 的名字理解为不可覆盖。
+当前按字段取值的优先级：**用户规则 → topRules → agentRules → globalRules → 默认允许**。用户规则按 `agentId + kind` 配置；同层优先匹配更具体的规则；`topRules` 只在内置规则中优先，用户规则仍可覆盖。
+
+## 整理准备与用户选择
+
+入口在 [organize-workflow.ts](../../src/application/organize-workflow.ts)：
+
+- `prepareOrganize()`：候选预检 → 必要备份 → 等待用户执行。会创建备份，不是完全只读阶段；仅有 `libraryOnly` 时跳过备份，仍等待点击。
+- `startOrganize()`：用户点击后整理选中资源 → `libraryOnly` 静默入库 → 满足完成条件后进入收尾。初始化收尾登记 agent-lock、创建初始 Preset，再进入后续初始化步骤。
+
+| 术语 | 含义 |
+| --- | --- |
+| Mode 未选类别 | 不整理来源；符合条件的 Skill、MCP、Plugin 最后走 `libraryOnly`，Instruction 不入库。 |
+| `userSkip`：保留来源 | 已选类别中的单项选择：Instruction 跳过整项；Skill 改为复制；MCP、Plugin 保留来源配置后仍可入库。冲突关联项、软链接不提供相应跳过选项。 |
+| Protected：策略禁止 | 最终 `organize:false`，不进入整理、`libraryOnly` 或初始化 Lock；被选中的禁止项在计划页展示为 Protected。 |
+| `libraryOnly`：仅入库 | 不修改来源、不创建备份；同名不同内容静默跳过，失败静默且不标记成功。执行时重新检查 Library。 |
+
+备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与配置应用的 `Keep existing / Replace / Append` 属于不同流程。
 
 ## UI 规则接入
 
@@ -48,7 +64,7 @@
 | [src/domain/settings.ts](../../src/domain/settings.ts) | 应用支持的语言、主题类型及默认值；声明不代表已实现对应 UI。 |
 | [src/adapters/claude](../../src/adapters/claude) / [src/adapters/codex](../../src/adapters/codex) | Agent 原生配置解析、资源识别、会话读取及写入规则；JSON 未覆盖的业务行为在 Adapter 中维护。 |
 
-当前没有独立的 `config-policy.json`、`scan-organize-policy.json` 或 Mode JSON。`library/registry.json`、`secrets/api-registry.json` 属于资源索引，项目 `project-lock.json` 属于已应用配置记录，均不是全局策略入口。
+当前没有独立的 `config-policy.json`、`scan-organize-policy.json` 或 Mode JSON。`secrets/api-registry.json` 保存 API Key；`project-lock.json`、`agent-lock.json` 记录已应用配置，均不是全局策略入口。Library 不再使用 `registry.json`。
 
 ## 未选资源的静默入库（libraryOnly）
 
@@ -76,3 +92,21 @@ Instruction 显示 `EST. TOKENS`：以初始化扫描为基线，在整理完成
 API Key 不参与初始化扫描、整理、入库状态比对或未选中资源的静默入库。唯一录入入口为 Library 手工添加；应用到 Agent 用户级或项目级配置尚未实现。
 
 Adapter 仍可为 MCP、Plugin 读取共享配置，备份与恢复仍覆盖这些文件，但不会提取或单独收集其中的 API Key。改写其他资源时保留既有凭据字段，不清理 Agent 原生凭据、历史备份或已有 Registry 数据；初始化中断重置也保留手工凭据库。
+
+
+## Library 资源发现
+
+Library 以资源实体为唯一来源，不读写 `library/registry.json`，残留旧文件也不参与判断。
+
+| 类型 | 发现依据 |
+| --- | --- |
+| Skill | `resource-meta.json` 的 `resourceId` / `type`，以及可读取的 `SKILL.md` |
+| MCP、Plugin | `resource-meta.json` 的 `resourceId` / `type` |
+| Instruction | Markdown 文件头中的 `resourceId`，沿用类型、路径及读取校验 |
+| Preset | `presets/*.json`，沿用预设校验 |
+
+每次加载生成内存资源目录，选择器与预览复用；搜索、筛选和界面重渲染不扫描。写入前独立检查相关资源，批次内复用目录，不引入文件监听或持久化缓存。外部修改在下一次加载时可见。
+
+无效资源沿用不可用资源反馈；重复 ID 全部排除，写入不得将其视为新资源。发现阶段不新增全量哈希、附件或连通性检查。入库沿用暂存发布；MCP / Plugin 最后发布元数据，避免新半成品被发现。
+
+`library/.defaults-installed` 仅标记默认 Instruction 安装完成，删除默认模块后不会自动补装。MVP 不迁移旧 Registry：已有资源须有完整身份元数据；旧的中断执行记录须清理或重新生成，不做旧格式恢复兼容。实体路径保持稳定，分类采用标签，不提供手工移动后的链接修复。

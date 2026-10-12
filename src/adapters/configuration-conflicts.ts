@@ -15,9 +15,10 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
   const previous = snapshot.lock?.outputs ?? []
   const modifiedPaths = previous.filter(output => {
     const file = snapshot.files.find(file => file.path === output.path)
-    return !output.entries?.length && file?.hash != null && (file.hash !== (output.expectedHash ?? output.hash) || file.executable !== output.executable)
+    if (output.mode === 'symlink') return file?.hash != null && file.target !== output.target
+    return !!output.hash && !output.entries?.length && file?.hash != null && (file.hash !== (output.expectedHash ?? output.hash))
   }).map(output => output.path)
-  const modifiedSharedPaths = new Set(previous.filter(output => output.entries?.length && snapshot.files.some(file => file.path === output.path && file.hash != null && file.hash !== (output.expectedHash ?? output.hash))).map(output => output.path))
+  const modifiedSharedPaths = new Set(previous.filter(output => output.hash && output.entries?.length && snapshot.files.some(file => file.path === output.path && file.hash != null && file.hash !== (output.expectedHash ?? output.hash))).map(output => output.path))
   const retainedPaths = new Set(modifiedPaths)
   let resources = snapshot.input.resources.filter(resource => !pathsFor(resource.resourceId).some(path => retainedPaths.has(path)))
   const retainReferences = (path: string) => {
@@ -25,8 +26,8 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
     resources.push(...(snapshot.lock?.resources.filter(resource => pathsFor(resource.resourceId).includes(path)) ?? []))
   }
   modifiedPaths.forEach(retainReferences)
-  // 共用文件中的非 MCP 资源保持原有整文件保护。 / Preserve whole-file protection for non-MCP resources sharing a file.
-  const sharedProtected = (id: string) => !id.startsWith('mcp/') && pathsFor(id).some(path => modifiedSharedPaths.has(path))
+  // Plugin 不跟踪内容变化；其他资源继续按各自基线保护。 / Plugins do not track content changes; other resources retain baseline protection.
+  const sharedProtected = (id: string) => !id.startsWith('mcp/') && !id.startsWith('plugin/') && pathsFor(id).some(path => modifiedSharedPaths.has(path))
   resources = resources.filter(resource => !sharedProtected(resource.resourceId))
   resources.push(...(snapshot.lock?.resources.filter(resource => sharedProtected(resource.resourceId)) ?? []))
   const conflicts: ProjectConflict[] = []
@@ -53,7 +54,7 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
   }
 }
 
-export function planInstruction(snapshot: ProjectSnapshot, path: string, state: ReturnType<typeof configurationConflicts>, write: (path: string, bytes: number[], executable?: boolean, ownedKeys?: string[]) => void) {
+export function planInstruction(snapshot: ProjectSnapshot, path: string, state: ReturnType<typeof configurationConflicts>, write: (path: string, bytes: number[], ownedKeys?: string[]) => void) {
   if (state.blocked(path)) return
   const target = snapshot.files.find(file => file.path === path)!
   const output = snapshot.lock?.outputs.find(output => output.path === path)
@@ -72,7 +73,7 @@ export function planInstruction(snapshot: ProjectSnapshot, path: string, state: 
     if (!resolution) return
     if (resolution === 'keep') { state.keep(path); return }
     if (resolution === 'append') {
-      write(path, [...encoder.encode(`${existing}${existing ? existing.endsWith('\n') ? '\n' : '\n\n' : ''}${render(additions)}`)], false, [appendOnlyInstructionKey])
+      write(path, [...encoder.encode(`${existing}${existing ? existing.endsWith('\n') ? '\n' : '\n\n' : ''}${render(additions)}`)], [appendOnlyInstructionKey])
       state.retainInstructions()
       return
     }
@@ -91,12 +92,12 @@ export function planSkills(snapshot: ProjectSnapshot, rootPath: string, state: R
     if (state.blocked(path)) continue
     const target = snapshot.files.find(file => file.path === path)!
     const owned = previous.find(output => output.path === path)
-    if (target.hash !== null && !owned && target.hash !== resource.files[0]?.hash) {
+    if (target.hash !== null && !owned && target.hash !== resource.files[0]?.hash && !(target.target && target.target === resource.files[0]?.path)) {
       const resolution = state.decide({ id: `skill:${path}`, kind: 'skill', path, resourceId: resource.resourceId })
       if (!resolution) continue
       if (resolution === 'keep') { skills.push({ resourceId: resource.resourceId, path, replace: false, keepExisting: true }); continue }
     }
-    skills.push({ resourceId: resource.resourceId, path, replace: true })
+    skills.push({ resourceId: resource.resourceId, path, replace: true, mode: snapshot.input.skillModes?.[resource.resourceId] ?? owned?.mode ?? 'copy' })
   }
   for (const output of previous) if (!selected.has(output.path) && !state.blocked(output.path)) skills.push({ resourceId: null, path: output.path, replace: true })
   return skills
@@ -111,17 +112,19 @@ export function modifiedConfigurationResources(snapshot: ProjectSnapshot, pathsF
   for (const output of snapshot.lock?.outputs ?? []) {
     const current = snapshot.files.find(file => file.path === output.path)
     if (current?.hash == null) continue
-    if (output.entries?.length) {
-      if (current.hash !== (output.expectedHash ?? output.hash) || current.executable !== output.executable) {
-        for (const ref of snapshot.lock?.resources ?? []) if (!ref.resourceId.startsWith('mcp/') && pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
+    if (output.mode === 'symlink') {
+      if (current.target !== output.target) for (const ref of snapshot.lock?.resources ?? []) if (pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
+    } else if (output.entries?.length) {
+      if (output.hash && current.hash !== (output.expectedHash ?? output.hash)) {
+        for (const ref of snapshot.lock?.resources ?? []) if (!ref.resourceId.startsWith('plugin/') && !ref.resourceId.startsWith('mcp/') && pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
       }
       const document = decode(current)
       for (const entry of output.entries) {
         const value = entryValue(document, entry.keyPath)
         if (value !== undefined && !sameContent(value, entry.value)) changed.add(entry.resourceId)
       }
-    } else if (current.hash !== (output.expectedHash ?? output.hash) || current.executable !== output.executable) {
-      for (const ref of snapshot.lock?.resources ?? []) if (pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
+    } else if (output.hash && current.hash !== (output.expectedHash ?? output.hash)) {
+      for (const ref of snapshot.lock?.resources ?? []) if (!ref.resourceId.startsWith('plugin/') && pathsFor(ref.resourceId).includes(output.path)) changed.add(ref.resourceId)
     }
   }
   return [...changed]

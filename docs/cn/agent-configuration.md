@@ -35,6 +35,8 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 
 `agent-lock.json` 保存 `schemaVersion`、`agentId`、`updatedAt`、`resources`、`outputs`，资源引用及输出结构与 project-lock 相同。输出 `path` 相对 Home；不包含 `projectId`、Git 忽略字段或继承结果。共用执行器内部的项目形状 DTO 不改变持久化格式。
 
+打开 Agent 概览时，缺失 Lock 自动创建空 Lock，不扫描或登记原生资源；已有有效 Lock 保留，损坏或读取失败沿用错误 Modal，不覆盖。有效 Lock 即使为空或引用全部无法解析，也展示资源区域及分类标题。
+
 文件执行并校验后最后提交 Lock；失败资源不能登记为成功。中断复用现有恢复交互，向前完成写入。错误使用现有 Modal，不增加页面错误区域。
 
 用户级编辑不显示项目路径选择、Git 忽略及 API 分类，不启动项目初始会话。项目级入口和 Lock 路径保持不变；冲突规则与用户级共用。
@@ -82,3 +84,31 @@ Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用
 - MCP 复用入库冲突比对，Plugin 必须启用且 `upToDate`；Instruction 仅检查本轮实际复制入库的模块。Adapter 的用户级计划必须无需改写任何原生内容；同名不同内容静默排除，之后在配置编辑时处理。
 - `prepare_initial_agent_lock` 读取快照且不清理暂存文件；`create_initial_agent_lock` 重新验证快照、路径、软链接和 Skill 哈希，只原子创建 Lock，不执行配置写入、不生成备份。共享配置文件的 `ownedKeys` 仅合并实际登记的条目；`outputs.hash` 记录登记时实体的实际基线。
 - 已有 Lock 保留；没有可登记资源的已发现 Agent 创建空清单。单个 Agent 失败仍继续其他 Agent，技术错误复用整理流程的最终错误反馈。libraryOnly 单项失败仍静默，失败资源不会因此登记成功。
+
+## Home 目录的项目入口
+
+用户主目录及指向它的真实路径别名仅使用 Agent 用户级配置。项目历史仍保留会话，概览显示 `Inherit <agentName> User Scope Settings`，隐藏项目配置入口。New Project 选择目录后先只读校验，选中 Home 时保留原有效目录并提示 `Invalid project folder`；普通 Home 子目录仍可作为项目。原生写入阶段复用相同校验并返回 `homeFolder` 原因，前端隐藏入口不能替代写入校验。
+
+## 资源执行权限边界
+
+资源快照、写入计划、agent-lock / project-lock 和中断执行日志不记录执行权限；Modified、清理及一致性检查不比较执行权限。Skill 校验和仅纳入路径、内容及目录结构，不再纳入执行权限位。配置文本按普通文件默认权限写入；Skill 底层复制与备份恢复继续保留原文件权限，不新增权限管理状态。Agent CLI 的程序路径和启动校验不属于资源权限字段，保持原有行为。
+
+该变更不提供旧数据迁移。开发验证前需清理并重新生成受影响的 Skill Library 校验数据、Lock 和未完成操作记录；不要使用旧操作记录续写。清理应通过已有重置/恢复流程确认处理，不自动删除用户原生资源。
+
+## MCP 与 Plugin 内容跟踪边界
+
+Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均不保存 `hash` / `expectedHash`；MCP 仅保留配置条目基线用于 Modified 判断，其他字段或文件格式变化不影响条目状态。Adapter 在写入计划中声明 `trackHash: false`，Rust 根据随应用发布的 `pluginConfigPath` / `pluginConfigKey` 及 `mcpConfigPaths` / `mcpConfigKey` 校验，不允许 Instruction 或 Skill 借此关闭内容跟踪。初始化登记与后续配置应用采用相同规则。
+
+快照和中断日志仍使用临时文件哈希防止覆盖并发修改。无哈希的 MCP / Plugin 记录不代表拥有整个共享配置文件，清理项目 Lock 时保留该文件；不因 Plugin 登记而删除其中其他配置。已有旧 Lock 不自动迁移，需在开发重置后重新生成。
+
+
+## Skill 写入方式
+
+用户级与项目级共用逐项 Symlink 选择，默认 Copy；仅保存时执行，Preset 本轮不保存写入方式。
+
+- Copy：独立复制，沿用内容哈希及 Modified 保护。
+- Symlink：创建指向 Library Skill 的目录链接，Library 更新自动体现；通过链接修改也会改变本体。仅比较链接目标，Library 内容更新不标记 Modified。
+- Edit 从 Lock 回显方式；Keep existing 保留当前实体及方式，已有 Modified 继续保护。切换复用 Skill 暂存与中断恢复；删除链接只删除链接节点。
+- Lock 的 Skill 输出增加 `mode: "copy" | "symlink"`。Copy 保留 `hash`；Symlink 保存 Home 相对 `target`，不保存内容哈希。输出 `path` 仍按原 Scope 解释。
+- 请求的 `skillModes` 按资源 ID 指定方式。新链接目标由 Rust 从 Library 定位，拒绝越界与符号链接路径；父目录继续拒绝链接。链接失效沿用现有错误反馈，不自动修复。
+- 仅扩展 Skill 配置，不新增共享技能页面、导入入口或旧数据迁移。

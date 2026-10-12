@@ -1,17 +1,24 @@
 import type { AgentId } from '../domain/agent'
 import type { PresetResourceReference } from './preset'
 
+export type SkillWriteMode = 'copy' | 'symlink'
 export type ProjectGitIgnoreMode = 'gitignore' | 'gitInfoExclude'
-export interface ProjectInput { path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null }
+export interface ProjectInput { path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
+// 资源快照仅跟踪内容，不采集或比较执行权限。 / Resource snapshots track content, not execution permissions.
 export interface ProjectFile {
-  path: string; bytes: number[] | null; hash: string | null; executable: boolean
+  path: string; bytes: number[] | null; hash: string | null
   // Skill 目录以整体哈希参与校验，不包含可预览的文件字节。 / Skill directories are verified by one hash and have no previewable bytes.
+  target?: string
   directory?: boolean
 }
 // 条目基准固定于应用时，不随 Library 更新。 / Entry baselines are pinned at apply time.
 export interface ConfigurationEntryBaseline { resourceId: string; keyPath: string[]; value: unknown }
 export interface ProjectOutput {
-  path: string; hash: string; executable: boolean
+  // 链接跟踪目标，不固定 Library 内容。 / Links track their target, not Library content.
+  mode?: SkillWriteMode
+  target?: string
+  // MCP 与 Plugin 不保存共享文件哈希；MCP 使用条目基线。 / MCP and plugins omit shared-file hashes; MCP uses entry baselines.
+  path: string; hash?: string
   // 仅记录 Adapter 管理的原生条目名，不表示通用字段路径。 / Native entry names owned by the Adapter, not generic field paths.
   ownedKeys: string[]
   entries?: ConfigurationEntryBaseline[]
@@ -28,11 +35,13 @@ export interface ProjectSnapshot {
   input: ProjectInput; projectId: string; files: ProjectFile[]; lock: ProjectLock | null; lockHash: string | null
   resources: { resourceId: string; kind: string; files: ProjectFile[] }[]
 }
-export interface ProjectWrite { path: string; bytes: number[] | null; executable: boolean; ownedKeys: string[]; entries?: ConfigurationEntryBaseline[] }
+// 仅影响持久化基线，写入前仍校验快照。 / Controls persistent baselines only; writes still validate snapshots.
+export interface ProjectWrite { trackHash?: boolean; path: string; bytes: number[] | null; ownedKeys: string[]; entries?: ConfigurationEntryBaseline[] }
 export interface ProjectSkillWrite {
   resourceId: string | null
   path: string
   replace: boolean
+  mode?: SkillWriteMode
   // 仅登记已有目录，默认仍执行原有复制流程。 / Register only; default remains the existing copy flow.
   keepExisting?: boolean
 }
@@ -66,6 +75,6 @@ export interface ProjectClearResult { failedPaths: string[] }
 export type ConfigurationScope = 'project' | 'user'
 // 用户输出路径相对 Home，持久化时不含项目专属字段。 / User output paths are Home-relative, with no project-only fields persisted.
 export type AgentLock = Omit<ProjectLock, 'projectId' | 'gitIgnoreMode' | 'gitIgnoreEntries'>
-export interface AgentConfigurationInput { agentId: AgentId; resources: PresetResourceReference[] }
+export interface AgentConfigurationInput { agentId: AgentId; resources: PresetResourceReference[]; skillModes?: Record<string, SkillWriteMode> }
 
 export interface InitialAgentLockRequest { agentId: AgentId; plans: ProjectPlan[] }

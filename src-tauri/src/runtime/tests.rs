@@ -405,16 +405,13 @@ fn scans_organizes_configures_and_restores_skills_for_both_agents() {
             metadata["metrics"]["fullLoadBytes"]
         );
         assert_eq!(metadata["metrics"]["extraFileCount"], 0);
-        let registry: serde_json::Value = serde_json::from_slice(
-            &fs::read(temporary_home.join(".ageneat/library/registry.json")).expect("应读取注册表"),
-        )
-        .expect("注册表应为 JSON");
-        let entry = &registry["entries"]["skill/example-skill"];
-        assert!(entry.get("description").is_none());
-        assert!(entry.get("summary").is_none());
+        let inventory = super::library::discover_library(&temporary_home).unwrap();
+        assert_eq!(inventory.path("skill/example-skill").unwrap(), Some("skills/example-skill"));
+        assert!(!temporary_home.join(".ageneat/library/registry.json").exists());
         let project_root = temporary_home.join("project");
         fs::create_dir_all(&project_root).unwrap();
         let input = crate::models::project::ProjectInput {
+            skill_modes: Default::default(),
             path: project_root.to_string_lossy().into_owned(),
             agent_id: agent.into(),
             resources: vec![crate::models::preset::PresetResourceReference {
@@ -430,7 +427,7 @@ fn scans_organizes_configures_and_restores_skills_for_both_agents() {
             writes: vec![],
             conflicts: vec![],
             retained_paths: vec![],
-            skills: vec![crate::models::project::ProjectSkillWrite { keep_existing: false,
+            skills: vec![crate::models::project::ProjectSkillWrite { mode: crate::models::project::SkillWriteMode::Copy,  keep_existing: false,
                 resource_id: Some("skill/example-skill".into()),
                 path: format!(".{agent}/skills/example-skill"),
                 replace: false,
@@ -826,19 +823,7 @@ fn compares_every_same_name_skill_with_library_when_all_differ() {
         "---\nname: shared-name\ndescription: Shared skill\n---\n# Library\n",
     )
     .expect("应写入 Library Skill");
-    let registry_path = temporary_home.join(".ageneat/library/registry.json");
-    let mut registry: serde_json::Value =
-        serde_json::from_slice(&fs::read(&registry_path).expect("应读取 Registry"))
-            .expect("Registry 应为 JSON");
-    registry["entries"]["skill/shared-name"] = serde_json::json!({
-        "path": "skills/shared-name",
-        "type": "skill",
-    });
-    fs::write(
-        &registry_path,
-        serde_json::to_vec(&registry).expect("应序列化 Registry"),
-    )
-    .expect("应写入 Registry");
+    fs::write(library_skill.join("resource-meta.json"), r#"{"resourceId":"skill/shared-name","type":"skill"}"#).unwrap();
     for (path, body) in [(&claude_skill, "# Claude\n"), (&shared_skill, "# Shared\n")] {
         fs::create_dir_all(path).expect("应创建 Agent Skill");
         fs::write(
@@ -999,18 +984,9 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
     assert_eq!(setting["theme"], "light");
     assert_eq!(setting["resourcePolicy"]["schemaVersion"], 1);
 
-    let registry: serde_json::Value = serde_json::from_slice(
-        &fs::read(data_root.join("library/registry.json")).expect("应读取注册表"),
-    )
-    .expect("注册表应为 JSON");
-    assert_eq!(
-        registry["entries"].as_object().map(|entries| entries.len()),
-        Some(2)
-    );
-    let entry = &registry["entries"]["instruction/ageneat-default-user"];
-    assert_eq!(entry["status"], "active");
-    assert!(entry.get("description").is_none());
-    assert!(entry.get("summary").is_none());
+    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 2);
+    assert!(data_root.join("library/.defaults-installed").is_file());
+    assert!(!data_root.join("library/registry.json").exists());
 
     let user_module = data_root.join("library/instructions/user/ageneat-default-user.md");
     let project_module = data_root.join("library/instructions/project/ageneat-default-project.md");
@@ -1476,14 +1452,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         .join("claude-main-CLAUDE.md")
         .is_file());
 
-    let registry: serde_json::Value = serde_json::from_slice(
-        &fs::read(temporary_home.join(".ageneat/library/registry.json")).expect("应读取注册表"),
-    )
-    .expect("注册表应为 JSON");
-    assert_eq!(
-        registry["entries"].as_object().map(|entries| entries.len()),
-        Some(5)
-    );
+    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 5);
 
     let restore = restore_backup_at_home(
         &temporary_home,

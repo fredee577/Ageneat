@@ -20,8 +20,9 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ scope = 'project', readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
   scope?: 'project' | 'user'
+  skillModes?: Record<string, import('../../../contracts/project-write').SkillWriteMode>
   readyToPrepare?: boolean
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
   gitIgnoreMode: ProjectGitIgnoreMode | null
@@ -57,7 +58,7 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, resources, gitIgnoreMode })
+      const result = await services.prepareProject({ path, agentId, resources, gitIgnoreMode, ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
         if (result.value.snapshot.lock || result.value.conflicts?.length) setPlan(result.value)
         else await apply(result.value)
@@ -106,8 +107,8 @@ export function ProjectWriteControls({ scope = 'project', readyToPrepare = true,
   }
   const errorMessage = error ? t(`${scope === 'user' && ['identityConflict', 'pendingOperation'].includes(String(error.params.reason)) ? 'agentWrite.errors' : 'projectWrite.errors'}.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
   return <div className="project-write-controls">
-    {error && createPortal(<ActionDialog title={t(`${labels}.errorTitle`)} onClose={() => setError(null)}
-      footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
+    {error && createPortal(<ActionDialog title={t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorTitle' : `${labels}.errorTitle`)} onClose={() => setError(null)}
+      footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
     {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t(`${labels}.interruptedTitle`)} onClose={() => setPendingNoticeDismissed(true)}
       footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t(`${labels}.interrupted`)}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!resources.length || !readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>

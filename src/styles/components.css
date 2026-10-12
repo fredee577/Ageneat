@@ -279,3 +279,11 @@
 .component-gallery__divider-examples { display: grid; gap: 24px; width: 100%; max-width: 640px; }
 .component-gallery__divider-title { align-items: center; display: flex; gap: 12px; }
 .component-gallery__divider-title > span:first-child { flex-shrink: 0; }
+
+.hover-info__content:has(.hover-info__table) { max-width: min(380px, calc(100vw - 24px)); }
+.hover-info__table { border-collapse: collapse; font-size: 10px; text-align: left; }
+.hover-info__table th, .hover-info__table td { padding: 4px 7px; font-weight: 300; white-space: nowrap; }
+.hover-info__table thead th { border-bottom: 1px solid var(--primary-foreground); font-weight: 500; }
+
+.form-checkbox--symlink { width: 12px; height: 12px; }
+.form-checkbox--symlink:not(:checked) { border-color: var(--foreground-placeholder); }

@@ -1,6 +1,11 @@
 use super::preset::PresetResourceReference;
 use serde::{Deserialize, Serialize};
 
+// Copy 独立保存内容；Symlink 仅引用 Library。 / Copy owns content; Symlink references Library.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SkillWriteMode { #[default] Copy, Symlink }
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum ProjectGitIgnoreMode {
@@ -11,6 +16,8 @@ pub enum ProjectGitIgnoreMode {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
+    #[serde(default)]
+    pub skill_modes: std::collections::BTreeMap<String, SkillWriteMode>,
     pub path: String,
     pub agent_id: String,
     pub resources: Vec<PresetResourceReference>,
@@ -20,10 +27,11 @@ pub struct ProjectInput {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     pub path: String,
     pub bytes: Option<Vec<u8>>,
     pub hash: Option<String>,
-    pub executable: bool,
     #[serde(default)]
     pub directory: bool,
 }
@@ -39,10 +47,14 @@ pub struct ConfigurationEntryBaseline {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectOutput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<SkillWriteMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_hash: Option<String>,
     pub path: String,
-    pub hash: String,
-    pub executable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
     pub owned_keys: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<ConfigurationEntryBaseline>,
@@ -81,9 +93,10 @@ pub struct ProjectSnapshot {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectWrite {
+    #[serde(default = "default_track_hash")]
+    pub track_hash: bool,
     pub path: String,
     pub bytes: Option<Vec<u8>>,
-    pub executable: bool,
     pub owned_keys: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub entries: Vec<ConfigurationEntryBaseline>,
@@ -91,6 +104,8 @@ pub struct ProjectWrite {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectSkillWrite {
+    #[serde(default)]
+    pub mode: SkillWriteMode,
     pub resource_id: Option<String>,
     pub path: String,
     pub replace: bool,
@@ -181,6 +196,10 @@ pub struct AgentLock {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentConfigurationInput {
+    #[serde(default)]
+    pub skill_modes: std::collections::BTreeMap<String, SkillWriteMode>,
     pub agent_id: String,
     pub resources: Vec<PresetResourceReference>,
 }
+
+fn default_track_hash() -> bool { true }

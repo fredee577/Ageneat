@@ -104,7 +104,7 @@ export function initializationOrganizeOptions(input: {
     protectedResources,
     onLibraryOnly: participants.some(({ report, selectedKinds }) => report.resources.some(resource => isLibraryOnlyCandidate(resource) && !selectedKinds.includes(resource.kind))) || (!sharedSkillsSelected && !!sharedSkillReport?.resources.some(isLibraryOnlyCandidate))
       ? () => importUnselectedResources(participants, sharedSkillsSelected ? undefined : sharedSkillReport, adapters, sources, gateway)
-      // 无入库项也等待 Start Organize，避免预检阶段提前写 Lock。 / Even empty imports wait for Start Organize before lock persistence.
+      // 无入库项也等待用户确认，避免预检阶段提前写 Lock。 / Even empty imports await confirmation before lock persistence.
       : async () => {},
     onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')

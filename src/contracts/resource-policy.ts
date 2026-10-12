@@ -3,6 +3,7 @@ import type { ScanResourceKind } from './scan-result'
 
 interface ResourcePolicyAction {
   scan?: boolean
+  // 同时约束整理、入库和初始化 Lock 登记。 / Gates organization, import and initial lock adoption together.
   organize?: boolean
 }
 
@@ -29,6 +30,7 @@ export interface UserResourcePolicyRule extends ResourcePolicyAction {
 }
 
 export interface BuiltInResourcePolicy {
+  // 内置优先规则，仍可被用户规则覆盖。 / Highest built-in priority, still overridden by user rules.
   topRules: TopResourcePolicyRule[]
   globalRules: GlobalResourcePolicyRule[]
   agentRules: AgentResourcePolicyRule[]

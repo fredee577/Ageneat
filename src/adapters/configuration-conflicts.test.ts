@@ -4,7 +4,7 @@ import { createProjectPlan as codex } from './codex/project-plan'
 import type { ConfigurationScope, ProjectFile, ProjectSnapshot } from '../contracts/project-write'
 
 const bytes = (value: string) => [...new TextEncoder().encode(value)]
-const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content, executable: false })
+const file = (path: string, content: string | null = null): ProjectFile => ({ path, bytes: content === null ? null : bytes(content), hash: content, })
 const text = (value: number[] | null) => new TextDecoder().decode(new Uint8Array(value ?? []))
 for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', 'project'] as ConfigurationScope[]) {
   const plan = agent === 'claude' ? claude : codex
@@ -33,7 +33,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       const written = first.writes.find(write => write.path === instruction)!
       expect(text(written.bytes)).toBe('Old\n\nNew\n')
       source.files[0] = file(instruction, text(written.bytes))
-      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: first.resources, outputs: [{ path: instruction, hash: source.files[0].hash!, executable: false, ownedKeys: written.ownedKeys }] }
+      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: first.resources, outputs: [{ path: instruction, hash: source.files[0].hash!, ownedKeys: written.ownedKeys }] }
       const repeat = plan(source, {}, scope)
       expect(repeat.retainedPaths).toContain(instruction)
       expect(repeat.writes.some(write => write.path === instruction)).toBe(false)
@@ -44,7 +44,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
     })
     it('Modified 即使取消选择也保留旧引用与基线，其他文件继续写入', () => {
       const source = fixture()
-      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [{ resourceId: 'skill/demo' }], outputs: [{ path: skill, hash: 'baseline', executable: false, ownedKeys: [] }] }
+      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [{ resourceId: 'skill/demo' }], outputs: [{ path: skill, hash: 'baseline', ownedKeys: [] }] }
       source.input.resources = source.input.resources.filter(resource => resource.resourceId !== 'skill/demo')
       source.resources = source.resources.filter(resource => resource.kind !== 'skill')
       const result = plan(source, { [`instruction:${instruction}`]: 'replace' }, scope)
@@ -57,7 +57,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
     it('共享配置文件 Modified 时跳过解析并保留，未修改文件仍可应用', () => {
       const source = fixture()
       source.files[1] = file(config, 'externally edited, invalid syntax')
-      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [{ resourceId: 'mcp/old' }], outputs: [{ path: config, hash: 'baseline', executable: false, ownedKeys: ['old'] }] }
+      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [{ resourceId: 'mcp/old' }], outputs: [{ path: config, hash: 'baseline', ownedKeys: ['old'] }] }
       const result = plan(source, { [`instruction:${instruction}`]: 'replace', [`skill:${skill}`]: 'keep' }, scope)
       expect(result.retainedPaths).toContain(config)
       expect(result.writes.some(write => write.path === config)).toBe(false)

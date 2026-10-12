@@ -169,3 +169,12 @@ pub(crate) fn create_directory_symlink(target: &Path, destination: &Path) -> std
         std::os::windows::fs::symlink_dir(target, destination)
     }
 }
+
+
+// 仅删除目录链接节点，不跟随目标。 / Remove only the directory link, never its target.
+pub(crate) fn remove_directory_symlink(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    { std::fs::remove_file(path) }
+    #[cfg(windows)]
+    { std::fs::remove_dir(path) }
+}

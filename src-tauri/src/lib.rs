@@ -13,7 +13,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::library_only::import_library_only,
-            commands::devtool::devtool_clear_api_keys,
             commands::backup::initialize_ageneat_data,
             commands::backup::read_resource_policy,
             commands::backup::get_initialization_status,
@@ -44,6 +43,7 @@ pub fn run() {
             commands::session::launch_session,
             commands::preset::save_preset,
             commands::agent_configuration::read_agent_lock,
+            commands::agent_configuration::ensure_agent_lock,
             commands::agent_configuration::prepare_initial_agent_lock,
             commands::agent_configuration::create_initial_agent_lock,
             commands::agent_configuration::prepare_agent_configuration,
@@ -54,6 +54,7 @@ pub fn run() {
             commands::project::is_project_managed,
             commands::project::project_git_info_exclude_available,
             commands::project::read_project_lock,
+            commands::project::validate_project_folder,
             commands::project::inspect_configuration,
             commands::project::apply_project,
             commands::project::pending_project,

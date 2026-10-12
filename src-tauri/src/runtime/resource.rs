@@ -10,17 +10,17 @@ use crate::models::resource_organize::{
     NativeMcpOrganizeCandidate, NativePluginOrganizeCandidate,
     NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult,
     NativeResourceConflict, NativeResourceOrganizeRequest, NativeResourceOrganizeResult,
-    OrganizedMcp, OrganizedPlugin, PreparedMcpCandidate,
-    PreparedPluginCandidate, ResourceConflictDecision, ResourceConflictResolution,
+    OrganizedMcp, OrganizedPlugin, PreparedMcpCandidate, PreparedPluginCandidate,
+    ResourceConflictDecision, ResourceConflictResolution,
 };
 
 use crate::platform::{current_platform, current_user_home};
 use crate::runtime::backup::read_backup_manifest;
 use crate::runtime::constants::DATA_SCHEMA_VERSION;
 use crate::runtime::filesystem::{replace_file_atomically, sha256};
+use crate::runtime::library::{discover_library, LibraryInventory};
 use crate::runtime::path_guard::{is_safe_backup_id, is_safe_relative_path};
-use crate::runtime::storage::library_resource_path;
-use crate::runtime::storage::{read_json_object, read_registry, read_registry_or_empty};
+use crate::runtime::storage::read_json_object;
 
 pub(crate) fn prepare_resources(
     request: &NativePrepareResourceOrganizeRequest,
@@ -35,20 +35,18 @@ pub(crate) fn prepare_resources_at_home(
     request: &NativePrepareResourceOrganizeRequest,
 ) -> Result<NativePrepareResourceOrganizeResult, AppError> {
     let library_root = user_home.join(".ageneat/library");
-    // 扫描预检可在首次初始化前运行，缺少注册表时全部视为新资源。 / Scan preflight may run before initialization; a missing registry means every resource is new.
-    let registry =
-        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
-            crate::runtime::organize_error::shared_error(
-                error,
-                "readRegistry",
-                &library_root.join("registry.json"),
-            )
-        })?;
+    let inventory = discover_library(user_home).map_err(|error| {
+        super::organize_error::shared_error(
+            error,
+            "readLibrary",
+            &user_home.join(".ageneat/library"),
+        )
+    })?;
     let mcps = request
         .mcps
         .iter()
         .map(|candidate| {
-            prepare_mcp_candidate(user_home, candidate).map_err(|error| {
+            prepare_mcp_candidate(user_home, candidate, &inventory).map_err(|error| {
                 error.organize_item(&candidate.original_path, "prepareResource", &candidate.name)
             })
         })
@@ -57,7 +55,7 @@ pub(crate) fn prepare_resources_at_home(
         .plugins
         .iter()
         .map(|candidate| {
-            prepare_plugin_candidate(user_home, candidate).map_err(|error| {
+            prepare_plugin_candidate(user_home, candidate, &inventory).map_err(|error| {
                 error.organize_item(
                     &candidate.original_path,
                     "prepareResource",
@@ -69,14 +67,16 @@ pub(crate) fn prepare_resources_at_home(
     let mut conflicts = Vec::new();
     for candidate in &mcps {
         if let Some(checksum) =
-            existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?
+            existing_resource_checksum(&library_root, &inventory, &candidate.resource_id)?
         {
             if checksum != candidate.checksum {
                 conflicts.push(NativeResourceConflict {
                     candidate_key: mcp_candidate_key(&candidate.candidate),
                     existing_checksum: Some(checksum),
                     existing_name: candidate.candidate.name.clone(),
-                    existing_path: library_resource_path(&registry, &candidate.resource_id)
+                    existing_path: inventory
+                        .path(&candidate.resource_id)?
+                        .map(str::to_owned)
                         .map(|path| format!(".ageneat/library/{path}"))
                         .unwrap_or_else(|| {
                             format!(
@@ -87,7 +87,9 @@ pub(crate) fn prepare_resources_at_home(
                     existing_reveal_path: user_home
                         .join(".ageneat/library")
                         .join(
-                            library_resource_path(&registry, &candidate.resource_id)
+                            inventory
+                                .path(&candidate.resource_id)?
+                                .map(str::to_owned)
                                 .unwrap_or_else(|| mcp_library_path(&candidate.resource_id)),
                         )
                         .to_string_lossy()
@@ -168,10 +170,13 @@ pub(crate) fn organize_resources_at_home(
         let decisions = resource_decisions_by_key(&request.decisions, &recomputed.conflicts)?;
         // 冲突项不得借用户跳过绕开已有决策。 / User skip cannot bypass conflict decisions.
         if recomputed.mcps.iter().any(|item| {
-            item.candidate.user_skip && recomputed.conflicts.iter().any(|conflict| {
-                recomputed.mcps.iter().any(|peer| peer.resource_id == item.resource_id
-                    && conflict.candidate_key == mcp_candidate_key(&peer.candidate))
-            })
+            item.candidate.user_skip
+                && recomputed.conflicts.iter().any(|conflict| {
+                    recomputed.mcps.iter().any(|peer| {
+                        peer.resource_id == item.resource_id
+                            && conflict.candidate_key == mcp_candidate_key(&peer.candidate)
+                    })
+                })
         }) {
             return Err(AppError::invalid_request());
         }
@@ -216,7 +221,9 @@ pub(crate) fn organize_resources_at_home(
                 false,
                 false,
             );
-            if !candidate.candidate.user_skip && (candidate.user_enabled || candidate.library_action == "register") {
+            if !candidate.candidate.user_skip
+                && (candidate.user_enabled || candidate.library_action == "register")
+            {
                 let source = candidate
                     .candidate
                     .settings
@@ -271,9 +278,14 @@ pub(crate) fn organize_resources_at_home(
         }
 
         let library_root = user_home.join(".ageneat/library");
-        let registry_path = library_root.join("registry.json");
-        progress.step("readRegistry", &registry_path, "", false, true);
-        let mut registry = read_registry(&registry_path)?;
+        progress.step("readLibrary", &library_root, "", false, true);
+        let mut inventory = discover_library(user_home).map_err(|error| {
+            super::organize_error::shared_error(
+                error,
+                "readLibrary",
+                &user_home.join(".ageneat/library"),
+            )
+        })?;
         let mut organized_mcps = Vec::new();
         let mut organized_plugins = Vec::new();
 
@@ -304,7 +316,7 @@ pub(crate) fn organize_resources_at_home(
             let resource_id = resolved_mcp_resource_id(candidate, decisions.get(key.as_str()))?;
             if should_write_resource(
                 &library_root,
-                &registry,
+                &inventory,
                 &resource_id,
                 &candidate.checksum,
                 decisions.get(key.as_str()),
@@ -317,19 +329,24 @@ pub(crate) fn organize_resources_at_home(
                     false,
                 );
                 write_mcp_resource(&library_root, &resource_id, candidate)?;
-                update_resource_registry(
-                    &mut registry,
-                    &resource_id,
-                    "mcp",
-                    &mcp_library_path(&resource_id),
-                )?;
+                inventory.record_written(&resource_id, mcp_library_path(&resource_id));
             }
             organized_mcps.push(OrganizedMcp {
-                action: if candidate.candidate.user_skip { "userSkip" } else { "userScopeDisable" }.to_owned(),
+                action: if candidate.candidate.user_skip {
+                    "userSkip"
+                } else {
+                    "userScopeDisable"
+                }
+                .to_owned(),
                 agent_id: candidate.candidate.agent_id.clone(),
                 name: candidate.candidate.name.clone(),
                 resource_id,
-                user_state: if candidate.candidate.user_skip { "unchanged" } else { "disabled" }.to_owned(),
+                user_state: if candidate.candidate.user_skip {
+                    "unchanged"
+                } else {
+                    "disabled"
+                }
+                .to_owned(),
             });
         }
         for candidate in &recomputed.plugins {
@@ -344,7 +361,7 @@ pub(crate) fn organize_resources_at_home(
             // Plugin 定义变化自动以 Agent 最新版本更新，不进入用户冲突选择。 / Plugin definition changes automatically update from the latest Agent version without user conflict selection.
             let resource_id = candidate.resource_id.clone();
             let existing_checksum =
-                existing_resource_checksum(&library_root, &registry, &candidate.resource_id)?;
+                existing_resource_checksum(&library_root, &inventory, &candidate.resource_id)?;
             let needs_update =
                 matches!(&existing_checksum, Some(checksum) if checksum != &candidate.checksum);
             let needs_register = existing_checksum.is_none();
@@ -357,12 +374,7 @@ pub(crate) fn organize_resources_at_home(
                     false,
                 );
                 write_plugin_resource(&library_root, &resource_id, candidate)?;
-                update_resource_registry(
-                    &mut registry,
-                    &resource_id,
-                    "plugin",
-                    &plugin_library_path(&resource_id),
-                )?;
+                inventory.record_written(&resource_id, plugin_library_path(&resource_id));
             }
             if needs_register || needs_update || candidate.user_enabled {
                 let action = if candidate.candidate.user_skip {
@@ -379,18 +391,17 @@ pub(crate) fn organize_resources_at_home(
                     agent_id: candidate.candidate.agent_id.clone(),
                     name: candidate.candidate.name.clone(),
                     resource_id,
-                    user_state: if candidate.candidate.user_skip { "unchanged" } else { "disabled" }.to_owned(),
+                    user_state: if candidate.candidate.user_skip {
+                        "unchanged"
+                    } else {
+                        "disabled"
+                    }
+                    .to_owned(),
                 });
             }
         }
         progress.item("");
-        progress.step("writeRegistry", &registry_path, "", true, true);
-        registry["updatedAt"] =
-            serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-        replace_file_atomically(
-            &registry_path,
-            &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-        )?;
+
         progress.step(
             "writeSettings",
             user_home,
@@ -410,6 +421,7 @@ pub(crate) fn organize_resources_at_home(
 pub(crate) fn prepare_mcp_candidate(
     user_home: &Path,
     candidate: &NativeMcpOrganizeCandidate,
+    inventory: &LibraryInventory,
 ) -> Result<PreparedMcpCandidate, AppError> {
     validate_candidate_source(
         user_home,
@@ -425,17 +437,9 @@ pub(crate) fn prepare_mcp_candidate(
     }
     let checksum = json_checksum(&candidate.definition)?;
     let library_root = user_home.join(".ageneat/library");
-    let registry =
-        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
-            crate::runtime::organize_error::shared_error(
-                error,
-                "readRegistry",
-                &library_root.join("registry.json"),
-            )
-        })?;
     let resource_id = mcp_resource_id(&candidate.name, &candidate.definition_transport);
     let library_status =
-        if existing_resource_checksum(&library_root, &registry, &resource_id)?.is_some() {
+        if existing_resource_checksum(&library_root, inventory, &resource_id)?.is_some() {
             "existing"
         } else {
             "new"
@@ -465,6 +469,7 @@ fn validate_candidate_source(
 pub(crate) fn prepare_plugin_candidate(
     user_home: &Path,
     candidate: &NativePluginOrganizeCandidate,
+    inventory: &LibraryInventory,
 ) -> Result<PreparedPluginCandidate, AppError> {
     validate_candidate_source(
         user_home,
@@ -489,16 +494,8 @@ pub(crate) fn prepare_plugin_candidate(
         &serde_json::json!({ "identifier": candidate.identifier, "manifest": candidate.manifest, "catalog": candidate.catalog }),
     )?;
     let library_root = user_home.join(".ageneat/library");
-    let registry =
-        read_registry_or_empty(&library_root.join("registry.json")).map_err(|error| {
-            crate::runtime::organize_error::shared_error(
-                error,
-                "readRegistry",
-                &library_root.join("registry.json"),
-            )
-        })?;
     let resource_id = candidate.library_resource_id.clone();
-    let existing = existing_resource_checksum(&library_root, &registry, &resource_id)?;
+    let existing = existing_resource_checksum(&library_root, inventory, &resource_id)?;
     let library_status = if existing.is_some() {
         "existing"
     } else {
@@ -573,16 +570,10 @@ pub(crate) fn ensure_resource_backup_entry(
 
 pub(crate) fn existing_resource_checksum(
     library_root: &Path,
-    registry: &serde_json::Value,
+    inventory: &LibraryInventory,
     resource_id: &str,
 ) -> Result<Option<String>, AppError> {
-    let Some(path) = registry
-        .get("entries")
-        .and_then(serde_json::Value::as_object)
-        .and_then(|entries| entries.get(resource_id))
-        .and_then(|entry| entry.get("path"))
-        .and_then(serde_json::Value::as_str)
-    else {
+    let Some(path) = inventory.path(resource_id)? else {
         return Ok(None);
     };
     let metadata = read_json_object(&library_root.join(path).join("resource-meta.json"))?;
@@ -595,12 +586,12 @@ pub(crate) fn existing_resource_checksum(
 
 pub(crate) fn should_write_resource(
     library_root: &Path,
-    registry: &serde_json::Value,
+    inventory: &LibraryInventory,
     resource_id: &str,
     checksum: &str,
     decision: Option<&&ResourceConflictDecision>,
 ) -> Result<bool, AppError> {
-    match existing_resource_checksum(library_root, registry, resource_id)? {
+    match existing_resource_checksum(library_root, inventory, resource_id)? {
         None => Ok(true),
         Some(existing) if existing == checksum => Ok(false),
         Some(_) => match decision.map(|item| item.resolution) {
@@ -642,13 +633,14 @@ pub(crate) fn write_mcp_resource(
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &path, &error))?;
     let definition = &candidate.candidate.definition;
     let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "mcp", "name": candidate.candidate.name, "description": definition.get("description").and_then(serde_json::Value::as_str).unwrap_or(""), "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "connection": definition } });
-    replace_file_atomically(
-        &path.join("resource-meta.json"),
-        &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
-    )?;
+    // 元数据最后发布，未完成的新资源不参与发现。 / Publish metadata last so incomplete new resources stay undiscoverable.
     replace_file_atomically(
         &path.join("catalog.json"),
         b"{\n  \"tools\": [],\n  \"prompts\": [],\n  \"resources\": []\n}\n",
+    )?;
+    replace_file_atomically(
+        &path.join("resource-meta.json"),
+        &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
     )
 }
 
@@ -673,31 +665,15 @@ pub(crate) fn write_plugin_resource(
         .and_then(serde_json::Value::as_str)
         .unwrap_or("");
     let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "plugin", "name": candidate.candidate.name, "description": description, "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "identifier": candidate.candidate.identifier, "manifestStatus": manifest_status, "plugin": manifest } });
-    replace_file_atomically(
-        &path.join("resource-meta.json"),
-        &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
-    )?;
+    // 元数据最后发布，未完成的新资源不参与发现。 / Publish metadata last so incomplete new resources stay undiscoverable.
     replace_file_atomically(
         &path.join("catalog.json"),
         &serde_json::to_vec_pretty(&catalog).map_err(|_| AppError::operation_failed())?,
+    )?;
+    replace_file_atomically(
+        &path.join("resource-meta.json"),
+        &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
     )
-}
-
-pub(crate) fn update_resource_registry(
-    registry: &mut serde_json::Value,
-    resource_id: &str,
-    kind: &str,
-    path: &str,
-) -> Result<(), AppError> {
-    let entries = registry
-        .get_mut("entries")
-        .and_then(serde_json::Value::as_object_mut)
-        .ok_or_else(AppError::precondition_failed)?;
-    entries.insert(
-        resource_id.to_owned(),
-        serde_json::json!({ "type": kind, "path": path, "status": "active" }),
-    );
-    Ok(())
 }
 
 pub(crate) fn json_checksum(value: &serde_json::Value) -> Result<String, AppError> {

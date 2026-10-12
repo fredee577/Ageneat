@@ -2,8 +2,6 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use chrono::{SecondsFormat, Utc};
-
 use crate::errors::{AppError, FilesystemOperation};
 use crate::models::backup::{BackupEntryType, BackupManifest, BackupPlannedOperation};
 use crate::models::instruction_organize::{
@@ -16,11 +14,9 @@ use crate::models::instruction_organize::{
 use crate::platform::{current_platform, current_user_home};
 use crate::runtime::backup::read_backup_manifest;
 use crate::runtime::constants::{DATA_SCHEMA_VERSION, MAX_TEXT_FILE_BYTES};
-use crate::runtime::filesystem::{
-    node_checksum, replace_file_atomically, sha256, write_file_if_absent,
-};
+use crate::runtime::filesystem::{node_checksum, sha256, write_file_if_absent};
+use crate::runtime::library::{discover_library, LibraryInventory};
 use crate::runtime::path_guard::{is_safe_backup_id, is_safe_relative_path};
-use crate::runtime::storage::read_registry;
 
 pub(crate) fn organize_instructions(
     request: &NativeInstructionOrganizeRequest,
@@ -155,10 +151,8 @@ pub(crate) fn organize_instructions_at_home(
         }
 
         let library_root = user_home.join(".ageneat/library");
-        let registry_path = library_root.join("registry.json");
         let migrated_directory = library_root.join("instructions/user/migrated");
-        progress.step("readRegistry", &registry_path, "", false, true);
-        let mut registry = read_registry(&registry_path)?;
+        let inventory = discover_library(user_home)?;
         progress.step("writeLibrary", &migrated_directory, "", true, false);
         fs::create_dir_all(&migrated_directory).map_err(|error| {
             AppError::filesystem(FilesystemOperation::Write, &migrated_directory, &error)
@@ -167,7 +161,7 @@ pub(crate) fn organize_instructions_at_home(
         let mut organized = Vec::new();
         let mut removed_source_paths = BTreeSet::new();
         for module in &prepared {
-            if instruction_module_exists(&registry, &migrated_directory, module) {
+            if instruction_module_exists(&inventory, &migrated_directory, module)? {
                 // 已有 migrate module 保留首次版本；本次选中的原生文件只在备份后移除。 / Keep the first migrated module; remove this selected native file only after backup.
                 removed_source_paths.insert(module.original_path.clone());
             } else {
@@ -187,18 +181,6 @@ pub(crate) fn organize_instructions_at_home(
             );
             write_file_if_absent(&module_path, instruction_module_contents(module).as_bytes())?;
         }
-        if !modules_to_write.is_empty() {
-            progress.step("writeRegistry", &registry_path, "", true, true);
-            update_instruction_registry(
-                &mut registry,
-                &modules_to_write.iter().cloned().collect::<Vec<_>>(),
-            )?;
-            replace_file_atomically(
-                &registry_path,
-                &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-            )?;
-        }
-
         for source in &request.sources {
             progress.step(
                 "removeSource",
@@ -495,40 +477,12 @@ pub(crate) fn instruction_module_contents(module: &PreparedInstruction) -> Strin
 }
 
 pub(crate) fn instruction_module_exists(
-    registry: &serde_json::Value,
+    inventory: &LibraryInventory,
     migrated_directory: &Path,
     module: &PreparedInstruction,
-) -> bool {
-    let entries = registry
-        .get("entries")
-        .and_then(serde_json::Value::as_object)
-        .map(|entries| entries.contains_key(&module.resource_id))
-        .unwrap_or(false);
-    let module_path = migrated_directory.join(&module.module_file_name);
-    entries || module_path.exists()
-}
-
-pub(crate) fn update_instruction_registry(
-    registry: &mut serde_json::Value,
-    modules: &[PreparedInstruction],
-) -> Result<(), AppError> {
-    let entries = registry
-        .get_mut("entries")
-        .and_then(serde_json::Value::as_object_mut)
-        .ok_or_else(AppError::precondition_failed)?;
-    for module in modules {
-        entries.insert(
-            module.resource_id.clone(),
-            serde_json::json!({
-                "type": "instruction",
-                "path": format!("instructions/user/migrated/{}", module.module_file_name),
-                "status": "active",
-            }),
-        );
-    }
-    registry["updatedAt"] =
-        serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-    Ok(())
+) -> Result<bool, AppError> {
+    Ok(inventory.path(&module.resource_id)?.is_some()
+        || migrated_directory.join(&module.module_file_name).exists())
 }
 
 pub(crate) fn remove_instruction_file(path: &Path) -> Result<(), AppError> {

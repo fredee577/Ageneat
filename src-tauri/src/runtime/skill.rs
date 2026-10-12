@@ -1,5 +1,5 @@
-use crate::runtime::storage::library_resource_path;
-use super::skill_checksum::{add_file_record, executable, finish as finish_skill_checksum};
+use crate::runtime::library::{discover_library, LibraryInventory};
+use super::skill_checksum::{add_file_record, finish as finish_skill_checksum};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,7 +24,7 @@ use crate::runtime::filesystem::{
     replace_file_atomically,
 };
 use crate::runtime::path_guard::{is_safe_backup_id, is_safe_relative_path};
-use crate::runtime::storage::{read_registry, read_registry_or_empty};
+
 
 pub(crate) fn prepare_skills(
     request: &NativePrepareSkillOrganizeRequest,
@@ -83,17 +83,10 @@ pub(crate) fn prepare_skills_at_home(
         };
     }
 
-    let registry = read_registry_or_empty(&user_home.join(".ageneat/library/registry.json"))
-        .map_err(|error| {
-            crate::runtime::organize_error::shared_error(
-                error,
-                "readRegistry",
-                &user_home.join(".ageneat/library/registry.json"),
-            )
-        })?;
+    let inventory = discover_library(user_home).map_err(|error| super::organize_error::shared_error(error, "readLibrary", &user_home.join(".ageneat/library")))?;
     for candidate in &mut candidates {
         candidate.library_status =
-            if library_skill_checksum(user_home, &registry, &candidate.resource_id)?.is_some() {
+            if library_skill_checksum(user_home, &inventory, &candidate.resource_id)?.is_some() {
                 "existing".to_owned()
             } else {
                 "new".to_owned()
@@ -103,14 +96,14 @@ pub(crate) fn prepare_skills_at_home(
     let mut first_by_resource = BTreeMap::<String, PreparedSkillCandidate>::new();
     for candidate in &candidates {
         if let Some(existing_checksum) =
-            library_skill_checksum(user_home, &registry, &candidate.resource_id)?
+            library_skill_checksum(user_home, &inventory, &candidate.resource_id)?
         {
             if existing_checksum != candidate.checksum {
                 // 同名组存在 Library 差异时，每个候选都直接与 Library 对标。 / When a same-name group differs from Library, every candidate compares directly with Library.
                 conflicts.push(NativeSkillConflict {
                     candidate: candidate.clone(),
                     existing_name: candidate.skill_name.clone(),
-                    existing_path: library_resource_path(&registry, &candidate.resource_id)
+                    existing_path: inventory.path(&candidate.resource_id)?.map(str::to_owned)
                         .map(|path| format!(".ageneat/library/{path}"))
                         .unwrap_or_else(|| {
                             format!(".ageneat/library/skills/{}", candidate.skill_name)
@@ -118,7 +111,7 @@ pub(crate) fn prepare_skills_at_home(
                     existing_reveal_path: user_home
                         .join(".ageneat/library")
                         .join(
-                            library_resource_path(&registry, &candidate.resource_id)
+                            inventory.path(&candidate.resource_id)?.map(str::to_owned)
                                 .unwrap_or_else(|| format!("skills/{}", candidate.skill_name)),
                         )
                         .to_string_lossy()
@@ -320,18 +313,10 @@ pub(crate) fn is_safe_skill_name(name: &str) -> bool {
 
 pub(crate) fn library_skill_checksum(
     user_home: &Path,
-    registry: &serde_json::Value,
+    inventory: &LibraryInventory,
     resource_id: &str,
 ) -> Result<Option<String>, AppError> {
-    let Some(path) = registry
-        .get("entries")
-        .and_then(serde_json::Value::as_object)
-        .and_then(|entries| entries.get(resource_id))
-        .and_then(|entry| entry.get("path"))
-        .and_then(serde_json::Value::as_str)
-    else {
-        return Ok(None);
-    };
+    let Some(path) = inventory.path(resource_id)? else { return Ok(None); };
     if !is_safe_relative_path(path) || !path.starts_with("skills/") {
         return Err(AppError::precondition_failed());
     }
@@ -371,9 +356,7 @@ pub(crate) fn collect_skill_checksum_records(
         let relative_text = path_to_manifest_string(relative);
         match node_type(&child_path)? {
             BackupEntryType::File => {
-                let metadata = fs::symlink_metadata(&child_path)
-                    .map_err(|error| AppError::filesystem(FilesystemOperation::Read, &child_path, &error))?;
-                add_file_record(records, &relative_text, &file_checksum(&child_path)?, executable(&metadata))?;
+                add_file_record(records, &relative_text, &file_checksum(&child_path)?)?;
             }
             BackupEntryType::Symlink => {
                 records.insert(relative_text.clone(), format!("symlink:{relative_text}:{}", node_checksum(&child_path)?));
@@ -483,9 +466,8 @@ pub(crate) fn organize_skills_at_home(
         }
 
         let library_root = user_home.join(".ageneat/library");
-        let registry_path = library_root.join("registry.json");
-        progress.step("readRegistry", &registry_path, "", false, true);
-        let mut registry = read_registry(&registry_path)?;
+        progress.step("readLibrary", &library_root, "", false, true);
+        let inventory = discover_library(user_home).map_err(|error| super::organize_error::shared_error(error, "readLibrary", &user_home.join(".ageneat/library")))?;
         let staging_root = library_root.join(format!(".skill-import-{}", std::process::id()));
         progress.step("stageSkill", &staging_root, "", false, false);
         if staging_root.exists() {
@@ -579,7 +561,7 @@ pub(crate) fn organize_skills_at_home(
                     .get(candidate.original_path.as_str())
                     .copied();
                 let existing_checksum =
-                    library_skill_checksum(user_home, &registry, &candidate.resource_id)?;
+                    library_skill_checksum(user_home, &inventory, &candidate.resource_id)?;
                 let (skill_name, mut import_required) = match existing_checksum {
                     Some(checksum) if checksum == candidate.checksum => {
                         (candidate.skill_name.clone(), false)
@@ -607,7 +589,7 @@ pub(crate) fn organize_skills_at_home(
                 };
                 let resource_id = format!("skill/{skill_name}");
                 if skill_name != candidate.skill_name
-                    && library_skill_checksum(user_home, &registry, &resource_id)?.is_some()
+                    && library_skill_checksum(user_home, &inventory, &resource_id)?.is_some()
                 {
                     return Err(AppError::precondition_failed());
                 }
@@ -663,19 +645,8 @@ pub(crate) fn organize_skills_at_home(
                     fs::remove_dir_all(&final_path).map_err(|_| AppError::operation_failed())?;
                 }
                 fs::rename(staged_path, &final_path).map_err(|_| AppError::operation_failed())?;
-                update_skill_registry(
-                    &mut registry,
-                    resource_id,
-                    resource_id.trim_start_matches("skill/"),
-                )?;
             }
-            progress.step("writeRegistry", &registry_path, "", true, true);
-            registry["updatedAt"] =
-                serde_json::Value::String(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true));
-            replace_file_atomically(
-                &registry_path,
-                &serde_json::to_vec_pretty(&registry).map_err(|_| AppError::operation_failed())?,
-            )?;
+
 
             // 同批被迁移本体的未选链接改指向已提交的 Library，避免本体移除后留下悬空链接。 / Repoint unselected links to same-batch moved entities after Library commit.
             progress.step("relinkSource", user_home, "", true, false);
@@ -893,25 +864,6 @@ pub(crate) fn write_skill_metadata(
     })
 }
 
-pub(crate) fn update_skill_registry(
-    registry: &mut serde_json::Value,
-    resource_id: &str,
-    skill_name: &str,
-) -> Result<(), AppError> {
-    let entries = registry
-        .get_mut("entries")
-        .and_then(serde_json::Value::as_object_mut)
-        .ok_or_else(AppError::precondition_failed)?;
-    entries.insert(
-        resource_id.to_owned(),
-        serde_json::json!({
-            "type": "skill",
-            "path": format!("skills/{skill_name}"),
-            "status": "active"
-        }),
-    );
-    Ok(())
-}
 
 pub(crate) fn skill_package_metrics(
     path: &Path,

@@ -118,10 +118,9 @@ pub(crate) fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), Ap
         error.with_diagnostic(|| format!("初始化设置文件失败: path={}", setting_path.display()))
     })?;
 
-    // registry.json 是预设安装完成的提交标记。它已存在时，表示用户后续对预设
-    // 的编辑、移动或删除均应被保留，不能在之后的整理流程中重新写入。
-    let registry_path = library_root.join("registry.json");
-    if registry_path.exists() {
+    // 完成标记独立于资源，避免删除默认模块后被重新安装。 / A separate marker prevents reinstalling removed defaults.
+    let marker_path = library_root.join(".defaults-installed");
+    if marker_path.exists() {
         return Ok(());
     }
 
@@ -149,8 +148,8 @@ pub(crate) fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), Ap
         error
             .with_diagnostic(|| format!("写入项目预设失败: path={}", project_module_path.display()))
     })?;
-    write_file_if_absent(&registry_path, registry_json().as_bytes()).map_err(|error| {
-        error.with_diagnostic(|| format!("写入资源注册表失败: path={}", registry_path.display()))
+    write_file_if_absent(&marker_path, b"1\n").map_err(|error| {
+        error.with_diagnostic(|| format!("写入默认资源标记失败: path={}", marker_path.display()))
     })?;
 
     Ok(())
@@ -422,29 +421,6 @@ pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<()
 pub(crate) fn setting_json() -> String {
     format!(
         "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"projectListFilters\": {{\n    \"schemaVersion\": 1,\n    \"states\": {{}}\n  }},\n  \"window\": {{\n    \"schemaVersion\": 1,\n    \"height\": null,\n    \"width\": null\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
-    )
-}
-
-pub(crate) fn registry_json() -> String {
-    let updated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-    format!(
-        r#"{{
-  "schemaVersion": "{DATA_SCHEMA_VERSION}",
-  "updatedAt": "{updated_at}",
-  "entries": {{
-    "instruction/ageneat-default-user": {{
-      "type": "instruction",
-      "path": "instructions/user/ageneat-default-user.md",
-      "status": "active"
-    }},
-    "instruction/ageneat-default-project": {{
-      "type": "instruction",
-      "path": "instructions/project/ageneat-default-project.md",
-      "status": "active"
-    }}
-  }}
-}}
-"#,
     )
 }
 
