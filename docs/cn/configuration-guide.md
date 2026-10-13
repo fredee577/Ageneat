@@ -136,3 +136,9 @@ Rust 限定 Instruction Library 路径、拒绝符号链接、校验资源身份
 ### MCP 详情展示
 
 MCP 沿用 Instruction 的路径、名称和标签布局，仅以 JSON 高亮只读展示 `resource-meta.json` 的 `spec.connection`。配置区域随内容自适应高度，不显示 Token 或 Save；可独立编辑标签。Rust 拒绝配置正文写入，仅允许标签更新，保留连接配置及其他元数据，并执行路径、符号链接、大小与完整文件哈希校验。
+
+### Plugin 详情
+
+Plugin 显示实际 Agent 安装路径、名称、描述、标签及文件树，不显示 Skill 指标。打开详情时读取 Library 插件标识，复用对应 Adapter 的插件扫描与解释流程，按标识解析当前安装目录；不采用入库时的旧来源路径。未安装、路径不唯一或目录不可读时显示目录不可用，可重试，不回退到 Library 文件树。
+
+名称、描述和标签来自 Library，标签保存不修改 Agent。Rust 按 Adapter 声明的插件目录边界校验真实路径，并限制遍历深度与数量；树内软链接仅列出，不递归。路径按钮定位实际安装目录。

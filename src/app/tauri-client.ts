@@ -150,13 +150,19 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('save_library_instruction', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async saveSkillTags(request: import('../contracts/library').SaveSkillTagsRequest): Promise<GatewayResult<string[]>> {
-    try { return { ok: true, value: await invoke('save_skill_tags', { request }) } }
+  async saveLibraryTags(request: import('../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>> {
+    try { return { ok: true, value: await invoke('save_library_tags', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
-  async readSkillTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryFileNode[]>> {
-    try { return { ok: true, value: await invoke('read_skill_tree', { resourceId, path }) } }
+  async readPluginSource(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginSource>> {
+    try { return { ok: true, value: await invoke('read_plugin_source', { resourceId, path }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async readNativePluginTree(agentId: import('../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginFiles>> {
+    try { return { ok: true, value: await invoke('read_native_plugin_tree', { agentId, path }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async readLibraryTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryFileNode[]>> {
+    try { return { ok: true, value: await invoke('read_library_tree', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 

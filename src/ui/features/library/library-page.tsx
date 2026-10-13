@@ -3,7 +3,7 @@ import { ActionDialog } from '../../components/action-dialog'
 import { Tag } from '../../components/tag'
 import { ManagedResources } from '../projects/project-overview'
 import type { AgentConfig } from '../../../contracts/agent-config'
-import { SkillDetail, type ReadSkillTree } from './skill-detail'
+import { DirectoryResourceDetail, type ReadLibraryTree } from './directory-resource-detail'
 import { PanelHeader } from '../../components/panel-header'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,14 +17,14 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readSkillTree: ReadSkillTree; saveSkillTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const categories = [
   { id: 'preset', label: 'Preset' }, { id: 'instruction', label: 'Instruction' },
   { id: 'skill', label: 'Skill' }, { id: 'plugin', label: 'Plugin' },
   { id: 'mcp', label: 'MCP' }, { id: 'apiKey', label: 'API Key' },
 ]
 
-export function LibraryPage({ load, mcpServices, instructionServices, onDirtyChange, readSkillTree, saveSkillTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
@@ -94,11 +94,11 @@ export function LibraryPage({ load, mcpServices, instructionServices, onDirtyCha
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
       </>}
       {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
-      {selected?.kind === 'skill' && <SkillDetail key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
-        const result = await saveSkillTags(selected, nextTags)
+      {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
+        const result = await saveLibraryTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))
         return result
-      }} readTree={readSkillTree} onReveal={onRevealLibraryPath} />}
+      }} readTree={readLibraryTree} onReveal={onRevealLibraryPath} />}
     </section>
     {pending && <ActionDialog title="Unsaved changes" onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>Keep editing</Button><Button onClick={() => { pending(); setPending(null) }}>Discard</Button></>}><p>Discard unsaved changes?</p></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

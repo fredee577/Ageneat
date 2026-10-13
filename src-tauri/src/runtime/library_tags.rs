@@ -7,23 +7,29 @@ use std::path::Path;
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SaveSkillTagsRequest {
+pub(crate) struct SaveLibraryTagsRequest {
     pub resource_id: String,
     pub path: String,
     pub expected_tags: Vec<String>,
     pub tags: Vec<String>,
 }
 
-pub(crate) fn save(home: &Path, request: &SaveSkillTagsRequest) -> Result<Vec<String>, AppError> {
+pub(crate) fn save(home: &Path, request: &SaveLibraryTagsRequest) -> Result<Vec<String>, AppError> {
     let relative = request
         .path
         .strip_prefix("~/.ageneat/library/")
         .ok_or_else(AppError::path_out_of_bounds)?;
+    let kind = request
+        .resource_id
+        .split('/')
+        .next()
+        .filter(|kind| matches!(*kind, "skill" | "plugin"))
+        .ok_or_else(AppError::invalid_request)?;
     let mut budget = 3 * MAX_TEXT_FILE_BYTES;
     let current = read_resource(
         home,
         &request.resource_id,
-        &serde_json::json!({"type":"skill", "path":relative}),
+        &serde_json::json!({"type":kind, "path":relative}),
         &mut budget,
     )?;
     let normalize = |values: &[String]| {
@@ -64,7 +70,7 @@ mod tests {
         let content = "---\nname: demo\ntags: [doc]\n---\n# Demo\n";
         fs::write(root.join("SKILL.md"), content).unwrap();
         fs::write(root.join("resource-meta.json"), r#"{"resourceId":"skill/demo","type":"skill","description":"keep","spec":{"resourceTotalChecksum":"keep"}}"#).unwrap();
-        let mut request = SaveSkillTagsRequest {
+        let mut request = SaveLibraryTagsRequest {
             resource_id: "skill/demo".into(),
             path: "~/.ageneat/library/skills/demo".into(),
             expected_tags: vec!["doc".into()],

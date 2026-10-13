@@ -1,5 +1,6 @@
+import { loadPluginFiles } from '../application/plugin-files'
 import { createInstructionServices } from '../application/library-instruction'
-import { loadLibraryBrowser, saveLibrarySkillTags } from '../application/library-browser'
+import { loadLibraryBrowser, saveLibraryResourceTags } from '../application/library-browser'
 import { resourcePickerResources } from '../application/project-library'
 import { createAgentConfigurationServices } from '../application/agent-configuration'
 import { CliLaunchModal } from '../ui/features/agent-discovery/cli-launch-modal'
@@ -144,7 +145,8 @@ export function AppShell() {
   const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
   const mcpServices = useMemo(() => createInstructionServices({ readLibraryInstruction: (id, path) => nativeGateway.readLibraryMcp(id, path), saveLibraryInstruction: request => nativeGateway.saveLibraryMcp(request) }), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
-  const readSkillTree = useMemo(() => (id: string, path: string) => nativeGateway.readSkillTree!(id, path), [nativeGateway])
+  const readPluginFiles = useMemo(() => (id: string, path: string) => loadPluginFiles(id, path, adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
+  const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
@@ -443,7 +445,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readSkillTree={readSkillTree} saveSkillTags={(resource, tags) => saveLibrarySkillTags(resource, tags, request => nativeGateway.saveSkillTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: 'ageneatLibrary', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

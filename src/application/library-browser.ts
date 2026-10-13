@@ -37,8 +37,8 @@ export function resolvePresetResources(preset: import('../contracts/preset').Pre
   })
 }
 
-export async function saveLibrarySkillTags(resource: LibraryBrowserItem, tags: string[], write: (request: import('../contracts/library').SaveSkillTagsRequest) => Promise<GatewayResult<string[]>>): Promise<GatewayResult<string[]>> {
-  if (resource.kind !== 'skill' || !resource.path) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+export async function saveLibraryResourceTags(resource: LibraryBrowserItem, tags: string[], write: (request: import('../contracts/library').SaveLibraryTagsRequest) => Promise<GatewayResult<string[]>>): Promise<GatewayResult<string[]>> {
+  if (!['skill', 'plugin'].includes(resource.kind) || !resource.path) return { ok: false, error: { code: 'invalidRequest', params: {} } }
   try {
     return await write({ resourceId: resource.id, path: resource.path, expectedTags: resource.tags, tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))] })
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }

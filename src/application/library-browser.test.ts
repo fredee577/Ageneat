@@ -38,13 +38,13 @@ it('Preset 从本次目录按顺序解析引用，跳过丢失项并去重', asy
 })
 
 it('Skill 标签保存传递原标签校验，整理输入并保留写入错误', async () => {
-  const { saveLibrarySkillTags } = await import('./library-browser')
+  const { saveLibraryResourceTags } = await import('./library-browser')
   const resource = catalog.resources[0]
   const error = { code: 'preconditionFailed' as const, params: {} }
   const write = vi.fn(async () => ({ ok: false as const, error }))
-  expect(await saveLibrarySkillTags(resource, [' coding ', 'coding', ''], write)).toEqual({ ok: false, error })
+  expect(await saveLibraryResourceTags(resource, [' coding ', 'coding', ''], write)).toEqual({ ok: false, error })
   expect(write).toHaveBeenCalledWith({ resourceId: resource.id, path: resource.path, expectedTags: resource.tags, tags: ['coding'] })
-  await saveLibrarySkillTags(catalog.resources[1], [], write)
+  await saveLibraryResourceTags(catalog.resources[1], [], write)
   expect(write).toHaveBeenCalledTimes(1)
 })
 

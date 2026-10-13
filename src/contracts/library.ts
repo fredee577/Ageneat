@@ -39,7 +39,7 @@ export interface LibraryFileNode {
   children: LibraryFileNode[]
 }
 
-export interface SaveSkillTagsRequest {
+export interface SaveLibraryTagsRequest {
   resourceId: string
   path: string
   expectedTags: string[]

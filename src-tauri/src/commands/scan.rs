@@ -76,13 +76,13 @@ pub async fn read_agent_installations() -> Result<std::collections::BTreeMap<Str
 }
 
 #[tauri::command]
-pub async fn read_skill_tree(resource_id: String, path: String) -> Result<Vec<crate::runtime::library_tree::LibraryFileNode>, AppError> {
-    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::read_skill_tree(&crate::platform::current_user_home()?, &resource_id, &path))
+pub async fn read_library_tree(resource_id: String, path: String) -> Result<Vec<crate::runtime::library_tree::LibraryFileNode>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::read_library_tree(&crate::platform::current_user_home()?, &resource_id, &path))
         .await.map_err(|_| AppError::operation_failed())?
 }
 
 #[tauri::command]
-pub async fn save_skill_tags(request: crate::runtime::library_tags::SaveSkillTagsRequest) -> Result<Vec<String>, AppError> {
+pub async fn save_library_tags(request: crate::runtime::library_tags::SaveLibraryTagsRequest) -> Result<Vec<String>, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_tags::save(&crate::platform::current_user_home()?, &request)))
         .await.map_err(|_| AppError::operation_failed())?
 }
@@ -109,4 +109,13 @@ pub async fn read_library_mcp(resource_id: String, path: String) -> Result<crate
 #[tauri::command]
 pub async fn save_library_mcp(request: crate::runtime::library_instruction::SaveInstructionRequest) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn read_plugin_source(resource_id: String, path: String) -> Result<crate::runtime::library_tree::PluginSource, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::plugin_source(&crate::platform::current_user_home()?, &resource_id, &path)).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn read_native_plugin_tree(agent_id: String, path: String) -> Result<crate::runtime::library_tree::PluginFiles, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::native_plugin_tree(&crate::platform::current_user_home()?, &agent_id, &path)).await.map_err(|_| AppError::operation_failed())?
 }
