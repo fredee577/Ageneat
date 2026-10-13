@@ -345,7 +345,7 @@ button.tag--add:hover:not(:disabled) { color: var(--border-hover); border-color:
 .file-tree__toggle { display: flex; align-items: center; justify-content: center; padding: 0; background: none; border: 0; cursor: pointer; width: 16px; height: 16px; }
 .file-tree__toggle img { width: 16px; height: 16px; opacity: .5; }
 .file-tree__toggle:hover img { opacity: 1; }
-.file-tree__surface { background: var(--surface-hover); border-radius: 10px; padding: 15px 30px; font-size: 10px; }
+.file-tree__surface { background: var(--surface-hover); border-radius: 10px; padding: 15px 30px; font-size: 12px; }
 .file-tree ul { list-style: none; padding: 0; margin: 0; }
 .file-tree ul ul { margin-left: 5px; padding-left: 16px; border-left: 1px solid var(--border); }
 .file-tree__directory { display: flex; align-items: center; gap: 7px; padding: 5px 0; color: inherit; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
