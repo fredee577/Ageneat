@@ -41,6 +41,8 @@ pub fn run() {
             commands::scan::read_resource_usage,
             commands::scan::read_skill_tree,
             commands::scan::read_library_instruction,
+            commands::scan::read_library_mcp,
+            commands::scan::save_library_mcp,
             commands::scan::save_library_instruction,
             commands::scan::save_skill_tags,
             commands::scan::read_project_history,

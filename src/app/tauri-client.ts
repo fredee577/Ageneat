@@ -134,6 +134,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async readLibraryMcp(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
+    try { return { ok: true, value: await invoke('read_library_mcp', { resourceId, path }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async saveLibraryMcp(request: import('../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
+    try { return { ok: true, value: await invoke('save_library_mcp', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readLibraryInstruction(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_library_instruction', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }

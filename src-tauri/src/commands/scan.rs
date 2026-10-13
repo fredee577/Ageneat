@@ -101,3 +101,12 @@ pub async fn read_library_instruction(resource_id: String, path: String) -> Resu
 pub async fn save_library_instruction(request: crate::runtime::library_instruction::SaveInstructionRequest) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_library_mcp(resource_id: String, path: String) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp::read(&crate::platform::current_user_home()?, &resource_id, &path))).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn save_library_mcp(request: crate::runtime::library_instruction::SaveInstructionRequest) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
