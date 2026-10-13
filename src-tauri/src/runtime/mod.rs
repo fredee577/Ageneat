@@ -49,3 +49,7 @@ pub(crate) mod library_only;
 pub(crate) mod library_tree;
 
 pub(crate) mod library_tags;
+
+pub(crate) mod resource_usage;
+
+pub(crate) mod library_instruction;

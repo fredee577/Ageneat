@@ -424,7 +424,7 @@ pub(crate) fn read_text(path: &Path, budget: &mut u64) -> Result<String, AppErro
     Ok(text)
 }
 
-fn split_frontmatter(text: &str) -> (&str, &str) {
+pub(crate) fn split_frontmatter(text: &str) -> (&str, &str) {
     let Some(first_end) = text.find('\n') else {
         return ("", text);
     };
@@ -442,7 +442,7 @@ fn split_frontmatter(text: &str) -> (&str, &str) {
     ("", text)
 }
 
-fn frontmatter_value(frontmatter: &str, field: &str) -> Option<String> {
+pub(crate) fn frontmatter_value(frontmatter: &str, field: &str) -> Option<String> {
     let prefix = format!("{field}:");
     frontmatter.lines().find_map(|line| {
         line.strip_prefix(&prefix)
@@ -458,7 +458,9 @@ fn frontmatter_tags(frontmatter: &str) -> Vec<String> {
         if let Some(value) = line.strip_prefix("tags:") {
             let value = value.trim();
             in_tags = value.is_empty();
-            if value.starts_with('[') && value.ends_with(']') {
+            if let Ok(values) = serde_json::from_str::<Vec<String>>(value) {
+                tags.extend(values);
+            } else if value.starts_with('[') && value.ends_with(']') {
                 tags.extend(
                     value[1..value.len() - 1]
                         .split(',')

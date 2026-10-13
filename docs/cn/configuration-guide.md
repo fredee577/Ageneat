@@ -116,3 +116,19 @@ Library 以资源实体为唯一来源，不读写 `library/registry.json`，残
 在 Library 的 Skill 详情中，点击标签的 `×` 移除，点击 `+` 选择或新增标签，`Apply` 保存。可选标签来自本次加载的 Library 资源。
 
 编辑结果保存在该 Skill 的 `resource-meta.json` 的 `tags` 字段中；显式空数组表示无标签。没有该字段时读取 `SKILL.md` 原始标签。标签修改不改动 Skill 正文及内容哈希；保存失败保留原标签，并使用现有错误弹窗反馈。
+
+### 资源引用查询（Resource Usage）
+
+`application/resource-usage.ts` 的 `loadResourceUsage(gateway, adapters)` 每次调用读取一轮用户级 Lock 和已登记项目的项目级 Lock，返回按 `resourceId` 汇总的 `byResourceId` 索引。引用包含作用域、Agent、项目名称与路径；Skill 另外提供可解析的 Copy／Symlink 方式和链接目标。
+
+项目入口来自 `~/.ageneat/projects/<id>/project.json`，不搜索未登记项目，不读取 Session，不检查资源实体或计算哈希，也不创建 Lock。单个登记或 Lock 损坏、项目不可访问、读取超限、Skill 方式无法解析时保留可用结果并设置 `incomplete: true`；不存在的 Lock 正常跳过。统计表示 Lock 引用，不表示资源实际存在或已被加载。
+
+本阶段只提供接口，无 UI 反馈及自动调用。后续 Library 每次进入调用一次，切换资源复用结果；不保存磁盘索引或安装文件监听。
+
+### Instruction 详情编辑
+
+Library 的 Instruction 详情显示路径（可定位）、名称、正文预计 Token、标签及 CodeMirror 正文编辑器。编辑器按需加载；Token 沿用 UTF-8 字节数 ÷ 4 向上取整，仅作估算。
+
+正文点击 Save 保存，标签独立保存，互不覆盖草稿。编辑器不暴露管理头部，写入保留资源身份及其他元数据；切换资源或离开 Library 时提示未保存的正文。修改仅更新 Library 文件，不自动重新写入已有 Agent 配置。
+
+Rust 限定 Instruction Library 路径、拒绝符号链接、校验资源身份及文件大小，并比较读取时的完整文件哈希后原子替换。外部修改导致保存失败时保留编辑草稿，不强行覆盖。

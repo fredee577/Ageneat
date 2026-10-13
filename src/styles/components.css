@@ -357,3 +357,14 @@ button.tag--add:hover:not(:disabled) { color: var(--border-hover); border-color:
 .file-tree__toggle:focus-visible, .file-tree__directory:focus-visible { outline: 1px solid var(--border-hover); outline-offset: 2px; }
 
 .file-tree__directory--root { font-weight: 500; }
+
+.file-tree__folder-icon { width: 12px; height: 12px; flex-shrink: 0; opacity: .6; }
+
+.code-editor { min-width: 0; width: 100%; }
+.code-editor .cm-editor { min-height: 320px; font-size: 11px; text-align: left; }
+.code-editor .cm-scroller { font-family: monospace; line-height: 1.6; overflow: auto; max-height: 65vh; }
+.code-editor .cm-content { padding: 6px 8px 16px; }
+.code-editor .cm-editor.cm-focused { outline: none; }
+
+.action-dialog button:focus-visible { outline: none; }
+.code-editor { border-radius: 6px; overflow: hidden; }

@@ -47,3 +47,12 @@ it('Skill 标签保存传递原标签校验，整理输入并保留写入错误'
   await saveLibrarySkillTags(catalog.resources[1], [], write)
   expect(write).toHaveBeenCalledTimes(1)
 })
+
+it('仅为 Preset 和 Plugin 提供所属 Agent', async () => {
+  const result = await loadLibraryBrowser(async () => ({ ok: true, value: { unavailableCount: 0, resources: [
+    { ...catalog.resources[0], id: 'plugin/codex/demo', kind: 'plugin' },
+    { ...catalog.resources[0], id: 'preset/demo', kind: 'preset', preset: { resourceId: 'preset/demo', type: 'preset', name: 'Demo', agentId: 'claude', resources: [] } },
+    catalog.resources[0],
+  ] } }), async () => ({ ok: true, value: [] }))
+  expect(result.ok && result.value.items.map(item => item.agentId)).toEqual(['codex', 'claude', undefined])
+})

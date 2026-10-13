@@ -41,8 +41,11 @@ export interface NativeGateway {
    * 仅首次写入设置、注册表与预设 Instruction，不覆盖已有用户内容。
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
+  readLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  saveLibraryInstruction?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveSkillTags?(request: import('../../contracts/library').SaveSkillTagsRequest): Promise<GatewayResult<string[]>>
   readSkillTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryFileNode[]>>
+  readResourceUsage?(): Promise<GatewayResult<import('../../contracts/resource-usage').ResourceUsageSnapshot>>
   readLibrary?(): Promise<GatewayResult<import('../../contracts/library').LibraryCatalog>>
   savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>

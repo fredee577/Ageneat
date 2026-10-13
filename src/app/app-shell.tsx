@@ -1,3 +1,4 @@
+import { createInstructionServices } from '../application/library-instruction'
 import { loadLibraryBrowser, saveLibrarySkillTags } from '../application/library-browser'
 import { resourcePickerResources } from '../application/project-library'
 import { createAgentConfigurationServices } from '../application/agent-configuration'
@@ -141,6 +142,7 @@ export function AppShell() {
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
   const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
+  const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
   const readSkillTree = useMemo(() => (id: string, path: string) => nativeGateway.readSkillTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
@@ -440,7 +442,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readSkillTree={readSkillTree} saveSkillTags={(resource, tags) => saveLibrarySkillTags(resource, tags, request => nativeGateway.saveSkillTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: 'ageneatLibrary', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readSkillTree={readSkillTree} saveSkillTags={(resource, tags) => saveLibrarySkillTags(resource, tags, request => nativeGateway.saveSkillTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: 'ageneatLibrary', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

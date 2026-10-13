@@ -25,7 +25,7 @@ pub(crate) fn failure(reason: &str, path: &str) -> AppError {
     error
 }
 
-fn guard(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
+pub(super) fn guard(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     if !is_safe_relative_path(relative) || relative.chars().any(char::is_control) {
         return Err(AppError::path_out_of_bounds());
     }
@@ -43,7 +43,7 @@ fn guard(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
     }
     Ok(path)
 }
-fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
+pub(super) fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
     if !Path::new(path).is_absolute() {
         return Err(AppError::invalid_request());
     }

@@ -1,8 +1,9 @@
+import { executableAgentIds, type ExecutableAgentId } from '../domain/agent'
 import type { ApiKeySummary } from '../contracts/api-key-registry'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 
-export interface LibraryBrowserItem { id: string; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryBrowserItem { id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
 export interface LibraryBrowserData { items: LibraryBrowserItem[]; unavailableCount: number }
 
 // 单次加载合并两种来源，筛选与展示不再访问文件。
@@ -12,7 +13,7 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
     if (!library.ok) return library
     if (!keys.ok) return keys
     return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
-      ...library.value.resources.map(({ id, kind, name, tags, description, path, skillMetrics, preset }) => ({ id, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
+      ...library.value.resources.map(({ id, kind, name, tags, description, path, skillMetrics, preset }) => ({ id, agentId: kind === 'preset' ? preset?.agentId : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
       ...keys.value.map(key => ({ id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: '' })),
     ] } }
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }

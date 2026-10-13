@@ -134,6 +134,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async readLibraryInstruction(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
+    try { return { ok: true, value: await invoke('read_library_instruction', { resourceId, path }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async saveLibraryInstruction(request: import('../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
+    try { return { ok: true, value: await invoke('save_library_instruction', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async saveSkillTags(request: import('../contracts/library').SaveSkillTagsRequest): Promise<GatewayResult<string[]>> {
     try { return { ok: true, value: await invoke('save_skill_tags', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
@@ -141,6 +149,11 @@ export class TauriNativeGateway implements NativeGateway {
 
   async readSkillTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryFileNode[]>> {
     try { return { ok: true, value: await invoke('read_skill_tree', { resourceId, path }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+
+  async readResourceUsage(): Promise<GatewayResult<import('../contracts/resource-usage').ResourceUsageSnapshot>> {
+    try { return { ok: true, value: await invoke('read_resource_usage') } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 

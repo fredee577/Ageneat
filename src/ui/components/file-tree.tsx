@@ -39,7 +39,7 @@ export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonl
   const renderNode = (node: FileTreeNode, id: string) => <li key={id}>
     {node.kind === 'directory' ? <>
       <button type="button" className={`file-tree__directory${id === 'root' ? ' file-tree__directory--root' : ''}`} aria-expanded={expanded.has(id)} onClick={() => toggle(id)}>
-        <svg className={expanded.has(id) ? 'is-open' : ''} viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg><span>{node.name}/</span>
+        <svg className={expanded.has(id) ? 'is-open' : ''} viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg><img className="file-tree__folder-icon" src="/asset/folder-open.svg" alt="" /><span>{node.name}/</span>
       </button>
       {expanded.has(id) && (node.children.length ? <ul>{node.children.map(child => renderNode(child, `${id}/${child.name}`))}</ul> : <p className="file-tree__empty">Empty folder</p>)}
     </> : <span className="file-tree__file">{node.name}{node.kind === 'symlink' && <small>Symlink</small>}</span>}

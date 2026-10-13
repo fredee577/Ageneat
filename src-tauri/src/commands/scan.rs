@@ -86,3 +86,18 @@ pub async fn save_skill_tags(request: crate::runtime::library_tags::SaveSkillTag
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_tags::save(&crate::platform::current_user_home()?, &request)))
         .await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_resource_usage() -> Result<crate::runtime::resource_usage::ResourceUsageSnapshot, AppError> {
+    tauri::async_runtime::spawn_blocking(|| crate::runtime::with_write_lock(|| Ok(crate::runtime::resource_usage::read_at_home(&crate::platform::current_user_home()?))))
+        .await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn read_library_instruction(resource_id: String, path: String) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::read(&crate::platform::current_user_home()?, &resource_id, &path))).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn save_library_instruction(request: crate::runtime::library_instruction::SaveInstructionRequest) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

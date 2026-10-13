@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+const CodeEditor = lazy(() => import('../../components/code-editor'))
 import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
@@ -59,6 +61,7 @@ interface ComponentGalleryProps {
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [editorText, setEditorText] = useState('# Instruction\nWrite **clear** answers with `examples`.\n\nSee [reference](https://example.com).')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [pickerTags, setPickerTags] = useState(['larks'])
   const [availableDemoTags, setAvailableDemoTags] = useState(['doc', 'larks'])
@@ -107,6 +110,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <Tag label="White disabled" variant="outline" selected disabled removeLabel="Remove white disabled tag" onRemove={() => undefined} />
             <Tag label="Disabled remove" selected disabled removeLabel="Remove disabled tag" onRemove={() => undefined} />
           </div>
+        </ComponentRow>
+        <ComponentRow name="CodeEditor">
+          <Suspense fallback={<span>Loading…</span>}><CodeEditor value={editorText} onChange={setEditorText} /><CodeEditor language="json" value={'{"enabled": true}'} onChange={() => {}} disabled /></Suspense>
         </ComponentRow>
         <ComponentRow name="FileTree">
           <FileTree rootName="demo-skill" nodes={[

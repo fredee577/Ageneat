@@ -1,9 +1,11 @@
+import { InstructionDetail } from './instruction-detail'
+import { ActionDialog } from '../../components/action-dialog'
 import { Tag } from '../../components/tag'
 import { ManagedResources } from '../projects/project-overview'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import { SkillDetail, type ReadSkillTree } from './skill-detail'
 import { PanelHeader } from '../../components/panel-header'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { filterLibraryBrowser, type LibraryBrowserData, type LibraryBrowserItem } from '../../../application/library-browser'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
@@ -15,14 +17,18 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { load: () => Promise<GatewayResult<LibraryBrowserData>>; readSkillTree: ReadSkillTree; saveSkillTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readSkillTree: ReadSkillTree; saveSkillTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const categories = [
   { id: 'preset', label: 'Preset' }, { id: 'instruction', label: 'Instruction' },
   { id: 'skill', label: 'Skill' }, { id: 'plugin', label: 'Plugin' },
   { id: 'mcp', label: 'MCP' }, { id: 'apiKey', label: 'API Key' },
 ]
 
-export function LibraryPage({ load, readSkillTree, saveSkillTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ load, instructionServices, onDirtyChange, readSkillTree, saveSkillTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+  const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
+  const [dirty, setDirty] = useState(false)
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const guard = (action: () => void) => { if (dirty) setPending(() => action); else action() }
   const { t } = useTranslation()
   const [data, setData] = useState<LibraryBrowserData>({ items: [], unavailableCount: 0 })
   const [loading, setLoading] = useState(true)
@@ -43,7 +49,7 @@ export function LibraryPage({ load, readSkillTree, saveSkillTags, agentConfig, o
     return () => { active = false }
   }, [load])
   const items = filterLibraryBrowser(data.items, category, tag, query)
-  const selected = items.find(item => item.id === selectedId) ?? items[0]
+  const selected = data.items.find(item => item.id === selectedId && item.kind === category) ?? items[0]
   const presetAgent = selected?.preset ? agentConfig.agents[selected.preset.agentId]?.info : undefined
   const tags = [...new Set(data.items.filter(item => item.kind === category).flatMap(item => item.tags))].sort()
   const changeCategory = (id: string | null) => {
@@ -59,7 +65,7 @@ export function LibraryPage({ load, readSkillTree, saveSkillTags, agentConfig, o
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
         <h1>Ageneat Library</h1>
-        <ListContainer className="library-category-list" label="Resource categories" activeId={category} onSelect={changeCategory} items={categories.map(item => ({ ...item, trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === item.id).length}</span> }))} />
+        <ListContainer className="library-category-list" label="Resource categories" activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(item => ({ ...item, trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === item.id).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">
         <h2>Maintenance</h2><p>Last scan: —</p><Button disabled>Maintenance Scan</Button>
@@ -68,28 +74,33 @@ export function LibraryPage({ load, readSkillTree, saveSkillTags, agentConfig, o
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label="Resources" aria-busy={loading}>
-      <div className="resource-list__tags" aria-label="Tags">{['', ...tags].map(value => <Tag key={value} size="small" selected={tag === value} onClick={() => changeFilter(value, query)} label={value || 'All tags'} />)}</div>
-      <SearchInput aria-label="Search resources" placeholder="Search resources" value={query} onChange={event => changeFilter(tag, event.target.value)} />
+      <div className="resource-list__tags" aria-label="Tags">{['', ...tags].map(value => <Tag key={value} size="small" selected={tag === value} onClick={() => guard(() => changeFilter(value, query))} label={value || 'All tags'} />)}</div>
+      <SearchInput aria-label="Search resources" placeholder="Search resources" value={query} onChange={event => { const value = event.target.value; guard(() => changeFilter(tag, value)) }} />
       <div className="library-browser__list">
         {loading ? <p className="resource-list__message">Loading…</p> : <>
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
-          <ListContainer className="library-resource-list" label="Resource list" activeId={selected?.id ?? null} onSelect={setSelectedId} items={items.map(item => ({ id: item.id, label: item.name }))} />
+          <ListContainer className="library-resource-list" label="Resource list" activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
+            const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
+            return { id: item.id, label: item.name, leading: agent ? <img className="library-resource-agent-logo" src={agent.logo} alt={agent.name} /> : undefined }
+          })} />
           {items.length === 0 && <p className="resource-list__message">No resources found.</p>}
         </>}
       </div>
     </section>
-    <section className="library-panel library-detail" aria-label="Resource details">
+    <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label="Resource details">
       {selected && <PanelHeader title={selected.name} actions={<>{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}<IconButton disabled iconSrc="/asset/trash.svg" label="Delete resource" /></>} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
       </>}
+      {selected?.kind === 'instruction' && <InstructionDetail key={selected.id} resource={selected} services={instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
       {selected?.kind === 'skill' && <SkillDetail key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
         const result = await saveSkillTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))
         return result
       }} readTree={readSkillTree} onReveal={onRevealLibraryPath} />}
     </section>
+    {pending && <ActionDialog title="Unsaved changes" onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>Keep editing</Button><Button onClick={() => { pending(); setPending(null) }}>Discard</Button></>}><p>Discard unsaved instruction changes?</p></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }
