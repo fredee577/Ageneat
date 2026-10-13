@@ -47,17 +47,10 @@
 .library-skill-metrics small { color: var(--foreground-placeholder); font-size: 10px;font-weight: 300; }
 .library-skill-info { padding: 28px 20px; font-size: 14px; }
 .library-skill-path { overflow-wrap: anywhere; color: var(--foreground-secondary); margin: 0 0 28px; }
-.library-skill-info dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px 16px; margin: 0 0 32px; }
+.library-skill-info dl { font-size: 12px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px 16px; margin: 0 0 32px; }
 .library-skill-info dt { font-weight: 500; }
 .library-skill-info dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
 .library-skill-tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.library-skill-info h3 { font-size: 14px; font-weight: 500; margin: 0 0 12px; }
-.library-file-tree { list-style: none; margin: 0; padding: 0; font-size: 12px; }
-.library-file-tree .library-file-tree { padding-left: 18px; border-left: 1px solid var(--border); margin-left: 5px; }
-.library-file-tree summary { cursor: pointer; padding: 6px 0; overflow-wrap: anywhere; }
-.library-file-tree summary:hover { color: var(--foreground-muted); }
-.library-file-tree__file { display: block; padding: 6px 0 6px 16px; overflow-wrap: anywhere; }
-.library-file-tree__link, .library-file-tree__empty { color: var(--foreground-placeholder); font-size: 11px; margin-left: 12px; }
 .library-files-retry { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
 
 button.library-skill-path { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; max-width: 100%; }

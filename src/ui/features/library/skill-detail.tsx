@@ -1,3 +1,4 @@
+import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
 import { useEffect, useState } from 'react'
@@ -11,14 +12,6 @@ import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
 export type ReadSkillTree = (id: string, path: string) => Promise<GatewayResult<LibraryFileNode[]>>
-
-function FileTree({ nodes }: { nodes: LibraryFileNode[] }) {
-  return <ul className="library-file-tree">{nodes.filter(node => node.kind === 'directory' || !['meta.json', 'resource-meta.json'].includes(node.name)).map(node => <li key={node.name}>
-    {node.kind === 'directory' ? <details><summary>{node.name}<span>/</span></summary>
-      {node.children.length ? <FileTree nodes={node.children} /> : <p className="library-file-tree__empty">Empty folder</p>}
-    </details> : <span className="library-file-tree__file">{node.name}{node.kind === 'symlink' && <span className="library-file-tree__link">Symlink</span>}</span>}
-  </li>)}</ul>
-}
 
 export function SkillDetail({ resource, readTree, onReveal, availableTags, onSaveTags }: { resource: LibraryBrowserItem; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadSkillTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -57,9 +50,9 @@ export function SkillDetail({ resource, readTree, onReveal, availableTags, onSav
       <button type="button" className="library-skill-path" title="Reveal in Finder" disabled={!resource.path} onClick={() => {
         void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
       }}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
-      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected disabled={savingTags} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags} onClick={() => setPickerOpen(true)} /></dd></dl>
-      <section aria-label="Skill files"><h3>Files</h3>
-        {nodes ? <FileTree nodes={nodes} /> : failed ? <p>Unable to load files. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading files…</p>}
+      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags} onClick={() => setPickerOpen(true)} /></dd></dl>
+      <section aria-label="Skill files">
+        {nodes ? <FileTree rootName={resource.path?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>Unable to load files. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading files…</p>}
       </section>
     </div>
     {pickerOpen && <TagPicker availableTags={availableTags} selectedTags={resource.tags} onApply={tags => void saveTags(tags)} onClose={() => setPickerOpen(false)} />}

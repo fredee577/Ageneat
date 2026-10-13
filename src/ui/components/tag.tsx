@@ -9,10 +9,11 @@ export type TagProps = TagAction & {
   selected?: boolean
   disabled?: boolean
   size?: 'small' | 'regular'
+  variant?: 'default' | 'outline'
 }
 
-export function Tag({ label, selected = false, disabled = false, size = 'regular', onClick, onRemove, removeLabel }: TagProps) {
-  const className = `tag tag--${size}${selected ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`
+export function Tag({ label, selected = false, disabled = false, size = 'regular', variant = 'default', onClick, onRemove, removeLabel }: TagProps) {
+  const className = `tag tag--${size}${variant === 'outline' ? ' tag--outline' : ''}${selected ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`
   if (onClick) return <button type="button" className={className} aria-pressed={selected} disabled={disabled} onClick={onClick} title={label}><span className="tag__label">{label}</span></button>
   return <span className={className} title={label} aria-disabled={disabled || undefined}>
     <span className="tag__label">{label}</span>

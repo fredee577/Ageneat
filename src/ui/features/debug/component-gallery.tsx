@@ -1,3 +1,4 @@
+import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
 import { PanelHeader } from '../../components/panel-header'
@@ -103,12 +104,23 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <TagAddButton label="Disabled add tag" disabled onClick={() => undefined} />
             <Tag label="Disabled" disabled onClick={() => undefined} />
             <Tag label="Disabled selected" selected disabled onClick={() => undefined} />
+            <Tag label="White disabled" variant="outline" selected disabled removeLabel="Remove white disabled tag" onRemove={() => undefined} />
             <Tag label="Disabled remove" selected disabled removeLabel="Remove disabled tag" onRemove={() => undefined} />
           </div>
         </ComponentRow>
+        <ComponentRow name="FileTree">
+          <FileTree rootName="demo-skill" nodes={[
+            { name: 'SKILL.md', kind: 'file', children: [] },
+            { name: 'references', kind: 'directory', children: [{ name: 'guide.md', kind: 'file', children: [] }] },
+            { name: 'empty', kind: 'directory', children: [] },
+            { name: 'linked-file', kind: 'symlink', children: [] },
+            { name: '.DS_Store', kind: 'file', children: [] },
+            { name: 'resource-meta.json', kind: 'file', children: [] },
+          ]} />
+        </ComponentRow>
         <ComponentRow name="TagPicker">
           <div className="component-gallery__tags">
-            {pickerTags.map(tag => <Tag key={tag} label={tag} selected removeLabel={`Remove ${tag}`} onRemove={() => setPickerTags(current => current.filter(value => value !== tag))} />)}
+            {pickerTags.map(tag => <Tag key={tag} label={tag} selected variant="outline" removeLabel={`Remove ${tag}`} onRemove={() => setPickerTags(current => current.filter(value => value !== tag))} />)}
             <TagAddButton label="Choose tags" onClick={() => setTagPickerOpen(true)} />
             {tagPickerOpen && <TagPicker availableTags={availableDemoTags} selectedTags={pickerTags} onClose={() => setTagPickerOpen(false)} onApply={tags => { setPickerTags(tags); setAvailableDemoTags(current => [...new Set([...current, ...tags])]) }} />}
           </div>
