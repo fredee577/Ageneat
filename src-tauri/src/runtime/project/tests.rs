@@ -192,7 +192,7 @@ fn creates_and_updates_without_backup_or_history() {
     let exclude = fs::read_to_string(f.root.join(".git/info/exclude")).unwrap();
     assert!(exclude.contains("keep\n"));
     assert!(exclude.contains("/.claude/CLAUDE.md\n"));
-    assert!(exclude.contains("/.ageneat/claude/project-lock.json\n"));
+    assert!(exclude.contains("/.ageneat/\n"));
     assert!(!f
         .home
         .join(operation_path(&result.project_id).unwrap())
@@ -213,7 +213,8 @@ fn writes_gitignore_only_when_selected_and_moves_entries_between_targets() {
     let first = apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::Gitignore))).unwrap();
     let gitignore = fs::read_to_string(f.root.join(".gitignore")).unwrap();
     assert!(gitignore.contains("/.claude/CLAUDE.md\n"));
-    assert!(gitignore.contains("/.ageneat/claude/project-lock.json\n"));
+    assert!(gitignore.contains("/.ageneat/\n"));
+    assert!(!gitignore.contains("/.ageneat/claude/project-lock.json"));
     assert!(!f.root.join(".git").exists());
 
     fs::create_dir_all(f.root.join(".git/info")).unwrap();
@@ -227,7 +228,10 @@ fn writes_gitignore_only_when_selected_and_moves_entries_between_targets() {
     assert!(exclude.contains("keep\n"));
     assert!(exclude.contains("/.claude/CLAUDE.md\n"));
 
+    assert!(exclude.contains("/.ageneat/\n"));
+    assert!(!fs::read_to_string(f.root.join(".gitignore")).unwrap().contains("/.ageneat/"));
     apply(&f.home, &f.plan_with_git_ignore(None)).unwrap();
+    assert!(!fs::read_to_string(f.root.join(".git/info/exclude")).unwrap().contains("/.ageneat/"));
     assert!(!fs::read_to_string(f.root.join(".git/info/exclude")).unwrap().contains("/.claude/CLAUDE.md"));
     let lock = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
     assert_eq!(lock.git_ignore_mode, None);
@@ -239,7 +243,7 @@ fn keeps_matching_gitignore_rules_that_existed_before_ageneat_wrote() {
     let f = Fixture::new();
     fs::write(
         f.root.join(".gitignore"),
-        "/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n",
+        "/.claude/CLAUDE.md\n/.ageneat/\n",
     )
     .unwrap();
     apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::Gitignore))).unwrap();
@@ -249,7 +253,7 @@ fn keeps_matching_gitignore_rules_that_existed_before_ageneat_wrote() {
     apply(&f.home, &f.plan_with_git_ignore(None)).unwrap();
     assert_eq!(
         fs::read_to_string(f.root.join(".gitignore")).unwrap(),
-        "/.claude/CLAUDE.md\n/.ageneat/claude/project-lock.json\n",
+        "/.claude/CLAUDE.md\n/.ageneat/\n",
     );
 }
 

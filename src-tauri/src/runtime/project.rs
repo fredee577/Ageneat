@@ -1914,7 +1914,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     let previous_git_ignore_mode = fresh.lock.as_ref().and_then(|lock| lock.git_ignore_mode.clone());
     let previous_git_ignore_entries = fresh.lock.as_ref().map_or_else(Vec::new, |lock| lock.git_ignore_entries.clone());
     let desired_git_ignore_entries = fresh.input.git_ignore_mode.as_ref().map_or_else(BTreeSet::new, |_| {
-        outputs.keys().chain(std::iter::once(&lock_path)).map(|path| git_ignore_pattern(path)).collect()
+        // 整体忽略项目管理目录，仍跟随用户选择的忽略位置。 / Ignore the project management directory in the user-selected ignore file.
+        outputs.keys().map(|path| git_ignore_pattern(path)).chain(std::iter::once("/.ageneat/".into())).collect()
     });
     let mut git_ignore_changes: BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
     if let Some(mode) = &previous_git_ignore_mode {
