@@ -80,6 +80,8 @@ pub fn run() {
             commands::project_filters::save_project_list_filters,
             commands::ui_state::read_project_ui_state,
             commands::ui_state::save_project_ui_state,
+            commands::preferences::read_preferences,
+            commands::preferences::save_preferences,
             commands::window_settings::read_window_settings,
             commands::window_settings::save_window_settings,
             commands::scan::scan_user_resources,

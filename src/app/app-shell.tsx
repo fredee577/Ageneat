@@ -1,3 +1,8 @@
+import i18n from '../ui/i18n'
+import { createScheduledVersionChecker } from '../application/cli-version-schedule'
+import { cliVersionCache } from './cli-version-cache'
+import { createPreferenceServices } from '../application/preferences'
+import type { Preferences } from '../contracts/preferences'
 import { loadInstructionDraft } from '../application/project-library'
 import { instructionOverviewResources } from '../application/instruction-overview'
 import { loadPluginFiles } from '../application/plugin-files'
@@ -16,7 +21,7 @@ import { prepareProjectFolder } from '../application/project-folder'
 import { preparePreset, savePreset } from '../application/preset-workflow'
 import { loadProjectLibrary } from '../application/project-library'
 import { loadInitialization, completeMissingRootInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
@@ -121,9 +126,36 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const preferenceServices = useMemo(() => createPreferenceServices(nativeGateway), [nativeGateway])
+  const [preferences, setPreferences] = useState<Preferences | null>(null)
+  const [preferencesError, setPreferencesError] = useState(false)
+  const reloadPreferences = useCallback(() => {
+    setPreferencesError(false)
+    void preferenceServices.load().then(result => { if (result.ok) setPreferences(result.value); else setPreferencesError(true) })
+  }, [preferenceServices])
+  useEffect(() => { reloadPreferences() }, [reloadPreferences])
+  const savePreferences = useCallback(async (value: Preferences) => {
+    const result = await preferenceServices.save(value)
+    if (result.ok) setPreferences(result.value)
+    return result
+  }, [preferenceServices])
+  useEffect(() => {
+    if (preferences) {
+      void i18n.changeLanguage(preferences.locale)
+      document.documentElement.lang = preferences.locale
+    }
+  }, [preferences?.locale])
+  const settingsPageProps = { preferences, error: preferencesError, onRetry: reloadPreferences, onSave: savePreferences }
   const windowSize = useWindowSize(nativeGateway)
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
-  const checkLatestVersion = useMemo(() => createLatestVersionChecker(adapterRegistry, (source) => nativeGateway.checkLatestVersion?.(source) ?? Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } })), [adapterRegistry, nativeGateway])
+  const checkLatestVersion = useMemo(() => createScheduledVersionChecker(createLatestVersionChecker(adapterRegistry, (source) => nativeGateway.checkLatestVersion?.(source) ?? Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } })), preferenceServices.load, cliVersionCache), [adapterRegistry, nativeGateway, preferenceServices])
+  useEffect(() => {
+    if (applicationMode !== 'daily' || !preferences) return
+    const check = () => { if (!document.hidden) for (const id of executableAgentIds) void checkLatestVersion(id).catch(() => {}) }
+    check()
+    window.addEventListener('focus', check)
+    return () => window.removeEventListener('focus', check)
+  }, [applicationMode, preferences, checkLatestVersion])
   const scanAdapterRegistry = useMemo(() => createScanAdapterRegistry(), [])
   const projectSessions = useMemo(() => createProjectSessionServices(adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
   const initialSessions = useMemo(() => createInitialSessionServices(adapterRegistry, {
@@ -453,7 +485,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <><DailyShell readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
+  if (applicationMode === 'daily') return <><DailyShell settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</>
 
   return (
     <div className="initialization-shell">

@@ -41,7 +41,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t } = useTranslation()
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
@@ -130,7 +130,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     return () => { active = false }
   }, [path, agentId, services])
 
-  const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id), skillMode: skillModes[resource.id] ?? 'copy' })) : []
+  const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id), skillMode: skillModes[resource.id] ?? defaultSkillWriteMode })) : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
   const skills = selected.filter((resource) => resource.kind === 'skill')

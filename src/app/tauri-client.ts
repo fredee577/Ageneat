@@ -150,6 +150,14 @@ export class TauriNativeGateway implements NativeGateway {
     try { await invoke('delete_library_instruction', { request }); return { ok: true, value: undefined } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async readPreferences(): Promise<GatewayResult<import('../contracts/preferences').Preferences>> {
+    try { return { ok: true, value: await invoke('read_preferences') } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async savePreferences(preferences: import('../contracts/preferences').Preferences): Promise<GatewayResult<import('../contracts/preferences').Preferences>> {
+    try { return { ok: true, value: await invoke('save_preferences', { preferences }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readLibraryInstruction(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_library_instruction', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }

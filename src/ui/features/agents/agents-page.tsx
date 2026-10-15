@@ -19,7 +19,7 @@ export interface AgentsPageProps {
   onEdit?: (agentId: import('../../../domain/agent').ExecutableAgentId, path: string) => void
   config: AgentConfig
   load: () => Promise<GatewayResult<AgentInstallations>>
-  checkLatestVersion: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<LatestVersionCheck>
+  checkLatestVersion: (agentId: import('../../../domain/agent').ExecutableAgentId, force?: boolean) => Promise<LatestVersionCheck>
   onRevealConfigRoot: (path: string) => Promise<boolean>
 }
 
@@ -29,7 +29,7 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
-  const [versionRefresh, setVersionRefresh] = useState(0)
+  const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [overview, setOverview] = useState<{ agentId: string; resources: LibraryResource[] } | null>(null)
   useEffect(() => {
@@ -54,13 +54,13 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
   }, [selected, loadOverview])
   const refreshLatestVersion = () => {
     // 重试复用 effect 的过期保护。 / Retry shares the effect's stale-result guard.
-    setVersionRefresh(value => value + 1)
+    setVersionRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
   }
   useEffect(() => {
     let active = true
     if (!selected) return
     setLatestVersion(null)
-    void checkLatestVersion(selected).then((result) => { if (active) setLatestVersion(result) }).catch(() => { if (active) setLatestVersion({ status: 'failed' }) })
+    void (versionRefresh?.agentId === selected ? checkLatestVersion(selected, true) : checkLatestVersion(selected)).then((result) => { if (active) setLatestVersion(result) }).catch(() => { if (active) setLatestVersion({ status: 'failed' }) })
     return () => { active = false }
   }, [checkLatestVersion, selected, versionRefresh])
   const info = selected && config.agents[selected]?.info
@@ -69,14 +69,14 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => setSelected(id)}><img src={agent.logo} alt="" /><span>{agent.name}</span></button>
+        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setSelected(id) }}><img src={agent.logo} alt="" /><span>{agent.name}</span></button>
       })}
     </nav>
     <section aria-label={t('agentsPage.details')} className="agents-details">
       {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span>—</span>}</div>
         <dl className="agents-details__versions">
           <div><dt>{t('agentsPage.currentVersion')}</dt><dd>{installation?.editions.cli?.version ?? '—'}</dd></div>
-          <div><dt>{t('agentsPage.latestVersion')}</dt><dd>{latestVersion?.status === 'available' ? latestVersion.version : latestVersion?.status === 'timeout' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionTimeout')}</button> : latestVersion?.status === 'failed' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionFailed')}</button> : latestVersion?.status === 'unsupported' ? '—' : t('agentsPage.checkingVersion')}</dd></div>
+          <div><dt>{t('agentsPage.latestVersion')}</dt><dd><button type="button" className="agents-details__refresh" aria-label="Check for updates" title="Check for updates" disabled={!latestVersion} onClick={refreshLatestVersion}><span aria-hidden="true" className={`agents-details__refresh-icon${!latestVersion ? ' is-checking' : ''}`} /></button>{latestVersion?.status === 'available' ? latestVersion.version : latestVersion?.status === 'timeout' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionTimeout')}</button> : latestVersion?.status === 'failed' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionFailed')}</button> : latestVersion?.status === 'unsupported' || latestVersion?.status === 'notChecked' ? '—' : t('agentsPage.checkingVersion')}</dd></div>
         </dl><DottedDivider />
       </>}
     </section>

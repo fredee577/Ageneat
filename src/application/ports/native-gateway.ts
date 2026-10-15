@@ -21,6 +21,8 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  readPreferences?(): Promise<GatewayResult<import('../../contracts/preferences').Preferences>>
+  savePreferences?(preferences: import('../../contracts/preferences').Preferences): Promise<GatewayResult<import('../../contracts/preferences').Preferences>>
   readAgentLock?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<import('../../contracts/project-write').AgentLock | null>>
   prepareInitialAgentLock?(request: import('../../contracts/project-write').AgentConfigurationInput): Promise<GatewayResult<import('../../contracts/project-write').ProjectSnapshot>>
   createInitialAgentLock?(request: import('../../contracts/project-write').InitialAgentLockRequest): Promise<GatewayResult<void>>

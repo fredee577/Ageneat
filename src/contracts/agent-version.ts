@@ -4,4 +4,4 @@ export type LatestVersionSource =
 
 export type LatestVersionCheck =
   | { readonly status: 'available'; readonly version: string }
-  | { readonly status: 'timeout' | 'failed' | 'unsupported' }
+  | { readonly status: 'timeout' | 'failed' | 'unsupported' | 'notChecked' }

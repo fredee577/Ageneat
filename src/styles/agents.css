@@ -24,3 +24,15 @@
 .agents-content__identity img { width: 44px; height: 44px; object-fit: contain; }
 
 .agents-content .projects-overview-resources { margin-top: 40px; }
+
+.agents-details__refresh { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; width: 18px; height: 18px; margin-right: 5px; padding: 0; border: 0; background: none; color: var(--foreground-muted); cursor: pointer; }
+.agents-details__refresh:hover:not(:disabled) { color: var(--foreground); }
+.agents-details__refresh:disabled { cursor: default; }
+.agents-details__refresh .is-checking { animation: cli-version-spin 1s linear infinite; }
+@keyframes cli-version-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .agents-details__refresh .is-checking { animation: none; } }
+
+.agents-details__refresh-icon { display: block; width: 10px; height: 10px; background: currentColor; mask: url('../../asset/refresh-cw.svg') center / contain no-repeat; }
+
+.agents-details__versions dd:has(.agents-details__refresh) { display: flex; align-items: center; justify-content: flex-end; }
+.agents-details__refresh { flex-shrink: 0; }

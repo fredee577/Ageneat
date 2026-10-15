@@ -145,3 +145,13 @@ Plugin 显示实际 Agent 安装路径、名称、描述、标签及文件树，
 
 
 Library Instruction 详情右上角支持删除模板：按钮和确认弹窗沿用 Project Overview 的删除样式。未保存编辑先确认放弃；删除前读取模板和引用它的 Preset 基准，并在弹窗逐行列出 Preset 名称。确认后由 Rust 校验 Library 路径、资源身份、符号链接、模板和 Preset 内容哈希及引用集合；文件发生变化则停止操作。删除同时清理 Preset 引用并重新编号剩余 Instruction 顺序，保留 Preset 本身（包括空 Preset），不修改已写入的用户级或项目级提示词。多文件处理使用持久日志，中断后在下次读取 Library 或操作 Preset 时核验并继续完成；遇到外部修改会停止恢复，避免覆盖。
+
+## Settings 页面
+
+Settings 使用固定左栏锚点导航，右侧单页依次展示通用和配置导入设置。修改后即时保存到 `~/.ageneat/setting.json`，语言沿用顶层 `locale`，其他选项保存到 `preferences` 字段，保留其他配置；保存失败时保留原值并提示重试。
+
+- `cliVersionFrequency`：`daily`（默认）、`weekly`、`never`。进入日常模式、应用恢复前台或打开 Agent 详情时按周期检查，关闭应用期间不运行后台任务。检查结果和时间缓存在当前应用 WebView 本地存储，界面不展示检查时间；失败也计入周期，可用 Latest CLI Version 左侧刷新按钮随时重试。
+- `terminalId`：第一版仅支持 `system`，页面展示系统终端，不提供尚未实现的启动器选项。
+- `skillWriteMode`：`copy`（默认）或 `symlink`。用于用户级、项目级配置中新选择的 Skill；已存在的写入模式和单项选择优先，不重写现有文件。
+
+语言支持 `en-US` 与 `zh-CN`，保存成功后即时切换，启动时恢复。第一版中文覆盖 Settings 与主导航，其余未翻译文案回退英文。语言选项复用通用 Select 组件。
