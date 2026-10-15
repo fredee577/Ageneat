@@ -1,6 +1,5 @@
 import type { ProjectConflict, ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../contracts/project-write'
 
-export const appendOnlyInstructionKey = '__ageneat_append_only_instruction__'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
@@ -13,7 +12,9 @@ export function sameContent(left: unknown, right: unknown): boolean {
 // 路径由 Adapter 提供；保留项沿用旧引用及基线，不收编外部修改。 / Adapters supply paths; retained items keep prior references and baselines.
 export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>>, pathsFor: (resourceId: string) => string[]) {
   const previous = snapshot.lock?.outputs ?? []
+  const removed = new Set(snapshot.input.removedResources ?? [])
   const modifiedPaths = previous.filter(output => {
+    if ([...removed].some(id => pathsFor(id).includes(output.path))) return false
     const file = snapshot.files.find(file => file.path === output.path)
     if (output.mode === 'symlink') return file?.hash != null && file.target !== output.target
     return !!output.hash && !output.entries?.length && file?.hash != null && (file.hash !== (output.expectedHash ?? output.hash))
@@ -27,24 +28,17 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
   }
   modifiedPaths.forEach(retainReferences)
   // Plugin 不跟踪内容变化；其他资源继续按各自基线保护。 / Plugins do not track content changes; other resources retain baseline protection.
-  const sharedProtected = (id: string) => !id.startsWith('mcp/') && !id.startsWith('plugin/') && pathsFor(id).some(path => modifiedSharedPaths.has(path))
+  const sharedProtected = (id: string) => !removed.has(id) && !id.startsWith('mcp/') && !id.startsWith('plugin/') && pathsFor(id).some(path => modifiedSharedPaths.has(path))
   resources = resources.filter(resource => !sharedProtected(resource.resourceId))
   resources.push(...(snapshot.lock?.resources.filter(resource => sharedProtected(resource.resourceId)) ?? []))
   const conflicts: ProjectConflict[] = []
   return {
     conflicts, modifiedPaths, retainedPaths, modifiedSharedPaths,
     blocked: (path: string) => retainedPaths.has(path),
-    keep(path: string) { if (previous.some(output => output.path === path)) retainedPaths.add(path); retainReferences(path) },
     exclude(resourceId: string) { resources = resources.filter(resource => resource.resourceId !== resourceId) },
-    retainInstructions() {
-      const prior = snapshot.lock?.resources.filter(resource => resource.resourceId.startsWith('instruction/')) ?? []
-      const ids = new Set(prior.map(resource => resource.resourceId))
-      let order = 0
-      resources = [...prior, ...resources.filter(resource => !ids.has(resource.resourceId))].map(resource => resource.resourceId.startsWith('instruction/') ? { ...resource, order: order++ } : resource)
-    },
-    decide(conflict: Omit<ProjectConflict, 'resolutions'>, append = false) {
+    decide(conflict: Omit<ProjectConflict, 'resolutions'>) {
       const resolution = decisions[conflict.id]
-      const resolutions: ProjectConflictResolution[] = append ? ['append', 'keep', 'replace'] : ['keep', 'replace']
+      const resolutions: ProjectConflictResolution[] = ['keep', 'replace']
       if (!resolution || !resolutions.includes(resolution)) { conflicts.push({ ...conflict, resolutions }); return undefined }
       return resolution
     },
@@ -54,30 +48,19 @@ export function configurationConflicts(snapshot: ProjectSnapshot, decisions: Rea
   }
 }
 
-export function planInstruction(snapshot: ProjectSnapshot, path: string, state: ReturnType<typeof configurationConflicts>, write: (path: string, bytes: number[], ownedKeys?: string[]) => void) {
-  if (state.blocked(path)) return
+// 按当前文件与草稿一次性组合，不恢复历史模块归属。 / Compose current content and draft once, without historical module ownership.
+export function planInstruction(snapshot: ProjectSnapshot, path: string, _state: ReturnType<typeof configurationConflicts>, write: (path: string, bytes: number[] | null, ownedKeys?: string[]) => void) {
   const target = snapshot.files.find(file => file.path === path)!
-  const output = snapshot.lock?.outputs.find(output => output.path === path)
+  const draft = snapshot.input.instruction
+  if (draft && (draft.path !== path || draft.expectedHash !== target.hash)) throw { code: 'preconditionFailed', params: { reason: 'previewExpired', path } }
   const instructions = snapshot.resources.filter(resource => resource.kind === 'instruction').sort((a, b) =>
     (snapshot.input.resources.find(resource => resource.resourceId === a.resourceId)?.order ?? 0) - (snapshot.input.resources.find(resource => resource.resourceId === b.resourceId)?.order ?? 0))
-  const render = (items: typeof instructions) => items.map(resource => decoder.decode(new Uint8Array(resource.files[0].bytes ?? [])).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()).join('\n\n') + '\n'
-  const appendOnly = output?.ownedKeys.includes(appendOnlyInstructionKey)
-  const prior = new Set(snapshot.lock?.resources.filter(resource => resource.resourceId.startsWith('instruction/')).map(resource => resource.resourceId))
-  const additions = appendOnly ? instructions.filter(resource => !prior.has(resource.resourceId)) : instructions
-  if (appendOnly && !additions.length) { state.keep(path); return }
-  if (!instructions.length) return
-  const content = render(instructions)
-  const existing = decoder.decode(new Uint8Array(target.bytes ?? []))
-  if (target.bytes !== null && (appendOnly || !output) && existing !== content) {
-    const resolution = state.decide({ id: `instruction:${path}`, kind: 'instruction', path }, true)
-    if (!resolution) return
-    if (resolution === 'keep') { state.keep(path); return }
-    if (resolution === 'append') {
-      write(path, [...encoder.encode(`${existing}${existing ? existing.endsWith('\n') ? '\n' : '\n\n' : ''}${render(additions)}`)], [appendOnlyInstructionKey])
-      state.retainInstructions()
-      return
-    }
-  }
+  if (draft?.removed) { if (target.hash !== null) write(path, null); return }
+  if (!draft && !instructions.length) return
+  const additions = instructions.map(resource => decoder.decode(new Uint8Array(resource.files[0].bytes ?? [])).replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()).filter(Boolean).join('\n\n')
+  const existing = draft?.keepExisting !== false ? decoder.decode(new Uint8Array(target.bytes ?? [])) : ''
+  if (!additions && draft?.keepExisting !== false) return
+  const content = additions ? `${existing}${existing ? existing.endsWith('\n') ? '\n' : '\n\n' : ''}${additions}\n` : ''
   write(path, [...encoder.encode(content)])
 }
 
@@ -134,6 +117,7 @@ export function mcpEntryState(snapshot: ProjectSnapshot, path: string, field: st
   const entries: import('../contracts/project-write').ConfigurationEntryBaseline[] = []
   const kept = new Set<string>()
   for (const entry of previous) {
+    if (snapshot.input.removedResources?.includes(entry.resourceId)) continue
     const name = entry.keyPath[1]
     if (Object.hasOwn(current, name) && !sameContent(current[name], entry.value)) { entries.push(entry); kept.add(name) }
   }

@@ -368,3 +368,14 @@ button.tag--add:hover:not(:disabled) { color: var(--border-hover); border-color:
 
 .action-dialog button:focus-visible { outline: none; }
 .code-editor { border-radius: 6px; overflow: hidden; }
+
+.reversible-remove { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.reversible-remove__button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 13px; min-width: 13px; width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: var(--danger); color: transparent; font-size: 0; font-weight: 400; line-height: 1; cursor: pointer; }
+.reversible-remove__button::after { color: white; content: '−'; font-size: 14px; transform: translateY(-1px); }
+.reversible-remove:not(.is-removed) .reversible-remove__button:hover:not(:disabled) { opacity: .6; }
+.reversible-remove.is-removed .reversible-remove__button::after { content: '+'; }
+.reversible-remove.is-removed .reversible-remove__button { background: var(--border); }
+.reversible-remove.is-removed .reversible-remove__button:hover:not(:disabled) { background: var(--accent); }
+.reversible-remove.is-removed .reversible-remove__label { color: var(--border); text-decoration: line-through; }
+.reversible-remove__button:disabled { opacity: .38; cursor: not-allowed; }
+.reversible-remove__label { min-width: 0; overflow-wrap: anywhere; }

@@ -50,13 +50,6 @@ export async function createInitialAgentLocks(
           }
         }
       }
-      for (const module of execution.instructionResult?.modules ?? []) {
-        if (module.agentId === report.agentId && module.sourceAction === 'copy'
-          && report.resources.some(resource => resource.kind === 'instruction' && resource.sourcePath.endsWith(`/${module.originalPath}`)
-            && !report.symlinkPaths?.includes(resource.sourcePath) && resource.sourcePath === resource.resolvedPath)) {
-          references.set(module.resourceId, { resourceId: module.resourceId, order: references.size })
-        }
-      }
       const plans: ProjectPlan[] = []
       for (const reference of references.values()) {
         const result = await gateway.prepareInitialAgentLock({ agentId: report.agentId, resources: [reference] })

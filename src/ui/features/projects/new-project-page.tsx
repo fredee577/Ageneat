@@ -1,3 +1,5 @@
+import { ReversibleRemove } from '../../components/reversible-remove'
+import type { ProjectFile } from '../../../contracts/project-write'
 import { SkillModeHint } from './skill-mode-hint'
 import type { SkillWriteMode } from '../../../contracts/project-write'
 import { ProjectWriteControls } from './project-write-controls'
@@ -14,7 +16,7 @@ import type { ProjectGitIgnoreMode } from '../../../contracts/project-write'
 import type { InitialSessionServices } from '../../../application/initial-session'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filterLibraryResources, projectTokenEstimate, type ConfigurationLibraryServices } from '../../../application/project-library'
+import { filterLibraryResources, type ConfigurationLibraryServices } from '../../../application/project-library'
 import type { LibraryCatalog, LibraryResource } from '../../../contracts/library'
 import { agentDefinitions, type AgentId } from '../../../domain/agent'
 import { Button } from '../../components/button'
@@ -52,6 +54,11 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const [modifiedIds, setModifiedIds] = useState<ReadonlySet<string>>(new Set())
+  const [instructionSource, setInstructionSource] = useState<ProjectFile | null>(null)
+  const [instructionReady, setInstructionReady] = useState(false)
+  const [instructionRemoved, setInstructionRemoved] = useState(false)
+  const [originalRemoved, setOriginalRemoved] = useState(false)
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
   const [reload, setReload] = useState(0)
@@ -111,24 +118,37 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     return () => { active = false }
   }, [agentId, reload, scope, services])
 
+  useEffect(() => {
+    let active = true
+    setInstructionReady(false); setInstructionSource(null); setInstructionRemoved(false); setOriginalRemoved(false); setRemovedIds(new Set())
+    if (!agentId || !path || !services.loadInstructionDraft) return
+    void services.loadInstructionDraft(path, agentId).then(result => {
+      if (!active) return
+      if (!result.ok) { setConfigurationError(result.error); return }
+      setInstructionSource(result.value); setInstructionReady(true)
+    }).catch(() => { if (active) setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }) })
+    return () => { active = false }
+  }, [path, agentId, services])
+
   const resources = state.status === 'ready' ? state.catalog.resources.map(resource => ({ ...resource, modified: modifiedIds.has(resource.id), skillMode: skillModes[resource.id] ?? 'copy' })) : []
   const selected = [...selectedIds].flatMap((id) => resources.find((resource) => resource.id === id) ?? [])
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
   const skills = selected.filter((resource) => resource.kind === 'skill')
-  const instructionPath = agentId ? services.instructionTarget(agentId) : undefined
+  const instructionPath = instructionSource?.path ?? (agentId ? services.instructionTarget(agentId) : undefined)
   const instructionFile = instructionPath?.split('/').at(-1)
-  const removeInstructions = () => {
-    if (interactionBusy) return
-    dismissToast()
-    setSelectedIds((current) => new Set([...current].filter((id) => !instructions.some((resource) => resource.id === id))))
-  }
+  const toggleRemoved = (id: string) => setRemovedIds(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const activeSelected = selected.filter(resource => !removedIds.has(resource.id) && !(instructionRemoved && resource.kind === 'instruction'))
   const pickerResources = agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources
   const tags = useMemo(() => [...new Set(pickerResources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [pickerResources, category])
   const visible = filterLibraryResources(pickerResources, category ?? '', query, tag)
   const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
   const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
-  const modified = isPresetModified(appliedPreset, agentId, selected)
-  const references = presetReferences(selected)
+  const modified = isPresetModified(appliedPreset, agentId, activeSelected)
+  const references = presetReferences(activeSelected)
   const canSavePreset = Boolean(agentId && references.ok && selected.length === selectedIds.size && state.status === 'ready')
   const canUpdatePreset = canSavePreset && modified && Boolean(appliedPreset)
   const presetErrorMessage = presetError ? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
@@ -170,7 +190,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     presetOperation.current = true
     setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
-      const result = await services.savePreset({ agentId, selectedIds: [...selectedIds], name: presetName, description: presetDescription, ...(update && appliedPreset ? { current: appliedPreset } : {}) })
+      const result = await services.savePreset({ agentId, selectedIds: activeSelected.map(resource => resource.id), name: presetName, description: presetDescription, ...(update && appliedPreset ? { current: appliedPreset } : {}) })
       if (!mounted.current) return
       if (!result.ok) { showPresetError(result.error, !update); return }
       setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
@@ -226,7 +246,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     setPath(folder.path)
     setChangeConfig(true)
     setModifiedIds(new Set(folder.selection.filter(resource => resource.modified).map(resource => resource.id)))
-    setSelectedIds(new Set(combineProjectResources(selected, folder.selection, mode).map((resource) => resource.id)))
+    setSelectedIds(new Set(combineProjectResources(selected, folder.selection.filter(resource => resource.kind !== 'instruction'), mode).map((resource) => resource.id)))
     if (mode === 'replace') setAppliedPreset(null)
     if (mode === 'replace') setGitIgnoreMode(folder.gitIgnoreMode)
     setPendingFolder(null)
@@ -255,6 +275,8 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   const toggleResource = (id: string) => {
     if (interactionBusy) return
     dismissToast()
+    if (modifiedIds.has(id)) { if (!selectedIds.has(id)) setSelectedIds(current => new Set([...current, id])); else toggleRemoved(id); return }
+    if (removedIds.has(id)) { toggleRemoved(id); return }
     setSelectedIds((current) => {
       const next = new Set(current)
       if (next.has(id)) next.delete(id)
@@ -310,7 +332,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
     </section> : <ResourceList title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
       categories={categories.filter(id => scope !== 'user' || id !== 'api').map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
-      tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : selectedIds}
+      tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !removedIds.has(id)))}
       onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
       items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
       loading={state.status === 'loading'} emptyMessage={emptyMessage}
@@ -332,22 +354,21 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
         <div className="project-preview__groups-content">
           <ResourcePreviewSection title="MODEL" />
           <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
-          {instructions.length > 0 && instructionFile && <div className="project-instruction-tree">
+          {(instructions.length > 0 || instructionSource?.hash !== null && instructionSource !== null) && instructionFile && <div className="project-instruction-tree">
             <div className="project-preview-resource project-instruction-tree__main">
-              <button disabled={interactionBusy} className="project-preview-resource__remove" type="button" onClick={removeInstructions} aria-label={t('newProject.remove', { name: instructionFile })}>−</button>
-              <span className="project-preview-resource__name" title={instructionPath}>{instructionFile}</span>
-              <span className="project-preview-resource__tokens">≈ {projectTokenEstimate(instructions).toLocaleString()} tokens</span>
+              <ReversibleRemove removed={instructionRemoved} disabled={interactionBusy} name={instructionFile} onToggle={() => setInstructionRemoved(!instructionRemoved)}><span title={instructionPath}>{instructionFile}</span></ReversibleRemove>
             </div>
-            <ul className="project-instruction-tree__modules">{instructions.map((resource) => <li key={resource.id}>
-              <PreviewResource disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} showPath={false} onRemove={() => toggleResource(resource.id)} />
-            </li>)}</ul>
+            <ul className="project-instruction-tree__modules">
+              {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name="Original prompt" onToggle={() => setOriginalRemoved(!originalRemoved)}>Original prompt <span className="instruction-origin">(existing)</span></ReversibleRemove></li>}
+              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={removedIds.has(resource.id)} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => toggleRemoved(resource.id)}>{resource.name} <span className="instruction-origin">(new)</span></ReversibleRemove></li>)}
+            </ul>
           </div>}
           </ResourcePreviewSection>
           {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
           {kind === 'skill' && skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
             <span /><span className="project-preview-resource__symlink"><SkillModeHint><span ref={skillHintAnchor}>Symlink</span></SkillModeHint></span><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
           </div>}
-          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource removed={removedIds.has(resource.id)} reversible={Boolean(resource.modified)} skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}
           </ResourcePreviewSection>)}
         </div>
       </div>
@@ -362,7 +383,7 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
                 : <HoverInfo content={t('newProject.gitIgnore.excludeUnavailable')}><label className="project-git-ignore__disabled"><Radio disabled name="project-git-ignore" />{t('newProject.gitIgnore.gitInfoExclude')}</label></HoverInfo>}
             </div>}
           </div>}
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls skillModes={Object.fromEntries(selected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode]))} scope={scope} readyToPrepare={configurationReady} path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={scope === 'user' || changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls removedResources={[...removedIds].filter(id => modifiedIds.has(id))} instruction={instructionSource && (instructionSource.hash !== null || instructions.length > 0) ? { path: instructionSource.path, expectedHash: instructionSource.hash, keepExisting: instructionSource.hash !== null && !originalRemoved, removed: instructionRemoved } : undefined} skillModes={Object.fromEntries(activeSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode]))} scope={scope} readyToPrepare={configurationReady && instructionReady} path={path} agentId={agentId} resources={canSavePreset && references.ok ? references.value : []} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} changeConfig={scope === 'user' || changeConfig} /></div>
         </div>
       </footer>
     </section>
@@ -395,12 +416,12 @@ export function NewProjectPage({ scope = 'project', initialProject, onChooseProj
   </>
 }
 
-function PreviewResource({ skillHintAnchor, resource, onRemove, disabled, onSkillModeChange, showPath = true }: { skillHintAnchor?: RefObject<HTMLElement | null>; onSkillModeChange?: (mode: SkillWriteMode) => void; resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
+function PreviewResource({ removed = false, reversible = false, skillHintAnchor, resource, onRemove, disabled, onSkillModeChange, showPath = true }: { removed?: boolean; reversible?: boolean; skillHintAnchor?: RefObject<HTMLElement | null>; onSkillModeChange?: (mode: SkillWriteMode) => void; resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
   const { t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
-    <button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
-    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name} (Modified)</ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
+    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span></>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}

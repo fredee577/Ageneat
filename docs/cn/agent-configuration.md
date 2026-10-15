@@ -33,9 +33,9 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 ~/.ageneat/agents/<agentId>/operation.json   # 仅在写入尚未完成时存在
 ```
 
-`agent-lock.json` 保存 `schemaVersion`、`agentId`、`updatedAt`、`resources`、`outputs`，资源引用及输出结构与 project-lock 相同。输出 `path` 相对 Home；不包含 `projectId`、Git 忽略字段或继承结果。共用执行器内部的项目形状 DTO 不改变持久化格式。
+`agent-lock.json` 保存 `schemaVersion`、`agentId`、`updatedAt`、`resources`、`outputs`，资源引用及输出结构与 project-lock 相同；Instruction 不记录模块引用或输出归属。输出 `path` 相对 Home；不包含 `projectId`、Git 忽略字段或继承结果。共用执行器内部的项目形状 DTO 不改变持久化格式。
 
-打开 Agent 概览时，缺失 Lock 自动创建空 Lock，不扫描或登记原生资源；已有有效 Lock 保留，损坏或读取失败沿用错误 Modal，不覆盖。有效 Lock 即使为空或引用全部无法解析，也展示资源区域及分类标题。
+打开 Agent 概览时，缺失 Lock 自动创建空 Lock，不扫描或登记原生资源；已有有效 Lock 保留，损坏或读取失败沿用错误 Modal，不覆盖。Instruction 独立扫描真实文件，无文件时隐藏栏目；其他类别仍按 Lock 展示。
 
 文件执行并校验后最后提交 Lock；失败资源不能登记为成功。中断复用现有恢复交互，向前完成写入。错误使用现有 Modal，不增加页面错误区域。
 
@@ -44,11 +44,11 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 
 ## 同名内容冲突与 Modified
 
-- 未托管的同名不同内容逐项确认：Instruction 为 Append、Keep existing、Replace；Skill、MCP 和 Plugin 配置值冲突为 Keep existing、Replace。没有默认选择。
-- Append 保留旧指令并追加新内容；后续相同模块不会重复追加，新增模块重新确认。Instruction、Plugin 的 Keep existing 保持原规则。
+- Skill、MCP 和 Plugin 的未托管同名配置冲突仍为 Keep existing、Replace，没有默认选择。Instruction 使用下述草稿组合，不再弹出写入冲突选择。
+- Instruction 再次打开时只读取整个当前文件为原本内容，不恢复历史模板，也不根据旧模块 ID 自动去重。
 - Skill、MCP 选择 Keep existing：保留本地内容，将 Library 引用及本次预期内容基准登记到 Lock，并显示 Modified。只有 Lock 需要更新时不改写实体。
 - Skill 按目录整体哈希比较；MCP 按名称对应条目的完整字段比较，忽略对象键顺序，保留数组顺序。同文件其他 MCP 和无关字段不影响该 MCP 状态；实体或条目缺失不标记 Modified。
-- 已有 Modified 的实体和引用自动保留，不重复弹窗；取消选择也不删除，后续保存不重置其预期基准。未修改的其他 MCP 仍可更新。Instruction、Plugin 继续沿用原有文件级保护。
+- 已有 Modified 的实体和引用默认保留。配置页点击减号后条目置灰划线，可点灰色加号恢复（hover 变绿）；确认时通过 `removedResources` 明确删除。Rust 验证原 Lock 归属、最新快照及删除范围，其他 MCP 条目继续受保护。
 - 概览和编辑页加载时重新只读计算 Modified，页面内复用结果；没有轮询或文件监听。
 - Library 后续更新不改变 Lock 基准；恢复入口、版本更新提示与应用更新本轮不提供。
 
@@ -81,7 +81,7 @@ Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用
 
 - 仅初始化入口在 `organize → libraryOnly` 完成后调用 `src/application/create-initial-agent-locks.ts`，再进入原有完成流程。日常扫描维护不调用此步骤；Native 接口在初始化已完成后拒绝创建。
 - 从已按最终 `organize` 策略过滤的扫描资源中核对保留实体。普通 Skill 的复制入库、userSkip、libraryOnly，以及 Library 中已存在的同内容资源均可登记；共享目录 Skill、软链接、非用户级 Plugin、派生 MCP 不登记。
-- MCP 复用入库冲突比对，Plugin 必须启用且 `upToDate`；Instruction 仅检查本轮实际复制入库的模块。Adapter 的用户级计划必须无需改写任何原生内容；同名不同内容静默排除，之后在配置编辑时处理。
+- MCP 复用入库冲突比对，Plugin 必须启用且 `upToDate`；Instruction 不再参与初始化 Lock 登记。Adapter 的用户级计划必须无需改写任何原生内容；同名不同内容静默排除，之后在配置编辑时处理。
 - `prepare_initial_agent_lock` 读取快照且不清理暂存文件；`create_initial_agent_lock` 重新验证快照、路径、软链接和 Skill 哈希，只原子创建 Lock，不执行配置写入、不生成备份。共享配置文件的 `ownedKeys` 仅合并实际登记的条目；`outputs.hash` 记录登记时实体的实际基线。
 - 已有 Lock 保留；没有可登记资源的已发现 Agent 创建空清单。单个 Agent 失败仍继续其他 Agent，技术错误复用整理流程的最终错误反馈。libraryOnly 单项失败仍静默，失败资源不会因此登记成功。
 
@@ -116,7 +116,7 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 
 ## Overview 的 Instruction 展示
 
-用户级与项目级 Overview 从 Adapter 声明的原生文件读取 Instruction，不再通过 Lock 的 Instruction 引用或 Library 模板推断内容。此调整仅影响概览，配置写入与 Lock 管理流程暂不改变。
+用户级与项目级 Overview 从 Adapter 声明的原生文件读取 Instruction，不再通过 Lock 的 Instruction 引用或 Library 模板推断内容。配置页也读取真实主文件，使用一次性写入草稿。
 
 - 用户级读取 `instructionFiles`、`instructionRoots`；项目级读取 `projectInstructionFiles`、`projectInstructionRoots`，均定义于 `src/adapters/agent-boundaries.json`。
 - 仅扫描入口文件及规则目录下的 Markdown 文件，不遍历整个项目，不展开文件中的外部引用。Rust 保留路径、符号链接、读取体积与遍历数量限制。
@@ -129,3 +129,15 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 项目列表读取历史记录后，使用现有原生目录校验接口识别路径状态。目录不存在显示可能已删除、移动或改名；根目录（例如 `/`）、非目录或不允许作为项目的路径显示无效项目路径。权限及其他读取失败继续显示，不归入缺失项目。
 
 `Hide missing projects` 默认启用，隐藏缺失和无效路径项目；关闭后显示具体原因。该开关沿用项目过滤设置持久化，刷新时重新检查路径，目录恢复后可再次显示。不会删除或修改 Agent 的历史会话。
+
+
+## Instruction 一次性配置
+
+用户级与项目级共用主文件树：父项为 Adapter 解析的目标文件，子项为整份原本内容及本次多选的 Library 模板。规则目录不参与主文件组合。
+
+- 原本内容默认保留；新增模板按选择顺序拼接正文。保留原本内容即追加，移除原本内容即替换。
+- 删除父项表示确认后删除文件；仅删除全部子项且保留父项表示确认后写入空文件。
+- 父项删除时子项不可操作，恢复父项保留此前子项选择。删除/恢复只修改本次草稿，取消不落盘。
+- `instruction.expectedHash` 固定打开配置时的文件基准；确认前重新读取、执行前再次比较快照。外部修改阻止覆盖，需要重新进入配置读取。
+- Instruction 不进入 Lock 的 `resources` 或 `outputs`，不再随配置清理而删除，也不自动加入托管文件的 Git 忽略清单。执行日志仍记录本次文件写入，保留路径、符号链接、哈希和中断恢复校验。
+- `ReversibleRemove` 为通用展示组件，样式在 `components.css`，Gallery 提供实际交互；业务状态与文件执行由调用方及应用流程负责。

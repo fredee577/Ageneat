@@ -33,6 +33,9 @@ export function configurationModifiedResources(snapshot: ProjectSnapshot, scope:
 }
 
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
+  const originalSnapshot = snapshot
+  const instructionPaths = new Set([projectInstructionPath])
+  snapshot = { ...snapshot, lock: snapshot.lock ? { ...snapshot.lock, resources: snapshot.lock.resources.filter(ref => !ref.resourceId.startsWith('instruction/')), outputs: snapshot.lock.outputs.filter(output => !instructionPaths.has(output.path)) } : null }
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
@@ -96,5 +99,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   for (const write of writes.values()) if (nativeGroups.some(group => group.path === write.path)) write.trackHash = false
   const plan = state.finish([...writes.values()], skills)
   mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
+  plan.snapshot = originalSnapshot
+  plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
   return plan
 }

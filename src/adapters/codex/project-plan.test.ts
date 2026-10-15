@@ -33,18 +33,19 @@ describe('Codex project planning', () => {
     expect(config.ownedKeys).toEqual(['demo'])
   })
 
-  it('requires a chosen instruction action before replacing an unmanaged AGENTS.md', () => {
+  it('Instruction 根据草稿追加或替换，无需二次冲突选择', () => {
     const source = snapshot()
     source.files[0] = file('AGENTS.md', 'Existing instructions\n')
     add(source, 'instruction/context', 'instruction', 'Context', 0)
-    expect(createProjectPlan(source).conflicts).toEqual([{ id: 'instruction:AGENTS.md', kind: 'instruction', path: 'AGENTS.md', resolutions: ['append', 'keep', 'replace'] }])
+    expect(createProjectPlan(source).conflicts).toEqual([])
     const appended = createProjectPlan(source, { 'instruction:AGENTS.md': 'append' })
     expect(text(appended.writes.find((write) => write.path === 'AGENTS.md')?.bytes ?? null)).toBe('Existing instructions\n\nContext\n')
+    source.input.instruction = { path: 'AGENTS.md', expectedHash: source.files[0].hash, keepExisting: false, removed: false }
     const replaced = createProjectPlan(source, { 'instruction:AGENTS.md': 'replace' })
     expect(text(replaced.writes.find((write) => write.path === 'AGENTS.md')?.bytes ?? null)).toBe('Context\n')
   })
 
-  it('keeps append-only instructions when later selections remove them', () => {
+  it('未选择新增模板时保留原文件且不再跟踪历史模块', () => {
     const source = snapshot()
     source.files[0] = file('AGENTS.md', 'Existing instructions\n\nContext\n')
     source.lock = {
@@ -54,8 +55,8 @@ describe('Codex project planning', () => {
     }
     const plan = createProjectPlan(source)
     expect(plan.writes.some(write => write.path === 'AGENTS.md')).toBe(false)
-    expect(plan.retainedPaths).toContain('AGENTS.md')
-    expect(plan.resources).toEqual([{ resourceId: 'instruction/context', order: 0 }])
+    expect(plan.retainedPaths).not.toContain('AGENTS.md')
+    expect(plan.resources).toEqual([])
   })
 
   it('requires MCP replacement for a same-name unmanaged definition and preserves unrelated TOML', () => {
@@ -86,11 +87,11 @@ it('用户级优先写入已有 override，保留 AGENTS.md；不存在时使用
   source.files = [file('.codex/AGENTS.md', 'keep'), file('.codex/AGENTS.override.md', ''), file('.codex/config.toml')]
   add(source, 'instruction/context', 'instruction', 'Context', 0)
   const pending = createProjectPlan(source, {}, 'user')
-  expect(pending.conflicts?.[0].path).toBe('.codex/AGENTS.override.md')
+  expect(pending.writes[0].path).toBe('.codex/AGENTS.override.md')
   const plan = createProjectPlan(source, { 'instruction:.codex/AGENTS.override.md': 'replace' }, 'user')
   expect(plan.writes.map(write => write.path)).toEqual(['.codex/AGENTS.override.md'])
   source.files[1] = file('.codex/AGENTS.override.md')
-  expect(createProjectPlan(source, {}, 'user').conflicts?.[0].path).toBe('.codex/AGENTS.md')
+  expect(createProjectPlan(source, {}, 'user').writes[0].path).toBe('.codex/AGENTS.md')
 })
 
 it('用户级 Plugin 能力可写入，禁写策略保留原配置', () => {

@@ -1,3 +1,4 @@
+import { loadInstructionDraft } from '../application/project-library'
 import { instructionOverviewResources } from '../application/instruction-overview'
 import { loadPluginFiles } from '../application/plugin-files'
 import { createInstructionServices } from '../application/library-instruction'
@@ -151,7 +152,8 @@ export function AppShell() {
   const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
-    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog, overviewOnly?: boolean) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: overviewOnly, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
+    loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
+    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
     loadInstructionOverview: async (path: string, agentId: import('../domain/agent').AgentId) => {
       const result = await nativeGateway.readInstructionOverview({ path, agentId, scope: 'project' })

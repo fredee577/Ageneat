@@ -301,7 +301,7 @@ pub(crate) fn user_snapshot(
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     snapshot_in(
         home,
-        &ProjectInput {
+        &ProjectInput { removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
             skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
@@ -315,7 +315,7 @@ pub(crate) fn user_snapshot(
 // 初始化登记与配置应用分离：读取快照不会清理文件，提交仅创建 Lock。 / Adoption reads without cleanup and only creates a lock.
 pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
-    configuration_snapshot(home, &ProjectInput {
+    configuration_snapshot(home, &ProjectInput { removed_resources: vec![], instruction: None,
         skill_modes: Default::default(),
         path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
         resources: input.resources.clone(), git_ignore_mode: None,
@@ -339,13 +339,13 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             || !plan.conflicts.is_empty() || !plan.retained_paths.is_empty()
             || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
         { return Err(AppError::invalid_request()); }
-        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput {
+        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { removed_resources: vec![], instruction: None,
             skill_modes: Default::default(),
             agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
         })?;
         if encode(&fresh)? != encode(&plan.snapshot)? { return Err(failure("previewExpired", &fresh.input.path)); }
         if plan.writes.is_empty() && plan.skills.is_empty() { return Err(AppError::invalid_request()); }
-        for reference in &plan.resources {
+        for reference in plan.resources.iter().filter(|reference| !reference.resource_id.starts_with("instruction/")) {
             if !ids.insert(reference.resource_id.clone()) { return Err(AppError::invalid_request()); }
             resources.push(reference.clone());
         }
@@ -355,6 +355,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             if current.hash.is_none() || current.bytes != write.bytes {
                 return Err(AppError::precondition_failed());
             }
+            if super::path_guard::boundary(&request.agent_id)?.instruction_files.contains(&write.path) { continue; }
             let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput { mode: None, target: None,  expected_hash: None, entries: vec![],
                 path: write.path.clone(), hash: if write.track_hash { current.hash.clone() } else { None }, owned_keys: vec![],
             });
@@ -506,17 +507,18 @@ pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope:
         WriteScope::Project => scope.root(home, path)?,
     };
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
-    let Some(bytes) = lock_file.bytes else { return Ok(vec![]); };
-    let lock = scope.decode_lock(&bytes)?;
-    if lock.agent_id != agent || lock.schema_version != "1.0" { return Err(AppError::invalid_request()); }
-    if lock.outputs.len() > MAX_FILES { return Err(AppError::invalid_request()); }
-    lock.outputs.iter().map(|output| {
-        if !scope.allowed(agent, &output.path) { return Err(AppError::path_out_of_bounds()); }
-        if scope.is_skill(agent, &output.path) {
-            skill_file(home, &root, &output.path)
-        } else {
-            let file = read_file(&root, &output.path)?;
-            Ok(if output.entries.is_empty() { ProjectFile { bytes: None, ..file } } else { file })
+    let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
+    if lock.as_ref().is_some_and(|lock| lock.agent_id != agent || lock.schema_version != "1.0" || lock.outputs.len() > MAX_FILES) { return Err(AppError::invalid_request()); }
+    let boundary = super::path_guard::boundary(agent)?;
+    let instructions = if scope == WriteScope::User { &boundary.instruction_files } else { &boundary.project_instruction_files };
+    let mut paths = lock.as_ref().map(|lock| lock.outputs.iter().map(|output| output.path.clone()).collect::<BTreeSet<_>>()).unwrap_or_default();
+    paths.extend(instructions.iter().filter(|path| scope.allowed(agent, path)).cloned());
+    paths.iter().map(|path| {
+        if !scope.allowed(agent, path) { return Err(AppError::path_out_of_bounds()); }
+        if scope.is_skill(agent, path) { skill_file(home, &root, path) } else {
+            let file = read_file(&root, path)?;
+            let has_entries = lock.as_ref().is_some_and(|lock| lock.outputs.iter().any(|output| output.path == *path && !output.entries.is_empty()));
+            Ok(if instructions.contains(path) || has_entries { file } else { ProjectFile { bytes: None, ..file } })
         }
     }).collect()
 }
@@ -975,7 +977,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             return Err(failure("identityConflict", &input.path));
         }
     }
-    if input.resources.is_empty() || input.resources.len() > MAX_FILES {
+    if input.resources.len() > MAX_FILES {
         return Err(AppError::invalid_request());
     }
     if input.skill_modes.keys().any(|id| !id.starts_with("skill/") || !input.resources.iter().any(|item| &item.resource_id == id)) { return Err(AppError::invalid_request()); }
@@ -1265,6 +1267,8 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
             return Err(failure("fileChanged", &retained.path));
         }
     }
+    let boundary = super::path_guard::boundary(&op.agent_id)?;
+    let instruction_paths = if write_scope == WriteScope::User { &boundary.instruction_files } else { &boundary.project_instruction_files };
     let mut output_paths = BTreeSet::new();
     for output in &lock.outputs {
         if output.hash.is_none() && output.mode != Some(SkillWriteMode::Symlink) && !boundaries().get(&op.agent_id).is_some_and(|boundary| boundary.plugin_config_path.as_deref() == Some(&output.path) || boundary.mcp_config_paths.contains(&output.path)) { return Err(AppError::invalid_request()); }
@@ -1297,7 +1301,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
         }
     }
     if op.files.iter().any(|file| {
-        let covered = output_paths.contains(&file.path)
+        let covered = instruction_paths.contains(&file.path) || output_paths.contains(&file.path)
             || write_scope.skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
         !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path)) && file.bytes.is_some() && !covered
@@ -1667,6 +1671,18 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(failure("previewExpired", &fresh.input.path));
     }
     let root = write_scope.root(home, &fresh.input.path)?;
+    for id in &fresh.input.removed_resources {
+        if fresh.input.resources.iter().any(|reference| &reference.resource_id == id)
+            || !fresh.lock.as_ref().is_some_and(|lock| lock.resources.iter().any(|reference| &reference.resource_id == id)) { return Err(AppError::invalid_request()); }
+    }
+
+    let boundary = super::path_guard::boundary(&fresh.input.agent_id)?;
+    let instruction_paths = if write_scope == WriteScope::User { &boundary.instruction_files } else { &boundary.project_instruction_files };
+    if let Some(draft) = &fresh.input.instruction {
+        let file = fresh.files.iter().find(|file| file.path == draft.path).ok_or_else(AppError::invalid_request)?;
+        if !instruction_paths.contains(&draft.path) || file.hash != draft.expected_hash { return Err(failure("previewExpired", &draft.path)); }
+    }
+
     // 保留项不写入，旧 Lock 基线不变；恢复时校验预检时的实体。 / Retained outputs preserve lock baselines and validate their preview state during recovery.
     let mut retained = Vec::new();
     let mut retained_names = BTreeSet::new();
@@ -1697,6 +1713,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 .collect::<BTreeMap<_, _>>()
         })
         .unwrap_or_default();
+    // Instruction 仅参与本次执行校验，不再成为持久化托管输出。 / Instructions participate in execution checks, not persistent ownership.
+    outputs.retain(|path, _| !instruction_paths.contains(path));
     let mut budget = MAX_BYTES;
     if plan.writes.len() > MAX_FILES {
         return Err(AppError::invalid_request());
@@ -1724,8 +1742,20 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         });
         if write.entries.iter().any(|entry| !fresh.resources.iter().any(|resource| resource.resource_id == entry.resource_id && resource.kind == "mcp")
             && !owned.is_some_and(|output| output.entries.iter().any(|previous| previous == entry))) { return Err(AppError::invalid_request()); }
-        validate_entry_write(&fresh.input.agent_id, old, write, owned, &plan.resources)?;
-        if let Some(owned) = owned {
+        // 仅允许明确移除的条目退出 Modified 保护，其他字段仍按原基线校验。 / Only explicitly removed entries leave Modified protection; other fields retain baseline checks.
+        let mut validation_owned = owned.cloned();
+        if let Some(output) = &mut validation_owned {
+            for entry in &mut output.entries {
+                if fresh.input.removed_resources.contains(&entry.resource_id) {
+                    let before = entry_document(&write.path, old.bytes.as_deref())?;
+                    let after = entry_document(&write.path, write.bytes.as_deref())?;
+                    if entry_at(&after, &entry.key_path).is_some() { return Err(AppError::invalid_request()); }
+                    if let Some(current) = entry_at(&before, &entry.key_path) { entry.value = current.clone(); }
+                }
+            }
+        }
+        validate_entry_write(&fresh.input.agent_id, old, write, validation_owned.as_ref(), &plan.resources)?;
+        if let Some(owned) = owned.filter(|_| !instruction_paths.contains(&write.path)) {
             if owned.hash.is_some() && owned.entries.is_empty() && old.hash.as_ref() != owned.hash.as_ref() {
                 return Err(failure("fileChanged", &write.path));
             }
@@ -1740,7 +1770,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                 return Err(failure("skillChanged", &owned.path));
             }
         }
-        if write.bytes.is_none() && owned.is_none() && skill_owned.is_none() {
+        if write.bytes.is_none() && owned.is_none() && skill_owned.is_none() && !fresh.input.instruction.as_ref().is_some_and(|draft| draft.path == write.path && draft.removed) {
             return Err(AppError::invalid_request());
         }
         budget = budget
@@ -1748,7 +1778,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             .ok_or_else(AppError::invalid_request)?;
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
-            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() {
+            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path) {
                 outputs.insert(
                     write.path.clone(),
                     ProjectOutput { mode: None, target: None,  expected_hash: if !write.track_hash { None } else { owned.and_then(|output| {
@@ -1765,6 +1795,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             outputs.remove(&write.path);
         }
         if old.hash == after_hash && after_hash.is_some() {
+            if instruction_paths.contains(&write.path) { continue; }
             retained.push(ProjectFile { bytes: None, ..old.clone() });
             continue;
         }
@@ -1778,7 +1809,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     if fresh.lock.as_ref().is_some_and(|lock| {
         lock.outputs.iter().any(|output| {
             write_scope.skill_root(&fresh.input.agent_id, &output.path).is_none()
-                && !seen.contains(&output.path) && !retained_names.contains(&output.path)
+                && !instruction_paths.contains(&output.path) && !seen.contains(&output.path) && !retained_names.contains(&output.path)
         })
     }) {
         return Err(AppError::invalid_request());
@@ -1806,7 +1837,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         if changed && !action.replace && !action.keep_existing {
             return Err(failure("skillReplaceRequired", &action.path));
         }
-        if managed.is_some() && changed && !plan.retained_paths.contains(&action.path) { return Err(failure("skillChanged", &action.path)); }
+        let explicit_remove = action.resource_id.is_none() && fresh.input.removed_resources.iter().any(|id| {
+            id.strip_prefix("skill/").is_some_and(|name| write_scope.skill_prefix(&fresh.input.agent_id).is_ok_and(|prefix| action.path == format!("{prefix}/{name}")))
+        });
+        if managed.is_some() && changed && !explicit_remove && !plan.retained_paths.contains(&action.path) { return Err(failure("skillChanged", &action.path)); }
 
         if let Some(resource_id) = &action.resource_id {
             let expected_path = format!(
@@ -1963,6 +1997,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     let resources = plan
         .resources
         .iter()
+        .filter(|resource| !resource.resource_id.starts_with("instruction/"))
         .filter(|resource| {
             !skipped.contains(resource.resource_id.as_str())
                 || previous_resources.contains(resource.resource_id.as_str())

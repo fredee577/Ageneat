@@ -100,6 +100,9 @@ export function configurationModifiedResources(snapshot: ProjectSnapshot, scope:
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   // 用户级优先使用已有 override，包括空文件。 / User scope prefers an existing override, including an empty file.
   const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.hash !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath
+  const originalSnapshot = snapshot
+  const instructionPaths = new Set([...(scope === 'user' ? ['.codex/AGENTS.md', '.codex/AGENTS.override.md'] : []), instructionPath])
+  snapshot = { ...snapshot, lock: snapshot.lock ? { ...snapshot.lock, resources: snapshot.lock.resources.filter(ref => !ref.resourceId.startsWith('instruction/')), outputs: snapshot.lock.outputs.filter(output => !instructionPaths.has(output.path)) } : null }
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
   const current = (path: string) => snapshot.files.find((file) => file.path === path) ?? fail('invalidFile', path)
@@ -177,5 +180,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   if (configWrite) configWrite.trackHash = false
   const plan = state.finish([...writes.values()], skills)
   mcp?.preserveReferences(plan.resources)
+  plan.snapshot = originalSnapshot
+  plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
   return plan
 }

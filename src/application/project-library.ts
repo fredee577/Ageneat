@@ -5,6 +5,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>
   prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
@@ -49,4 +50,14 @@ export type ConfigurationLibraryServices = Omit<ProjectLibraryServices, 'inspect
 export function resourcePickerResources(config: import('../contracts/agent-config').AgentConfig, agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[] {
   const rules = agentId === 'agentsSharedSkills' ? undefined : config.agents[agentId]?.resourcePicker
   return resources.filter(resource => resource.kind === 'preset' || rules?.[resource.kind]?.load !== false)
+}
+
+
+export async function loadInstructionDraft(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope, adapters: AdapterRegistry, inspect: () => Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+  const result = await inspect()
+  if (!result.ok) return result
+  const snapshot: import('../contracts/project-write').ProjectSnapshot = { input: { path, agentId, resources: [] }, files: result.value, projectId: '', lock: null, lockHash: null, resources: [] }
+  const target = adapters.get(agentId)?.configurationResourcePaths?.(snapshot, scope, 'instruction/main')[0]
+  const file = result.value.find(file => file.path === target)
+  return file ? { ok: true, value: file } : { ok: false, error: { code: 'unsupported', params: {} } }
 }

@@ -41,7 +41,7 @@
 | Protected：策略禁止 | 最终 `organize:false`，不进入整理、`libraryOnly` 或初始化 Lock；被选中的禁止项在计划页展示为 Protected。 |
 | `libraryOnly`：仅入库 | 不修改来源、不创建备份；同名不同内容静默跳过，失败静默且不标记成功。执行时重新检查 Library。 |
 
-备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与配置应用的 `Keep existing / Replace / Append` 属于不同流程。
+备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与Skill、MCP、Plugin 配置应用的 `Keep existing / Replace` 属于不同流程。
 
 ## UI 规则接入
 

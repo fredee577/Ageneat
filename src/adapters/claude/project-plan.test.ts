@@ -27,7 +27,7 @@ describe('Claude project planning', () => {
   })
   it('同名内容冲突逐项确认，格式错误仍阻断', () => {
     const source = snapshot(); source.files[0] = file('.claude/CLAUDE.md', 'User instructions')
-    expect(createProjectPlan(source).conflicts?.[0].kind).toBe('instruction')
+    expect(createProjectPlan(source).conflicts).toEqual([])
     source.files[0] = file('.claude/CLAUDE.md')
     source.resources.push({ resourceId: 'plugin/claude/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
     source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"example@market":false}}')

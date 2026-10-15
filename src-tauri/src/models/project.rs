@@ -15,7 +15,20 @@ pub enum ProjectGitIgnoreMode {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstructionDraft {
+    pub path: String,
+    pub expected_hash: Option<String>,
+    pub keep_existing: bool,
+    pub removed: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<InstructionDraft>,
+    #[serde(default)]
+    pub removed_resources: Vec<String>,
     #[serde(default)]
     pub skill_modes: std::collections::BTreeMap<String, SkillWriteMode>,
     pub path: String,
@@ -196,6 +209,10 @@ pub struct AgentLock {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentConfigurationInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<InstructionDraft>,
+    #[serde(default)]
+    pub removed_resources: Vec<String>,
     #[serde(default)]
     pub skill_modes: std::collections::BTreeMap<String, SkillWriteMode>,
     pub agent_id: String,

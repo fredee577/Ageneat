@@ -1,3 +1,4 @@
+import { ReversibleRemove } from '../../components/reversible-remove'
 import { lazy, Suspense } from 'react'
 const CodeEditor = lazy(() => import('../../components/code-editor'))
 import { FileTree } from '../../components/file-tree'
@@ -81,7 +82,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [gallerySwitch, setGallerySwitch] = useState(false)
   const showTextCopied = () => showToast(t('session.copied'), 'success')
 
+  const [removedExample, setRemovedExample] = useState(false)
+  const [restoreExample, setRestoreExample] = useState(true)
   return <main className="component-gallery">
+
     <StatusToast notification={notification} onDismiss={dismissToast} />
     {dialogOpen && <ActionDialog title="确认操作示例" onClose={() => setDialogOpen(false)} footer={<>
       <Button variant="secondary" onClick={() => setDialogOpen(false)}>取消</Button>
@@ -97,6 +101,12 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
     <div className="component-gallery__content">
       <GallerySection title="基础 UI">
+        <ComponentRow name="ReversibleRemove">
+          <ReversibleRemove name="Original prompt" removed={removedExample} onToggle={() => setRemovedExample(value => !value)}>Original prompt</ReversibleRemove>
+          <ReversibleRemove name="Removed" removed={restoreExample} onToggle={() => setRestoreExample(value => !value)}>Removed</ReversibleRemove>
+          <ReversibleRemove name="Disabled" removed={false} disabled onToggle={() => {}}>Disabled</ReversibleRemove>
+          <ReversibleRemove name="Disabled restore" removed disabled onToggle={() => {}}>Disabled restore</ReversibleRemove>
+        </ComponentRow>
         <ComponentRow name="Tag / TagAddButton">
           <div className="component-gallery__tags">
             <Tag label="Read only" /><Tag label="Selected" selected />

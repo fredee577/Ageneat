@@ -1,3 +1,4 @@
+import { loadInstructionDraft } from './project-library'
 import { instructionOverviewResources } from './instruction-overview'
 import type { LibraryCatalog } from '../contracts/library'
 import type { AgentConfigurationInput, AgentLock, PendingProject, ProjectPlan, ProjectSnapshot, ProjectWriteResult } from '../contracts/project-write'
@@ -46,7 +47,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId))) {
         return { ok: false, error: { code: 'invalidRequest', params: {} } }
       }
-      return gateway.prepareAgentConfiguration({ agentId, resources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
+      return gateway.prepareAgentConfiguration({ agentId, resources, instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
     },
     applyProject: plan => gateway.applyAgentConfiguration(plan),
     pendingProject: () => gateway.pendingAgentConfiguration(agentId),
@@ -54,6 +55,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   }, 'user')
   return {
     ...writes,
+    loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {
       const lock = await gateway.ensureAgentLock(agentId)
       if (!lock.ok) return lock
@@ -72,7 +74,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     prepareFolder: (path, _agentId, catalog) => prepareProjectFolder(path, agentId, catalog, async () => {
       const result = await gateway.readAgentLock(agentId)
       return result.ok ? { ok: true, value: result.value ? { ...result.value, projectId: agentId } : null } : result
-    }, inspection),
+    }, { ...inspection, omitInstructions: true }),
     async preparePreset(id) {
       const result = await preparePreset(id, adapters, () => gateway.readLibrary())
       if (!result.ok) return result

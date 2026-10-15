@@ -20,27 +20,42 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
   describe(`${agent} ${scope} 共用冲突规则`, () => {
     it('独立选择保留指令和替换 Skill，保留项不登记为已应用', () => {
       const source = fixture()
-      const result = plan(source, { [`instruction:${instruction}`]: 'keep', [`skill:${skill}`]: 'replace' }, scope)
+      source.input.resources = source.input.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
+      source.resources = source.resources.filter(resource => resource.kind !== 'instruction')
+      const result = plan(source, { [`skill:${skill}`]: 'replace' }, scope)
       expect(result.conflicts).toEqual([])
       expect(result.writes.some(write => write.path === instruction)).toBe(false)
       expect(result.resources.map(resource => resource.resourceId)).toEqual(['skill/demo', 'mcp/demo'])
       expect(result.skills[0]).toMatchObject({ path: skill, replace: true })
     })
-    it('追加在前，重复应用不重复追加，新增指令顺序不冲突', () => {
+    it('一次性组合支持追加、替换、留空与删除，不持久化 Instruction 引用', () => {
       const source = fixture()
-      expect(plan(source, {}, scope).conflicts?.[0].resolutions).toEqual(['append', 'keep', 'replace'])
-      const first = plan(source, { [`instruction:${instruction}`]: 'append', [`skill:${skill}`]: 'keep' }, scope)
-      const written = first.writes.find(write => write.path === instruction)!
-      expect(text(written.bytes)).toBe('Old\n\nNew\n')
-      source.files[0] = file(instruction, text(written.bytes))
-      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: first.resources, outputs: [{ path: instruction, hash: source.files[0].hash!, ownedKeys: written.ownedKeys }] }
-      const repeat = plan(source, {}, scope)
-      expect(repeat.retainedPaths).toContain(instruction)
-      expect(repeat.writes.some(write => write.path === instruction)).toBe(false)
-      source.input.resources = [{ resourceId: 'instruction/second', order: 0 }]
-      source.resources = [{ resourceId: 'instruction/second', kind: 'instruction', files: [file('content.md', 'Second')] }]
-      const next = plan(source, { [`instruction:${instruction}`]: 'append' }, scope)
-      expect(next.resources.filter(resource => resource.resourceId.startsWith('instruction/')).map(resource => resource.order)).toEqual([0, 1])
+      source.input.instruction = { path: instruction, expectedHash: source.files[0].hash, keepExisting: true, removed: false }
+      const make = () => plan(source, { [`skill:${skill}`]: 'keep' }, scope)
+      expect(make().conflicts).toEqual([])
+      expect(text(make().writes.find(write => write.path === instruction)!.bytes)).toBe('Old\n\nNew\n')
+      expect(make().resources.some(ref => ref.resourceId.startsWith('instruction/'))).toBe(false)
+      source.input.instruction.keepExisting = false
+      expect(text(make().writes.find(write => write.path === instruction)!.bytes)).toBe('New\n')
+      source.resources = source.resources.filter(resource => resource.kind !== 'instruction')
+      source.input.resources = source.input.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
+      expect(make().writes.find(write => write.path === instruction)!.bytes).toEqual([])
+      source.input.instruction.removed = true
+      expect(make().writes.find(write => write.path === instruction)!.bytes).toBeNull()
+      source.files[0].hash = 'external-change'
+      expect(make).toThrow()
+    })
+    it('明确删除 Modified Skill 可生成删除计划，恢复后仍保留原基线', () => {
+      const source = fixture()
+      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [{ resourceId: 'skill/demo' }], outputs: [{ path: skill, hash: 'baseline', ownedKeys: [] }] }
+      source.input.resources = source.input.resources.filter(ref => ref.resourceId !== 'skill/demo')
+      source.resources = source.resources.filter(resource => resource.kind !== 'skill')
+      source.input.removedResources = ['skill/demo']
+      const result = plan(source, {}, scope)
+      expect(result.skills).toContainEqual({ resourceId: null, path: skill, replace: true })
+      expect(result.retainedPaths).not.toContain(skill)
+      source.input.removedResources = []
+      expect(plan(source, {}, scope).retainedPaths).toContain(skill)
     })
     it('Modified 即使取消选择也保留旧引用与基线，其他文件继续写入', () => {
       const source = fixture()
@@ -61,7 +76,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       const result = plan(source, { [`instruction:${instruction}`]: 'replace', [`skill:${skill}`]: 'keep' }, scope)
       expect(result.retainedPaths).toContain(config)
       expect(result.writes.some(write => write.path === config)).toBe(false)
-      expect(result.resources.map(resource => resource.resourceId)).toEqual(['instruction/demo', 'skill/demo', 'mcp/old'])
+      expect(result.resources.map(resource => resource.resourceId)).toEqual(['skill/demo', 'mcp/old'])
     })
     it('同内容无需确认；MCP 比较忽略对象键顺序', () => {
       const source = fixture()

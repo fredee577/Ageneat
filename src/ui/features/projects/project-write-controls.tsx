@@ -20,7 +20,9 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+  removedResources?: string[]
+  instruction?: import('../../../contracts/project-write').InstructionDraft
   scope?: 'project' | 'user'
   skillModes?: Record<string, import('../../../contracts/project-write').SkillWriteMode>
   readyToPrepare?: boolean
@@ -58,7 +60,7 @@ export function ProjectWriteControls({ scope = 'project', skillModes, readyToPre
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, resources, gitIgnoreMode, ...(skillModes ? { skillModes } : {}) })
+      const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
         if (result.value.snapshot.lock || result.value.conflicts?.length) setPlan(result.value)
         else await apply(result.value)
@@ -111,7 +113,7 @@ export function ProjectWriteControls({ scope = 'project', skillModes, readyToPre
       footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
     {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t(`${labels}.interruptedTitle`)} onClose={() => setPendingNoticeDismissed(true)}
       footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t(`${labels}.interrupted`)}</p></ActionDialog>, document.body)}
-    <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!resources.length || !readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
+    <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
     {(plan || recovering) && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
       {!conflicts.length && <p className="project-write-path">{plan?.snapshot.input.path ?? path}</p>}
