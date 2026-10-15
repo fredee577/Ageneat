@@ -112,3 +112,20 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 - Lock 的 Skill 输出增加 `mode: "copy" | "symlink"`。Copy 保留 `hash`；Symlink 保存 Home 相对 `target`，不保存内容哈希。输出 `path` 仍按原 Scope 解释。
 - 请求的 `skillModes` 按资源 ID 指定方式。新链接目标由 Rust 从 Library 定位，拒绝越界与符号链接路径；父目录继续拒绝链接。链接失效沿用现有错误反馈，不自动修复。
 - 仅扩展 Skill 配置，不新增共享技能页面、导入入口或旧数据迁移。
+
+
+## Overview 的 Instruction 展示
+
+用户级与项目级 Overview 从 Adapter 声明的原生文件读取 Instruction，不再通过 Lock 的 Instruction 引用或 Library 模板推断内容。此调整仅影响概览，配置写入与 Lock 管理流程暂不改变。
+
+- 用户级读取 `instructionFiles`、`instructionRoots`；项目级读取 `projectInstructionFiles`、`projectInstructionRoots`，均定义于 `src/adapters/agent-boundaries.json`。
+- 仅扫描入口文件及规则目录下的 Markdown 文件，不遍历整个项目，不展开文件中的外部引用。Rust 保留路径、符号链接、读取体积与遍历数量限制。
+- 文件不存在则不展示；无可展示文件时隐藏 Instruction 栏目。空白内容显示 `empty`，其余按 UTF-8 字节数除以 4 向上取整估计 Token。
+- 文件名旁展示禁用的编辑图标，暂不跳转；悬停文件名可查看完整路径。读取失败进入现有错误状态，不伪装为文件不存在。
+- Library Preset 仍展示模板引用，不采用原生文件扫描。
+
+## 项目路径失效提示与过滤
+
+项目列表读取历史记录后，使用现有原生目录校验接口识别路径状态。目录不存在显示可能已删除、移动或改名；根目录（例如 `/`）、非目录或不允许作为项目的路径显示无效项目路径。权限及其他读取失败继续显示，不归入缺失项目。
+
+`Hide missing projects` 默认启用，隐藏缺失和无效路径项目；关闭后显示具体原因。该开关沿用项目过滤设置持久化，刷新时重新检查路径，目录恢复后可再次显示。不会删除或修改 Agent 的历史会话。

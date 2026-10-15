@@ -1,3 +1,4 @@
+import { IconButton } from '../../components/icon-button'
 import { SkillModeHint } from './skill-mode-hint'
 import { DottedDivider } from '../../components/dotted-divider'
 import { useEffect, useMemo, useState } from 'react'
@@ -15,16 +16,16 @@ import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 
+const editIcon = new URL('../../../../asset/square-pen.svg', import.meta.url).href
 const checkIcon = new URL('../../../../asset/check.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
 
-export function ProjectOverview({ project, services, onCustomConfig, onReusePreviousSetup, onSaved, onNotice }: {
+export function ProjectOverview({ project, services, onCustomConfig, onSaved, onNotice }: {
   project: ProjectListItem
   services: ProjectLibraryServices
   onCustomConfig: () => void
-  onReusePreviousSetup: (presetId: string) => void
   onSaved: () => void
   onNotice: (message: string) => void
 }) {
@@ -34,7 +35,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
   const [fastPresetBusy, setFastPresetBusy] = useState(false)
 
   useEffect(() => {
-    if (project.isHomeDirectory) return
+    if (project.isHomeDirectory || (project.pathStatus && project.pathStatus !== 'available')) return
     let active = true
     setState({ status: 'loading' })
     setFastPreset(null)
@@ -61,6 +62,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
     finally { setFastPresetBusy(false) }
   }
 
+  if (project.pathStatus && project.pathStatus !== 'available') return <p className="projects-overview-message">{t(`projects.pathErrors.${project.pathStatus}`)}</p>
   if (project.isHomeDirectory) return <div className="projects-overview-unmanaged">
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-inherit">
@@ -69,10 +71,10 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <p className="projects-overview-message">{t('projects.failed')}</p>
-  if (project.managed) return <ManagedResources resources={state.data.resources} />
+  if (project.managed) return <ManagedResources resources={state.data.resources} nativeInstructions />
 
-  const previousSetupPreset = state.data.previousSetupPreset
-  return <div className={`projects-overview-unmanaged${previousSetupPreset ? '' : ' projects-overview-unmanaged--single'}`}>
+  return <div className="projects-overview-unmanaged">
+    <ManagedResources resources={state.data.resources} nativeInstructions hideEmpty />
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       <div className="projects-overview-create">
@@ -94,26 +96,20 @@ export function ProjectOverview({ project, services, onCustomConfig, onReusePrev
         </div>
         <Button className="projects-overview-custom" onClick={onCustomConfig}><img alt="" src={plusIcon} />{t('projects.newCustomConfig')}</Button>
       </div>
-      {previousSetupPreset && <div className="projects-overview-previous">
-        <DottedDivider className="projects-overview-divider" />
-        <div className="projects-overview-previous__content">
-          <p>{t('projects.previousSetupHint')}</p>
-          <Button onClick={() => onReusePreviousSetup(previousSetupPreset.id)}>{t('projects.usePreviousSetup')}</Button>
-        </div>
-      </div>}
+
     </div>
   </div>
 }
 
 
-export function ManagedResources({ resources, hideEmpty = false }: { resources: readonly LibraryResource[]; hideEmpty?: boolean }) {
+export function ManagedResources({ resources, hideEmpty = false, nativeInstructions = false }: { resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
-  const instructions = resources.filter((resource) => resource.kind === 'instruction')
+  const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
   const skills = resources.filter((resource) => resource.kind === 'skill')
   const plugins = resources.filter((resource) => resource.kind === 'plugin')
   const mcps = resources.filter((resource) => resource.kind === 'mcp')
   return <div className="projects-overview-resources">
-    {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+    {((!hideEmpty && !nativeInstructions) || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
@@ -136,8 +132,8 @@ export function ManagedResources({ resources, hideEmpty = false }: { resources: 
 function ReadonlyResource({ resource }: { resource: LibraryResource }) {
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
-    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens.toLocaleString()} tokens</span>}
+    <span className="project-preview-resource__name" title={resource.instructionFile ? resource.path : resource.description || resource.name}>{resource.name}{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
+    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${resource.estimatedTokens.toLocaleString()} tokens`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
     {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>

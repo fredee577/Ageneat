@@ -6,7 +6,8 @@ import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
-  prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
+  loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>
+  prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined
   loadResources(agentId: AgentId): Promise<GatewayResult<LibraryCatalog>>

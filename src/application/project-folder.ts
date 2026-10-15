@@ -15,12 +15,12 @@ export async function prepareProjectFolder(
   agentId: AgentId,
   catalog: LibraryCatalog,
   readLock: (path: string, agentId: AgentId) => Promise<GatewayResult<ProjectLock | null>>,
-  inspection?: { files: () => Promise<GatewayResult<ProjectFile[]>>; adapter: import('./ports/agent-adapter').AgentAdapter | undefined; scope: ConfigurationScope },
+  inspection?: { files: () => Promise<GatewayResult<ProjectFile[]>>; adapter: import('./ports/agent-adapter').AgentAdapter | undefined; scope: ConfigurationScope; omitInstructions?: boolean },
 ): Promise<GatewayResult<PreparedProjectFolder | null>> {
   try {
     const result = await readLock(path, agentId)
     if (!result.ok) return result
-    const lock = result.value
+    const lock = result.value && inspection?.omitInstructions ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('instruction/')) } : result.value
     if (!lock || lock.agentId !== agentId) return { ok: true, value: null }
     const selection: LibraryResource[] = []
     let skippedCount = 0

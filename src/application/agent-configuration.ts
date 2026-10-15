@@ -1,3 +1,4 @@
+import { instructionOverviewResources } from './instruction-overview'
 import type { LibraryCatalog } from '../contracts/library'
 import type { AgentConfigurationInput, AgentLock, PendingProject, ProjectPlan, ProjectSnapshot, ProjectWriteResult } from '../contracts/project-write'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
@@ -11,6 +12,7 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  readInstructionOverview?(request: import('../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../contracts/instruction-overview').InstructionOverviewFile[]>>
   inspectConfiguration(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
   ensureAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock>>
   readAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock | null>>
@@ -55,12 +57,15 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     async loadOverview() {
       const lock = await gateway.ensureAgentLock(agentId)
       if (!lock.ok) return lock
-      if (lock.value.resources.length === 0) return { ok: true, value: [] }
+      const files = gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
+      if (!files.ok) return files
+      const instructions = instructionOverviewResources(files.value)
+      if (!lock.value.resources.some(item => !item.resourceId.startsWith('instruction/'))) return { ok: true, value: instructions }
       const catalog = await read()
       if (!catalog.ok) return catalog
-      // 概览仅解析已应用引用，复用项目级排序与有效性判断。 / Overview resolves applied references using project ordering and validation.
-      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, projectId: agentId } }), inspection)
-      return folder.ok ? { ok: true, value: folder.value?.selection ?? [] } : folder
+      // 其余资源沿用 Lock 解析，忽略 Instruction 引用。 / Other resources resolve Lock references, excluding Instructions.
+      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, projectId: agentId } }), { ...inspection, omitInstructions: true })
+      return folder.ok ? { ok: true, value: [...instructions, ...(folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction')] } : folder
     },
     instructionTarget: () => adapter?.userInstructionPath,
     loadResources: () => read(),

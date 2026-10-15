@@ -83,7 +83,7 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
-      {overview?.agentId === selected && <ManagedResources resources={overview.resources} />}
+      {overview?.agentId === selected && <ManagedResources nativeInstructions resources={overview.resources} />}
     </section>
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

@@ -49,6 +49,10 @@ pub(crate) struct AgentBoundary {
     pub roots: Vec<String>,
     pub scan_root: String,
     pub skill_root: String,
+    #[serde(default)]
+    pub project_instruction_files: Vec<String>,
+    #[serde(default)]
+    pub project_instruction_roots: Vec<String>,
     pub instruction_files: Vec<String>,
     pub instruction_roots: Vec<String>,
 }

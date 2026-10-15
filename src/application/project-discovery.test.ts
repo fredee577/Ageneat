@@ -52,7 +52,7 @@ it('hides only unresolved empty directories and preserves projects with a path o
     { agentId: 'claude', source: 'unresolved', path: null, sessionIds: ['a'] },
   ] })
   const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }))
-  const result = await service.load()
+  const result = await service.load({ 'projects.missing': false })
   expect(result.projects.map((project) => project.source).sort()).toEqual(['known', 'unresolved'])
   expect(result.incomplete).toBe(false)
 })
@@ -83,4 +83,26 @@ it('Home 历史保留会话并标记继承，普通子目录仍检查项目配�
   expect(projects.find(project => project.path === '/home/user')).toMatchObject({ isHomeDirectory: true, managed: false, sessionCount: 1 })
   expect(projects.find(project => project.path === '/home/user/project')).toMatchObject({ isHomeDirectory: false, managed: true })
   expect(isManaged).toHaveBeenCalledTimes(1)
+})
+
+it('默认隐藏缺失与无效路径，保留读取失败，关闭过滤可查看原因且刷新重新检查', async () => {
+  const adapter = new ClaudeAdapter()
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: ['/gone', '/', '/denied', '/ok'].map(path => ({ agentId: 'claude' as const, source: path, path, sessionIds: [path] })) })
+  let restored = false
+  const read = vi.fn(async () => ({ directories: [], files: [], incomplete: false }))
+  const validate = vi.fn(async (path: string) => path === '/denied' || (path === '/gone' && !restored)
+    ? { ok: false as const, error: { code: 'preconditionFailed' as const, params: { reason: path === '/denied' ? 'readFailed' : 'missingFolder' } } }
+    : { ok: true as const, value: undefined })
+  const service = createProjectDiscoveryServices([adapter], read, async () => false, undefined, validate)
+  expect(service.filters).toContainEqual({ id: 'projects.missing', labelKey: 'projects.hideMissing', defaultEnabled: true, userConfigurable: true })
+  const filtered = await service.load()
+  expect(filtered.projects.map(p => p.path).sort()).toEqual(['/denied', '/ok'])
+  expect(filtered.incomplete).toBe(true)
+  const all = await service.load({ 'projects.missing': false })
+  expect(all.projects.find(p => p.path === '/gone')?.pathStatus).toBe('missing')
+  expect(all.projects.find(p => p.path === '/')?.pathStatus).toBe('invalid')
+  expect(all.projects.find(p => p.path === '/denied')?.pathStatus).toBe('unreadable')
+  expect(read).toHaveBeenCalledTimes(1)
+  restored = true
+  expect((await service.load({}, true)).projects.find(p => p.path === '/gone')?.pathStatus).toBe('available')
 })

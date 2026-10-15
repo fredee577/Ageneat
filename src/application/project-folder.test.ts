@@ -55,3 +55,14 @@ it('从 Skill 输出恢复写入方式，供编辑和概览共用', async () => 
   }))
   expect(result.ok && result.value?.selection[0].skillMode).toBe('symlink')
 })
+
+
+it('概览忽略 Instruction 引用校验但不改变编辑流程或原始 Lock', async () => {
+  const invalid = { ...lock, resources: [{ resourceId: a.id }] }
+  const result = await prepareProjectFolder('/project', 'claude', catalog, async () => ({ ok: true, value: invalid }), {
+    adapter: undefined, scope: 'project', omitInstructions: true, files: async () => ({ ok: true, value: [] }),
+  })
+  expect(result).toMatchObject({ ok: true, value: { selection: [] } })
+  expect(invalid.resources).toEqual([{ resourceId: a.id }])
+  expect((await prepare(invalid)).ok).toBe(false)
+})

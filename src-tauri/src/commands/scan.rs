@@ -119,3 +119,8 @@ pub async fn read_plugin_source(resource_id: String, path: String) -> Result<cra
 pub async fn read_native_plugin_tree(agent_id: String, path: String) -> Result<crate::runtime::library_tree::PluginFiles, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::native_plugin_tree(&crate::platform::current_user_home()?, &agent_id, &path)).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_instruction_overview(request: crate::runtime::instruction_overview::InstructionOverviewRequest) -> Result<Vec<crate::runtime::instruction_overview::InstructionOverviewFile>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::instruction_overview::read(&crate::platform::current_user_home()?, &request)).await.map_err(|_|AppError::operation_failed())?
+}

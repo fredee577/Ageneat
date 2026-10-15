@@ -1460,3 +1460,21 @@ fn kept_skill_link_preserves_target_and_tracks_expected_library_target() {
     assert!(!skill_output_matches(&f.home, &f.home, &lock.outputs[0]).unwrap());
     assert_eq!(fs::read_to_string(outside.join("SKILL.md")).unwrap(), "keep");
 }
+
+#[test]
+fn project_folder_validation_distinguishes_missing_and_invalid() {
+    let f = Fixture::new();
+    let missing = f.root.join("missing-project");
+    let error = validate_project_folder(&f.home, &missing.to_string_lossy()).unwrap_err();
+    assert_eq!(error.params.get("reason").and_then(serde_json::Value::as_str), Some("missingFolder"));
+    let file = f.root.join("not-a-directory");
+    fs::write(&file, "test").unwrap();
+    for path in [file.to_str().unwrap(), "relative/path"] {
+        let error = validate_project_folder(&f.home, path).unwrap_err();
+        assert_eq!(error.params.get("reason").and_then(serde_json::Value::as_str), Some("invalidFolder"));
+    }
+    #[cfg(unix)] {
+        let error = validate_project_folder(&f.home, "/").unwrap_err();
+        assert_eq!(error.params.get("reason").and_then(serde_json::Value::as_str), Some("invalidFolder"));
+    }
+}

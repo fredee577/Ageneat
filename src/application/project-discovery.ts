@@ -1,9 +1,10 @@
+import type { GatewayResult } from './ports/native-gateway'
 import type { AgentAdapter } from './ports/agent-adapter'
 import type { DiscoveredProject, ProjectDiscoveryServices, ProjectHistoryRequest, ProjectHistorySnapshot, ProjectListFilterDefinition, ProjectListItem } from '../contracts/project-discovery'
 
-export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (request: ProjectHistoryRequest) => Promise<ProjectHistorySnapshot>, isManaged: (path: string, agentId: ProjectListItem['agentId']) => Promise<boolean> = async () => false, isHomeDirectory: (path: string) => Promise<boolean> = async () => false): ProjectDiscoveryServices {
+export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (request: ProjectHistoryRequest) => Promise<ProjectHistorySnapshot>, isManaged: (path: string, agentId: ProjectListItem['agentId']) => Promise<boolean> = async () => false, isHomeDirectory: (path: string) => Promise<boolean> = async () => false, validatePath?: (path: string) => Promise<GatewayResult<void>>): ProjectDiscoveryServices {
   const supported = adapters.filter((adapter) => adapter.projectHistoryRequest && adapter.interpretProjectHistory)
-  const filters = supported.flatMap((adapter) => adapter.projectListFilters ?? [])
+  const filters = [{ id: 'projects.missing', labelKey: 'projects.hideMissing', defaultEnabled: true, userConfigurable: true }, ...supported.flatMap((adapter) => adapter.projectListFilters ?? [])]
   let cached: { projects: DiscoveredProject[]; incomplete: boolean } | null = null
   const isEnabled = (definition: ProjectListFilterDefinition, states: Readonly<Record<string, boolean>>) => definition.userConfigurable ? (states[definition.id] ?? definition.defaultEnabled) : definition.defaultEnabled
   return {
@@ -37,13 +38,29 @@ export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (
       for (let offset = 0; offset < items.length; offset += 8) {
         await Promise.all(items.slice(offset, offset + 8).map(async (project) => {
           try {
-            project.isHomeDirectory = project.path ? await isHomeDirectory(project.path) : false
+            // 过滤依据是路径状态，不是错误文案；读取异常仍保留。 / Filter by path state, never error text; retain read failures.
+            if (!project.path || /^(?:\/+|[a-z]:[\\/]+)$/i.test(project.path)) {
+              project.pathStatus = 'invalid'
+              project.managed = false
+              return
+            }
+            if (validatePath) {
+              const result = await validatePath(project.path)
+              const reason = result.ok ? undefined : result.error.params.reason
+              project.isHomeDirectory = reason === 'homeFolder'
+              project.pathStatus = result.ok || project.isHomeDirectory ? 'available' : reason === 'missingFolder' ? 'missing' : reason === 'invalidFolder' ? 'invalid' : 'unreadable'
+              if (project.pathStatus !== 'available') {
+                project.managed = false
+                incomplete ||= project.pathStatus === 'unreadable'
+                return
+              }
+            } else project.isHomeDirectory = await isHomeDirectory(project.path)
             project.managed = project.path && !project.isHomeDirectory ? await isManaged(project.path, project.agentId) : false
           }
           catch { project.managed = false; incomplete = true }
         }))
       }
-      return { projects: items.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), incomplete }
+      return { projects: items.filter(project => !activeFilters.has('projects.missing') || (project.pathStatus !== 'missing' && project.pathStatus !== 'invalid')).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), incomplete }
     },
   }
 }

@@ -2,6 +2,8 @@
   "claude": {
     "directory": "claude",
     "label": "Claude Code",
+    "projectInstructionFiles": ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
+    "projectInstructionRoots": [".claude/rules"],
     "pluginConfigPath": ".claude/settings.json",
     "pluginRoots": [".claude/plugins/cache"],
     "pluginConfigKey": "enabledPlugins",
@@ -56,6 +58,8 @@
   "codex": {
     "directory": "codex",
     "label": "Codex",
+    "projectInstructionFiles": ["AGENTS.md", "AGENTS.override.md"],
+    "projectInstructionRoots": [],
     "pluginConfigPath": ".codex/config.toml",
     "pluginRoots": [".codex/plugins/cache"],
     "pluginConfigKey": "plugins",

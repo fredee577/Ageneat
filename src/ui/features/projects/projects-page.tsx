@@ -50,7 +50,7 @@ function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: 
   return visible.some((project) => project.id === selectedProjectId) ? selectedProjectId : visible[0]?.id ?? null
 }
 
-export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onReusePreviousSetup, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => void; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onReusePreviousSetup?: (project: ProjectListItem, presetId: string) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
+export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => void; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
@@ -185,7 +185,6 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
           {projectLibrary && <ProjectOverview
             onCustomConfig={() => onEditProject(currentProject)}
             onNotice={showToast}
-            onReusePreviousSetup={(presetId) => onReusePreviousSetup?.(currentProject, presetId)}
             onSaved={() => refresh(true)}
             project={currentProject}
             services={projectLibrary}

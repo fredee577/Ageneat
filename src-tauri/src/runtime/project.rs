@@ -45,9 +45,12 @@ pub(super) fn guard(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
 }
 pub(super) fn project_root(home: &Path, path: &str) -> Result<PathBuf, AppError> {
     if !Path::new(path).is_absolute() {
-        return Err(AppError::invalid_request());
+        return Err(failure("invalidFolder", path));
     }
-    let root = fs::canonicalize(path).map_err(|_| failure("invalidFolder", path))?;
+    // 目录缺失与读取失败分开，避免过滤权限问题。 / Separate missing paths from read failures to avoid hiding permission errors.
+    let root = fs::canonicalize(path).map_err(|error| failure(
+        if error.kind() == std::io::ErrorKind::NotFound { "missingFolder" } else { "readFailed" }, path,
+    ))?;
     let home = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     // Home 仅允许用户级配置；别名也按真实路径判断。 / Home is user-scope only, including canonical aliases.
     if root == home { return Err(failure("homeFolder", path)); }

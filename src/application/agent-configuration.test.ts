@@ -8,6 +8,7 @@ const resource = (id: string, scope?: 'user' | 'project'): LibraryResource => ({
 function fixture() {
   const catalog = { resources: [resource('instruction/user', 'user'), resource('instruction/project', 'project'), resource('skill/demo'), resource('plugin/codex/demo')], unavailableCount: 0 }
   const gateway: AgentConfigurationGateway = {
+    readInstructionOverview: vi.fn().mockResolvedValue({ok:true,value:[]}),
     inspectConfiguration: vi.fn().mockResolvedValue({ ok: true, value: [] }),
     ensureAgentLock: vi.fn().mockResolvedValue({ ok: true, value: { schemaVersion: '1.0', agentId: 'codex', updatedAt: '', resources: [], outputs: [] } }),
     readAgentLock: vi.fn().mockResolvedValue({ ok: true, value: null }),
@@ -59,7 +60,7 @@ it('概览仅展示 Lock 引用，沿用 Instruction 排序及缺失资源过滤
     resources: [{ resourceId: 'skill/demo' }, { resourceId: 'instruction/user', order: 0 }, { resourceId: 'skill/missing' }, { resourceId: 'plugin/codex/demo' }],
   } })
   const result = await services.loadOverview()
-  expect(result.ok && result.value.map(resource => resource.id)).toEqual(['instruction/user', 'skill/demo', 'plugin/codex/demo'])
+  expect(result.ok && result.value.map(resource => resource.id)).toEqual(['skill/demo', 'plugin/codex/demo'])
   expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
   expect(gateway.applyAgentConfiguration).not.toHaveBeenCalled()
 })
@@ -79,4 +80,11 @@ it('用户级预检转发逐项 Skill 写入方式', async () => {
   const { gateway, services } = fixture()
   await services.prepareProject({ path: '/ignored', agentId: 'codex', resources: [{ resourceId: 'skill/demo' }], skillModes: { 'skill/demo': 'symlink' } })
   expect(gateway.prepareAgentConfiguration).toHaveBeenCalledWith({ agentId: 'codex', resources: [{ resourceId: 'skill/demo' }], skillModes: { 'skill/demo': 'symlink' } })
+})
+
+it('空 Lock 仍读取实际用户 Instruction，不依赖 Library',async()=>{
+  const {gateway,services}=fixture()
+  vi.mocked(gateway.readInstructionOverview!).mockResolvedValue({ok:true,value:[{path:'/home/.codex/AGENTS.md',name:'AGENTS.md',empty:false,estimatedTokens:42}]})
+  expect(await services.loadOverview()).toMatchObject({ok:true,value:[{name:'AGENTS.md',estimatedTokens:42,instructionFile:{empty:false}}]})
+  expect(gateway.readLibrary).not.toHaveBeenCalled()
 })

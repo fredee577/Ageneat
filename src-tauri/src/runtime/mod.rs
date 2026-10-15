@@ -55,3 +55,5 @@ pub(crate) mod resource_usage;
 pub(crate) mod library_instruction;
 
 pub(crate) mod library_mcp;
+
+pub(crate) mod instruction_overview;

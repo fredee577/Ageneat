@@ -1,3 +1,4 @@
+import { instructionOverviewResources } from '../application/instruction-overview'
 import { loadPluginFiles } from '../application/plugin-files'
 import { createInstructionServices } from '../application/library-instruction'
 import { loadLibraryBrowser, saveLibraryResourceTags } from '../application/library-browser'
@@ -132,7 +133,8 @@ export function AppShell() {
     executableAgentIds.flatMap((id) => { const adapter = adapterRegistry.get(id); return adapter ? [adapter] : [] }),
     (request) => nativeGateway.readProjectHistory(request),
     (path, agentId) => nativeGateway.isProjectManaged(path, agentId),
-    async path => { const result = await nativeGateway.validateProjectFolder(path); return !result.ok && result.error.params.reason === 'homeFolder' },
+    undefined,
+    path => nativeGateway.validateProjectFolder(path),
   ), [adapterRegistry, nativeGateway])
   const projectFilterSettings = useMemo(() => ({
     load: () => loadProjectListFilterSettings(nativeGateway),
@@ -149,8 +151,12 @@ export function AppShell() {
   const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
-    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
+    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog, overviewOnly?: boolean) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: overviewOnly, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
+    loadInstructionOverview: async (path: string, agentId: import('../domain/agent').AgentId) => {
+      const result = await nativeGateway.readInstructionOverview({ path, agentId, scope: 'project' })
+      return result.ok ? { ok: true as const, value: instructionOverviewResources(result.value) } : result
+    },
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
     preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
