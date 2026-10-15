@@ -14,7 +14,7 @@
 .library-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .library-panel { border: 1px solid var(--border); border-radius: 13px; min-width: 0; min-height: 0; }
 .library-categories { flex-shrink: 0; }
-.library-categories h1 { font-size: 18px; font-weight: 300; margin: 0; padding: 9px 18px; border-bottom: 1px solid var(--border); }
+.library-categories h1 { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 300; margin: 0; padding: 9px 18px; border-bottom: 1px solid var(--border); }
 
 .library-category-count { margin-left: auto; }
 .library-actions { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; }
@@ -91,3 +91,5 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-mcp-detail .cm-editor { height: auto; min-height: 0; }
 
 .library-delete-notes { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; padding-left: 18px; }
+
+.library-categories h1 > img { width: 18px; height: 18px; flex: 0 0 18px; filter: brightness(0); }

@@ -94,7 +94,7 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
   return <section className="library-layout" aria-label="Ageneat Library">
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
-        <h1>Ageneat Library</h1>
+        <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />Ageneat Library</h1>
         <ListContainer className="library-category-list" label="Resource categories" activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(item => ({ ...item, trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === item.id).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">

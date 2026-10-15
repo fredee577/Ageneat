@@ -153,7 +153,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
     <aside className="projects-sidebar">
       <Button className="projects-create" onClick={onNewProject}><span className="projects-icon" style={mask(plusIcon)} />{t('newProject.title')}</Button>
       <section className="projects-list-panel">
-        <header className="projects-list-header"><h1>{t('projects.title')}</h1>
+        <header className="projects-list-header"><h1><img src={new URL('../../../../asset/sticker.svg', import.meta.url).href} alt="" />{t('projects.title')}</h1>
           <div className="projects-list-header__actions">{selectableFilters.length > 0 && <div className="projects-rule-filter" ref={filterMenu}>
             <button aria-expanded={filterMenuOpen} aria-label={t('projects.ruleFilters')} className={`projects-header-icon-button projects-rule-filter__trigger${activeFilterCount ? ' is-active' : ''}`} onClick={() => setFilterMenuOpen((open) => !open)} title={t('projects.ruleFilters')} type="button"><span aria-hidden="true" style={mask(filterIcon)} />{activeFilterCount > 0 && <span className="projects-rule-filter__count">{activeFilterCount}</span>}</button>
             {filterMenuOpen && <div aria-label={t('projects.ruleFilters')} className="projects-rule-filter__menu">{selectableFilters.map((definition) => {

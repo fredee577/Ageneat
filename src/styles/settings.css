@@ -1,6 +1,6 @@
 .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
-.settings-sidebar { border: 1px solid var(--border); border-radius: 12px; padding: 20px 12px; align-self: stretch; }
-.settings-sidebar h1 { font-size: 20px; font-weight: 500; margin: 0 12px 24px; }
+.settings-sidebar { border: 1px solid var(--border); border-radius: 13px; padding: 0 12px 20px; align-self: stretch; }
+.settings-sidebar h1 { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 300; margin: 0 -12px 12px; padding: 9px 18px; border-bottom: 1px solid var(--border); }
 .settings-sidebar button { display: block; width: 100%; border: 0; background: transparent; color: var(--foreground); padding: 10px 12px; text-align: left; font: inherit; font-size: 14px; border-radius: 6px; cursor: pointer; }
 .settings-sidebar button[aria-current] { background: var(--foreground); color: var(--background); }
 .settings-content { min-width: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; }
@@ -20,3 +20,5 @@
 .settings-row .agent-picker__trigger:disabled { opacity: .5; cursor: not-allowed; }
 
 .settings-section > .settings-row:last-child { border-bottom: 0; }
+
+.settings-sidebar h1 > img { width: 18px; height: 18px; flex: 0 0 18px; }

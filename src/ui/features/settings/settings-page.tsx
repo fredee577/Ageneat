@@ -34,7 +34,7 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
   }
   return <><StatusToast notification={notification} onDismiss={dismissToast} /><section className="settings-layout" aria-label={t('settingsPage.title')}>
     <nav className="settings-sidebar" aria-label={t('settingsPage.categories')}>
-      <h1>{t('settingsPage.title')}</h1>
+      <h1><img src={new URL('../../../../asset/settings.svg', import.meta.url).href} alt="" />{t('settingsPage.title')}</h1>
       {[['general', t('settingsPage.general')], ['configuration', t('settingsPage.configuration')]].map(([id, label]) => <button key={id} type="button" aria-current={active === id ? 'location' : undefined} onClick={() => jump(id)}>{label}</button>)}
     </nav>
     <div className="settings-content">
