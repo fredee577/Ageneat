@@ -6,7 +6,7 @@ use super::{
     },
 };
 use crate::errors::AppError;
-use std::path::Path;
+use std::{io::Read, path::Path};
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +24,279 @@ pub(crate) struct SaveInstructionRequest {
     pub body: Option<String>,
     pub tags: Option<Vec<String>>,
 }
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ReferencingPreset {
+    pub resource_id: String,
+    pub name: String,
+    pub checksum: String,
+}
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InstructionDeletePreview {
+    pub checksum: String,
+    pub presets: Vec<ReferencingPreset>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct DeleteInstructionRequest {
+    pub resource_id: String,
+    pub path: String,
+    pub expected_checksum: String,
+    pub expected_presets: Vec<ReferencingPreset>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PresetRemoval {
+    relative: String,
+    before: String,
+    after: String,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DeleteJournal {
+    request: DeleteInstructionRequest,
+    instruction: String,
+    presets: Vec<PresetRemoval>,
+}
+const DELETE_JOURNAL: &str = "instruction-delete.json";
+
+fn without_reference(text: &str, id: &str) -> Result<String, AppError> {
+    let mut value: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| AppError::precondition_failed())?;
+    let resources = value
+        .get_mut("resources")
+        .and_then(|value| value.as_array_mut())
+        .ok_or_else(AppError::invalid_request)?;
+    resources.retain(|reference| {
+        reference.get("resourceId").and_then(|value| value.as_str()) != Some(id)
+    });
+    let mut orders: Vec<u64> = resources
+        .iter()
+        .filter(|item| {
+            item["resourceId"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("instruction/"))
+        })
+        .filter_map(|item| item["order"].as_u64())
+        .collect();
+    orders.sort_unstable();
+    for item in resources.iter_mut().filter(|item| {
+        item["resourceId"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("instruction/"))
+    }) {
+        let order = item["order"]
+            .as_u64()
+            .ok_or_else(AppError::invalid_request)?;
+        item["order"] = serde_json::json!(orders
+            .binary_search(&order)
+            .map_err(|_| AppError::invalid_request())?);
+    }
+    serde_json::to_string_pretty(&value).map_err(|_| AppError::operation_failed())
+}
+fn referencing(home: &Path, id: &str) -> Result<Vec<(ReferencingPreset, PresetRemoval)>, AppError> {
+    let dir = guarded_library_path(home, "presets")?;
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(_) => return Err(AppError::operation_failed()),
+    };
+    let mut result = vec![];
+    let mut budget = 16 * MAX_TEXT_FILE_BYTES;
+    for (count, entry) in entries.enumerate() {
+        if count >= 5000 {
+            return Err(AppError::precondition_failed());
+        }
+        let entry = entry.map_err(|_| AppError::operation_failed())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".json") {
+            continue;
+        }
+        let relative = format!("presets/{name}");
+        let before = read_text(&guarded_library_path(home, &relative)?, &mut budget)?;
+        let preset: crate::models::preset::PresetDefinition =
+            serde_json::from_str(&before).map_err(|_| AppError::precondition_failed())?;
+        super::preset::validate_definition(&preset)?;
+        if super::preset::preset_relative_path(&preset.resource_id)? != relative {
+            return Err(AppError::precondition_failed());
+        }
+        if preset
+            .resources
+            .iter()
+            .any(|reference| reference.resource_id == id)
+        {
+            let after = without_reference(&before, id)?;
+            result.push((
+                ReferencingPreset {
+                    resource_id: preset.resource_id,
+                    name: preset.name,
+                    checksum: sha256(before.as_bytes()),
+                },
+                PresetRemoval {
+                    relative,
+                    before,
+                    after,
+                },
+            ));
+        }
+    }
+    result.sort_by(|a, b| a.0.resource_id.cmp(&b.0.resource_id));
+    Ok(result)
+}
+pub(crate) fn prepare_delete(
+    home: &Path,
+    id: &str,
+    path: &str,
+) -> Result<InstructionDeletePreview, AppError> {
+    recover_delete(home)?;
+    super::preset::recover_pending(home)?;
+    let (_, text, _) = source(home, id, path)?;
+    Ok(InstructionDeletePreview {
+        checksum: sha256(text.as_bytes()),
+        presets: referencing(home, id)?
+            .into_iter()
+            .map(|item| item.0)
+            .collect(),
+    })
+}
+fn optional_text(home: &Path, relative: &str) -> Result<Option<String>, AppError> {
+    let path = guarded_library_path(home, relative)?;
+    if !path
+        .try_exists()
+        .map_err(|_| AppError::operation_failed())?
+    {
+        return Ok(None);
+    }
+    read_text(&path, &mut (16 * MAX_TEXT_FILE_BYTES)).map(Some)
+}
+// 日志保留删除前内容，执行前校验所有目标；中断后继续完成同一操作。 / Retain originals and validate every target before replaying an interrupted deletion.
+pub(crate) fn recover_delete(home: &Path) -> Result<(), AppError> {
+    let journal_path = guarded_library_path(home, DELETE_JOURNAL)?;
+    if !journal_path
+        .try_exists()
+        .map_err(|_| AppError::operation_failed())?
+    {
+        return Ok(());
+    }
+    let mut text = String::new();
+    std::fs::File::open(&journal_path)
+        .map_err(|_| AppError::operation_failed())?
+        .take(40 * MAX_TEXT_FILE_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| AppError::operation_failed())?;
+    if text.len() as u64 > 40 * MAX_TEXT_FILE_BYTES {
+        return Err(AppError::precondition_failed());
+    }
+    let journal: DeleteJournal =
+        serde_json::from_str(&text).map_err(|_| AppError::precondition_failed())?;
+    let relative = journal
+        .request
+        .path
+        .strip_prefix("~/.ageneat/library/")
+        .ok_or_else(AppError::path_out_of_bounds)?;
+    if !relative.starts_with("instructions/")
+        || !relative.ends_with(".md")
+        || sha256(journal.instruction.as_bytes()) != journal.request.expected_checksum
+    {
+        return Err(AppError::precondition_failed());
+    }
+    let header = split_frontmatter(&journal.instruction).0;
+    if frontmatter_value(header, "resourceId").as_deref() != Some(&journal.request.resource_id)
+        || frontmatter_value(header, "type").as_deref() != Some("instruction")
+    {
+        return Err(AppError::precondition_failed());
+    }
+    let current = optional_text(home, relative)?;
+    if current
+        .as_ref()
+        .is_some_and(|text| text != &journal.instruction)
+    {
+        return Err(AppError::precondition_failed());
+    }
+    if journal.presets.len() != journal.request.expected_presets.len()
+        || journal.presets.len() > 5000
+    {
+        return Err(AppError::precondition_failed());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for (preset, expected) in journal
+        .presets
+        .iter()
+        .zip(&journal.request.expected_presets)
+    {
+        if !seen.insert(&preset.relative)
+            || sha256(preset.before.as_bytes()) != expected.checksum
+            || preset.after.len() as u64 > MAX_TEXT_FILE_BYTES
+        {
+            return Err(AppError::precondition_failed());
+        }
+        let definition: crate::models::preset::PresetDefinition =
+            serde_json::from_str(&preset.before).map_err(|_| AppError::precondition_failed())?;
+        super::preset::validate_definition(&definition)?;
+        if definition.resource_id != expected.resource_id || definition.name != expected.name {
+            return Err(AppError::precondition_failed());
+        }
+        if super::preset::preset_relative_path(&definition.resource_id)? != preset.relative
+            || without_reference(&preset.before, &journal.request.resource_id)? != preset.after
+        {
+            return Err(AppError::precondition_failed());
+        }
+        let current = optional_text(home, &preset.relative)?;
+        if current.as_ref() != Some(&preset.before) && current.as_ref() != Some(&preset.after) {
+            return Err(AppError::precondition_failed());
+        }
+    }
+    if referencing(home, &journal.request.resource_id)?
+        .iter()
+        .any(|(preset, _)| !journal.request.expected_presets.contains(preset))
+    {
+        return Err(AppError::precondition_failed());
+    }
+    for preset in &journal.presets {
+        replace_file_atomically(
+            &guarded_library_path(home, &preset.relative)?,
+            preset.after.as_bytes(),
+        )?;
+    }
+    if current.is_some() {
+        std::fs::remove_file(guarded_library_path(home, relative)?)
+            .map_err(|_| AppError::operation_failed())?;
+    }
+    std::fs::remove_file(journal_path).map_err(|_| AppError::operation_failed())
+}
+pub(crate) fn delete(home: &Path, request: &DeleteInstructionRequest) -> Result<(), AppError> {
+    recover_delete(home)?;
+    super::preset::recover_pending(home)?;
+    let (_, text, _) = source(home, &request.resource_id, &request.path)?;
+    let presets = referencing(home, &request.resource_id)?;
+    if sha256(text.as_bytes()) != request.expected_checksum
+        || presets
+            .iter()
+            .map(|item| item.0.clone())
+            .collect::<Vec<_>>()
+            != request.expected_presets
+    {
+        return Err(AppError::precondition_failed());
+    }
+    let journal = DeleteJournal {
+        request: DeleteInstructionRequest {
+            resource_id: request.resource_id.clone(),
+            path: request.path.clone(),
+            expected_checksum: request.expected_checksum.clone(),
+            expected_presets: request.expected_presets.clone(),
+        },
+        instruction: text,
+        presets: presets.into_iter().map(|item| item.1).collect(),
+    };
+    let bytes = serde_json::to_vec(&journal).map_err(|_| AppError::operation_failed())?;
+    if bytes.len() as u64 > 40 * MAX_TEXT_FILE_BYTES {
+        return Err(AppError::precondition_failed());
+    }
+    replace_file_atomically(&guarded_library_path(home, DELETE_JOURNAL)?, &bytes)?;
+    recover_delete(home)
+}
+
 fn source(
     home: &Path,
     id: &str,
@@ -50,6 +323,7 @@ fn source(
     Ok((path, text, resource.tags))
 }
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
+    recover_delete(home)?;
     let (_, text, tags) = source(home, id, path)?;
     Ok(InstructionDocument {
         body: split_frontmatter(&text).1.to_owned(),
@@ -61,6 +335,7 @@ pub(crate) fn save(
     home: &Path,
     request: &SaveInstructionRequest,
 ) -> Result<InstructionDocument, AppError> {
+    recover_delete(home)?;
     let (path, text, _) = source(home, &request.resource_id, &request.path)?;
     if sha256(text.as_bytes()) != request.expected_checksum {
         return Err(AppError::precondition_failed());
@@ -116,6 +391,155 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn removes_references_preserves_empty_presets_and_recovers_interruption() {
+        let home = std::env::temp_dir().join(format!("instruction-refs-{}", uuid::Uuid::new_v4()));
+        let root = home.join(".ageneat/library");
+        std::fs::create_dir_all(root.join("instructions")).unwrap();
+        std::fs::create_dir_all(root.join("presets")).unwrap();
+        let body = "---\nresourceId: instruction/demo\ntype: instruction\ntags: []\n---\nPrompt";
+        let path = "~/.ageneat/library/instructions/demo.md";
+        std::fs::write(root.join("instructions/demo.md"), body).unwrap();
+        for name in ["one", "two"] {
+            let resources = if name == "one" {
+                serde_json::json!([{"resourceId":"instruction/demo","order":0}])
+            } else {
+                serde_json::json!([{"resourceId":"instruction/demo","order":0},{"resourceId":"instruction/other","order":1},{"resourceId":"skill/demo"}])
+            };
+            let preset = serde_json::json!({"resourceId":format!("preset/{name}"),"type":"preset","name":name,"agentId":"claude","resources":resources});
+            std::fs::write(
+                root.join(format!("presets/{name}.json")),
+                preset.to_string(),
+            )
+            .unwrap();
+        }
+        let preview = prepare_delete(&home, "instruction/demo", path).unwrap();
+        assert_eq!(preview.presets.len(), 2);
+        let mut request = DeleteInstructionRequest {
+            resource_id: "instruction/demo".into(),
+            path: path.into(),
+            expected_checksum: preview.checksum,
+            expected_presets: vec![],
+        };
+        assert!(delete(&home, &request).is_err());
+        assert!(root.join("instructions/demo.md").exists());
+        request.expected_presets = preview.presets;
+        let changes = referencing(&home, "instruction/demo").unwrap();
+        let journal = DeleteJournal {
+            request,
+            instruction: body.into(),
+            presets: changes.into_iter().map(|item| item.1).collect(),
+        };
+        std::fs::write(
+            root.join(DELETE_JOURNAL),
+            serde_json::to_vec(&journal).unwrap(),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join(&journal.presets[0].relative),
+            &journal.presets[0].after,
+        )
+        .unwrap();
+        std::fs::write(root.join(&journal.presets[1].relative), "external change").unwrap();
+        assert!(recover_delete(&home).is_err());
+        assert!(root.join("instructions/demo.md").exists());
+        std::fs::write(
+            root.join(&journal.presets[1].relative),
+            &journal.presets[1].before,
+        )
+        .unwrap();
+        recover_delete(&home).unwrap();
+        assert!(!root.join("instructions/demo.md").exists());
+        assert!(!root.join(DELETE_JOURNAL).exists());
+        let one: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("presets/one.json")).unwrap())
+                .unwrap();
+        assert_eq!(one["resources"], serde_json::json!([]));
+        let two: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("presets/two.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            two["resources"],
+            serde_json::json!([{"resourceId":"instruction/other","order":0},{"resourceId":"skill/demo"}])
+        );
+        assert!(super::super::library::read_library_at_home(&home)
+            .unwrap()
+            .resources
+            .iter()
+            .any(|r| r.id == "preset/one"));
+        std::fs::write(root.join("instructions/demo.md"), body).unwrap();
+        for preset in &journal.presets {
+            std::fs::write(root.join(&preset.relative), &preset.before).unwrap();
+        }
+        let preview = prepare_delete(&home, "instruction/demo", path).unwrap();
+        let request = DeleteInstructionRequest {
+            resource_id: "instruction/demo".into(),
+            path: path.into(),
+            expected_checksum: preview.checksum,
+            expected_presets: preview.presets,
+        };
+        let changed = format!("{}\n", journal.presets[0].before);
+        std::fs::write(root.join(&journal.presets[0].relative), &changed).unwrap();
+        assert!(delete(&home, &request).is_err());
+        assert!(!root.join(DELETE_JOURNAL).exists());
+        assert!(root.join("instructions/demo.md").exists());
+        std::fs::write(
+            root.join(&journal.presets[0].relative),
+            &journal.presets[0].before,
+        )
+        .unwrap();
+        delete(&home, &request).unwrap();
+        assert!(!root.join("instructions/demo.md").exists());
+        assert!(root.join("presets/one.json").exists());
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn deletes_only_verified_template_and_rejects_changed_or_linked_files() {
+        let home =
+            std::env::temp_dir().join(format!("instruction-delete-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".ageneat/library/instructions/user");
+        std::fs::create_dir_all(&dir).unwrap();
+        let body = "---\nresourceId: instruction/demo\ntype: instruction\ntags: []\n---\nPrompt";
+        std::fs::write(dir.join("demo.md"), body).unwrap();
+        std::fs::write(home.join("AGENTS.md"), "Written copy").unwrap();
+        let path = "~/.ageneat/library/instructions/user/demo.md";
+        let mut request = DeleteInstructionRequest {
+            resource_id: "instruction/demo".into(),
+            path: path.into(),
+            expected_presets: vec![],
+            expected_checksum: sha256(body.as_bytes()),
+        };
+        std::fs::write(dir.join("demo.md"), format!("{body} changed")).unwrap();
+        assert!(delete(&home, &request).is_err());
+        assert!(dir.join("demo.md").exists());
+        std::fs::write(dir.join("demo.md"), body).unwrap();
+        request.resource_id = "instruction/other".into();
+        assert!(delete(&home, &request).is_err());
+        request.resource_id = "instruction/demo".into();
+        request.path = "~/.ageneat/library/../outside".into();
+        assert!(delete(&home, &request).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("demo.md"), dir.join("linked.md")).unwrap();
+            request.path = "~/.ageneat/library/instructions/user/linked.md".into();
+            assert!(delete(&home, &request).is_err());
+            std::fs::remove_file(dir.join("linked.md")).unwrap();
+        }
+        request.path = path.into();
+        delete(&home, &request).unwrap();
+        assert!(!dir.join("demo.md").exists());
+        assert_eq!(
+            std::fs::read_to_string(home.join("AGENTS.md")).unwrap(),
+            "Written copy"
+        );
+        assert!(super::super::library::read_library_at_home(&home)
+            .unwrap()
+            .resources
+            .is_empty());
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn edits_body_and_tags_preserves_identity_and_rejects_stale_paths() {
         let home =

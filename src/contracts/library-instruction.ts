@@ -7,3 +7,7 @@ export interface SaveInstructionRequest {
   body?: string
   tags?: string[]
 }
+
+export interface ReferencingPreset { resourceId: string; name: string; checksum: string }
+export interface InstructionDeletePreview { checksum: string; presets: ReferencingPreset[] }
+export type DeleteInstructionRequest = Pick<SaveInstructionRequest, 'resourceId' | 'path' | 'expectedChecksum'> & { expectedPresets: ReferencingPreset[] }

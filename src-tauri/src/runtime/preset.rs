@@ -57,7 +57,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
     if !boundary(&preset.agent_id)?.native_agent {
         return Err(failure("unsupportedAgent"));
     }
-    if preset.resources.is_empty() || preset.resources.len() > 256 {
+    if preset.resources.len() > 256 {
         return Err(failure("emptySelection"));
     }
     let mut ids = BTreeSet::new();
@@ -167,6 +167,7 @@ pub(crate) fn save_preset_at_home(
     home: &Path,
     request: &SavePresetRequest,
 ) -> Result<LibraryResource, AppError> {
+    super::library_instruction::recover_delete(home)?;
     recover_pending(home)?;
     validate_definition(&request.preset)?;
     let preset = &request.preset;

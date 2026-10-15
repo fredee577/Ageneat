@@ -124,3 +124,13 @@ pub async fn read_native_plugin_tree(agent_id: String, path: String) -> Result<c
 pub async fn read_instruction_overview(request: crate::runtime::instruction_overview::InstructionOverviewRequest) -> Result<Vec<crate::runtime::instruction_overview::InstructionOverviewFile>, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::instruction_overview::read(&crate::platform::current_user_home()?, &request)).await.map_err(|_|AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn delete_library_instruction(request: crate::runtime::library_instruction::DeleteInstructionRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn prepare_delete_library_instruction(resource_id: String, path: String) -> Result<crate::runtime::library_instruction::InstructionDeletePreview, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::prepare_delete(&crate::platform::current_user_home()?, &resource_id, &path))).await.map_err(|_| AppError::operation_failed())?
+}

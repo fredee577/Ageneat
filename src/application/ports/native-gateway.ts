@@ -43,6 +43,8 @@ export interface NativeGateway {
   initializeAgeneatData(): Promise<GatewayResult<void>>
   readLibraryMcp?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryMcp?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  prepareDeleteLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDeletePreview>>
+  deleteLibraryInstruction?(request: import('../../contracts/library-instruction').DeleteInstructionRequest): Promise<GatewayResult<void>>
   readLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryInstruction?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryTags?(request: import('../../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>>

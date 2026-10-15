@@ -89,3 +89,5 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-mcp-detail .library-instruction-editor { flex: none; }
 .library-mcp-detail .code-editor { flex: none; }
 .library-mcp-detail .cm-editor { height: auto; min-height: 0; }
+
+.library-delete-notes { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; padding-left: 18px; }

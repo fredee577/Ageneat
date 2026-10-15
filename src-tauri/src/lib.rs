@@ -47,6 +47,8 @@ pub fn run() {
             commands::scan::read_library_mcp,
             commands::scan::save_library_mcp,
             commands::scan::save_library_instruction,
+            commands::scan::delete_library_instruction,
+            commands::scan::prepare_delete_library_instruction,
             commands::scan::save_library_tags,
             commands::scan::read_project_history,
             commands::session::read_session,

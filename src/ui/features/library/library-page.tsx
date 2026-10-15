@@ -18,6 +18,8 @@ import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
 export interface LibraryPageProps { readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
+const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = [
   { id: 'preset', label: 'Preset' }, { id: 'instruction', label: 'Instruction' },
   { id: 'skill', label: 'Skill' }, { id: 'plugin', label: 'Plugin' },
@@ -26,9 +28,11 @@ const categories = [
 
 export function LibraryPage({ load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<{ resource: LibraryBrowserItem; checksum: string; presets: import('../../../contracts/library-instruction').ReferencingPreset[] } | null>(null)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
-  const guard = (action: () => void) => { if (dirty) setPending(() => action); else action() }
+  const guard = (action: () => void) => { if (deleteBusy) return; if (dirty) setPending(() => action); else action() }
   const { t } = useTranslation()
   const [data, setData] = useState<LibraryBrowserData>({ items: [], unavailableCount: 0 })
   const [loading, setLoading] = useState(true)
@@ -61,6 +65,32 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
     setSelectedId(next.some(item => item.id === selected?.id) ? selected!.id : next[0]?.id ?? null)
     setTag(nextTag); setQuery(nextQuery)
   }
+  const prepareDelete = async (resource: LibraryBrowserItem) => {
+    if (deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !resource.path) return
+    setDeleteBusy(true)
+    try {
+      const result = await instructionServices.prepareRemove(resource.id, resource.path)
+      if (result.ok) setDeleteTarget({ resource, ...result.value })
+      else setError(result.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { setDeleteBusy(false) }
+  }
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleteBusy || !instructionServices.remove) return
+    setDeleteBusy(true)
+    try {
+      const { resource, checksum, presets } = deleteTarget
+      if (!resource.path) return
+      const result = await instructionServices.remove({ resourceId: resource.id, path: resource.path, expectedChecksum: checksum, expectedPresets: presets })
+      if (!result.ok) { setError(result.error); return }
+      updateDirty(false); setSelectedId(null); setDeleteTarget(null)
+      setData(current => ({ ...current, items: current.items.filter(item => item.id !== resource.id) }))
+      const refreshed = await load()
+      if (refreshed.ok) setData(refreshed.value)
+      else setError(refreshed.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { setDeleteBusy(false) }
+  }
   return <section className="library-layout" aria-label="Ageneat Library">
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
@@ -88,7 +118,7 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
       </div>
     </section>
     <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label="Resource details">
-      {selected && <PanelHeader title={selected.name} actions={<>{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}<IconButton disabled iconSrc="/asset/trash.svg" label="Delete resource" /></>} />}
+      {selected && <PanelHeader title={selected.name} actions={<>{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
@@ -101,6 +131,7 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
       }} readTree={readLibraryTree} onReveal={onRevealLibraryPath} />}
     </section>
     {pending && <ActionDialog title="Unsaved changes" onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>Keep editing</Button><Button onClick={() => { pending(); setPending(null) }}>Discard</Button></>}><p>Discard unsaved changes?</p></ActionDialog>}
+    {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">Delete instruction?</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>Delete</Button></>}>{deleteTarget.presets.length ? <><p>“{deleteTarget.resource.name}” is used by the following {deleteTarget.presets.length === 1 ? 'preset' : 'presets'}:</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>Delete “{deleteTarget.resource.name}” from Library?</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>Its references will also be removed from these presets.</li>}<li>Previously written instruction files will not be affected.</li><li>This action cannot be undone.</li></ul></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

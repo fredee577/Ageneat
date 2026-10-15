@@ -16,3 +16,26 @@ it('读取失败转为统一错误，不触发写入', async () => {
   expect(await services.read('instruction/demo', 'path')).toEqual({ ok: false, error: { code: 'operationFailed', params: {} } })
   expect(save).not.toHaveBeenCalled()
 })
+
+
+it('删除传递文件基准，失败保留错误供界面反馈', async () => {
+  const remove = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const services = createInstructionServices({ deleteLibraryInstruction: remove })
+  const request = { resourceId: 'instruction/demo', path: '~/.ageneat/library/instructions/demo.md', expectedChecksum: 'checksum', expectedPresets: [] }
+  expect(await services.remove!(request)).toEqual({ ok: true, value: undefined })
+  expect(remove).toHaveBeenCalledWith(request)
+  const failed = createInstructionServices({ deleteLibraryInstruction: async () => { throw Error('failed') } })
+  expect(await failed.remove!(request)).toMatchObject({ ok: false, error: { code: 'operationFailed' } })
+})
+
+it('删除预览保留引用名单与基准，读取失败不继续删除', async () => {
+  const value = { checksum: 'instruction-hash', presets: [{ resourceId: 'preset/demo', name: 'Demo', checksum: 'preset-hash' }] }
+  const prepare = vi.fn(async () => ({ ok: true as const, value }))
+  const remove = vi.fn()
+  const services = createInstructionServices({ prepareDeleteLibraryInstruction: prepare, deleteLibraryInstruction: remove })
+  expect(await services.prepareRemove!('instruction/demo', 'path')).toEqual({ ok: true, value })
+  expect(prepare).toHaveBeenCalledWith('instruction/demo', 'path')
+  expect(remove).not.toHaveBeenCalled()
+  const failed = createInstructionServices({ prepareDeleteLibraryInstruction: async () => { throw Error('failed') } })
+  expect(await failed.prepareRemove!('instruction/demo', 'path')).toMatchObject({ ok: false, error: { code: 'operationFailed' } })
+})
