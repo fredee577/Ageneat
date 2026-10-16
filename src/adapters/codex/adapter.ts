@@ -1,3 +1,4 @@
+import { validatePluginAvailability } from './plugin-validation'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { parse } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
@@ -18,6 +19,7 @@ const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  validatePluginAvailability = validatePluginAvailability
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const

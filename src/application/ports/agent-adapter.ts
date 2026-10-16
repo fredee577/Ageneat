@@ -10,6 +10,7 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  validatePluginAvailability?(input: import('../../contracts/plugin-validation').PluginValidationInput): import('../../contracts/plugin-validation').PluginValidationResult
   parseDiscoveryVersion?(edition: import('../../contracts/agent-discovery').Edition, output: string): string | null
   readonly discovery?: import('../../contracts/agent-discovery').AgentDiscoveryTarget
   readonly latestVersionSource?: LatestVersionSource

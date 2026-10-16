@@ -161,3 +161,20 @@ Settings 使用固定左栏锚点导航，右侧单页依次展示通用和配�
 置顶状态保存在 `~/.ageneat/setting.json` 的 `uiState.library.pinnedResourceIds`，只记录资源 ID，不修改资源、标签或 Lock。列表先按资源类别、搜索和标签筛选，再把匹配的置顶资源移到前面，两组内保留原排序。未置顶书签仅在悬停或键盘聚焦时显示；已置顶书签常显绿色。点击书签不会切换详情或丢弃编辑，保存失败保留原状态并提示错误。Library 删除 Instruction 成功后同步清理其置顶状态；暂时读取不到的资源不会自动清除置顶，以免扫描异常丢失偏好。
 
 Choose Resource（项目级和用户级）共用上述置顶设置及排序规则。书签位于添加/勾选图标左侧，独立点击只更新置顶，不改变资源选择或 Preset 修改状态；保存立即生效，取消配置不会撤销置顶。
+
+### Plugin 可用性验证（独立动作）
+
+`application/plugin-validation.ts` 的 `validatePluginAvailability` 按 Adapter 分派，返回 `PluginValidationResult`。当前仅支持用户级，验证本身不扫描、不写入、不含哈希，也未接入 Library、Preset 或 Overview 的业务阻断。
+
+调用方批量提供受限读取取得的 `NativeScanResult`、实际配置根目录，以及本次确实检查过的绝对路径 `inspectedPaths`；目录路径代表该目录递归检查范围。路径必须与快照 `sourcePath` 使用相同表示。可传 `identifiers` 指定目标，否则验证安装登记或配置发现的条目。未检查的文件不能作为不存在处理，跳过路径、断链、读取失败均返回明确原因。调用方不得将缓存快照当成最新验证结果。
+
+结果中 `installationCheck.passed` 表示安装验证通过，`configuration.status` 为 `enabled`、`disabled`、`unconfigured` 或 `readFailed`。`passed` 仅在安装通过且配置明确启用或禁用时成立；配置格式或字段值不合法使用 `readFailed` 配合具体原因。`issues` 返回批次问题，`incomplete` 表示核对存在未完成或无法确认的部分，不代表所有单项都失败。正常完成的检查也可能发现缺失文件等不通过项。
+
+- Claude：读取 `plugins/installed_plugins.json` 的用户级登记，核对完整标识、唯一安装记录、缓存边界内的登记路径、实体文件存在及可选 manifest 身份；支持有安装登记和实体文件的无 manifest 插件。配置取 `settings.json` 的 `enabledPlugins`，仅合法布尔值通过。多条登记不猜测哪个是当前安装。
+- Codex：解析 `config.toml` 的 `plugins` 及布尔 `enabled`，按实际配置根下 `plugins/cache/<marketplace>/<name>/` 核对本地包。通过受限读取返回的真实路径合并 `latest` 等别名，多个不同实体版本报告歧义；解析根 `plugin.json` 及兼容 `.codex-plugin/plugin.json`，仅核对 Manifest 可读性、格式与名称。Manifest 缺失、越界或不可读不通过，不自动补写或安装。安装检查通过表示配置对应的本地实体存在且身份匹配，不代表安装管理器登记或运行能力已确认。
+
+两个 Adapter 不将 `"true"`、`"false"`、`"enabled"` 等字符串猜测为布尔状态。将来若原生协议明确支持其他表达，应由对应 Adapter 扩展并补测试。验证仅确认安装与配置，不检查插件运行结果、MCP 连通性或认证。
+
+两个 Adapter 的 Plugin 安装验证均不检查 Skill、MCP、Hook、App 等组件的完整性；声明目录为空、组件正文缺失或不可读不作为安装检查的阻断条件。
+
+两个 Adapter 均不将版本字符串用于可用性判定，安装登记与 Manifest 的版本差异不阻断验证；版本仅作元数据。多个不同实体无法唯一定位时仍报告歧义。
