@@ -56,3 +56,13 @@ it('仅为 Preset 和 Plugin 提供所属 Agent', async () => {
   ] } }), async () => ({ ok: true, value: [] }))
   expect(result.ok && result.value.items.map(item => item.agentId)).toEqual(['codex', 'claude', undefined])
 })
+
+it('按分类筛选后稳定置顶，不显示筛选外资源，不改变源数据', () => {
+  const items = ['a', 'b', 'c', 'd'].map(name => ({ id: `skill/${name}`, kind: 'skill', name, tags: name === 'b' ? ['coding'] : [], description: '' }))
+  const pins = ['skill/d', 'skill/b', 'mcp/demo', 'skill/missing']
+  expect(filterLibraryBrowser(items, 'skill', '', '', pins).map(i => i.name)).toEqual(['b', 'd', 'a', 'c'])
+  expect(filterLibraryBrowser(items, 'skill', 'coding', '', pins).map(i => i.name)).toEqual(['b'])
+  expect(filterLibraryBrowser(items, 'skill', '', 'a', pins).map(i => i.name)).toEqual(['a'])
+  expect(filterLibraryBrowser(items, 'mcp', '', '', pins)).toEqual([])
+  expect(items.map(i => i.name)).toEqual(['a', 'b', 'c', 'd'])
+})

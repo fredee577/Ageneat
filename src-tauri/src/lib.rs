@@ -78,6 +78,8 @@ pub fn run() {
             commands::project::launch_new_project_session,
             commands::project_filters::read_project_list_filters,
             commands::project_filters::save_project_list_filters,
+            commands::ui_state::read_library_ui_state,
+            commands::ui_state::set_library_pin,
             commands::ui_state::read_project_ui_state,
             commands::ui_state::save_project_ui_state,
             commands::preferences::read_preferences,

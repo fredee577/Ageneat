@@ -4,6 +4,16 @@ import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface LibraryBrowserItem { id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryPinSettings {
+  load: () => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
+  set: (id: string, pinned: boolean) => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
+}
+
+export function orderPinnedResources<T extends { id: string }>(items: readonly T[], pinnedResourceIds: readonly string[]): T[] {
+  const pinned = new Set(pinnedResourceIds)
+  return [...items].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)))
+}
+
 export interface LibraryBrowserData { items: LibraryBrowserItem[]; unavailableCount: number }
 
 // 单次加载合并两种来源，筛选与展示不再访问文件。
@@ -19,10 +29,10 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }
 
-export function filterLibraryBrowser(items: readonly LibraryBrowserItem[], kind: string, tag: string, query: string): LibraryBrowserItem[] {
+export function filterLibraryBrowser(items: readonly LibraryBrowserItem[], kind: string, tag: string, query: string, pinnedResourceIds: readonly string[] = []): LibraryBrowserItem[] {
   const search = query.trim().toLocaleLowerCase()
-  return items.filter(item => item.kind === kind && (!tag || item.tags.includes(tag))
-    && (!search || [item.name, item.description, ...item.tags].some(value => value.toLocaleLowerCase().includes(search))))
+  return orderPinnedResources(items.filter(item => item.kind === kind && (!tag || item.tags.includes(tag))
+    && (!search || [item.name, item.description, ...item.tags].some(value => value.toLocaleLowerCase().includes(search)))), pinnedResourceIds)
 }
 
 // 展示复用本次目录，仅解析已有引用，不扫描或写入配置。 / Resolve existing references from this load without scanning or writing configuration.

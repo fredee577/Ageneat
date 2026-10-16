@@ -1,3 +1,4 @@
+import { orderPinnedResources, type LibraryPinSettings } from '../../../application/library-browser'
 import { ReversibleRemove } from '../../components/reversible-remove'
 import type { ProjectFile } from '../../../contracts/project-write'
 import { SkillModeHint } from './skill-mode-hint'
@@ -41,7 +42,7 @@ const availableProjectAgents = agentDefinitions.filter((agent) => agent.supportS
 
 type CatalogState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; catalog: LibraryCatalog }
 
-export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t } = useTranslation()
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
@@ -59,6 +60,30 @@ export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'projec
   const [instructionRemoved, setInstructionRemoved] = useState(false)
   const [originalRemoved, setOriginalRemoved] = useState(false)
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
+  const [pins, setPins] = useState<string[]>([])
+  const [pinsReady, setPinsReady] = useState(false)
+  const [pinBusy, setPinBusy] = useState(false)
+  const pinSaving = useRef(false)
+  useEffect(() => {
+    let active = true
+    void pinSettings.load().then(result => {
+      if (!active) return
+      if (result.ok) { setPins(result.value.pinnedResourceIds); setPinsReady(true) }
+      else setConfigurationError(result.error)
+    }).catch(() => { if (active) setConfigurationError({ code: 'operationFailed', params: {} }) })
+    return () => { active = false }
+  }, [pinSettings])
+  const togglePin = async (id: string) => {
+    if (!pinsReady || pinSaving.current) return
+    pinSaving.current = true; setPinBusy(true)
+    try {
+      const result = await pinSettings.set(id, !pins.includes(id))
+      if (!mounted.current) return
+      if (result.ok) setPins(result.value.pinnedResourceIds)
+      else setConfigurationError(result.error)
+    } catch { if (mounted.current) setConfigurationError({ code: 'operationFailed', params: {} }) }
+    finally { pinSaving.current = false; if (mounted.current) setPinBusy(false) }
+  }
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
   const [reload, setReload] = useState(0)
@@ -144,7 +169,7 @@ export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'projec
   const activeSelected = selected.filter(resource => !removedIds.has(resource.id) && !(instructionRemoved && resource.kind === 'instruction'))
   const pickerResources = agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources
   const tags = useMemo(() => [...new Set(pickerResources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [pickerResources, category])
-  const visible = filterLibraryResources(pickerResources, category ?? '', query, tag)
+  const visible = orderPinnedResources(filterLibraryResources(pickerResources, category ?? '', query, tag), pins)
   const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
   const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
   const modified = isPresetModified(appliedPreset, agentId, activeSelected)
@@ -329,7 +354,7 @@ export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'projec
           <span>{t(`initialization.agents.${agent.id}`)}</span>
         </button>)}</div>
       </div>
-    </section> : <ResourceList title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
+    </section> : <ResourceList pinnedIds={new Set(pins)} onTogglePin={id => void togglePin(id)} pinDisabled={!pinsReady || pinBusy || interactionBusy} title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
       categories={categories.filter(id => scope !== 'user' || id !== 'api').map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
       tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !removedIds.has(id)))}
@@ -360,7 +385,7 @@ export function NewProjectPage({ defaultSkillWriteMode = 'copy', scope = 'projec
             </div>
             <ul className="project-instruction-tree__modules">
               {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name="Original prompt" onToggle={() => setOriginalRemoved(!originalRemoved)}>Original prompt <span className="instruction-origin">(existing)</span></ReversibleRemove></li>}
-              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={removedIds.has(resource.id)} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => toggleRemoved(resource.id)}>{resource.name} <span className="instruction-origin">(new)</span></ReversibleRemove></li>)}
+              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={false} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => setSelectedIds(current => { const next = new Set(current); next.delete(resource.id); return next })}>{resource.name} <span className="instruction-origin">(new)</span></ReversibleRemove></li>)}
             </ul>
           </div>}
           </ResourcePreviewSection>
@@ -420,7 +445,7 @@ function PreviewResource({ removed = false, reversible = false, skillHintAnchor,
   const { t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
-    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name} (Modified)</ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}<span className="configuration-modified"> (Modified)</span></ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span></>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}

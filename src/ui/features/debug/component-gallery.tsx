@@ -1,3 +1,5 @@
+import { orderPinnedResources } from '../../../application/library-browser'
+import { BookmarkButton } from '../../components/bookmark-button'
 import { ReversibleRemove } from '../../components/reversible-remove'
 import { lazy, Suspense } from 'react'
 const CodeEditor = lazy(() => import('../../components/code-editor'))
@@ -78,6 +80,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [resourceCategory, setResourceCategory] = useState<string | null>('skill')
   const [resourceQuery, setResourceQuery] = useState('')
   const [resourceTag, setResourceTag] = useState('')
+  const [resourcePins, setResourcePins] = useState(new Set<string>(['review']))
   const [resourceSelection, setResourceSelection] = useState(new Set(['review']))
   const [gallerySwitch, setGallerySwitch] = useState(false)
   const showTextCopied = () => showToast(t('session.copied'), 'success')
@@ -101,9 +104,15 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
     <div className="component-gallery__content">
       <GallerySection title="基础 UI">
+        <ComponentRow name="BookmarkButton">
+          <BookmarkButton name="Example" pinned={restoreExample} onClick={() => setRestoreExample(value => !value)} />
+          <BookmarkButton name="Disabled" pinned={false} disabled onClick={() => {}} />
+          <BookmarkButton name="Disabled pinned" pinned disabled onClick={() => {}} />
+          <ListContainer label="Pin example" activeId="example" onSelect={() => {}} items={[{ id: 'example', label: 'Hover to pin', action: <BookmarkButton name="Hover to pin" pinned={removedExample} onClick={() => setRemovedExample(value => !value)} /> }]} />
+        </ComponentRow>
         <ComponentRow name="ReversibleRemove">
           <ReversibleRemove name="Original prompt" removed={removedExample} onToggle={() => setRemovedExample(value => !value)}>Original prompt</ReversibleRemove>
-          <ReversibleRemove name="Removed" removed={restoreExample} onToggle={() => setRestoreExample(value => !value)}>Removed</ReversibleRemove>
+          <ReversibleRemove name="Removed" removed={restoreExample} onToggle={() => setRestoreExample(value => !value)}>Hover or click this text to restore</ReversibleRemove>
           <ReversibleRemove name="Disabled" removed={false} disabled onToggle={() => {}}>Disabled</ReversibleRemove>
           <ReversibleRemove name="Disabled restore" removed disabled onToggle={() => {}}>Disabled restore</ReversibleRemove>
         </ComponentRow>
@@ -203,10 +212,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           items={[{ id: 'instruction', label: t('newProject.categories.instruction') }, { id: 'skill', label: t('newProject.categories.skill'), trailing: <span>× 6</span> }, { id: 'plugin', label: t('newProject.categories.plugin'), disabled: true }]}
         /></div></ComponentRow>
         <ComponentRow name="ResourceList"><div style={{ height: 320, width: '100%', maxWidth: 560 }}><ResourceList
+          pinnedIds={resourcePins} onTogglePin={id => setResourcePins(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           title="Choose Resource" subtitle="Ageneat Library"
           categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
           activeCategory={resourceCategory} onCategoryChange={setResourceCategory}
-          items={(resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery))}
+          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery)), [...resourcePins])}
           selectedIds={resourceSelection} onToggleItem={(id) => setResourceSelection((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
           query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"

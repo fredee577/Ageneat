@@ -15,3 +15,9 @@ impl Default for ProjectUiState {
         }
     }
 }
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LibraryUiState {
+    pub pinned_resource_ids: Vec<String>,
+}

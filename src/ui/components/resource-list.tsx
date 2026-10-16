@@ -1,3 +1,4 @@
+import { BookmarkButton } from './bookmark-button'
 import { Tag } from './tag'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +12,9 @@ export interface ResourceListCategory { id: string; label: string }
 export interface ResourceListItem { id: string; label: string; description?: string; icon?: string; disabled?: boolean }
 
 interface ResourceListProps {
+  pinnedIds?: ReadonlySet<string>
+  onTogglePin?: (id: string) => void
+  pinDisabled?: boolean
   title: string
   subtitle?: ReactNode
   categories: readonly ResourceListCategory[]
@@ -29,7 +33,7 @@ interface ResourceListProps {
   emptyMessage: string
 }
 
-export function ResourceList({ title, subtitle, categories, activeCategory, onCategoryChange, items, selectedIds, onToggleItem, tags, activeTag, onTagChange, query, onQueryChange, status, loading, emptyMessage }: ResourceListProps) {
+export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, title, subtitle, categories, activeCategory, onCategoryChange, items, selectedIds, onToggleItem, tags, activeTag, onTagChange, query, onQueryChange, status, loading, emptyMessage }: ResourceListProps) {
   const { t } = useTranslation()
   const listId = useId()
   return <section className="resource-list" aria-label={title}>
@@ -45,11 +49,11 @@ export function ResourceList({ title, subtitle, categories, activeCategory, onCa
           <div className="resource-list__search"><SearchInput value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
           <div className="resource-list__items">
             {status}
-            {!loading && items.map((item) => <button type="button" key={item.id} disabled={item.disabled}
+            {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}><button type="button" disabled={item.disabled}
               aria-pressed={selectedIds.has(item.id)} title={item.description || item.label}
               className={`resource-list__item${selectedIds.has(item.id) ? ' is-selected' : ''}`} onClick={() => onToggleItem(item.id)}>
               {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
-            </button>)}
+            </button>{onTogglePin && <span className="resource-list__bookmark"><BookmarkButton name={item.label} pinned={pinnedIds?.has(item.id) ?? false} disabled={pinDisabled} onClick={() => onTogglePin(item.id)} /></span>}</div>)}
             {!loading && !status && items.length === 0 && <p className="resource-list__message" role="status">{emptyMessage}</p>}
           </div>
         </> : <p className="resource-list__message">{t('resourceList.chooseCategory')}</p>}

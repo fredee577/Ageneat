@@ -134,3 +134,138 @@ mod tests {
         fs::remove_dir_all(home).unwrap();
     }
 }
+
+fn library_settings(home: &Path) -> Result<Value, AppError> {
+    for path in [home.join(".ageneat"), home.join(".ageneat/setting.json")] {
+        match fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() => return Err(AppError::path_out_of_bounds()),
+            Ok(_) => (),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err(AppError::operation_failed()),
+        }
+    }
+    let path = home.join(".ageneat/setting.json");
+    if !path.exists() {
+        return serde_json::from_str(&setting_json()).map_err(|_| AppError::operation_failed());
+    }
+    let mut budget = super::constants::MAX_TEXT_FILE_BYTES;
+    let text = super::library::read_text(&path, &mut budget)?;
+    serde_json::from_str(&text).map_err(|_| AppError::operation_failed())
+}
+
+fn library_state(value: &Value) -> Result<crate::models::ui_state::LibraryUiState, AppError> {
+    let state: crate::models::ui_state::LibraryUiState =
+        match value.get("uiState").and_then(|v| v.get("library")) {
+            Some(value) => {
+                serde_json::from_value(value.clone()).map_err(|_| AppError::invalid_request())?
+            }
+            None => Default::default(),
+        };
+    if state.pinned_resource_ids.len() > 5000
+        || state
+            .pinned_resource_ids
+            .iter()
+            .any(|id| !valid_resource_id(id))
+    {
+        return Err(AppError::invalid_request());
+    }
+    Ok(state)
+}
+fn valid_resource_id(id: &str) -> bool {
+    id.len() <= 2048
+        && id.contains('/')
+        && !id.chars().any(char::is_control)
+        && super::path_guard::is_safe_relative_path(id)
+}
+
+pub(crate) fn read_library_at_home(
+    home: &Path,
+) -> Result<crate::models::ui_state::LibraryUiState, AppError> {
+    library_state(&library_settings(home)?)
+}
+
+// 仅修改单个置顶状态，合并保存以保留其他界面设置。 / Patch one pin while preserving other UI settings.
+pub(crate) fn set_library_pin_at_home(
+    home: &Path,
+    resource_id: &str,
+    pinned: bool,
+) -> Result<crate::models::ui_state::LibraryUiState, AppError> {
+    if !valid_resource_id(resource_id) {
+        return Err(AppError::invalid_request());
+    }
+    let mut value = library_settings(home)?;
+    let mut state = library_state(&value)?;
+    state.pinned_resource_ids.retain(|id| id != resource_id);
+    if pinned {
+        state.pinned_resource_ids.push(resource_id.to_owned());
+    }
+    if state.pinned_resource_ids.len() > 5000 {
+        return Err(AppError::invalid_request());
+    }
+    let ui = value
+        .as_object_mut()
+        .ok_or_else(AppError::invalid_request)?
+        .entry("uiState")
+        .or_insert_with(|| serde_json::json!({}));
+    ui.as_object_mut()
+        .ok_or_else(AppError::invalid_request)?
+        .insert(
+            "library".into(),
+            serde_json::to_value(&state).map_err(|_| AppError::operation_failed())?,
+        );
+    fs::create_dir_all(home.join(".ageneat")).map_err(|_| AppError::operation_failed())?;
+    let bytes = serde_json::to_vec_pretty(&value).map_err(|_| AppError::operation_failed())?;
+    if bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES {
+        return Err(AppError::invalid_request());
+    }
+    replace_file_atomically(&home.join(".ageneat/setting.json"), &bytes)?;
+    Ok(state)
+}
+
+#[cfg(test)]
+mod library_tests {
+    use super::*;
+    #[test]
+    fn pin_roundtrip_preserves_settings_and_other_categories() {
+        let home = std::env::temp_dir().join(format!("library-pins-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".ageneat")).unwrap();
+        let path = home.join(".ageneat/setting.json");
+        fs::write(
+            &path,
+            r#"{"window":{"width":1440},"uiState":{"projects":{"agentFilter":"claude"}}}"#,
+        )
+        .unwrap();
+        assert!(read_library_at_home(&home)
+            .unwrap()
+            .pinned_resource_ids
+            .is_empty());
+        set_library_pin_at_home(&home, "skill/demo", true).unwrap();
+        set_library_pin_at_home(&home, "skill/demo", true).unwrap();
+        set_library_pin_at_home(&home, "plugin/claude/demo", true).unwrap();
+        assert_eq!(
+            read_library_at_home(&home).unwrap().pinned_resource_ids,
+            vec!["skill/demo", "plugin/claude/demo"]
+        );
+        set_library_pin_at_home(&home, "skill/demo", false).unwrap();
+        assert_eq!(
+            read_library_at_home(&home).unwrap().pinned_resource_ids,
+            vec!["plugin/claude/demo"]
+        );
+        let value: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(value["window"]["width"], 1440);
+        assert_eq!(value["uiState"]["projects"]["agentFilter"], "claude");
+        assert!(set_library_pin_at_home(&home, "../demo", true).is_err());
+        fs::write(&path, "invalid").unwrap();
+        assert!(set_library_pin_at_home(&home, "skill/demo", true).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "invalid");
+        #[cfg(unix)]
+        {
+            fs::remove_file(&path).unwrap();
+            fs::write(home.join("target"), "{}").unwrap();
+            std::os::unix::fs::symlink(home.join("target"), &path).unwrap();
+            assert!(set_library_pin_at_home(&home, "skill/demo", true).is_err());
+            assert_eq!(fs::read_to_string(home.join("target")).unwrap(), "{}");
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+}

@@ -60,6 +60,8 @@ export interface NativeGateway {
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
+  readLibraryUiState?(): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
+  setLibraryPin?(resourceId: string, pinned: boolean): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
   readProjectUiState?(): Promise<GatewayResult<ProjectUiState>>
   saveProjectUiState?(state: ProjectUiState): Promise<GatewayResult<ProjectUiState>>
   readWindowSettings?(): Promise<GatewayResult<WindowSettings>>

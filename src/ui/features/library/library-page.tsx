@@ -1,3 +1,4 @@
+import { BookmarkButton } from '../../components/bookmark-button'
 import { InstructionDetail } from './instruction-detail'
 import { ActionDialog } from '../../components/action-dialog'
 import { Tag } from '../../components/tag'
@@ -17,7 +18,7 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = [
@@ -26,10 +27,13 @@ const categories = [
   { id: 'mcp', label: 'MCP' }, { id: 'apiKey', label: 'API Key' },
 ]
 
-export function LibraryPage({ load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ resource: LibraryBrowserItem; checksum: string; presets: import('../../../contracts/library-instruction').ReferencingPreset[] } | null>(null)
+  const [pins, setPins] = useState<string[]>([])
+  const [pinReady, setPinReady] = useState(false)
+  const [pinBusy, setPinBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
   const guard = (action: () => void) => { if (deleteBusy) return; if (dirty) setPending(() => action); else action() }
@@ -44,15 +48,17 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
   useEffect(() => {
     let active = true
     setLoading(true)
-    void load().then(result => {
+    void Promise.all([load(), pinSettings.load()]).then(([result, pinResult]) => {
       if (!active) return
+      if (pinResult.ok) { setPins(pinResult.value.pinnedResourceIds); setPinReady(true) }
+      else setError(pinResult.error)
       if (result.ok) setData(result.value)
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [load])
-  const items = filterLibraryBrowser(data.items, category, tag, query)
+  }, [load, pinSettings])
+  const items = filterLibraryBrowser(data.items, category, tag, query, pins)
   const selected = data.items.find(item => item.id === selectedId && item.kind === category) ?? items[0]
   const presetAgent = selected?.preset ? agentConfig.agents[selected.preset.agentId]?.info : undefined
   const tags = [...new Set(data.items.filter(item => item.kind === category).flatMap(item => item.tags))].sort()
@@ -61,9 +67,20 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
     setCategory(id); setTag(''); setQuery(''); setSelectedId(null)
   }
   const changeFilter = (nextTag: string, nextQuery: string) => {
-    const next = filterLibraryBrowser(data.items, category, nextTag, nextQuery)
+    const next = filterLibraryBrowser(data.items, category, nextTag, nextQuery, pins)
     setSelectedId(next.some(item => item.id === selected?.id) ? selected!.id : next[0]?.id ?? null)
     setTag(nextTag); setQuery(nextQuery)
+  }
+  const togglePin = async (id: string) => {
+    if (pinBusy || !pinReady) return
+    setSelectedId(selected?.id ?? null)
+    setPinBusy(true)
+    try {
+      const result = await pinSettings.set(id, !pins.includes(id))
+      if (result.ok) setPins(result.value.pinnedResourceIds)
+      else setError(result.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { setPinBusy(false) }
   }
   const prepareDelete = async (resource: LibraryBrowserItem) => {
     if (deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !resource.path) return
@@ -83,6 +100,11 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
       if (!resource.path) return
       const result = await instructionServices.remove({ resourceId: resource.id, path: resource.path, expectedChecksum: checksum, expectedPresets: presets })
       if (!result.ok) { setError(result.error); return }
+      if (pins.includes(resource.id)) {
+        const unpin = await pinSettings.set(resource.id, false)
+        if (unpin.ok) setPins(unpin.value.pinnedResourceIds)
+        else setError(unpin.error)
+      }
       updateDirty(false); setSelectedId(null); setDeleteTarget(null)
       setData(current => ({ ...current, items: current.items.filter(item => item.id !== resource.id) }))
       const refreshed = await load()
@@ -111,7 +133,7 @@ export function LibraryPage({ load, readPluginFiles, mcpServices, instructionSer
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
           <ListContainer className="library-resource-list" label="Resource list" activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
             const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
-            return { id: item.id, label: item.name, leading: agent ? <img className="library-resource-agent-logo" src={agent.logo} alt={agent.name} /> : undefined }
+            return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: agent ? <img className="library-resource-agent-logo" src={agent.logo} alt={agent.name} /> : undefined }
           })} />
           {items.length === 0 && <p className="resource-list__message">No resources found.</p>}
         </>}

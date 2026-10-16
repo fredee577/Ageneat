@@ -9,3 +9,5 @@ export const defaultProjectUiState: ProjectUiState = {
   agentFilter: 'all',
   selectedProjectId: null,
 }
+
+export interface LibraryUiState { pinnedResourceIds: string[] }

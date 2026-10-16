@@ -324,6 +324,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async readLibraryUiState(): Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>> {
+    try { return { ok: true, value: await invoke('read_library_ui_state') } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async setLibraryPin(resourceId: string, pinned: boolean): Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>> {
+    try { return { ok: true, value: await invoke('set_library_pin', { resourceId, pinned }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readProjectUiState(): Promise<GatewayResult<ProjectUiState>> {
     try { return { ok: true, value: await invoke<ProjectUiState>('read_project_ui_state') } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

@@ -4,6 +4,7 @@ export interface ListContainerItem {
   id: string
   label: ReactNode
   leading?: ReactNode
+  action?: ReactNode
   trailing?: ReactNode
   title?: string
   disabled?: boolean
@@ -23,13 +24,13 @@ interface ListContainerProps {
 
 export function ListContainer({ label, items, activeId, onSelect, collapsible = false, controlsId, className = '', loading, placeholder }: ListContainerProps) {
   return <nav className={`list-container ${className}`} aria-label={label} aria-busy={loading}>
-    {placeholder ?? items.map((item) => <button type="button" key={item.id} title={item.title} disabled={item.disabled}
+    {placeholder ?? items.map((item) => <div key={item.id} className={`list-container__row${activeId === item.id ? ' is-active' : ''}${item.action ? ' has-action' : ''}`}><button type="button" title={item.title} disabled={item.disabled}
       className={`list-container__item${activeId === item.id ? ' is-active' : ''}`}
       aria-expanded={controlsId ? activeId === item.id : undefined} aria-controls={controlsId}
       aria-pressed={controlsId ? undefined : activeId === item.id}
       onClick={() => onSelect(collapsible && activeId === item.id ? null : item.id)}>
       <span aria-hidden="true" className="list-container__arrow">›</span>
       <span className="list-container__content">{item.leading}<span className="list-container__label">{item.label}</span>{item.trailing}</span>
-    </button>)}
+    </button>{item.action && <span className="list-container__action">{item.action}</span>}</div>)}
   </nav>
 }
