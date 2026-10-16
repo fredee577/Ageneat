@@ -66,10 +66,13 @@ export function cliLaunchWarnings(agents: readonly DiscoveredAgent[]) {
   return agents.flatMap(agent => {
     const cli = agent.editions.cli
     if (!cli?.installed || !cli.launch || cli.launch.status === 'available') return []
-    const path = cli.executablePath
-    const fallbackCommand = path ? (/^[A-Za-z]:[\\/]/.test(path)
-      ? `& '${path.replaceAll("'", "''")}'`
-      : "'" + path.replaceAll("'", "'\\''") + "'") : null
-    return [{ agentId: agent.agentId, launch: cli.launch, executablePath: path ?? null, fallbackCommand }]
+    return [createCliLaunchWarning(agent.agentId, cli.launch, cli.executablePath ?? null)]
   })
+}
+
+export function createCliLaunchWarning(agentId: ExecutableAgentId, launch: Pick<import('../contracts/agent-discovery').CliLaunch, 'command' | 'commandPath' | 'status'>, executablePath: string | null) {
+  const fallbackCommand = executablePath ? (/^[A-Za-z]:[\\/]/.test(executablePath)
+    ? `& '${executablePath.replaceAll("'", "''")}'`
+    : "'" + executablePath.replaceAll("'", "'\\''") + "'") : null
+  return { agentId, launch, executablePath, fallbackCommand }
 }

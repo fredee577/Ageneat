@@ -36,3 +36,15 @@
 
 .agents-details__versions dd:has(.agents-details__refresh) { display: flex; align-items: center; justify-content: flex-end; }
 .agents-details__refresh { flex-shrink: 0; }
+
+.agents-details__launch { display: flex; align-items: center; gap: 10px; font-size: 10px; margin: 12px 0 18px; }
+.agents-details__launch-label { font-weight: 400; }
+.agents-details__launch-status { margin-left: auto; color: var(--foreground-muted); text-align: right; }
+.agents-details__launch-status.is-working { color: var(--accent); }
+.agents-details__launch-status.is-error { color: var(--danger); }
+
+.agents-details__repair { display: inline-flex; align-items: center; justify-content: center; margin-left: auto; border: 0; border-radius: 4px; background: var(--foreground-muted); color: var(--background); font: inherit; line-height: 1.2; padding: 0 5px 1px; cursor: pointer; }
+.agents-details__repair:hover { background: var(--foreground); }
+.agents-details__launch-refresh { margin-left: auto; margin-right: 0; }
+.agents-details__repair + .agents-details__launch-refresh { margin-left: 0; }
+.agents-details__launch-refresh + .agents-details__launch-status { margin-left: 0; }

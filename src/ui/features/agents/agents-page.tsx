@@ -1,3 +1,5 @@
+import { CliLaunchModal } from '../agent-discovery/cli-launch-modal'
+import { createCliLaunchWarning } from '../../../application/find-installed-agents'
 import { PanelHeader } from '../../components/panel-header'
 import { ManagedResources } from '../projects/project-overview'
 import type { LibraryResource } from '../../../contracts/library'
@@ -14,6 +16,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  checkLaunchCommand?: (agentId: import('../../../domain/agent').ExecutableAgentId, version: string | null, force?: boolean) => Promise<import('../../../application/check-agent-launch').LaunchCommandCheck>
   loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
   initialAgentId?: import('../../../domain/agent').ExecutableAgentId
   onEdit?: (agentId: import('../../../domain/agent').ExecutableAgentId, path: string) => void
@@ -23,7 +26,7 @@ export interface AgentsPageProps {
   onRevealConfigRoot: (path: string) => Promise<boolean>
 }
 
-export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
@@ -32,13 +35,20 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
   const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [overview, setOverview] = useState<{ agentId: string; resources: LibraryResource[] } | null>(null)
+  const [launchCheck, setLaunchCheck] = useState<{ agentId: string; result: import('../../../application/check-agent-launch').LaunchCommandCheck } | null>(null)
+  const [repairOpen, setRepairOpen] = useState(false)
+  const [launchRefresh, setLaunchRefresh] = useState<{ agentId: string; count: number } | null>(null)
+  const [installationsReady, setInstallationsReady] = useState(false)
+  const currentCliVersion = installations[selected]?.editions.cli?.version ?? null
+  const refreshLaunchCommand = () => setLaunchRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
   useEffect(() => {
     let active = true
+    setInstallationsReady(false)
     void load().then(result => {
       if (!active) return
       if (result.ok) setInstallations(result.value)
       else setError(result.error)
-    }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
+    }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) }).finally(() => { if (active) setInstallationsReady(true) })
     return () => { active = false }
   }, [load])
   useEffect(() => {
@@ -52,6 +62,16 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
   }, [selected, loadOverview])
+  useEffect(() => {
+    let active = true
+    setLaunchCheck(null)
+    setRepairOpen(false)
+    if (!selected || !checkLaunchCommand || !installationsReady) return
+    void checkLaunchCommand(selected, currentCliVersion, launchRefresh?.agentId === selected).then(result => {
+      if (active) setLaunchCheck({ agentId: selected, result })
+    }).catch(() => { if (active) setLaunchCheck({ agentId: selected, result: { command: selected, commandPath: null, status: 'executionFailed' } }) })
+    return () => { active = false }
+  }, [selected, checkLaunchCommand, launchRefresh, currentCliVersion, installationsReady])
   const refreshLatestVersion = () => {
     // 重试复用 effect 的过期保护。 / Retry shares the effect's stale-result guard.
     setVersionRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
@@ -65,11 +85,12 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
   }, [checkLatestVersion, selected, versionRefresh])
   const info = selected && config.agents[selected]?.info
   const installation = selected ? installations[selected] : undefined
+  const launch = launchCheck?.agentId === selected ? launchCheck.result : null
   return <section aria-label={t('agentsPage.title')} className="agents-layout">
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setSelected(id) }}><img src={agent.logo} alt="" /><span>{agent.name}</span></button>
+        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }}><img src={agent.logo} alt="" /><span>{agent.name}</span></button>
       })}
     </nav>
     <section aria-label={t('agentsPage.details')} className="agents-details">
@@ -77,7 +98,15 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
         <dl className="agents-details__versions">
           <div><dt>{t('agentsPage.currentVersion')}</dt><dd>{installation?.editions.cli?.version ?? '—'}</dd></div>
           <div><dt>{t('agentsPage.latestVersion')}</dt><dd><button type="button" className="agents-details__refresh" aria-label="Check for updates" title="Check for updates" disabled={!latestVersion} onClick={refreshLatestVersion}><span aria-hidden="true" className={`agents-details__refresh-icon${!latestVersion ? ' is-checking' : ''}`} /></button>{latestVersion?.status === 'available' ? latestVersion.version : latestVersion?.status === 'timeout' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionTimeout')}</button> : latestVersion?.status === 'failed' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionFailed')}</button> : latestVersion?.status === 'unsupported' || latestVersion?.status === 'notChecked' ? '—' : t('agentsPage.checkingVersion')}</dd></div>
-        </dl><DottedDivider />
+        </dl>
+        {checkLaunchCommand && <div className="agents-details__launch" aria-live="polite" aria-busy={!launch}>
+          <span className="agents-details__launch-label">{t('agentsPage.launchCommand')}</span>
+          <span title={launch?.commandPath ?? undefined}>{launch?.command ?? installation?.editions.cli?.launch?.command ?? selected}</span>
+          {launch && launch.status !== 'available' && launch.status !== 'unsupported' && <button type="button" className="agents-details__repair" onClick={() => setRepairOpen(true)}>{t('agentsPage.repairCommand')}</button>}
+          <button type="button" className="agents-details__refresh agents-details__launch-refresh" aria-label={t('agentsPage.recheckCommand')} title={t('agentsPage.recheckCommand')} disabled={!launch} onClick={refreshLaunchCommand}><span aria-hidden="true" className={`agents-details__refresh-icon${!launch ? ' is-checking' : ''}`} /></button>
+          <span className={`agents-details__launch-status${launch?.status === 'available' ? ' is-working' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</span>
+        </div>}
+        <DottedDivider />
       </>}
     </section>
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
@@ -85,6 +114,7 @@ export function AgentsPage({ config, load, checkLatestVersion, onRevealConfigRoo
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
       {overview?.agentId === selected && <ManagedResources nativeInstructions resources={overview.resources} />}
     </section>
+    {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

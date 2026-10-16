@@ -1,4 +1,6 @@
 export const zhCn = {
+  initialization: { cliLaunch: { fallback: '{{agent}} 备用启动命令（有可能生效）' } },
+  agentsPage: { repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
     "title": "设置",
     "categories": "设置分类",

@@ -107,3 +107,25 @@ it('有效空 Lock 的概览展示资源区域，未加载或其他 Agent 的结
     expect(hasResources(AgentsPage(props))).toBe(expected)
   }
 })
+
+it('切换卡片重新检测命令，忽略旧卡片延迟结果', async () => {
+  type Check = import('../../../application/check-agent-launch').LaunchCommandCheck
+  const pending: Array<(value: Check) => void> = []
+  const checkLaunchCommand = vi.fn(() => new Promise<Check>(resolve => pending.push(resolve)))
+  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), checkLaunchCommand }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
+  hooks.states[9] = true
+  render()
+  const stop = hooks.effects[2]()
+  expect(checkLaunchCommand).toHaveBeenLastCalledWith('claude', null, false)
+  hooks.states[0] = 'codex'
+  if (typeof stop === 'function') stop()
+  render()
+  hooks.effects[2]()
+  expect(checkLaunchCommand).toHaveBeenLastCalledWith('codex', null, false)
+  pending[1]({ command: 'codex', commandPath: '/bin/codex', status: 'available' })
+  await Promise.resolve()
+  pending[0]({ command: 'claude', commandPath: null, status: 'commandNotFound' })
+  await Promise.resolve()
+  expect(hooks.states[6]).toEqual({ agentId: 'codex', result: { command: 'codex', commandPath: '/bin/codex', status: 'available' } })
+})

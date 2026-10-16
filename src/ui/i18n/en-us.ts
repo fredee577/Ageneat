@@ -206,7 +206,8 @@ export const enUs = {
     },
   },
   agentsPage: {
-    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Overview', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current Cli Version', latestVersion: 'Latest Cli Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
+    repairCommand: 'Repair', recheckCommand: 'Check again', launchCommand: 'CLI Command:', launchStatus: { checking: 'Checking…', available: 'Working', commandNotFound: 'Missing', executionFailed: 'Failed', timeout: 'Timed out', unsupported: 'Not supported' },
+    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Overview', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
   initialization: {
     cliLaunch: {
       title: 'Terminal launch command unavailable',
@@ -215,7 +216,7 @@ export const enUs = {
       repairLater: 'After initialization.\n[Agents] page → [{{agent}}] tab → Repair launch command',
       askAgent: 'Copy the prompt below and ask an AI agent to repair it.',
       copyPrompt: 'Copy {{agent}} repair prompt',
-      fallback: 'Alternative {{agent}} launch command', copyFallback: 'Copy {{agent}} alternative launch command', confirm: 'Confirm',
+      fallback: 'Alternative {{agent}} launch command (may work)', copyFallback: 'Copy {{agent}} alternative launch command', confirm: 'Confirm',
       prompt: '{{agent}} CLI cannot start normally.\nCommand: {{command}}\nExecutable: {{path}}\nDetection result: {{reason}}\nDiagnose the issue and propose the smallest fix. Ask for confirmation before changing files.\nPreserve unrelated configuration. Verify with {{command}} --version.',
       status: { commandNotFound: 'Default command not found', executionFailed: 'Default command failed or returned unexpected version output', timeout: 'Default command detection timed out', available: 'Default command is available' },
     },
