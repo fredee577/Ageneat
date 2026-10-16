@@ -103,8 +103,7 @@ export function AgentsPage({ checkLaunchCommand, config, load, checkLatestVersio
           <span className="agents-details__launch-label">{t('agentsPage.launchCommand')}</span>
           <span title={launch?.commandPath ?? undefined}>{launch?.command ?? installation?.editions.cli?.launch?.command ?? selected}</span>
           {launch && launch.status !== 'available' && launch.status !== 'unsupported' && <button type="button" className="agents-details__repair" onClick={() => setRepairOpen(true)}>{t('agentsPage.repairCommand')}</button>}
-          <button type="button" className="agents-details__refresh agents-details__launch-refresh" aria-label={t('agentsPage.recheckCommand')} title={t('agentsPage.recheckCommand')} disabled={!launch} onClick={refreshLaunchCommand}><span aria-hidden="true" className={`agents-details__refresh-icon${!launch ? ' is-checking' : ''}`} /></button>
-          <span className={`agents-details__launch-status${launch?.status === 'available' ? ' is-working' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</span>
+          <button type="button" title={t('agentsPage.recheckCommand')} disabled={!launch || launch.status === 'unsupported'} onClick={refreshLaunchCommand} className={`agents-details__launch-status${launch?.status === 'available' ? ' is-working' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</button>
         </div>}
         <DottedDivider />
       </>}
