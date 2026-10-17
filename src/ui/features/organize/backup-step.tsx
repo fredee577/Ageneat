@@ -199,7 +199,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
               : <span className="backup-path">—</span>}
             <span className={`execution-result-status is-${displayStatus}`}>
               {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}
-              {displayStatus === 'done' && <span aria-hidden="true">✓</span>}
+              {displayStatus === 'done' && <span aria-hidden="true" className="ui-symbol ui-symbol--check" />}
               {t(`backup.status.${displayStatus}`)}
             </span>
           </div>
@@ -365,7 +365,7 @@ function ExecutionResultTable({ kind, rows, userSkips, eligibleUserSkips, userSk
 
 function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {
   const { t } = useTranslation()
-  if (status === 'done') return <span className="execution-result-status is-done"><span aria-hidden="true">✓</span>{t('organizeStages.status.done')}</span>
+  if (status === 'done') return <span className="execution-result-status is-done"><span aria-hidden="true" className="ui-symbol ui-symbol--check" />{t('organizeStages.status.done')}</span>
   if (status === 'skipped') return <span className="execution-result-status is-skipped">{t('organizeStages.execution.skipped')}</span>
   if (status === 'failed') return <span className="execution-result-status is-failed">{t('organizeStages.status.failed')}</span>
   if (status === 'protected') return <span className="execution-result-status is-protected">{t('organizeStages.status.protected')}</span>
@@ -528,7 +528,7 @@ function StageIndicator({ isEmpty = false, status }: { isEmpty?: boolean, status
   const { t } = useTranslation()
   if (isEmpty && status !== 'failed') return <span aria-label="No content" className="organize-stage-empty">—</span>
   if (status === 'running') return <span aria-label={t('organizeStages.status.running')} className="backup-spinner" />
-  if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete">✓</span>
+  if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete"><span aria-hidden="true" className="ui-symbol ui-symbol--check" /></span>
   if (status === 'skipped') return <span className="organize-stage-pending">{t('organizeStages.execution.skipped')}</span>
   if (status === 'failed') return <span className="organize-stage-failed" role="alert">{t('organizeStages.status.failed')}</span>
   return <span className="organize-stage-pending">{t('organizeStages.status.pending')}</span>

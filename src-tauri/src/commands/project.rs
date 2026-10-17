@@ -89,6 +89,18 @@ pub async fn clear_project(request: ProjectClearRequest, mode: ProjectClearMode)
 }
 
 #[tauri::command]
+pub async fn clear_all_project_ageneat() -> Result<ProjectAgeneatCleanupResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| {
+            crate::runtime::project::clear_all_project_ageneat(&home)
+        })
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
 pub async fn launch_initial_session(path: String, agent_id: String) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
@@ -126,5 +138,32 @@ pub async fn validate_project_folder(path: String) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
         crate::runtime::project::validate_project_folder(&home, &path)
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn write_project_plugin(
+    request: crate::runtime::project_plugin::ProjectPluginWrite,
+) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::with_write_lock(|| {
+            crate::runtime::project_plugin::write(&crate::platform::current_user_home()?, &request)
+        })
+    })
+    .await
+    .map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn read_user_plugin_configuration(agent_id: String) -> Result<crate::runtime::project_plugin::UserPluginConfiguration, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::project_plugin::read_user(&crate::platform::current_user_home()?, &agent_id)
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn write_user_plugin(request: crate::runtime::project_plugin::ProjectPluginWrite) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::with_write_lock(|| crate::runtime::project_plugin::write_user(&crate::platform::current_user_home()?, &request))
     }).await.map_err(|_| AppError::operation_failed())?
 }

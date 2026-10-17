@@ -7,6 +7,7 @@
     "pluginConfigPath": ".claude/settings.json",
     "pluginRoots": [".claude/plugins/cache"],
     "pluginConfigKey": "enabledPlugins",
+    "pluginEnabledPath": [],
     "mcpConfigPaths": [".claude.json", ".mcp.json"],
     "mcpConfigKey": "mcpServers",
     "roots": [
@@ -63,6 +64,7 @@
     "pluginConfigPath": ".codex/config.toml",
     "pluginRoots": [".codex/plugins/cache"],
     "pluginConfigKey": "plugins",
+    "pluginEnabledPath": ["enabled"],
     "mcpConfigPaths": [".codex/config.toml"],
     "mcpConfigKey": "mcp_servers",
     "roots": [

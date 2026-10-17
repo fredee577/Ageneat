@@ -5,6 +5,8 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  loadProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
+  setProjectPluginEnabled?(path: string, agent: AgentId, plugin: import('../contracts/project-plugin').ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>>
   loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>

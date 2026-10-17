@@ -1,3 +1,4 @@
+import chevronDown from '../../../asset/chevron-down.svg?raw'
 import { useEffect, useRef, useState } from 'react'
 
 export interface AgentPickerOption {
@@ -35,7 +36,7 @@ export function AgentPicker({ className = '', disabled = false, label, onChange,
     if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() }
   }}>
     <button ref={trigger} disabled={disabled} type="button" aria-label={label} aria-expanded={open} className="agent-picker__trigger" onClick={() => setOpen((current) => !current)}>
-      {selected?.icon ? <img alt="" src={selected.icon} /> : selected?.iconText && <span aria-hidden="true" className="agent-picker__icon-text">{selected.iconText}</span>}<span className="agent-picker__value">{selected?.label}</span><span aria-hidden="true" className="agent-picker__chevron">⌄</span>
+      {selected?.icon ? <img alt="" src={selected.icon} /> : selected?.iconText && <span aria-hidden="true" className="agent-picker__icon-text">{selected.iconText}</span>}<span className="agent-picker__value">{selected?.label}</span><span aria-hidden="true" className="agent-picker__chevron" dangerouslySetInnerHTML={{ __html: chevronDown }} />
     </button>
     {open && <div className="agent-picker__options" aria-label={label}>
       {options.map((option) => <button type="button" key={option.id} disabled={option.disabled} aria-pressed={value === option.id} className="agent-picker__option" onClick={() => { onChange(option.id); setOpen(false); trigger.current?.focus() }}>

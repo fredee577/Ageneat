@@ -62,12 +62,13 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (!selected.length && !previous.some((o) => o.path === path)) continue
     const document = parse(current(path).bytes, path)
     const entries = document[field] === undefined ? {} : object(document[field], path)
+    const priorEntries = { ...entries }
     const mcp = kind === 'mcp' ? mcpEntryState(snapshot, path, field, entries) : null
     if (mcp) mcpStates.push(mcp)
     for (const owned of ownedKeys) {
       if (mcp?.kept.has(owned)) continue
       key(owned, path)
-      if (kind === 'plugin') entries[owned] = false
+      if (kind === 'plugin' && scope === 'user') entries[owned] = false
       else delete entries[owned]
     }
     const selectedKeys = new Set<string>(mcp?.kept)
@@ -80,9 +81,10 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       seenKeys.add(name)
       selectedKeys.add(name)
       if (mcp?.kept.has(name)) continue
-      const value = kind === 'plugin' ? true : object(spec.connection, resource.resourceId)
+      const value = kind === 'plugin' ? (scope === 'project' && typeof priorEntries[name] === 'boolean' ? priorEntries[name] : true) : object(spec.connection, resource.resourceId)
       if (kind === 'mcp' && typeof (value as Record<string, unknown>).command !== 'string' && typeof (value as Record<string, unknown>).url !== 'string') fail('invalidFile', resource.resourceId)
-      if (Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {
+      // Plugin 按完整标识直接应用启用状态，只有 MCP 进入内容冲突处理。 / Apply plugin state by full identifier; only MCP needs content conflict resolution.
+      if (kind === 'mcp' && Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {
         const resolution = state.decide({ id: `${kind}:${name}`, kind, path: `${path}: ${name}`, resourceId: resource.resourceId })
         if (resolution === 'keep' && mcp) { mcp.record(resource.resourceId, name, value); continue }
         if (!resolution || resolution === 'keep') { selectedKeys.delete(name); state.exclude(resource.resourceId); continue }
@@ -92,7 +94,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     }
     if (!selectedKeys.size && !ownedKeys.length && !previous.some(output => output.path === path)) continue
     document[field] = entries
-    write(path, sameContent(parse(current(path).bytes, path), document) ? current(path).bytes : [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], kind === 'plugin' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys], mcp?.entries)
+    write(path, sameContent(parse(current(path).bytes, path), document) ? current(path).bytes : [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], kind === 'plugin' && scope === 'user' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys], mcp?.entries)
   }
   const skills = planSkills(snapshot, '.claude/skills', state, protectedKinds.includes('skill'))
   for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path) && !state.blocked(output.path) && !state.conflicts.some(conflict => conflict.path === output.path)) write(output.path, protectedKinds.includes('instruction') && output.path === projectInstructionPath ? current(output.path).bytes : null, output.ownedKeys)

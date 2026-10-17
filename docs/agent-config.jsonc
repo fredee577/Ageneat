@@ -24,8 +24,7 @@
       // reason 是原因说明；不接受 availability 或 when。
       "resourcePicker": {
         "plugin": {
-          "load": false,
-          "reason": "暂不支持选择 Codex Plugin"
+          "load": true
         }
       },
       // 可选：页面 -> 业务控件 ID -> 例外规则。无 sections/actions/fields 嵌套，无父子继承。

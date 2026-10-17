@@ -4,8 +4,8 @@ export type NavigationItem = 'home' | 'projects' | 'library' | 'agents' | 'setti
 
 const navigationItems: Array<{ id: NavigationItem; labelKey: string }> = [
   { id: 'projects', labelKey: 'navigation.projects' },
-  { id: 'library', labelKey: 'navigation.library' },
   { id: 'agents', labelKey: 'navigation.agents' },
+  { id: 'library', labelKey: 'navigation.library' },
   { id: 'setting', labelKey: 'navigation.settings' },
 ]
 

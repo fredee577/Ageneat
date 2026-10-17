@@ -13,7 +13,7 @@
 .agents-details__root-path { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-align: left; }
 .agents-details__root-path:hover { text-decoration: underline; }
 .agents-details__root-path:focus-visible { outline: 1px solid var(--foreground-muted); outline-offset: 2px; }
-.agents-details__versions { font-size: 10px; margin: 18px 0 0; padding-bottom: 18px; }
+.agents-details__versions { font-size: 10px; margin: 18px 0 0; padding-bottom: 4px; }
 .agents-details__versions > div { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .agents-details__versions dt { font-weight: 400; }
 .agents-details__versions dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; }
@@ -48,3 +48,5 @@
 .agents-details__launch-status:hover:not(:disabled) { text-decoration: underline; }
 .agents-details__launch-status:disabled { cursor: default; }
 .agents-details__repair + .agents-details__launch-status { margin-left: 0; }
+
+.user-plugin-reason { display: block; font-size: 12px; color: var(--color-text-secondary, #999); }

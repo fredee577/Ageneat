@@ -374,7 +374,7 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceL
     >
       <StatusToast notification={notification} onDismiss={dismissToast} />
       <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
-        <button aria-label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} type="button">×</button>
+        <button aria-label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} type="button"><span aria-hidden="true" className="ui-symbol ui-symbol--close" /></button>
         <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
         {kind === 'skill' && <SkillDetailGuide />}
         <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>

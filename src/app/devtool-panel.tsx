@@ -1,16 +1,28 @@
+import { invoke } from '@tauri-apps/api/core'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { restoreBackup } from '../application/restore-backup'
+import { ActionDialog } from '../ui/components/action-dialog'
+import { Button } from '../ui/components/button'
 import { DevelopmentTools } from '../ui/features/debug/development-tools'
 import { ComponentGallery } from '../ui/features/debug/component-gallery'
 import type { DevtoolProps } from './devtool'
+
+interface ProjectAgeneatCleanupResult {
+  failedPaths: string[]
+  removedPaths: string[]
+}
 
 export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRestored, onEnterDaily, onReturnToInitialization }: DevtoolProps) {
   const { t } = useTranslation()
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [restoring, setRestoring] = useState(false)
+  const [clearingProjectAgeneat, setClearingProjectAgeneat] = useState(false)
+  const [projectAgeneatCleanupDialog, setProjectAgeneatCleanupDialog] = useState(false)
+  const [projectAgeneatCleanupError, setProjectAgeneatCleanupError] = useState<string | null>(null)
+  const [projectAgeneatCleanupResult, setProjectAgeneatCleanupResult] = useState<ProjectAgeneatCleanupResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [, setOriginalBrandLogo] = useState(false)
   const busy = useRef(false)
@@ -38,9 +50,28 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
       return next
     })
   }
+  const clearProjectAgeneat = async () => {
+    if (busy.current) return
+    busy.current = true
+    setClearingProjectAgeneat(true)
+    setProjectAgeneatCleanupError(null)
+    try {
+      setProjectAgeneatCleanupResult(await invoke<ProjectAgeneatCleanupResult>('clear_all_project_ageneat'))
+    } catch { setProjectAgeneatCleanupError(t('errors.operationFailed')) }
+    finally { busy.current = false; setClearingProjectAgeneat(false) }
+  }
   return <>
+    {projectAgeneatCleanupDialog && <ActionDialog busy={clearingProjectAgeneat} title={t('debug.clearProjectAgeneat')} onClose={() => { if (!clearingProjectAgeneat) setProjectAgeneatCleanupDialog(false) }} footer={projectAgeneatCleanupResult
+      ? <Button onClick={() => { setProjectAgeneatCleanupDialog(false); setProjectAgeneatCleanupResult(null) }}>{t('debug.clearProjectAgeneatClose')}</Button>
+      : <><Button disabled={clearingProjectAgeneat} variant="secondary" onClick={() => setProjectAgeneatCleanupDialog(false)}>{t('debug.clearProjectAgeneatCancel')}</Button><Button disabled={clearingProjectAgeneat} onClick={() => void clearProjectAgeneat()}>{t(clearingProjectAgeneat ? 'debug.clearProjectAgeneatRunning' : 'debug.clearProjectAgeneatConfirm')}</Button></>}>
+      <p>{t('debug.clearProjectAgeneatDescription')}</p>
+      {projectAgeneatCleanupResult && <p role="status">{t('debug.clearProjectAgeneatSuccess', { count: projectAgeneatCleanupResult.removedPaths.length })}</p>}
+      {projectAgeneatCleanupResult && projectAgeneatCleanupResult.failedPaths.length > 0 && <p role="alert">{t('debug.clearProjectAgeneatFailed', { count: projectAgeneatCleanupResult.failedPaths.length })}</p>}
+      {projectAgeneatCleanupError && <p role="alert">{projectAgeneatCleanupError}</p>}
+    </ActionDialog>}
     {galleryOpen && <div style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--background)', zIndex: 29 }}><ComponentGallery onClose={() => setGalleryOpen(false)} /></div>}
     <DevelopmentTools errorMessage={error} hasBackup={backupId !== null} isRestoring={restoring}
+      onClearProjectAgeneat={() => { setProjectAgeneatCleanupError(null); setProjectAgeneatCleanupResult(null); setProjectAgeneatCleanupDialog(true) }}
       onToggleBrandLogo={toggleBrandLogo}
       onOpenComponentGallery={() => setGalleryOpen(true)} onResetWindowSize={() => void resetWindow()}
       onRestoreBackup={restore} windowSize={windowSize}

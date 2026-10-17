@@ -11,7 +11,7 @@ import { Button } from '../../components/button'
 import { ActionDialog } from '../../components/action-dialog'
 import { PresetDialog } from './preset-dialog'
 
-const star = new URL('../../../../asset/blackstar.svg', import.meta.url).href
+const star = new URL('../../../../asset/shiningstar.svg', import.meta.url).href
 function preview(bytes: number[] | null): string {
   if (!bytes) return '—'
   try {

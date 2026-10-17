@@ -16,6 +16,8 @@ export interface ProjectFile {
 // 条目基准固定于应用时，不随 Library 更新。 / Entry baselines are pinned at apply time.
 export interface ConfigurationEntryBaseline { resourceId: string; keyPath: string[]; value: unknown }
 export interface ProjectOutput {
+  // Plugin 标识仅用于移除归属，不记录启用状态。 / Plugin identifiers track removal ownership, never enabled state.
+  pluginKeys?: string[]
   // 链接跟踪目标，不固定 Library 内容。 / Links track their target, not Library content.
   mode?: SkillWriteMode
   target?: string
@@ -38,7 +40,7 @@ export interface ProjectSnapshot {
   resources: { resourceId: string; kind: string; files: ProjectFile[] }[]
 }
 // 仅影响持久化基线，写入前仍校验快照。 / Controls persistent baselines only; writes still validate snapshots.
-export interface ProjectWrite { trackHash?: boolean; path: string; bytes: number[] | null; ownedKeys: string[]; entries?: ConfigurationEntryBaseline[] }
+export interface ProjectWrite { pluginKeys?: string[]; trackHash?: boolean; path: string; bytes: number[] | null; ownedKeys: string[]; entries?: ConfigurationEntryBaseline[] }
 export interface ProjectSkillWrite {
   resourceId: string | null
   path: string

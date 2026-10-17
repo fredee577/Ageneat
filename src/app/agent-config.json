@@ -10,12 +10,6 @@
           "desktop"
         ]
       },
-      "resourcePicker": {
-        "plugin": {
-          "load": false,
-          "reason": "暂不支持选择 Codex Plugin"
-        }
-      },
       "ui": {
         "projects": {
           "sessionDelete": {

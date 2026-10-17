@@ -11,6 +11,8 @@ import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
   validatePluginAvailability?(input: import('../../contracts/plugin-validation').PluginValidationInput): import('../../contracts/plugin-validation').PluginValidationResult
+  projectPlugins?(files: import('../../contracts/project-write').ProjectFile[]): import('../../contracts/project-plugin').ProjectPlugin[]
+  toggleProjectPlugin?(file: import('../../contracts/project-write').ProjectFile, identifier: string, enabled: boolean): import('../../contracts/project-write').ProjectFile
   parseDiscoveryVersion?(edition: import('../../contracts/agent-discovery').Edition, output: string): string | null
   readonly discovery?: import('../../contracts/agent-discovery').AgentDiscoveryTarget
   readonly latestVersionSource?: LatestVersionSource

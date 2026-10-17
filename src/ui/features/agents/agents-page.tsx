@@ -1,3 +1,4 @@
+import { UserPluginOverview } from './user-plugin-overview'
 import { CliLaunchModal } from '../agent-discovery/cli-launch-modal'
 import { createCliLaunchWarning } from '../../../application/find-installed-agents'
 import { PanelHeader } from '../../components/panel-header'
@@ -5,7 +6,7 @@ import { ManagedResources } from '../projects/project-overview'
 import type { LibraryResource } from '../../../contracts/library'
 import { DottedDivider } from '../../components/dotted-divider'
 import { Button } from '../../components/button'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import type { AgentInstallations } from '../../../contracts/agent-discovery'
@@ -16,6 +17,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  pluginServices?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Partial<import('../../../application/user-plugin').UserPluginServices>
   checkLaunchCommand?: (agentId: import('../../../domain/agent').ExecutableAgentId, version: string | null, force?: boolean) => Promise<import('../../../application/check-agent-launch').LaunchCommandCheck>
   loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
   initialAgentId?: import('../../../domain/agent').ExecutableAgentId
@@ -26,10 +28,11 @@ export interface AgentsPageProps {
   onRevealConfigRoot: (path: string) => Promise<boolean>
 }
 
-export function AgentsPage({ checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
+  const plugins = useMemo(() => pluginServices?.(selected), [pluginServices, selected])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
   const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
@@ -111,7 +114,7 @@ export function AgentsPage({ checkLaunchCommand, config, load, checkLatestVersio
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
-      {overview?.agentId === selected && <ManagedResources nativeInstructions resources={overview.resources} />}
+      {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
     </section>
     {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

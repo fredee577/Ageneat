@@ -59,6 +59,8 @@ pub struct ConfigurationEntryBaseline {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectOutput {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugin_keys: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<SkillWriteMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -106,6 +108,8 @@ pub struct ProjectSnapshot {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectWrite {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugin_keys: Vec<String>,
     #[serde(default = "default_track_hash")]
     pub track_hash: bool,
     pub path: String,
@@ -188,6 +192,12 @@ pub enum ProjectClearMode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectClearResult {
     pub failed_paths: Vec<String>,
+}
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectAgeneatCleanupResult {
+    pub failed_paths: Vec<String>,
+    pub removed_paths: Vec<String>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -39,15 +39,64 @@ fn clears_unmodified_project_outputs_and_lock() {
         path: f.root.to_string_lossy().into_owned(),
         agent_id: "claude".into(),
     };
-    assert!(inspect_clear(&f.home, &request).unwrap().modified_paths.is_empty());
-    assert!(clear(&f.home, &request, ProjectClearMode::DeleteAll)
-        .unwrap()
-        .failed_paths
-        .is_empty());
+    assert!(
+        inspect_clear(&f.home, &request)
+            .unwrap()
+            .modified_paths
+            .is_empty()
+    );
+    assert!(
+        clear(&f.home, &request, ProjectClearMode::DeleteAll)
+            .unwrap()
+            .failed_paths
+            .is_empty()
+    );
     assert!(f.root.join(".claude/CLAUDE.md").exists());
     assert!(!f.root.join(".ageneat/claude/project-lock.json").exists());
     assert!(!f.home.join(info_path(&result.project_id).unwrap()).exists());
-    assert!(!f.home.join(format!(".ageneat/projects/{}", result.project_id)).exists());
+    assert!(
+        !f.home
+            .join(format!(".ageneat/projects/{}", result.project_id))
+            .exists()
+    );
+}
+
+#[test]
+fn clears_only_registered_project_ageneat_directories() {
+    let f = Fixture::new();
+    let result = apply(&f.home, &f.plan()).unwrap();
+    let unregistered = f.home.join("unregistered/.ageneat");
+    fs::create_dir_all(&unregistered).unwrap();
+
+    let cleanup = clear_all_project_ageneat(&f.home).unwrap();
+
+    assert_eq!(cleanup.failed_paths, Vec::<String>::new());
+    assert_eq!(
+        cleanup.removed_paths,
+        vec![f.root.join(".ageneat").to_string_lossy().into_owned()]
+    );
+    assert!(!f.root.join(".ageneat").exists());
+    assert!(unregistered.exists());
+    assert!(f.home.join(info_path(&result.project_id).unwrap()).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn clears_project_ageneat_link_without_following_its_target() {
+    let f = Fixture::new();
+    apply(&f.home, &f.plan()).unwrap();
+    let project_data = f.root.join(".ageneat");
+    let external = f.home.join("external-ageneat");
+    fs::create_dir_all(&external).unwrap();
+    fs::write(external.join("keep"), "unchanged").unwrap();
+    fs::remove_dir_all(&project_data).unwrap();
+    std::os::unix::fs::symlink(&external, &project_data).unwrap();
+
+    let cleanup = clear_all_project_ageneat(&f.home).unwrap();
+
+    assert_eq!(cleanup.failed_paths, Vec::<String>::new());
+    assert_eq!(fs::read_to_string(external.join("keep")).unwrap(), "unchanged");
+    assert!(fs::symlink_metadata(project_data).is_err());
 }
 
 #[test]
@@ -60,11 +109,18 @@ fn keeps_modified_project_outputs_when_requested() {
         path: f.root.to_string_lossy().into_owned(),
         agent_id: "claude".into(),
     };
-    assert!(inspect_clear(&f.home, &request).unwrap().modified_paths.is_empty());
-    assert!(clear(&f.home, &request, ProjectClearMode::KeepModified)
-        .unwrap()
-        .failed_paths
-        .is_empty());
+    assert!(
+        inspect_clear(&f.home, &request)
+            .unwrap()
+            .modified_paths
+            .is_empty()
+    );
+    assert!(
+        clear(&f.home, &request, ProjectClearMode::KeepModified)
+            .unwrap()
+            .failed_paths
+            .is_empty()
+    );
     assert_eq!(fs::read_to_string(output).unwrap(), "User edit\n");
     assert!(!is_managed(&request.path, &request.agent_id).unwrap());
 }
@@ -105,7 +161,10 @@ impl Fixture {
     fn plan(&self) -> ProjectPlan {
         ProjectPlan {
             snapshot: snapshot(&self.home, &self.input()).unwrap(),
-            writes: vec![ProjectWrite { track_hash: true, entries: vec![],
+            writes: vec![ProjectWrite {
+                plugin_keys: vec![],
+                track_hash: true,
+                entries: vec![],
                 path: ".claude/CLAUDE.md".into(),
                 bytes: Some(b"Context\n".to_vec()),
                 owned_keys: vec![],
@@ -131,7 +190,12 @@ impl Fixture {
             agent_id: "claude".into(),
             updated_at: "now".into(),
             resources: self.input().resources,
-            outputs: vec![ProjectOutput { mode: None, target: None,  expected_hash: None, entries: vec![],
+            outputs: vec![ProjectOutput {
+                plugin_keys: vec![],
+                mode: None,
+                target: None,
+                expected_hash: None,
+                entries: vec![],
                 path: ".claude/CLAUDE.md".into(),
                 hash: Some(sha256(b"Context\n")),
                 owned_keys: vec![],
@@ -193,10 +257,11 @@ fn creates_and_updates_without_backup_or_history() {
     assert!(exclude.contains("keep\n"));
     assert!(!exclude.contains("/.claude/CLAUDE.md\n"));
     assert!(exclude.contains("/.ageneat/\n"));
-    assert!(!f
-        .home
-        .join(operation_path(&result.project_id).unwrap())
-        .exists());
+    assert!(
+        !f.home
+            .join(operation_path(&result.project_id).unwrap())
+            .exists()
+    );
     let mut next = f.plan();
     next.writes[0].bytes = Some(b"Updated\n".to_vec());
     assert_eq!(apply(&f.home, &next).unwrap().project_id, result.project_id);
@@ -223,17 +288,35 @@ fn writes_gitignore_only_when_selected_and_moves_entries_between_targets() {
         apply(&f.home, &f.plan_with_git_ignore(Some(ProjectGitIgnoreMode::GitInfoExclude))).unwrap().project_id,
         first.project_id,
     );
-    assert!(!fs::read_to_string(f.root.join(".gitignore")).unwrap().contains("/.claude/CLAUDE.md"));
+    assert!(
+        !fs::read_to_string(f.root.join(".gitignore"))
+            .unwrap()
+            .contains("/.claude/CLAUDE.md")
+    );
     let exclude = fs::read_to_string(f.root.join(".git/info/exclude")).unwrap();
     assert!(exclude.contains("keep\n"));
     assert!(!exclude.contains("/.claude/CLAUDE.md\n"));
 
     assert!(exclude.contains("/.ageneat/\n"));
-    assert!(!fs::read_to_string(f.root.join(".gitignore")).unwrap().contains("/.ageneat/"));
+    assert!(
+        !fs::read_to_string(f.root.join(".gitignore"))
+            .unwrap()
+            .contains("/.ageneat/")
+    );
     apply(&f.home, &f.plan_with_git_ignore(None)).unwrap();
-    assert!(!fs::read_to_string(f.root.join(".git/info/exclude")).unwrap().contains("/.ageneat/"));
-    assert!(!fs::read_to_string(f.root.join(".git/info/exclude")).unwrap().contains("/.claude/CLAUDE.md"));
-    let lock = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
+    assert!(
+        !fs::read_to_string(f.root.join(".git/info/exclude"))
+            .unwrap()
+            .contains("/.ageneat/")
+    );
+    assert!(
+        !fs::read_to_string(f.root.join(".git/info/exclude"))
+            .unwrap()
+            .contains("/.claude/CLAUDE.md")
+    );
+    let lock = read_lock(&f.root.to_string_lossy(), "claude")
+        .unwrap()
+        .unwrap();
     assert_eq!(lock.git_ignore_mode, None);
     assert!(lock.git_ignore_entries.is_empty());
 }
@@ -266,12 +349,18 @@ fn codex_project_scope_allows_only_native_project_targets() {
     let plan = ProjectPlan {
         snapshot: snapshot.clone(),
         writes: vec![
-            ProjectWrite { track_hash: true, entries: vec![],
+            ProjectWrite {
+                plugin_keys: vec![],
+                track_hash: true,
+                entries: vec![],
                 path: "AGENTS.md".into(),
                 bytes: Some(b"Context\n".to_vec()),
                 owned_keys: vec![],
             },
-            ProjectWrite { track_hash: true, entries: vec![],
+            ProjectWrite {
+                plugin_keys: vec![],
+                track_hash: true,
+                entries: vec![],
                 path: ".codex/config.toml".into(),
                 bytes: Some(b"[plugins.\"demo@local\"]\nenabled = true\n".to_vec()),
                 owned_keys: vec![],
@@ -475,14 +564,17 @@ fn preserves_binary_skill_files_and_refuses_modified_skill_directory() {
     let lock = read_lock(&f.root.to_string_lossy(), "claude")
         .unwrap()
         .unwrap();
-    assert!(lock
-        .outputs
-        .iter()
-        .any(|output| output.path == ".claude/skills/example"));
-    assert!(!lock
-        .outputs
-        .iter()
-        .any(|output| output.path.ends_with("/SKILL.md")));
+    assert!(
+        lock.outputs
+            .iter()
+            .any(|output| output.path == ".claude/skills/example")
+    );
+    assert!(
+        !lock
+            .outputs
+            .iter()
+            .any(|output| output.path.ends_with("/SKILL.md"))
+    );
     fs::write(f.root.join(".claude/skills/example/keep.txt"), "User file").unwrap();
     let next_snapshot = snapshot(&f.home, &input).unwrap();
     let next = ProjectPlan {
@@ -566,10 +658,11 @@ fn streams_large_skill_directories_without_serializing_them_into_the_operation()
             .len(),
         (MAX_BYTES + 1) as u64
     );
-    assert!(!f
-        .home
-        .join(operation_path(&result.project_id).unwrap())
-        .exists());
+    assert!(
+        !f.home
+            .join(operation_path(&result.project_id).unwrap())
+            .exists()
+    );
 }
 
 #[test]
@@ -624,7 +717,10 @@ fn user_plan(f: &Fixture, agent: &str, path: &str) -> ProjectPlan {
     };
     ProjectPlan {
         snapshot: user_snapshot(&f.home, &input).unwrap(),
-        writes: vec![ProjectWrite { track_hash: true, entries: vec![],
+        writes: vec![ProjectWrite {
+            plugin_keys: vec![],
+            track_hash: true,
+            entries: vec![],
             path: path.into(),
             bytes: Some(b"Context\n".to_vec()),
             owned_keys: vec![],
@@ -662,7 +758,13 @@ fn user_scope_writes_home_targets_and_keeps_project_identity_separate() {
         assert!(value.get("gitIgnoreMode").is_none());
         assert_eq!(value["resources"], serde_json::json!([]));
         assert_eq!(value["outputs"], serde_json::json!([]));
-        assert!(read_agent_lock(&f.home, agent).unwrap().unwrap().outputs.is_empty());
+        assert!(
+            read_agent_lock(&f.home, agent)
+                .unwrap()
+                .unwrap()
+                .outputs
+                .is_empty()
+        );
         assert!(pending_agent(&f.home, agent).unwrap().is_none());
     }
 }
@@ -685,15 +787,19 @@ fn user_scope_rejects_stale_snapshots_and_project_instructions_without_committin
         "---\nresourceId: instruction/context\ntype: instruction\nscope: project\n---\nContext\n",
     )
     .unwrap();
-    assert!(user_snapshot(
-        &f.home,
-        &AgentConfigurationInput { removed_resources: vec![], instruction: None,
-            skill_modes: Default::default(),
-            agent_id: "claude".into(),
-            resources: f.input().resources
-        }
-    )
-    .is_err());
+    assert!(
+        user_snapshot(
+            &f.home,
+            &AgentConfigurationInput {
+                removed_resources: vec![],
+                instruction: None,
+                skill_modes: Default::default(),
+                agent_id: "claude".into(),
+                resources: f.input().resources
+            }
+        )
+        .is_err()
+    );
 }
 
 #[cfg(unix)]
@@ -701,15 +807,19 @@ fn user_scope_rejects_stale_snapshots_and_project_instructions_without_committin
 fn user_scope_rejects_symlinked_native_and_lock_directories() {
     let f = Fixture::new();
     std::os::unix::fs::symlink(&f.root, f.home.join(".claude")).unwrap();
-    assert!(user_snapshot(
-        &f.home,
-        &AgentConfigurationInput { removed_resources: vec![], instruction: None,
-            skill_modes: Default::default(),
-            agent_id: "claude".into(),
-            resources: f.input().resources
-        }
-    )
-    .is_err());
+    assert!(
+        user_snapshot(
+            &f.home,
+            &AgentConfigurationInput {
+                removed_resources: vec![],
+                instruction: None,
+                skill_modes: Default::default(),
+                agent_id: "claude".into(),
+                resources: f.input().resources
+            }
+        )
+        .is_err()
+    );
     fs::remove_file(f.home.join(".claude")).unwrap();
     fs::create_dir_all(f.home.join(".ageneat/agents")).unwrap();
     std::os::unix::fs::symlink(&f.root, f.home.join(".ageneat/agents/claude")).unwrap();
@@ -757,7 +867,14 @@ fn user_scope_copies_skills_and_resumes_with_agent_lock_only() {
     protected.snapshot = snapshot_in(&f.home, &protected.snapshot.input, WriteScope::User).unwrap();
     protected.resources = plan.resources.clone();
     apply_in(&f.home, &protected, WriteScope::User).unwrap();
-    assert!(read_agent_lock(&f.home, "claude").unwrap().unwrap().outputs.iter().any(|output| output.path == ".claude/skills/demo"));
+    assert!(
+        read_agent_lock(&f.home, "claude")
+            .unwrap()
+            .unwrap()
+            .outputs
+            .iter()
+            .any(|output| output.path == ".claude/skills/demo")
+    );
     // 使用同一日志校验与恢复机制，Lock 最后写入。 / Reuse journal validation and forward recovery, committing the lock last.
     let mut op = f.interrupted();
     op.project_id = "claude".into();
@@ -865,11 +982,29 @@ fn configuration_inspection_is_read_only_and_does_not_require_library_resources(
     assert_eq!(inspected[0].bytes.as_deref(), Some(b"External edit".as_slice()));
     assert_eq!(fs::read(&lock_path).unwrap(), baseline);
     fs::remove_file(f.root.join(".claude/CLAUDE.md")).unwrap();
-    assert!(inspect_configuration(&f.home, &f.root.to_string_lossy(), "claude", WriteScope::Project).unwrap()[0].hash.is_none());
+    assert!(
+        inspect_configuration(
+            &f.home,
+            &f.root.to_string_lossy(),
+            "claude",
+            WriteScope::Project
+        )
+        .unwrap()[0]
+            .hash
+            .is_none()
+    );
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink("/etc/hosts", f.root.join(".claude/CLAUDE.md")).unwrap();
-        assert!(inspect_configuration(&f.home, &f.root.to_string_lossy(), "claude", WriteScope::Project).is_err());
+        assert!(
+            inspect_configuration(
+                &f.home,
+                &f.root.to_string_lossy(),
+                "claude",
+                WriteScope::Project
+            )
+            .is_err()
+        );
     }
 }
 
@@ -881,20 +1016,57 @@ fn modified_skill_retention_survives_other_writes_without_resetting_its_baseline
     fs::create_dir_all(f.root.join(skill_path)).unwrap();
     fs::write(f.root.join(skill_path).join("SKILL.md"), "Original").unwrap();
     let baseline = skill_directory_hash(&f.root, skill_path).unwrap().unwrap();
-    let mut lock = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
-    lock.outputs.push(ProjectOutput { mode: None, target: None,  expected_hash: None, entries: vec![], path: skill_path.into(), hash: Some(baseline.clone()), owned_keys: vec![] });
-    lock.resources.push(PresetResourceReference { resource_id: "skill/retained".into(), order: None, version: None });
-    fs::write(f.root.join(lock_path("claude").unwrap()), encode(&lock).unwrap()).unwrap();
+    let mut lock = read_lock(&f.root.to_string_lossy(), "claude")
+        .unwrap()
+        .unwrap();
+    lock.outputs.push(ProjectOutput {
+        plugin_keys: vec![],
+        mode: None,
+        target: None,
+        expected_hash: None,
+        entries: vec![],
+        path: skill_path.into(),
+        hash: Some(baseline.clone()),
+        owned_keys: vec![],
+    });
+    lock.resources.push(PresetResourceReference {
+        resource_id: "skill/retained".into(),
+        order: None,
+        version: None,
+    });
+    fs::write(
+        f.root.join(lock_path("claude").unwrap()),
+        encode(&lock).unwrap(),
+    )
+    .unwrap();
     fs::write(f.root.join(skill_path).join("SKILL.md"), "User edit").unwrap();
     let mut plan = f.plan();
     plan.resources = lock.resources;
     plan.retained_paths = vec![skill_path.into()];
     plan.writes[0].bytes = Some(b"New instruction\n".to_vec());
     apply(&f.home, &plan).unwrap();
-    assert_eq!(fs::read_to_string(f.root.join(skill_path).join("SKILL.md")).unwrap(), "User edit");
-    let saved = read_lock(&f.root.to_string_lossy(), "claude").unwrap().unwrap();
-    assert_eq!(saved.outputs.iter().find(|output| output.path == skill_path).unwrap().hash, Some(baseline));
-    assert!(saved.resources.iter().any(|resource| resource.resource_id == "skill/retained"));
+    assert_eq!(
+        fs::read_to_string(f.root.join(skill_path).join("SKILL.md")).unwrap(),
+        "User edit"
+    );
+    let saved = read_lock(&f.root.to_string_lossy(), "claude")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        saved
+            .outputs
+            .iter()
+            .find(|output| output.path == skill_path)
+            .unwrap()
+            .hash,
+        Some(baseline)
+    );
+    assert!(
+        saved
+            .resources
+            .iter()
+            .any(|resource| resource.resource_id == "skill/retained")
+    );
     plan.snapshot.input.resources.clear();
     plan.snapshot.input.removed_resources = vec!["skill/retained".into()];
     plan.snapshot = snapshot(&f.home, &plan.snapshot.input).unwrap();
@@ -915,7 +1087,16 @@ fn recovery_checks_retained_targets_again_before_writing() {
     fs::write(f.root.join(".claude/settings.json"), "{}\n").unwrap();
     op.retained.push(ProjectFile { target: None,  path: ".claude/settings.json".into(), bytes: None, hash: Some(sha256(b"{}\n")), directory: false });
     let mut lock: ProjectLock = serde_json::from_slice(op.lock.bytes.as_deref().unwrap()).unwrap();
-    lock.outputs.push(ProjectOutput { mode: None, target: None,  expected_hash: None, entries: vec![], path: ".claude/settings.json".into(), hash: Some(sha256(b"baseline")), owned_keys: vec![] });
+    lock.outputs.push(ProjectOutput {
+        plugin_keys: vec![],
+        mode: None,
+        target: None,
+        expected_hash: None,
+        entries: vec![],
+        path: ".claude/settings.json".into(),
+        hash: Some(sha256(b"baseline")),
+        owned_keys: vec![],
+    });
     op.lock.bytes = Some(encode(&lock).unwrap());
     op.lock.after_hash = op.lock.bytes.as_deref().map(sha256);
     store(&f.home, &operation_path(&op.project_id).unwrap(), &encode(&op).unwrap()).unwrap();
@@ -1067,8 +1248,29 @@ fn initial_agent_lock_rejects_changed_missing_and_linked_skill_without_creating_
             "wrongPath" => plan.skills[0].path = ".agents/skills/demo".into(),
             _ => unreachable!(),
         }
-        if scenario != "stale" { plan.snapshot = initial_agent_lock_snapshot(&f.home, &AgentConfigurationInput { removed_resources: vec![], instruction: None, skill_modes: Default::default(),  agent_id: "claude".into(), resources: plan.resources.clone() }).unwrap(); }
-        assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).is_err());
+        if scenario != "stale" {
+            plan.snapshot = initial_agent_lock_snapshot(
+                &f.home,
+                &AgentConfigurationInput {
+                    removed_resources: vec![],
+                    instruction: None,
+                    skill_modes: Default::default(),
+                    agent_id: "claude".into(),
+                    resources: plan.resources.clone(),
+                },
+            )
+            .unwrap();
+        }
+        assert!(
+            create_initial_agent_lock(
+                &f.home,
+                &InitialAgentLockRequest {
+                    agent_id: "claude".into(),
+                    plans: vec![plan]
+                }
+            )
+            .is_err()
+        );
         assert!(read_agent_lock(&f.home, "claude").unwrap().is_none());
     }
     #[cfg(unix)] {
@@ -1076,8 +1278,18 @@ fn initial_agent_lock_rejects_changed_missing_and_linked_skill_without_creating_
         let plan = initial_skill_plan(&f, "claude");
         let directory = f.home.join(&plan.skills[0].path);
         fs::remove_dir_all(&directory).unwrap();
-        std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), &directory).unwrap();
-        assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).is_err());
+        std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), &directory)
+            .unwrap();
+        assert!(
+            create_initial_agent_lock(
+                &f.home,
+                &InitialAgentLockRequest {
+                    agent_id: "claude".into(),
+                    plans: vec![plan]
+                }
+            )
+            .is_err()
+        );
         assert!(read_agent_lock(&f.home, "claude").unwrap().is_none());
     }
 }
@@ -1089,12 +1301,44 @@ fn initial_agent_lock_only_accepts_unchanged_file_bytes_and_is_unavailable_after
     fs::write(f.home.join(".claude/CLAUDE.md"), "Context\n").unwrap();
     let mut plan = user_plan(&f, "claude", ".claude/CLAUDE.md");
     plan.writes[0].bytes = Some(b"rewrite".to_vec());
-    assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan.clone()] }).is_err());
-    assert_eq!(fs::read_to_string(f.home.join(".claude/CLAUDE.md")).unwrap(), "Context\n");
+    assert!(
+        create_initial_agent_lock(
+            &f.home,
+            &InitialAgentLockRequest {
+                agent_id: "claude".into(),
+                plans: vec![plan.clone()]
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(
+        fs::read_to_string(f.home.join(".claude/CLAUDE.md")).unwrap(),
+        "Context\n"
+    );
     plan.writes[0].bytes = Some(b"Context\n".to_vec());
-    create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).unwrap();
-    fs::write(f.home.join(".ageneat/setting.json"), r#"{"initialization":{"status":"done"}}"#).unwrap();
-    assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "codex".into(), plans: vec![] }).is_err());
+    create_initial_agent_lock(
+        &f.home,
+        &InitialAgentLockRequest {
+            agent_id: "claude".into(),
+            plans: vec![plan],
+        },
+    )
+    .unwrap();
+    fs::write(
+        f.home.join(".ageneat/setting.json"),
+        r#"{"initialization":{"status":"done"}}"#,
+    )
+    .unwrap();
+    assert!(
+        create_initial_agent_lock(
+            &f.home,
+            &InitialAgentLockRequest {
+                agent_id: "codex".into(),
+                plans: vec![]
+            }
+        )
+        .is_err()
+    );
     assert!(read_agent_lock(&f.home, "codex").unwrap().is_none());
 }
 
@@ -1122,7 +1366,18 @@ fn keeping_skill_registers_expected_hash_without_writing_in_both_scopes() {
             assert_ne!(output.hash.clone(), expected);
             assert_eq!(next.lock.as_ref().unwrap().resources[0].resource_id, "skill/demo");
             if scope == WriteScope::Project {
-                assert!(inspect_clear(&f.home, &ProjectClearRequest { path: f.root.to_string_lossy().into_owned(), agent_id: agent.into() }).unwrap().modified_paths.contains(&plan.skills[0].path));
+                assert!(
+                    inspect_clear(
+                        &f.home,
+                        &ProjectClearRequest {
+                            path: f.root.to_string_lossy().into_owned(),
+                            agent_id: agent.into()
+                        }
+                    )
+                    .unwrap()
+                    .modified_paths
+                    .contains(&plan.skills[0].path)
+                );
             }
             fs::write(target.join("SKILL.md"), "Another edit").unwrap();
             next = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
@@ -1167,12 +1422,32 @@ fn mcp_kept_entries_are_pinned_and_validated_individually_in_both_scopes() {
             fs::write(&target, content("local", "search")).unwrap();
             let baseline = |name: &str, value: &str| ConfigurationEntryBaseline { resource_id: format!("mcp/{name}"), key_path: vec![field.into(), name.into()], value: serde_json::json!({"command":value}) };
             let mut plan = ProjectPlan {
-                snapshot: snapshot_in(&f.home, &input, scope).unwrap(), resources: input.resources.clone(), skills: vec![], conflicts: vec![], retained_paths: vec![],
-                writes: vec![ProjectWrite { track_hash: false, path: path.into(), bytes: Some(content("local", "search")), owned_keys: vec!["demo".into(), "search".into()], entries: vec![baseline("demo", "demo"), baseline("search", "search")] }],
+                snapshot: snapshot_in(&f.home, &input, scope).unwrap(),
+                resources: input.resources.clone(),
+                skills: vec![],
+                conflicts: vec![],
+                retained_paths: vec![],
+                writes: vec![ProjectWrite {
+                    plugin_keys: vec![],
+                    track_hash: false,
+                    path: path.into(),
+                    bytes: Some(content("local", "search")),
+                    owned_keys: vec!["demo".into(), "search".into()],
+                    entries: vec![baseline("demo", "demo"), baseline("search", "search")],
+                }],
             };
             let before = fs::metadata(&target).unwrap().modified().unwrap();
             if scope == WriteScope::User {
-                assert!(create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: agent.into(), plans: vec![plan.clone()] }).is_err());
+                assert!(
+                    create_initial_agent_lock(
+                        &f.home,
+                        &InitialAgentLockRequest {
+                            agent_id: agent.into(),
+                            plans: vec![plan.clone()]
+                        }
+                    )
+                    .is_err()
+                );
             }
             apply_in(&f.home, &plan, scope).unwrap();
             assert_eq!(fs::metadata(&target).unwrap().modified().unwrap(), before);
@@ -1181,7 +1456,14 @@ fn mcp_kept_entries_are_pinned_and_validated_individually_in_both_scopes() {
             assert!(output.hash.is_none() && output.expected_hash.is_none());
             assert_eq!(output.entries.len(), 2);
             let inspected = inspect_configuration(&f.home, &input.path, agent, scope).unwrap();
-            assert!(inspected.iter().find(|file| file.path == path).unwrap().bytes.is_some());
+            assert!(
+                inspected
+                    .iter()
+                    .find(|file| file.path == path)
+                    .unwrap()
+                    .bytes
+                    .is_some()
+            );
             fs::write(&target, content("external", "search")).unwrap();
             plan.snapshot = snapshot_in(&f.home, &input, scope).unwrap();
             plan.writes[0].bytes = Some(content("external", "updated"));
@@ -1279,7 +1561,18 @@ fn configuration_snapshots_ignore_mode_changes_and_omit_permission_fields() {
     assert_eq!(encode(&before).unwrap(), encode(&after).unwrap());
     let serialized = String::from_utf8(encode(&after).unwrap()).unwrap();
     assert!(!serialized.contains("executable"));
-    assert!(inspect_clear(&f.home, &ProjectClearRequest { path: f.root.to_string_lossy().into(), agent_id: "claude".into() }).unwrap().modified_paths.is_empty());
+    assert!(
+        inspect_clear(
+            &f.home,
+            &ProjectClearRequest {
+                path: f.root.to_string_lossy().into(),
+                agent_id: "claude".into()
+            }
+        )
+        .unwrap()
+        .modified_paths
+        .is_empty()
+    );
 }
 
 #[test]
@@ -1290,7 +1583,21 @@ fn plugin_only_outputs_omit_hash_and_preserve_shared_settings_on_clear() {
         let content = if agent == "claude" { br#"{"enabledPlugins":{"demo":true}}"#.to_vec() } else { b"[plugins.demo]\nenabled = true\n".to_vec() };
         let mut input = f.input();
         input.agent_id = agent.into();
-        let mut plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { track_hash: false, path: path.into(), bytes: Some(content.clone()), owned_keys: vec![], entries: vec![] }], skills: vec![], resources: input.resources.clone(), conflicts: vec![], retained_paths: vec![] };
+        let mut plan = ProjectPlan {
+            snapshot: snapshot(&f.home, &input).unwrap(),
+            writes: vec![ProjectWrite {
+                plugin_keys: vec![],
+                track_hash: false,
+                path: path.into(),
+                bytes: Some(content.clone()),
+                owned_keys: vec![],
+                entries: vec![],
+            }],
+            skills: vec![],
+            resources: input.resources.clone(),
+            conflicts: vec![],
+            retained_paths: vec![],
+        };
         apply(&f.home, &plan).unwrap();
         let lock = read_lock(&input.path, agent).unwrap().unwrap();
         assert!(lock.outputs[0].hash.is_none());
@@ -1298,8 +1605,16 @@ fn plugin_only_outputs_omit_hash_and_preserve_shared_settings_on_clear() {
         assert!(output.get("hash").is_none() && output.get("expectedHash").is_none());
         let changed = if agent == "claude" { br#"{"enabledPlugins":{"demo":false},"other":true}"#.to_vec() } else { b"model = 'external'\n[plugins.demo]\nenabled = false\n".to_vec() };
         fs::write(f.root.join(path), &changed).unwrap();
-        let request = ProjectClearRequest { path: input.path.clone(), agent_id: agent.into() };
-        assert!(inspect_clear(&f.home, &request).unwrap().modified_paths.is_empty());
+        let request = ProjectClearRequest {
+            path: input.path.clone(),
+            agent_id: agent.into(),
+        };
+        assert!(
+            inspect_clear(&f.home, &request)
+                .unwrap()
+                .modified_paths
+                .is_empty()
+        );
         plan.snapshot = snapshot(&f.home, &input).unwrap();
         plan.writes[0].bytes = Some(changed.clone());
         fs::write(f.root.join(path), &content).unwrap();
@@ -1321,9 +1636,36 @@ fn initialization_registers_plugin_output_without_persistent_hash() {
         let content = if agent == "claude" { br#"{"enabledPlugins":{"demo":true}}"#.to_vec() } else { b"[plugins.demo]\nenabled = true\n".to_vec() };
         fs::create_dir_all(f.home.join(path).parent().unwrap()).unwrap();
         fs::write(f.home.join(path), &content).unwrap();
-        let input = AgentConfigurationInput { removed_resources: vec![], instruction: None, skill_modes: Default::default(),  agent_id: agent.into(), resources: f.input().resources };
-        let plan = ProjectPlan { snapshot: initial_agent_lock_snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { track_hash: false, path: path.into(), bytes: Some(content.clone()), owned_keys: vec![], entries: vec![] }], skills: vec![], resources: input.resources, conflicts: vec![], retained_paths: vec![] };
-        create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: agent.into(), plans: vec![plan] }).unwrap();
+        let input = AgentConfigurationInput {
+            removed_resources: vec![],
+            instruction: None,
+            skill_modes: Default::default(),
+            agent_id: agent.into(),
+            resources: f.input().resources,
+        };
+        let plan = ProjectPlan {
+            snapshot: initial_agent_lock_snapshot(&f.home, &input).unwrap(),
+            writes: vec![ProjectWrite {
+                plugin_keys: vec![],
+                track_hash: false,
+                path: path.into(),
+                bytes: Some(content.clone()),
+                owned_keys: vec![],
+                entries: vec![],
+            }],
+            skills: vec![],
+            resources: input.resources,
+            conflicts: vec![],
+            retained_paths: vec![],
+        };
+        create_initial_agent_lock(
+            &f.home,
+            &InitialAgentLockRequest {
+                agent_id: agent.into(),
+                plans: vec![plan],
+            },
+        )
+        .unwrap();
         let lock = read_agent_lock(&f.home, agent).unwrap().unwrap();
         assert!(lock.outputs[0].hash.is_none());
         assert_eq!(fs::read(f.home.join(path)).unwrap(), content);
@@ -1334,8 +1676,25 @@ fn initialization_registers_plugin_output_without_persistent_hash() {
 fn hash_free_mcp_clear_check_compares_entries_only() {
     let f = Fixture::new();
     let path = ".mcp.json";
-    let output = ProjectOutput { mode: None, target: None,  path: path.into(), hash: None, expected_hash: None, owned_keys: vec!["demo".into()], entries: vec![ConfigurationEntryBaseline { resource_id: "mcp/demo".into(), key_path: vec!["mcpServers".into(), "demo".into()], value: serde_json::json!({"command":"tool"}) }] };
-    fs::write(f.root.join(path), br#"{"other":true,"mcpServers":{"demo":{"command":"tool"}}}"#).unwrap();
+    let output = ProjectOutput {
+        plugin_keys: vec![],
+        mode: None,
+        target: None,
+        path: path.into(),
+        hash: None,
+        expected_hash: None,
+        owned_keys: vec!["demo".into()],
+        entries: vec![ConfigurationEntryBaseline {
+            resource_id: "mcp/demo".into(),
+            key_path: vec!["mcpServers".into(), "demo".into()],
+            value: serde_json::json!({"command":"tool"}),
+        }],
+    };
+    fs::write(
+        f.root.join(path),
+        br#"{"other":true,"mcpServers":{"demo":{"command":"tool"}}}"#,
+    )
+    .unwrap();
     assert!(!output_changed(&f.home, &f.root, "claude", &output).unwrap());
     fs::write(f.root.join(path), br#"{"other":true,"mcpServers":{"demo":{"command":"changed"}}}"#).unwrap();
     assert!(output_changed(&f.home, &f.root, "claude", &output).unwrap());
@@ -1357,8 +1716,19 @@ fn skill_symlink_switches_modes_syncs_content_and_removes_only_link() {
                 plan.snapshot.input.skill_modes.insert("skill/demo".into(), mode.clone());
                 plan.skills[0].mode = mode.clone();
                 plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
-                assert!(apply_in(&f.home, &plan, scope).unwrap().skipped_skills.is_empty());
-                assert_eq!(fs::symlink_metadata(&target).unwrap().file_type().is_symlink(), mode == SkillWriteMode::Symlink);
+                assert!(
+                    apply_in(&f.home, &plan, scope)
+                        .unwrap()
+                        .skipped_skills
+                        .is_empty()
+                );
+                assert_eq!(
+                    fs::symlink_metadata(&target)
+                        .unwrap()
+                        .file_type()
+                        .is_symlink(),
+                    mode == SkillWriteMode::Symlink
+                );
                 let current = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
                 let output = &current.lock.as_ref().unwrap().outputs[0];
                 assert_eq!(output.mode, Some(mode.clone()));
@@ -1392,7 +1762,12 @@ fn skill_symlink_preserves_unmanaged_copy_on_keep() {
     fs::write(target.join("SKILL.md"), "custom").unwrap();
     plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, WriteScope::User).unwrap();
     apply_in(&f.home, &plan, WriteScope::User).unwrap();
-    assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+    assert!(
+        !fs::symlink_metadata(&target)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
     let lock = read_agent_lock(&f.home, "claude").unwrap().unwrap();
     assert_eq!(lock.outputs[0].mode, Some(SkillWriteMode::Copy));
     assert_ne!(lock.outputs[0].hash, lock.outputs[0].expected_hash);
@@ -1405,8 +1780,14 @@ fn skill_symlink_recovery_rejects_outside_library_target() {
     assert!(library_skill_target(&f.home, "../outside").is_err());
     assert!(library_skill_target(&f.home, ".ageneat/library/skills/../../outside").is_err());
     let output = ProjectOutput {
-        mode: Some(SkillWriteMode::Symlink), target: Some("/etc".into()),
-        path: plan.skills[0].path.clone(), hash: None, expected_hash: None, owned_keys: vec![], entries: vec![],
+        plugin_keys: vec![],
+        mode: Some(SkillWriteMode::Symlink),
+        target: Some("/etc".into()),
+        path: plan.skills[0].path.clone(),
+        hash: None,
+        expected_hash: None,
+        owned_keys: vec![],
+        entries: vec![],
     };
     assert!(skill_output_matches(&f.home, &f.home, &output).is_err());
 }
@@ -1451,12 +1832,22 @@ fn skill_symlink_resumes_across_directory_swap_and_detects_stale_preview() {
             forged.lock.bytes = Some(invalid_bytes);
             store(&f.home, &scope.operation_path(&lock.project_id).unwrap(), &encode(&forged).unwrap()).unwrap();
             assert!(resume_in(&f.home, &root.to_string_lossy(), "claude", scope).is_err());
-            assert!(!fs::symlink_metadata(root.join(target)).unwrap().file_type().is_symlink());
+            assert!(
+                !fs::symlink_metadata(root.join(target))
+                    .unwrap()
+                    .file_type()
+                    .is_symlink()
+            );
             fs::rename(root.join(target), root.join(&backup_path)).unwrap();
             if swapped { fs::rename(root.join(&stage_path), root.join(target)).unwrap(); }
             store(&f.home, &scope.operation_path(&lock.project_id).unwrap(), &encode(&op).unwrap()).unwrap();
             resume_in(&f.home, &root.to_string_lossy(), "claude", scope).unwrap();
-            assert!(fs::symlink_metadata(root.join(target)).unwrap().file_type().is_symlink());
+            assert!(
+                fs::symlink_metadata(root.join(target))
+                    .unwrap()
+                    .file_type()
+                    .is_symlink()
+            );
             assert!(fs::symlink_metadata(root.join(backup_path)).is_err());
             fs::rename(f.home.join(".ageneat/library/skills/demo"), f.home.join(".ageneat/library/skills/moved")).unwrap();
             assert!(inspect_configuration(&f.home, &root.to_string_lossy(), "claude", scope).is_err());
@@ -1513,4 +1904,57 @@ fn instruction_inspection_reads_native_files_without_any_lock() {
     assert_eq!(file.bytes.as_deref(), Some(b"Original prompt".as_slice()));
     assert_eq!(file.hash, Some(sha256(b"Original prompt")));
     assert!(!f.root.join(".ageneat").exists());
+}
+
+#[test]
+fn project_plugin_inspection_returns_content_with_or_without_lock() {
+    for (agent, relative, content) in [
+        (
+            "claude",
+            ".claude/settings.json",
+            r#"{"enabledPlugins":{"demo":true,"disabled":false}}"#,
+        ),
+        (
+            "codex",
+            ".codex/config.toml",
+            "[plugins.demo]\nenabled = true\n[plugins.disabled]\nenabled = false\n",
+        ),
+    ] {
+        let f = Fixture::new();
+        let path = f.root.to_string_lossy();
+        fs::create_dir_all(f.root.join(relative).parent().unwrap()).unwrap();
+        fs::write(f.root.join(relative), content).unwrap();
+        for managed in [false, true] {
+            if managed {
+                let lock = f.root.join(format!(".ageneat/{agent}/project-lock.json"));
+                fs::create_dir_all(lock.parent().unwrap()).unwrap();
+                fs::write(
+                    lock,
+                    serde_json::to_vec(&serde_json::json!({
+                        "schemaVersion":"1.0", "projectId":"id", "agentId":agent, "updatedAt":"",
+                        "resources":[], "outputs":[{"path":relative,"ownedKeys":["demo"]}]
+                    }))
+                    .unwrap(),
+                )
+                .unwrap();
+            }
+            let files = inspect_configuration(&f.home, &path, agent, WriteScope::Project).unwrap();
+            let plugin = files.iter().find(|file| file.path == relative).unwrap();
+            assert_eq!(plugin.bytes.as_deref(), Some(content.as_bytes()));
+            assert_eq!(
+                plugin.hash.as_deref(),
+                Some(sha256(content.as_bytes()).as_str())
+            );
+        }
+        fs::remove_file(f.root.join(relative)).unwrap();
+        let missing = inspect_configuration(&f.home, &path, agent, WriteScope::Project).unwrap();
+        assert!(
+            missing
+                .iter()
+                .find(|file| file.path == relative)
+                .unwrap()
+                .bytes
+                .is_none()
+        );
+    }
 }

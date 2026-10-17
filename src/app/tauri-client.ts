@@ -332,6 +332,18 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('set_library_pin', { resourceId, pinned }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async readUserPluginConfiguration(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../application/user-plugin').UserPluginConfiguration>> {
+    try { return { ok: true, value: await invoke('read_user_plugin_configuration', { agentId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async writeUserPlugin(request: import('../contracts/project-plugin').ProjectPluginWrite): Promise<GatewayResult<void>> {
+    try { await invoke('write_user_plugin', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async writeProjectPlugin(request: import('../contracts/project-plugin').ProjectPluginWrite): Promise<GatewayResult<void>> {
+    try { await invoke('write_project_plugin', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readProjectUiState(): Promise<GatewayResult<ProjectUiState>> {
     try { return { ok: true, value: await invoke<ProjectUiState>('read_project_ui_state') } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

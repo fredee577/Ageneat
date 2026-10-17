@@ -445,11 +445,11 @@ function PreviewResource({ removed = false, reversible = false, skillHintAnchor,
   const { t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
-    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}<span className="configuration-modified"> (Modified)</span></ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}>−</button>
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}<span className="configuration-modified"> (Modified)</span></ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}><span aria-hidden="true" className="ui-symbol ui-symbol--minus" /></button>
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span></>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>
 }

@@ -162,6 +162,14 @@ Settings 使用固定左栏锚点导航，右侧单页依次展示通用和配�
 
 Choose Resource（项目级和用户级）共用上述置顶设置及排序规则。书签位于添加/勾选图标左侧，独立点击只更新置顶，不改变资源选择或 Preset 修改状态；保存立即生效，取消配置不会撤销置顶。
 
+### Plugin 配置冲突边界
+
+用户级 Edit 保持原行为：选中 Plugin 后直接启用。项目级 Edit 负责原生配置条目的新增和移除：新增默认启用，已有条目保留当前启用状态，移除已管理条目时删除对应配置。两者均按完整插件标识匹配，不弹出 Plugin 内容冲突选择；MCP 冲突处理保持不变。
+
+项目 Overview 从当前 scope 的原生配置读取 Plugin，使用通用 Switch 控制启用/禁用。开关只修改对应布尔字段，不修改 Lock 或其他配置；无效状态禁用开关。应用层与原生层均校验文件基准，原生层独立验证只有启用字段发生变化。单文件原子替换前，在用户目录 `.ageneat/plugin-switch-backups/` 保留并验证该项目/Agent 最近一次原文备份。
+
+Lock 仅跟踪配置归属，不存储开关状态；Codex 共享文件通过 `pluginKeys` 记录完整标识，与 MCP 分开。MVP 不迁移旧 Lock，旧 Codex 项目需重新保存配置后再测试移除。
+
 ### Plugin 可用性验证（独立动作）
 
 `application/plugin-validation.ts` 的 `validatePluginAvailability` 按 Adapter 分派，返回 `PluginValidationResult`。当前仅支持用户级，验证本身不扫描、不写入、不含哈希，也未接入 Library、Preset 或 Overview 的业务阻断。
@@ -178,3 +186,12 @@ Choose Resource（项目级和用户级）共用上述置顶设置及排序规�
 两个 Adapter 的 Plugin 安装验证均不检查 Skill、MCP、Hook、App 等组件的完整性；声明目录为空、组件正文缺失或不可读不作为安装检查的阻断条件。
 
 两个 Adapter 均不将版本字符串用于可用性判定，安装登记与 Manifest 的版本差异不阻断验证；版本仅作元数据。多个不同实体无法唯一定位时仍报告歧义。
+
+
+### 用户级 Plugin 概览
+
+- Plugin 列表只读取 Adapter 对应的原生用户配置，不从 Library 或 Lock 回填条目；空列表保留栏目。
+- 应用层采集配置和安装快照，直接消费 `PluginValidationResult`，不复制验证规则。已配置但验证未通过的条目保留原因提示，禁止切换；无法解析的启用状态显示未知。
+- 进入页面、切换 Agent、窗口重新获得焦点时重新读取，不额外显示刷新按钮。开关完成后重载；读取失败时清空旧列表，过期请求不能覆盖新结果。不进行定时扫描。
+- 开关仅修改已存在条目的启用字段。执行前再次验证可用性并检查配置是否变化；原生层独立限制路径、校验完整配置仅发生目标字段变更、保留备份并原子写入。不得补建条目、修改 MCP 或更新 Lock。
+- 本次不调整项目级 Plugin、用户级 Edit/Preset、安装卸载或 Library 入库规则，不提供旧 Lock 兼容。

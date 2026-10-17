@@ -1,4 +1,5 @@
 import { validatePluginAvailability } from './plugin-validation'
+import { projectPlugins, toggleProjectPlugin } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { configurationModifiedResources, configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
 import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
@@ -24,7 +25,6 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
 }
 export class ClaudeAdapter implements AgentAdapter {
-  validatePluginAvailability = validatePluginAvailability
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@anthropic-ai/claude-code', tag: 'latest' } as const
@@ -37,6 +37,9 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly userInstructionPath = '.claude/CLAUDE.md'
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
+  validatePluginAvailability = validatePluginAvailability
+  projectPlugins = projectPlugins
+  toggleProjectPlugin = toggleProjectPlugin
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources

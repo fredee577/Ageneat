@@ -25,6 +25,7 @@ it('Skill 概览回显只读 Symlink 状态', async () => {
   expect(html).toContain('alt="Symlink: Demo"')
   expect(html).not.toContain('<input')
   expect(html).toContain('≈ 5 tokens')
+  expect(html).toContain('project-preview-resource__size">-</span>')
   expect(html).not.toContain('｜')
 })
 
@@ -42,7 +43,7 @@ it('Preset 隐藏空分类，普通 Overview 保留空分类', async () => {
 })
 
 
-it('原生 Instruction 显示空状态和 Token，编辑按钮禁用且缺失时隐藏栏目', async () => {
+it('原生 Instruction 显示空状态和 Token，编辑按钮禁用且缺失时保留栏目', async () => {
   const { ManagedResources } = await import('./project-overview')
   const base = { kind: 'instruction' as const, description: '', tags: [], estimatedTokens: 300 }
   const resources = [
@@ -55,10 +56,23 @@ it('原生 Instruction 显示空状态和 Token，编辑按钮禁用且缺失时
   expect(html).toContain('title="/project/CLAUDE.md"')
   expect(html.match(/disabled=""/g)).toHaveLength(2)
   expect(html).not.toContain('<a ')
-  expect(renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions />)).not.toContain('INSTRUCTION')
+  expect(renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions />)).toContain('INSTRUCTION')
   const template = { ...base, id: 'instruction/template', name: 'Template', path: '' }
   expect(renderToStaticMarkup(<ManagedResources resources={[template]} hideEmpty />)).toContain('Template')
   expect(renderToStaticMarkup(<ManagedResources resources={[template]} nativeInstructions />)).not.toContain('Template')
+})
+
+it('已管理项目和用户级 Overview 保留全部空资源标题，隐藏空分类的页面保持原行为', async () => {
+  const { ManagedResources } = await import('./project-overview')
+  const pluginControls = { plugins: [], busy: false, onToggle: vi.fn() }
+  const agent = renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions />)
+  const project = renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions pluginControls={pluginControls} />)
+  const unmanaged = renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions pluginControls={pluginControls} hideEmpty />)
+  for (const title of ['INSTRUCTION', 'SKILL', 'PLUGIN', 'MCP']) {
+    expect(agent).toContain(title)
+    expect(project).toContain(title)
+    expect(unmanaged).not.toContain(title)
+  }
 })
 
 it('失效项目显示针对性原因，不展示通用加载错误或配置入口', () => {
@@ -68,4 +82,17 @@ it('失效项目显示针对性原因，不展示通用加载错误或配置入�
     expect(html).not.toContain('Could not load projects.')
     expect(html).not.toContain('Fast Preset')
   }
+})
+
+it('项目 Plugin 使用组件库 Switch 回显原生启用状态，Preset 保持只读', async () => {
+  const { ManagedResources } = await import('./project-overview')
+  const html = renderToStaticMarkup(<ManagedResources resources={[]} pluginControls={{ busy: false, onToggle: vi.fn(), plugins: [
+    { identifier: 'on', name: 'Enabled plugin', enabled: true, filePath: '.codex/config.toml', hash: 'hash' },
+    { identifier: 'off', name: 'Disabled plugin', enabled: false, filePath: '.codex/config.toml', hash: 'hash' },
+  ] }} />)
+  expect(html.match(/role="switch"/g)).toHaveLength(2)
+  expect(html).toContain('aria-checked="true"')
+  expect(html).toContain('aria-checked="false"')
+  expect(html).toContain('toggle-switch__thumb')
+  expect(renderToStaticMarkup(<ManagedResources resources={[]} />)).not.toContain('role="switch"')
 })

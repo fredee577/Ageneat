@@ -1,3 +1,5 @@
+import { createUserPluginServices } from '../application/user-plugin'
+import { createProjectPluginServices } from '../application/project-plugin'
 import { createLaunchCommandChecker } from '../application/check-agent-launch'
 import i18n from '../ui/i18n'
 import { createScheduledVersionChecker } from '../application/cli-version-schedule'
@@ -183,13 +185,14 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
   const mcpServices = useMemo(() => createInstructionServices({ readLibraryInstruction: (id, path) => nativeGateway.readLibraryMcp(id, path), saveLibraryInstruction: request => nativeGateway.saveLibraryMcp(request) }), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
   const readPluginFiles = useMemo(() => (id: string, path: string) => loadPluginFiles(id, path, adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
   const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
+    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request)),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
@@ -654,7 +657,7 @@ function ScopeTips({ onClose }: { onClose: () => void }) {
     <section aria-labelledby="scope-tips-title" className="scope-tips">
       <div className="scope-tips-heading">
         <h2 id="scope-tips-title">{t('initialization.scopeTips.title')}</h2>
-        <button aria-label={t('initialization.scopeTips.close')} className="scope-tips-close" onClick={onClose} type="button">×</button>
+        <button aria-label={t('initialization.scopeTips.close')} className="scope-tips-close" onClick={onClose} type="button"><span aria-hidden="true" className="ui-symbol ui-symbol--close" /></button>
       </div>
       <div className="scope-tip-group">
         <h3>{t('initialization.scopeTips.user.title')}</h3>
@@ -749,7 +752,7 @@ function Step({ active = false, completed = false, label, number, status }: { ac
     <div className={`initialization-step${active ? ' is-active' : ''}${completed ? ' is-completed' : ''}`}>
       <span className="step-label">{label}</span>
       <span className="step-number">{t('initialization.stepNumber', { number })}</span>
-      {status && <span className="step-status">{completed && <span aria-hidden="true">✓</span>}{status}</span>}
+      {status && <span className="step-status">{completed && <span aria-hidden="true" className="ui-symbol ui-symbol--check" />}{status}</span>}
     </div>
   )
 }

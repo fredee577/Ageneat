@@ -1,3 +1,4 @@
+import type { UserPluginServices } from './user-plugin'
 import { loadInstructionDraft } from './project-library'
 import { instructionOverviewResources } from './instruction-overview'
 import type { LibraryCatalog } from '../contracts/library'
@@ -25,7 +26,7 @@ export interface AgentConfigurationGateway {
   savePreset(input: SavePresetRequest): Promise<GatewayResult<LibraryResource>>
 }
 
-export interface AgentConfigurationServices extends ConfigurationLibraryServices {
+export interface AgentConfigurationServices extends ConfigurationLibraryServices, Partial<UserPluginServices> {
   loadOverview(): Promise<GatewayResult<LibraryResource[]>>
 }
 
@@ -62,12 +63,12 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       const files = gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
       if (!files.ok) return files
       const instructions = instructionOverviewResources(files.value)
-      if (!lock.value.resources.some(item => !item.resourceId.startsWith('instruction/'))) return { ok: true, value: instructions }
+      if (!lock.value.resources.some(item => !/^(instruction|plugin)\//u.test(item.resourceId))) return { ok: true, value: instructions }
       const catalog = await read()
       if (!catalog.ok) return catalog
-      // 其余资源沿用 Lock 解析，忽略 Instruction 引用。 / Other resources resolve Lock references, excluding Instructions.
-      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, projectId: agentId } }), { ...inspection, omitInstructions: true })
-      return folder.ok ? { ok: true, value: [...instructions, ...(folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction')] } : folder
+      // 其余资源沿用 Lock，Instruction 和 Plugin 从原生配置读取。 / Other resources use Lock; Instructions and Plugins use native files.
+      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, resources: lock.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } }), { ...inspection, omitInstructions: true })
+      return folder.ok ? { ok: true, value: [...instructions, ...(folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && resource.kind !== 'plugin')] } : folder
     },
     instructionTarget: () => adapter?.userInstructionPath,
     loadResources: () => read(),

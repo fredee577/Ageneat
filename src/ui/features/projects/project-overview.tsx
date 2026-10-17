@@ -1,7 +1,10 @@
+import type { StatusToastIcon, StatusToastVariant } from '../../components/status-toast'
+import { Switch } from '../../components/switch'
+import type { ProjectPlugin } from '../../../contracts/project-plugin'
 import { IconButton } from '../../components/icon-button'
 import { SkillModeHint } from './skill-mode-hint'
 import { DottedDivider } from '../../components/dotted-divider'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { LibraryResource } from '../../../contracts/library'
@@ -27,23 +30,27 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
   services: ProjectLibraryServices
   onCustomConfig: () => void
   onSaved: () => void
-  onNotice: (message: string) => void
+  onNotice: (message: string, variant?: StatusToastVariant, icon?: StatusToastIcon) => void
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<OverviewState>({ status: 'loading' })
+  const [pluginBusy, setPluginBusy] = useState(false)
+  const pluginSaving = useRef(false)
+  const generation = useRef(0)
   const [fastPreset, setFastPreset] = useState<PreparedPreset | null>(null)
   const [fastPresetBusy, setFastPresetBusy] = useState(false)
 
   useEffect(() => {
     if (project.isHomeDirectory || (project.pathStatus && project.pathStatus !== 'available')) return
     let active = true
+    const currentGeneration = ++generation.current
     setState({ status: 'loading' })
     setFastPreset(null)
     void loadProjectOverview(project, services).then((result) => {
       if (!active) return
       setState(result.ok ? { status: 'ready', data: result.value } : { status: 'error' })
     }).catch(() => { if (active) setState({ status: 'error' }) })
-    return () => { active = false }
+    return () => { active = false; if (generation.current === currentGeneration) generation.current++ }
   }, [project, services])
 
   const presets = useMemo(() => state.status === 'ready'
@@ -62,6 +69,24 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
     finally { setFastPresetBusy(false) }
   }
 
+  const togglePlugin = async (plugin: ProjectPlugin, enabled: boolean) => {
+    if (pluginSaving.current || !project.path || !services.setProjectPluginEnabled || !services.loadProjectPlugins) return
+    const currentGeneration = generation.current
+    pluginSaving.current = true; setPluginBusy(true)
+    try {
+      const result = await services.setProjectPluginEnabled(project.path, project.agentId, plugin, enabled)
+      if (generation.current !== currentGeneration) return
+      if (result.ok) onNotice(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
+      else onNotice(t('projects.failed'), 'error')
+      const refreshed = await services.loadProjectPlugins(project.path, project.agentId)
+      if (generation.current !== currentGeneration) return
+      if (refreshed.ok) setState(current => current.status === 'ready' ? { ...current, data: { ...current.data, plugins: refreshed.value } } : current)
+      else onNotice(t('projects.failed'))
+    } catch { if (generation.current === currentGeneration) onNotice(t('projects.failed')) }
+    finally { pluginSaving.current = false; setPluginBusy(false) }
+  }
+  const pluginControls = state.status === 'ready' && services.loadProjectPlugins ? { plugins: state.data.plugins ?? [], busy: pluginBusy, onToggle: togglePlugin } : undefined
+
   if (project.pathStatus && project.pathStatus !== 'available') return <p className="projects-overview-message">{t(`projects.pathErrors.${project.pathStatus}`)}</p>
   if (project.isHomeDirectory) return <div className="projects-overview-unmanaged">
     <DottedDivider className="projects-overview-divider" />
@@ -71,10 +96,10 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <p className="projects-overview-message">{t('projects.failed')}</p>
-  if (project.managed) return <ManagedResources resources={state.data.resources} nativeInstructions />
+  if (project.managed) return <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
 
   return <div className="projects-overview-unmanaged">
-    <ManagedResources resources={state.data.resources} nativeInstructions hideEmpty />
+    <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       <div className="projects-overview-create">
@@ -102,14 +127,14 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
 }
 
 
-export function ManagedResources({ resources, hideEmpty = false, nativeInstructions = false }: { resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+export function ManagedResources({ pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
   const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
   const skills = resources.filter((resource) => resource.kind === 'skill')
   const plugins = resources.filter((resource) => resource.kind === 'plugin')
   const mcps = resources.filter((resource) => resource.kind === 'mcp')
   return <div className="projects-overview-resources">
-    {((!hideEmpty && !nativeInstructions) || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+    {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
@@ -120,8 +145,11 @@ export function ManagedResources({ resources, hideEmpty = false, nativeInstructi
       </div>}
       {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
     </ResourcePreviewSection>}
-    {(!hideEmpty || plugins.length > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
-      {plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+    {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
+      {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
+        <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}</span>
+        <Switch label={`Enable ${plugin.name}`} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
+      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
       {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
@@ -135,6 +163,6 @@ function ReadonlyResource({ resource }: { resource: LibraryResource }) {
     <span className="project-preview-resource__name" title={resource.instructionFile ? resource.path : resource.description || resource.name}>{resource.name}{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${resource.estimatedTokens.toLocaleString()} tokens`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
   </div>
 }

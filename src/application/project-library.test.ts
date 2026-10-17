@@ -44,3 +44,17 @@ it('resourcePicker 仅过滤候选，默认加载且保留完整目录与 Preset
   expect(resourcePickerResources(config, 'claude', resources)).toEqual(resources)
   expect(resources).toHaveLength(3)
 })
+
+it('当前产品配置允许用户级与项目级选择 Codex Plugin', async () => {
+  const { agentConfig } = await import('../app/agent-config')
+  const { resourcePickerResources } = await import('./project-library')
+  const { createAgentConfigurationServices } = await import('./agent-configuration')
+  const catalog = { resources: [plugin('claude'), plugin('codex')], unavailableCount: 0 }
+  const readLibrary = vi.fn(async () => ({ ok: true as const, value: catalog }))
+  const adapters = createAdapterRegistry()
+  const user = createAgentConfigurationServices('codex', adapters, { readLibrary } as unknown as import('./agent-configuration').AgentConfigurationGateway)
+  for (const result of [await user.loadResources('codex'), await loadProjectLibrary('codex', adapters, readLibrary)]) {
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(resourcePickerResources(agentConfig, 'codex', result.value.resources).map(item => item.id)).toEqual(['plugin/codex/review'])
+  }
+})

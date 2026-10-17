@@ -25,13 +25,15 @@ describe('Claude project planning', () => {
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.claude/settings.json')!.bytes))).toEqual({ permissions: { allow: ['Read'] }, enabledPlugins: { 'keep@market': true, 'example@market': true } })
     expect(JSON.parse(text(plan.writes.find((w) => w.path === '.mcp.json')!.bytes))).toEqual({ mcpServers: { keep: { command: 'keep' }, local: { command: 'tool', args: ['serve'] } }, other: 1 })
   })
-  it('同名内容冲突逐项确认，格式错误仍阻断', () => {
+  it('项目同标识 Plugin 保留开关状态，格式错误仍阻断', () => {
     const source = snapshot(); source.files[0] = file('.claude/CLAUDE.md', 'User instructions')
     expect(createProjectPlan(source).conflicts).toEqual([])
     source.files[0] = file('.claude/CLAUDE.md')
     source.resources.push({ resourceId: 'plugin/claude/example', kind: 'plugin', files: [file('resource-meta.json', '{"spec":{"identifier":"example@market"}}')] })
     source.files[1] = file('.claude/settings.json', '{"enabledPlugins":{"example@market":false}}')
-    expect(createProjectPlan(source).conflicts?.[0].kind).toBe('plugin')
+    const plan = createProjectPlan(source)
+    expect(plan.conflicts).toEqual([])
+    expect(JSON.parse(text(plan.writes.find(write => write.path === '.claude/settings.json')!.bytes)).enabledPlugins['example@market']).toBe(false)
     source.files[1] = file('.claude/settings.json', '{broken')
     expect(() => createProjectPlan(source)).toThrow()
   })

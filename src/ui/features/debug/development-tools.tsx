@@ -5,6 +5,7 @@ export function DevelopmentTools({
   errorMessage,
   hasBackup,
   isRestoring,
+  onClearProjectAgeneat,
   onToggleBrandLogo,
   onResetWindowSize,
   onEnterDaily,
@@ -16,6 +17,7 @@ export function DevelopmentTools({
   errorMessage: string | null
   hasBackup: boolean
   isRestoring: boolean
+  onClearProjectAgeneat: () => void
   onToggleBrandLogo: () => void
   onResetWindowSize: () => void
   onEnterDaily: () => void
@@ -50,6 +52,7 @@ export function DevelopmentTools({
     {isOpen && <div style={menuStyle}>
       <button onClick={onResetWindowSize} style={menuButtonStyle} type="button">{t('debug.resetWindowSize')}</button>
       <button onClick={onToggleBrandLogo} style={menuButtonStyle} type="button">{t('debug.toggleBrandLogo')}</button>
+      <button onClick={() => { setOpen(false); onClearProjectAgeneat() }} style={menuButtonStyle} type="button">{t('debug.clearProjectAgeneat')}</button>
       <button onClick={onOpenComponentGallery} style={menuButtonStyle} type="button">{t('debug.openComponentGallery')}</button>
       <button onClick={onEnterDaily} style={menuButtonStyle} type="button">{t('debug.enterDaily')}</button>
       <button disabled={!hasBackup || isRestoring} onClick={() => void onRestoreBackup()} style={{ ...menuButtonStyle, ...(!hasBackup || isRestoring ? disabledMenuButtonStyle : {}) }} type="button">{t('debug.restoreBackup')}</button>

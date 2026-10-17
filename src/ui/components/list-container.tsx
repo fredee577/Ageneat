@@ -29,7 +29,7 @@ export function ListContainer({ label, items, activeId, onSelect, collapsible = 
       aria-expanded={controlsId ? activeId === item.id : undefined} aria-controls={controlsId}
       aria-pressed={controlsId ? undefined : activeId === item.id}
       onClick={() => onSelect(collapsible && activeId === item.id ? null : item.id)}>
-      <span aria-hidden="true" className="list-container__arrow">›</span>
+      <span aria-hidden="true" className="list-container__arrow"><span className="ui-symbol ui-symbol--chevron-right" /></span>
       <span className="list-container__content">{item.leading}<span className="list-container__label">{item.label}</span>{item.trailing}</span>
     </button>{item.action && <span className="list-container__action">{item.action}</span>}</div>)}
   </nav>

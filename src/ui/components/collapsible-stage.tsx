@@ -39,7 +39,7 @@ export function CollapsibleStage({
           onClick={() => onExpandedChange(!expanded)}
           type="button"
         >
-          <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+          <span aria-hidden="true" className={`ui-symbol ui-symbol--${expanded ? 'minus' : 'plus'}`} />
         </button>}
         <Title className="collapsible-stage__title">{title}</Title>
         {description && <p className="collapsible-stage__description">{description}</p>}

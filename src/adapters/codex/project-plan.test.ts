@@ -98,7 +98,7 @@ it('用户级 Plugin 能力可写入，禁写策略保留原配置', () => {
   const source = snapshot()
   source.files = [file('.codex/AGENTS.md'), file('.codex/AGENTS.override.md'), file('.codex/config.toml', '[plugins."demo@local"]\nenabled = false\n')]
   add(source, 'plugin/codex/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
-  expect(text(createProjectPlan(source, { 'plugin:demo@local': 'replace' }, 'user').writes[0].bytes)).toContain('enabled = true')
+  expect(text(createProjectPlan(source, {}, 'user').writes[0].bytes)).toContain('enabled = true')
   expect(createProjectPlan(source, {}, 'user', ['plugin']).writes).toEqual([])
   source.files[2] = file('.codex/config.toml', '[plugins."demo@local"]\nenabled = true\n')
   expect(createProjectPlan(source, {}, 'user').writes).toHaveLength(1)

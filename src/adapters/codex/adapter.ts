@@ -1,4 +1,5 @@
 import { validatePluginAvailability } from './plugin-validation'
+import { projectPlugins, toggleProjectPlugin } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { parse } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
@@ -19,7 +20,6 @@ const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
-  validatePluginAvailability = validatePluginAvailability
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const
@@ -28,6 +28,9 @@ export class CodexAdapter implements AgentAdapter {
   readonly userInstructionPath = '.codex/AGENTS.md'
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
+  validatePluginAvailability = validatePluginAvailability
+  projectPlugins = projectPlugins
+  toggleProjectPlugin = toggleProjectPlugin
   createProjectPlan = createProjectPlan
   readonly projectHistoryRequest = projectHistoryRequest
   readonly projectListFilters = projectListFilters

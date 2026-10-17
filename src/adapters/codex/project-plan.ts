@@ -1,5 +1,5 @@
 import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
-import { parse } from 'smol-toml'
+import { parse, stringify } from 'smol-toml'
 import type { ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
 
@@ -75,7 +75,7 @@ function appendMcp(content: string, serverName: string, definition: Record<strin
   const prefix = content && !content.endsWith('\n') ? `${content}\n` : content
   return `${prefix}${prefix ? '\n' : ''}${blocks.join('\n')}\n`
 }
-function setPluginEnabled(content: string, identifier: string): string {
+export function setPluginEnabled(content: string, identifier: string, state = true): string {
   const escaped = identifier.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
   const header = new RegExp(`^\\s*\\[plugins(?:\\.${escaped}|\\.["']${escaped}["'])\\]$`, 'u')
   let found = false
@@ -83,9 +83,14 @@ function setPluginEnabled(content: string, identifier: string): string {
     if (!block.header || !header.test(block.header)) return block.text
     found = true
     const enabled = /^(\s*enabled\s*=\s*)(?:true|false)(\s*(?:#.*)?(?:\r?\n|$))/mu
-    return enabled.test(block.text) ? block.text.replace(enabled, '$1true$2') : `${block.text}${block.text.endsWith('\n') ? '' : '\n'}enabled = true\n`
+    return enabled.test(block.text) ? block.text.replace(enabled, `$1${state}$2`) : `${block.text}${block.text.endsWith('\n') ? '' : '\n'}enabled = ${state}\n`
   }).join('')
-  return found ? output : `${output}${output && !output.endsWith('\n') ? '\n' : ''}${output ? '\n' : ''}[plugins.${quoted(identifier)}]\nenabled = true\n`
+  const result = found ? output : `${output}${output && !output.endsWith('\n') ? '\n' : ''}${output ? '\n' : ''}[plugins.${quoted(identifier)}]\nenabled = ${state}\n`
+  const expected = parse(content)
+  const plugins = (expected.plugins ??= {}) as Record<string, Record<string, unknown>>
+  plugins[identifier] = { ...plugins[identifier], enabled: state }
+  try { if (sameContent(parse(result), expected)) return result } catch { /* 非标准表布局回退序列化。 / Serialize uncommon table layouts. */ }
+  return stringify(expected)
 }
 export function configurationResourcePaths(snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope, resourceId: string): string[] {
   const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.hash !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath
@@ -153,10 +158,8 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
       const spec = object(metadata(snapshot, resource.resourceId).spec, resource.resourceId)
       const identifier = name(spec.identifier, resource.resourceId)
-      if (Object.hasOwn(plugins, identifier) && object(plugins[identifier], configPath).enabled !== true && !snapshot.lock?.resources.some(prior => prior.resourceId === resource.resourceId)) {
-        const resolution = state.decide({ id: `plugin:${identifier}`, kind: 'plugin', path: `${configPath}: ${identifier}`, resourceId: resource.resourceId })
-        if (!resolution || resolution === 'keep') { state.exclude(resource.resourceId); return null }
-      }
+      // 同标识 Plugin 直接更新启用字段，保留原表其他属性。 / Update matching plugin enablement without replacing other table fields.
+      if (Object.hasOwn(plugins, identifier)) object(plugins[identifier], configPath)
       return identifier
     })
     if (!state.conflicts.some((conflict) => ['mcp', 'plugin'].includes(conflict.kind))) {
@@ -167,7 +170,21 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
         nextConfig = removeTable(nextConfig, 'mcp_servers', server.name)
         nextConfig = appendMcp(nextConfig, server.name, server.connection, server.resourceId)
       }
-      for (const identifier of selectedPlugins) if (identifier) nextConfig = setPluginEnabled(nextConfig, identifier)
+      const ownedPlugins = previousConfig?.pluginKeys ?? []
+      if (scope === 'project' && !protectedKinds.includes('plugin')) {
+        for (const identifier of ownedPlugins.filter(id => !selectedPlugins.includes(id))) {
+          const expected = parse(nextConfig)
+          const tables = expected.plugins as Record<string, unknown> | undefined
+          if (tables) delete tables[identifier]
+          const removed = removeTable(nextConfig, 'plugins', identifier)
+          try { nextConfig = sameContent(parse(removed), expected) ? removed : stringify(expected) }
+          catch { nextConfig = stringify(expected) }
+        }
+      }
+      for (const identifier of selectedPlugins) if (identifier) {
+        const existing = plugins[identifier] as Record<string, unknown> | undefined
+        nextConfig = setPluginEnabled(nextConfig, identifier, scope === 'project' && typeof existing?.enabled === 'boolean' ? existing.enabled : true)
+      }
       if (nextConfig !== configContent || previousConfig || names.size > 0 || selectedPlugins.some(Boolean)) write(configPath, [...encoder.encode(nextConfig)], protectedKinds.includes('mcp') ? ownedMcpNames : [...names], protectedKinds.includes('mcp') ? previousConfig?.entries : mcp.entries)
     }
   }
@@ -177,7 +194,10 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     write(output.path, inactiveInstruction ? current(output.path).bytes : null, inactiveInstruction ? output.ownedKeys : [])
   }
   const configWrite = writes.get(configPath)
-  if (configWrite) configWrite.trackHash = false
+  if (configWrite) {
+    configWrite.trackHash = false
+    if (scope === 'project') configWrite.pluginKeys = protectedKinds.includes('plugin') ? previous.find(output => output.path === configPath)?.pluginKeys : snapshot.resources.filter(resource => resource.kind === 'plugin').map(resource => name(object(metadata(snapshot, resource.resourceId).spec, resource.resourceId).identifier, resource.resourceId))
+  }
   const plan = state.finish([...writes.values()], skills)
   mcp?.preserveReferences(plan.resources)
   plan.snapshot = originalSnapshot

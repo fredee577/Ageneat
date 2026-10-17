@@ -53,14 +53,14 @@ it('用户冲突重新规划仍使用用户目标，执行失败原样返回', a
   if (resolved.ok) expect(await services.applyProject(resolved.value)).toEqual(failure)
 })
 
-it('概览仅展示 Lock 引用，沿用 Instruction 排序及缺失资源过滤', async () => {
+it('概览其他资源沿用 Lock，但 Plugin 不再从 Lock 或 Library 回填', async () => {
   const { gateway, services } = fixture()
   vi.mocked(gateway.ensureAgentLock).mockResolvedValue({ ok: true, value: {
     schemaVersion: '1.0', agentId: 'codex', updatedAt: '', outputs: [],
     resources: [{ resourceId: 'skill/demo' }, { resourceId: 'instruction/user', order: 0 }, { resourceId: 'skill/missing' }, { resourceId: 'plugin/codex/demo' }],
   } })
   const result = await services.loadOverview()
-  expect(result.ok && result.value.map(resource => resource.id)).toEqual(['skill/demo', 'plugin/codex/demo'])
+  expect(result.ok && result.value.map(resource => resource.id)).toEqual(['skill/demo'])
   expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
   expect(gateway.applyAgentConfiguration).not.toHaveBeenCalled()
 })
