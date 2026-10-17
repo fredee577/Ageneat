@@ -2,6 +2,7 @@ import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { LibraryBrowserItem } from '../../../application/library-browser'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { LibraryFileNode } from '../../../contracts/library'
@@ -10,10 +11,12 @@ import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { formatFileSize } from '../../formatters/file-size'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
+import { formatNumber } from '../../formatters/locale'
 
 export type ReadLibraryTree = (id: string, path: string) => Promise<GatewayResult<LibraryFileNode[]>>
 
 export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, onReveal, availableTags, onSaveTags }: { resource: LibraryBrowserItem; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
+  const { i18n } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [savingTags, setSavingTags] = useState(false)
   const saveTags = async (tags: string[]) => {
@@ -53,8 +56,8 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
   const [sizeValue, sizeUnit] = metrics ? formatFileSize(metrics.skillTotalBytes).split(' ') : ['—', '']
   return <div className="library-skill-detail">
     {resource.kind === 'skill' && <><div className="library-skill-metrics">
-      <div><span>Preload</span><strong>{metrics ? estimateTokensFromBytes(metrics.preloadBytes).toLocaleString() : '—'}</strong><small>Est. tokens</small></div>
-      <div><span>SKILL.md</span><strong>{metrics ? estimateTokensFromBytes(metrics.fullLoadBytes).toLocaleString() : '—'}</strong><small>Est. tokens</small></div>
+      <div><span>Preload</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language) : '—'}</strong><small>Est. tokens</small></div>
+      <div><span>SKILL.md</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.fullLoadBytes), i18n.language) : '—'}</strong><small>Est. tokens</small></div>
       <div><span>Skill size</span><strong>{sizeValue}</strong><small>{sizeUnit || '\u00a0'}</small></div>
     </div>
     <DottedDivider /></>}

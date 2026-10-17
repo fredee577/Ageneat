@@ -31,3 +31,14 @@ it('用户原生列表覆盖 Library 内容，空列表仍保留 Plugin 栏目',
   expect(html).toContain('PLUGIN')
   expect(html).not.toContain('old-lock-plugin')
 })
+
+it('处理中保留开关状态，目标标记为 progress，其他有效开关等待', () => {
+  const first = plugin('enabled')
+  const second = { ...plugin('disabled'), identifier: 'other@market' }
+  const html = renderToStaticMarkup(<UserPluginRows data={{ plugins: [first, second], issues: [], incomplete: false }} busy pending={first.identifier} onToggle={vi.fn()} />)
+  expect(html).toContain('user-plugin-switch--pending')
+  expect(html).toContain('user-plugin-switch--waiting')
+  expect(html).toContain('aria-checked="true"')
+  expect(html).toContain('aria-checked="false"')
+  expect((html.match(/disabled=""/gu) ?? [])).toHaveLength(2)
+})

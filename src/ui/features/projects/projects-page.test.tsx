@@ -9,7 +9,7 @@ vi.mock('react', async (importOriginal) => ({
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, vi.fn()],
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en-US' }, t: (key: string) => key }) }))
 
 const effects: Array<() => void | (() => void)> = []
 const cachedResult: ProjectDiscoveryResult = { projects: [], incomplete: false }

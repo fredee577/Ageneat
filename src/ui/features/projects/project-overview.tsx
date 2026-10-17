@@ -18,6 +18,7 @@ import { Select } from '../../components/form-controls'
 import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
+import { formatNumber } from '../../formatters/locale'
 
 const editIcon = new URL('../../../../asset/square-pen.svg', import.meta.url).href
 const checkIcon = new URL('../../../../asset/check.svg', import.meta.url).href
@@ -158,11 +159,12 @@ export function ManagedResources({ pluginContent, pluginControls, resources, hid
 }
 
 function ReadonlyResource({ resource }: { resource: LibraryResource }) {
+  const { i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
     <span className="project-preview-resource__name" title={resource.instructionFile ? resource.path : resource.description || resource.name}>{resource.name}{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
-    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${resource.estimatedTokens.toLocaleString()} tokens`}</span>}
+    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} tokens`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}
   </div>
 }

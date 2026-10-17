@@ -29,6 +29,7 @@ import { ResourcePreviewSection } from '../../components/resource-preview-sectio
 import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
+import { formatNumber } from '../../formatters/locale'
 
 const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
@@ -442,7 +443,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
 }
 
 function PreviewResource({ removed = false, reversible = false, skillHintAnchor, resource, onRemove, disabled, onSkillModeChange, showPath = true }: { removed?: boolean; reversible?: boolean; skillHintAnchor?: RefObject<HTMLElement | null>; onSkillModeChange?: (mode: SkillWriteMode) => void; resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource">
     {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}<span className="configuration-modified"> (Modified)</span></ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}><span aria-hidden="true" className="ui-symbol ui-symbol--minus" /></button>
@@ -450,6 +451,6 @@ function PreviewResource({ removed = false, reversible = false, skillHintAnchor,
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {estimateTokensFromBytes(metrics.preloadBytes).toLocaleString()} tokens</span></>}
+    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}
   </div>
 }

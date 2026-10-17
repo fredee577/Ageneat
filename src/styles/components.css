@@ -281,8 +281,12 @@
 
 .hover-info__content:has(.hover-info__table) { max-width: min(380px, calc(100vw - 24px)); }
 .hover-info__table { border-collapse: collapse; font-size: 10px; text-align: left; }
-.hover-info__table th, .hover-info__table td { padding: 4px 7px; font-weight: 300; white-space: nowrap; }
-.hover-info__table thead th { border-bottom: 1px solid var(--primary-foreground); font-weight: 500; }
+.hover-info__table th, .hover-info__table td { padding: 4px 9px; font-weight: 300; white-space: nowrap; }
+.hover-info__table thead th { font-weight: 500; }
+.hover-info__table tbody th { font-weight: 500; }
+.hover-info__table-divider-row td { height: 1px; padding: 0; }
+.hover-info__table-divider { --dotted-divider-background: radial-gradient(circle, var(--primary-foreground) .7px, transparent .8px); }
+.hover-info__table tbody tr:not(.hover-info__table-divider-row):not(:last-child) > :is(th, td) { border-bottom: 1px solid #383838; }
 
 .form-checkbox--symlink { width: 12px; height: 12px; }
 .form-checkbox--symlink:not(:checked) { border-color: var(--foreground-placeholder); }

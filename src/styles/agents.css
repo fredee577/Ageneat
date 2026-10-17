@@ -50,3 +50,6 @@
 .agents-details__repair + .agents-details__launch-status { margin-left: 0; }
 
 .user-plugin-reason { display: block; font-size: 12px; color: var(--color-text-secondary, #999); }
+
+.toggle-switch.user-plugin-switch--waiting:disabled { opacity: 1; cursor: default; }
+.toggle-switch.user-plugin-switch--pending:disabled { opacity: 1; cursor: progress; }

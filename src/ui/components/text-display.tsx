@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useTranslation } from 'react-i18next'
+import { formatNumber } from '../formatters/locale'
 
 export type TextDisplayOverflow = 'hide' | 'expand'
 
 export function TextDisplay({ collapseLabel = 'Show less', copyLabel = 'Copy text', expandLabel = 'Show full text', lines, onCopy, overflow = 'hide', text }: { collapseLabel?: string; copyLabel?: string; expandLabel?: string; lines?: number; onCopy?: () => void; overflow?: TextDisplayOverflow; text: string }) {
+  const { i18n } = useTranslation()
   const contentRef = useRef<HTMLParagraphElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [hasOverflow, setHasOverflow] = useState(false)
   const visibleLines = lines === undefined ? undefined : Math.max(1, Math.floor(lines))
   const isClamped = visibleLines !== undefined && !expanded
   const canToggle = overflow === 'expand' && (hasOverflow || expanded)
-  const expandText = `${expandLabel} (${new Intl.NumberFormat('en-US').format(text.length)} characters)`
+  const expandText = `${expandLabel} (${formatNumber(text.length, i18n.language)} characters)`
 
   useEffect(() => setExpanded(false), [lines, overflow, text])
 

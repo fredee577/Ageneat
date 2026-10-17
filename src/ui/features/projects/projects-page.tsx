@@ -14,6 +14,7 @@ import { ProjectSessions } from './project-sessions'
 import { ProjectOverview } from './project-overview'
 import type { ProjectLibraryServices } from '../../../application/project-library'
 import type { ProjectUiState } from '../../../contracts/ui-state'
+import { formatRelativeTime } from '../../formatters/locale'
 
 const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
@@ -32,13 +33,6 @@ const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, Webki
 type ClearDialog = { project: ProjectListItem; modifiedPaths: string[] }
 type ClearFailures = { project: ProjectListItem; paths: string[]; generic: boolean }
 
-function relativeTime(value?: number): string {
-  if (!value || !Number.isFinite(value)) return '—'
-  const elapsed = Math.max(0, Date.now() - value) / 1000
-  const unit = elapsed >= 86400 ? 'day' : elapsed >= 3600 ? 'hour' : elapsed >= 60 ? 'minute' : 'second'
-  return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(-Math.floor(elapsed / ({ day: 86400, hour: 3600, minute: 60, second: 1 }[unit])), unit)
-}
-
 function localDate(value?: number): string {
   if (!value || !Number.isFinite(value)) return '—'
   const date = new Date(value)
@@ -51,7 +45,7 @@ function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: 
 }
 
 export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => void; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
@@ -181,7 +175,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
       <section aria-label={t('projects.overview')} className="projects-overview-panel"><PanelHeader title={t('projects.overview')} description={t('projects.overviewHint')} actions={<>{currentProject?.path && currentProject.managed && !currentProject.isHomeDirectory && projectLibrary && <Button aria-label={t('projects.clearConfiguration')} className="projects-overview-clear" disabled={clearBusy} onClick={() => void inspectProjectClear(currentProject)} title={t('projects.clearConfiguration')} variant="text"><span aria-hidden="true" style={mask(trashIcon)} /></Button>}{currentProject?.managed && !currentProject.isHomeDirectory && <Button className="agents-content__edit" disabled={!currentProject.path} onClick={() => onEditProject(currentProject)}>{t('projects.edit')}</Button>}</>} />
         {currentProject && <div className="projects-overview-summary">
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
-          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{relativeTime(currentProject.updatedAt)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
+          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{formatRelativeTime(currentProject.updatedAt, i18n.language)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
           {projectLibrary && <ProjectOverview
             onCustomConfig={() => onEditProject(currentProject)}
             onNotice={showToast}

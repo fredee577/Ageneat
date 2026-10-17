@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { parse } from 'smol-toml'
 import { createAdapterRegistry } from '../app/adapter-registry'
-import { createUserPluginServices, type UserPluginGateway, type UserPluginConfiguration } from './user-plugin'
+import { applyUserPluginUpdate, createUserPluginServices, type UserPluginGateway, type UserPluginConfiguration } from './user-plugin'
 import type { NativeScannedFile } from '../contracts/native-scan'
 const encode = (text: string) => [...new TextEncoder().encode(text)]
 const scanned = (sourcePath: string, content: string): NativeScannedFile => ({ sourcePath, resolvedPath: sourcePath, content, sizeBytes: content.length })
@@ -15,7 +15,7 @@ function fixture(agent: 'claude' | 'codex') {
   const gateway: UserPluginGateway = {
     readUserPluginConfiguration: vi.fn(async () => ({ ok: true as const, value: structuredClone(snapshot) })),
     scanUserResources: vi.fn(async () => ({ ok: true as const, value: { files, rootAvailable: true, skippedPaths: [] } })),
-    writeUserPlugin: vi.fn(async () => ({ ok: true as const, value: undefined })),
+    writeUserPlugin: vi.fn(async request => { snapshot.file = { ...request.file, hash: `${snapshot.file.hash}-saved` }; return { ok: true as const, value: undefined } }),
   }
   return { snapshot, files, gateway, services: createUserPluginServices(agent, createAdapterRegistry(), gateway) }
 }
@@ -26,7 +26,17 @@ for (const agent of ['claude', 'codex'] as const) {
     if (!result.ok) throw Error('Load failed')
     expect(result.value.plugins).toHaveLength(1)
     expect(result.value.plugins[0]).toMatchObject({ name: 'demo', enabled: false, validation: { passed: true } })
-    expect((await services.setUserPluginEnabled(result.value.plugins[0], true)).ok).toBe(true)
+    vi.mocked(gateway.scanUserResources).mockClear()
+    vi.mocked(gateway.readUserPluginConfiguration!).mockClear()
+    const changed = await services.setUserPluginEnabled(result.value.plugins[0], true)
+    expect(changed.ok).toBe(true)
+    expect(gateway.scanUserResources).not.toHaveBeenCalled()
+    expect(gateway.readUserPluginConfiguration).toHaveBeenCalledTimes(2)
+    if (!changed.ok) throw Error('Write failed')
+    const updated = applyUserPluginUpdate(result.value, changed.value)
+    expect(updated.plugins[0]).toMatchObject({ hash: 'first-saved', enabled: true, validation: { configuration: { status: 'enabled' } } })
+    expect((await services.setUserPluginEnabled(updated.plugins[0], false)).ok).toBe(true)
+    expect(gateway.scanUserResources).not.toHaveBeenCalled()
     const request = vi.mocked(gateway.writeUserPlugin!).mock.calls[0][0]
     expect(request).toMatchObject({ path: '', agentId: agent, identifier: 'demo@market', expectedHash: 'first' })
     const content = new TextDecoder().decode(new Uint8Array(request.file.bytes!))
@@ -60,4 +70,30 @@ it('读取失败原样返回，校验期间配置变化拒绝使用混合快照'
   expect(await services.loadUserPlugins()).toMatchObject({ ok: false, error: { code: 'preconditionFailed' } })
   vi.mocked(gateway.readUserPluginConfiguration!).mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: {} } })
   expect(await services.loadUserPlugins()).toMatchObject({ ok: false, error: { code: 'operationFailed' } })
+})
+
+it('配置被外部修改时拒绝写入；保存后读取失败不返回确认状态', async () => {
+  const { services, snapshot, gateway } = fixture('codex')
+  const loaded = await services.loadUserPlugins()
+  if (!loaded.ok) throw Error('Load failed')
+  snapshot.file.hash = 'external'
+  expect(await services.setUserPluginEnabled(loaded.value.plugins[0], true)).toMatchObject({ ok: false, error: { code: 'preconditionFailed' } })
+  expect(gateway.writeUserPlugin).not.toHaveBeenCalled()
+  snapshot.file.hash = 'first'
+  vi.mocked(gateway.writeUserPlugin!).mockImplementation(async () => {
+    vi.mocked(gateway.readUserPluginConfiguration!).mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: {} } })
+    return { ok: true, value: undefined }
+  })
+  expect(await services.setUserPluginEnabled(loaded.value.plugins[0], true)).toMatchObject({ ok: false, error: { code: 'operationFailed' } })
+})
+it('保存后出现外部改动时不确认成功；更新同步所有行的文件基准', async () => {
+  const { services, gateway } = fixture('codex')
+  const loaded = await services.loadUserPlugins()
+  if (!loaded.ok) throw Error('Load failed')
+  vi.mocked(gateway.writeUserPlugin!).mockResolvedValue({ ok: true, value: undefined })
+  expect(await services.setUserPluginEnabled(loaded.value.plugins[0], true)).toMatchObject({ ok: false, error: { code: 'preconditionFailed' } })
+  const second = { ...loaded.value.plugins[0], identifier: 'other@market' }
+  const result = applyUserPluginUpdate({ ...loaded.value, plugins: [...loaded.value.plugins, second] }, { identifier: 'demo@market', enabled: true, hash: 'new' })
+  expect(result.plugins.map(item => item.hash)).toEqual(['new', 'new'])
+  expect(result.plugins[1].validation).toEqual(second.validation)
 })

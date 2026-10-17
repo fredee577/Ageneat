@@ -50,7 +50,7 @@ describe('Agent UI 配置', () => {
     expect(() => parseAgentConfig(value)).toThrow('Invalid agent-config:')
   })
   it('校验资源声明但不将其隐式映射为 UI 限制', () => {
-    expect(agentConfig.agents.codex?.resourcePicker?.plugin?.load).toBe(false)
+    expect(agentConfig.agents.codex?.resourcePicker?.plugin?.load).toBeUndefined()
     expect(resolveAgentUi(agentConfig, 'codex', 'newProject', 'apply')).toEqual({ visible: true, disabled: false })
   })
   it('Hook 使用调用方提供的当前 Agent 安装状态', () => {

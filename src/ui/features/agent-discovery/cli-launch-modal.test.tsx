@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CliLaunchModal } from './cli-launch-modal'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'en-US' }, t: (key: string) => key }) }))
 
 it('多个启动异常汇总到一个 Modal，每项提供提示词及备用命令复制入口', () => {
   const warnings = (['claude', 'codex'] as const).map(agentId => ({

@@ -14,9 +14,10 @@ export interface UserPluginGateway {
   writeUserPlugin?(request: ProjectPluginWrite): Promise<GatewayResult<void>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
 }
+export interface UserPluginUpdate { identifier: string; enabled: boolean; hash: string }
 export interface UserPluginServices {
   loadUserPlugins(): Promise<GatewayResult<UserPluginOverview>>
-  setUserPluginEnabled(plugin: UserPlugin, enabled: boolean): Promise<GatewayResult<void>>
+  setUserPluginEnabled(plugin: UserPlugin, enabled: boolean): Promise<GatewayResult<UserPluginUpdate>>
 }
 const failure = (code: 'unsupported' | 'operationFailed' | 'preconditionFailed'): GatewayResult<never> => ({ ok: false, error: { code, params: {} } })
 
@@ -64,15 +65,31 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
     async setUserPluginEnabled(plugin, enabled) {
       try {
         if (!gateway.readUserPluginConfiguration || !gateway.writeUserPlugin || !adapter?.toggleProjectPlugin) return failure('unsupported')
-        const current = await loadUserPlugins()
-        if (!current.ok) return current
-        const fresh = current.value.plugins.find(item => item.identifier === plugin.identifier)
-        if (!fresh?.validation.passed || fresh.hash !== plugin.hash) return failure('preconditionFailed')
+        if (!plugin.validation.passed) return failure('preconditionFailed')
         const snapshot = await gateway.readUserPluginConfiguration(agentId)
         if (!snapshot.ok) return snapshot
-        if (snapshot.value.file.hash !== fresh.hash) return failure('preconditionFailed')
-        return await gateway.writeUserPlugin({ path: '', agentId, identifier: fresh.identifier, enabled, expectedHash: fresh.hash, file: adapter.toggleProjectPlugin(snapshot.value.file, fresh.identifier, enabled) })
+        if (snapshot.value.file.hash !== plugin.hash || snapshot.value.file.path !== plugin.filePath) return failure('preconditionFailed')
+        // 开关只检查配置基准，安装可用性沿用最近一次完整验证。 / Switches check configuration freshness and reuse the latest installation validation.
+        const file = adapter.toggleProjectPlugin(snapshot.value.file, plugin.identifier, enabled)
+        const written = await gateway.writeUserPlugin({ path: '', agentId, identifier: plugin.identifier, enabled, expectedHash: plugin.hash, file })
+        if (!written.ok) return written
+        const latest = await gateway.readUserPluginConfiguration(agentId)
+        if (!latest.ok) return latest
+        const saved = latest.value.file
+        if (!saved.hash || saved.path !== file.path || !saved.bytes || !file.bytes || saved.bytes.length !== file.bytes.length || saved.bytes.some((byte, index) => byte !== file.bytes![index])) return failure('preconditionFailed')
+        return { ok: true, value: { identifier: plugin.identifier, enabled, hash: saved.hash } }
       } catch { return failure('operationFailed') }
     },
   }
+}
+
+export function applyUserPluginUpdate(overview: UserPluginOverview, update: UserPluginUpdate): UserPluginOverview {
+  // 同一配置文件的所有行共享新基准，避免下一次操作误判为外部修改。 / All rows share the new file baseline for subsequent switches.
+  return { ...overview, plugins: overview.plugins.map(plugin => ({
+    ...plugin, hash: update.hash,
+    ...(plugin.identifier === update.identifier ? {
+      enabled: update.enabled,
+      validation: { ...plugin.validation, configuration: { ...plugin.validation.configuration, status: update.enabled ? 'enabled' as const : 'disabled' as const } },
+    } : {}),
+  })) }
 }

@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { applyUserPluginUpdate } from '../../../application/user-plugin'
 import type { UserPlugin, UserPluginOverview as Overview, UserPluginServices } from '../../../application/user-plugin'
 import type { AppError } from '../../../contracts/app-error'
 import { Switch } from '../../components/switch'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 
-export function UserPluginRows({ data, busy, onToggle }: { data: Overview; busy: boolean; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
+export function UserPluginRows({ data, busy, pending, blocked = false, onToggle }: { data: Overview; busy: boolean; pending?: string | null; blocked?: boolean; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
   const { t } = useTranslation()
   return <>{data.plugins.map(plugin => {
     const check = plugin.validation
     const known = ['enabled', 'disabled'].includes(check.configuration.status)
     const reasons = [check.installationCheck.reason, check.configuration.reason].filter(Boolean)
-    return <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
+    return <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier} aria-busy={pending === plugin.identifier}>
       <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}
         {!check.passed && <span className="user-plugin-reason">{reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ')}</span>}
       </span>
-      {known ? <Switch label={`Enable ${plugin.name}`} checked={check.configuration.status === 'enabled'} disabled={busy || !check.passed} onCheckedChange={enabled => onToggle(plugin, enabled)} /> : <span className="user-plugin-reason">{t('userPlugins.unknown')}</span>}
+      {known ? <Switch label={`Enable ${plugin.name}`} checked={check.configuration.status === 'enabled'} className={busy && check.passed ? pending === plugin.identifier ? 'user-plugin-switch--pending' : 'user-plugin-switch--waiting' : undefined} disabled={busy || blocked || !check.passed} onCheckedChange={enabled => onToggle(plugin, enabled)} /> : <span className="user-plugin-reason">{t('userPlugins.unknown')}</span>}
     </div>
   })}</>
 }
@@ -25,6 +26,7 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
   const { t } = useTranslation()
   const [data, setData] = useState<Overview | null>(null)
   const [busy, setBusy] = useState(true)
+  const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [failed, setFailed] = useState(false)
   const generation = useRef(0)
@@ -35,7 +37,6 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
     if (writing.current) return
     const id = ++generation.current
     setBusy(true)
-    setData(null)
     try {
       const result = await services.loadUserPlugins()
       if (!alive.current || id !== generation.current) return
@@ -54,25 +55,29 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
     return () => { alive.current = false; generation.current++; window.removeEventListener('focus', onFocus) }
   }, [refresh])
   const toggle = async (plugin: UserPlugin, enabled: boolean) => {
-    if (writing.current || busy) return
+    if (writing.current || busy || failed) return
     writing.current = true
-    generation.current++
+    const id = ++generation.current
+    setPending(plugin.identifier)
     setBusy(true)
     try {
       const result = await services.setUserPluginEnabled(plugin, enabled)
-      if (!alive.current) return
-      if (result.ok) showToast(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
-      else setError(result.error)
-    } catch { if (alive.current) setError({ code: 'operationFailed', params: {} }) }
+      if (!alive.current || id !== generation.current) return
+      if (result.ok) {
+        setData(current => current ? applyUserPluginUpdate(current, result.value) : current)
+        setFailed(false)
+        showToast(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
+      } else { setFailed(true); setError(result.error) }
+    } catch { if (alive.current && id === generation.current) { setFailed(true); setError({ code: 'operationFailed', params: {} }) } }
     finally {
       writing.current = false
-      if (alive.current) await refresh()
+      if (alive.current && id === generation.current) { setPending(null); setBusy(false) }
     }
   }
   return <div aria-busy={busy}>
     {failed && <p role="status" className="user-plugin-reason">{t('userPlugins.failed')}</p>}
     {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={issue.path}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
-    {data && <UserPluginRows data={data} busy={busy} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
+    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </div>
