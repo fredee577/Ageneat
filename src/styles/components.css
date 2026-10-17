@@ -58,10 +58,10 @@
 .text-display__expand { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: block; font: inherit; font-size: 12px; line-height: 1.45; margin: 7px auto 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .text-display__expand:hover { color: var(--accent-dark); }
 
-.toggle-switch { background: var(--border); border: 0; border-radius: 999px; cursor: pointer; display: inline-flex; height: 17px; padding: 1.5px; transition: background-color 160ms ease; width: 32px; }
-.toggle-switch__thumb { background: var(--background); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 16%); height: 14px; transform: translateX(0); transition: transform 160ms ease; width: 14px; }
+.toggle-switch { background: var(--border); border: 0; border-radius: 999px; cursor: pointer; display: inline-flex; height: 16px; padding: 2px; transition: background-color 160ms ease; width: 30px; }
+.toggle-switch__thumb { background: var(--background); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 16%); height: 12px; transform: translateX(0); transition: transform 160ms ease; width: 12px; }
 .toggle-switch.is-checked { background: var(--foreground); }
-.toggle-switch.is-checked .toggle-switch__thumb { transform: translateX(15px); }
+.toggle-switch.is-checked .toggle-switch__thumb { transform: translateX(14px); }
 .toggle-switch:disabled { cursor: not-allowed; opacity: .38; }
 .toggle-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -372,9 +372,9 @@ button.tag--add:hover:not(:disabled) { color: var(--border-hover); border-color:
 
 .reversible-remove { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .reversible-remove__button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 13px; min-width: 13px; width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: var(--danger); color: transparent; font-size: 0; font-weight: 400; line-height: 1; cursor: pointer; }
-.reversible-remove__button::after { content: ''; background: white; width: 13px; height: 13px; -webkit-mask: url('../../asset/minus.svg') center / contain no-repeat; mask: url('../../asset/minus.svg') center / contain no-repeat; }
+.reversible-remove__button::after { content: ''; background: white; width: 13px; height: 13px; -webkit-mask: url('../../asset/minus-bold.svg') center / contain no-repeat; mask: url('../../asset/minus-bold.svg') center / contain no-repeat; }
 .reversible-remove:not(.is-removed) .reversible-remove__button:hover:not(:disabled) { opacity: .6; }
-.reversible-remove.is-removed .reversible-remove__button::after { -webkit-mask-image: url('../../asset/plus.svg'); mask-image: url('../../asset/plus.svg'); }
+.reversible-remove.is-removed .reversible-remove__button::after { -webkit-mask-image: url('../../asset/plus-bold.svg'); mask-image: url('../../asset/plus-bold.svg'); }
 .reversible-remove.is-removed .reversible-remove__button { background: var(--border); }
 button.reversible-remove { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .reversible-remove.is-removed:not(:disabled):is(:hover, :focus-visible) .reversible-remove__button { background: var(--accent); }
