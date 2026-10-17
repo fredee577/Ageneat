@@ -93,7 +93,7 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }}><img src={agent.logo} alt="" /><span>{agent.name}</span></button>
+        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }}><img data-monochrome={id === 'codex' || undefined} src={agent.logo} alt="" /><span>{agent.name}</span></button>
       })}
     </nav>
     <section aria-label={t('agentsPage.details')} className="agents-details">

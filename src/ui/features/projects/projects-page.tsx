@@ -169,7 +169,7 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
           items={visible.map((project) => ({
             id: project.id,
             label: <span className="projects-project-label"><span aria-hidden="true" className="projects-icon" style={mask(folderIcon)} /><span className="projects-project-label__name">{project.name || t('projects.unknownPath')}</span><ProjectManagementIndicator managed={project.managed === true} /></span>,
-            leading: <img className="projects-agent-logo" alt={t(`initialization.agents.${project.agentId}`)} src={agentIcons[project.agentId]} />,
+            leading: <img className="projects-agent-logo" data-monochrome={project.agentId === 'codex' || undefined} alt={t(`initialization.agents.${project.agentId}`)} src={agentIcons[project.agentId]} />,
             trailing: <span className="projects-row-count" aria-label={t('projects.sessionCount', { count: project.sessionCount })}>× {project.sessionCount}</span>,
           }))} />
       </section>

@@ -133,7 +133,7 @@ export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, i
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
           <ListContainer className="library-resource-list" label="Resource list" activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
             const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
-            return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: agent ? <img className="library-resource-agent-logo" src={agent.logo} alt={agent.name} /> : undefined }
+            return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
           })} />
           {items.length === 0 && <p className="resource-list__message">No resources found.</p>}
         </>}

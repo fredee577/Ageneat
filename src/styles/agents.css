@@ -4,7 +4,7 @@
 .agents-card img { width: 24px; height: 24px; object-fit: contain; }
 .agents-card:hover { border-color: var(--border-hover); }
 .agents-card.is-active { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
-.agents-card.is-active img { filter: brightness(0) invert(1); }
+.agents-card.is-active img[data-monochrome="true"] { filter: brightness(0) invert(1); }
 .agents-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .agents-details, .agents-content { border: 1px solid var(--border); border-radius: 13px; min-width: 0; min-height: 0; padding: 16px; overflow-y: auto; }
 .agents-details__root { align-items: center; display: flex; gap: 8px; font-size: 12px; color: var(--foreground-muted); }
