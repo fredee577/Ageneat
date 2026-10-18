@@ -23,6 +23,8 @@ export const zhCn = {
     }
   },
   projects: { pluginEnabled: 'Plugin：{{name}} 已开启', pluginDisabled: 'Plugin：{{name}} 已关闭' },
+  agentWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
+  projectWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
   initialization: { cliLaunch: { fallback: '{{agent}} 备用启动命令（有可能生效）' } },
   agentsPage: { repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {

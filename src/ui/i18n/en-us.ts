@@ -74,6 +74,7 @@ export const enUs = {
   agentWrite: {
     review: 'Update user scope configuration?', errorTitle: 'User scope configuration could not be saved',
     saved: 'User scope configuration saved.', description: 'Apply these resource selections to this Agent at user scope?',
+    noChangesTitle: 'No changes', noChanges: 'The current configuration has no changes.',
     interruptedTitle: 'Unfinished user scope write', interrupted: 'An unfinished write exists for this Agent. Resume it before applying new selections.',
     errors: { identityConflict: 'The Agent lock is invalid or belongs to another Agent.', pendingOperation: 'This Agent has an unfinished write. Resume it first.' },
   },
@@ -82,6 +83,7 @@ export const enUs = {
     review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace', append: 'Append', continue: 'Continue',
     errorTitle: 'Project configuration could not be saved',
     saved: 'Config applied.', before: 'Before', after: 'After',
+    noChangesTitle: 'No changes', noChanges: 'The current configuration has no changes.',
     description: 'Apply these resource selections to this project?',
     skillExists: 'A Skill already exists at this location. Replace it, or cancel this update.',
     conflictTitle: 'Content conflict', conflictConfirm: 'Confirm', keep: 'Keep existing', appendHint: 'Keep the existing instruction and append the new content.',

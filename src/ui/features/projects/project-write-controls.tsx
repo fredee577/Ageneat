@@ -20,7 +20,23 @@ function preview(bytes: number[] | null): string {
     return text.length > 20000 ? `${text.slice(0, 20000)}\n[Preview truncated]` : text
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
-export function ProjectWriteControls({ removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, changeConfig, checkPendingOnMount = true }: {
+
+function configurationChanges(plan: ProjectPlan) {
+  const previousIds = new Set(plan.snapshot.lock?.resources.map((resource) => resource.resourceId))
+  const nextIds = new Set(plan.resources.map((resource) => resource.resourceId))
+  return ['instruction', 'skill', 'mcp', 'plugin'].map((kind) => ({
+    kind,
+    added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id)).length,
+    removed: [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length,
+    retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
+  })).filter((change) => change.added || change.removed || change.retained)
+}
+
+function isReapplyOnly(plan: ProjectPlan): boolean {
+  return configurationChanges(plan).every((change) => !change.added && !change.removed)
+}
+
+export function ProjectWriteControls({ removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
   removedResources?: string[]
   instruction?: import('../../../contracts/project-write').InstructionDraft
   scope?: 'project' | 'user'
@@ -28,7 +44,7 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
   readyToPrepare?: boolean
   path: string; agentId: AgentId | null; resources: PresetResourceReference[]; disabled: boolean
   gitIgnoreMode: ProjectGitIgnoreMode | null
-  services: ConfigurationWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; changeConfig: boolean; checkPendingOnMount?: boolean
+  services: ConfigurationWriteServices; onBusyChange: (busy: boolean) => void; onSaved: (result: { skippedSkills: string[]; startInitialSession: boolean }) => void; onNoChanges?: () => void; changeConfig: boolean; checkPendingOnMount?: boolean
 }) {
   const { t } = useTranslation()
   const labels = scope === 'user' ? 'agentWrite' : 'projectWrite'
@@ -37,12 +53,13 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
   const [plan, setPlan] = useState<ProjectPlan | null>(null)
   const [pending, setPending] = useState<PendingProject | null>(null)
   const [recovering, setRecovering] = useState(false)
+  const [noChanges, setNoChanges] = useState(false)
   const [error, setError] = useState<AppError | null>(null)
   const [pendingNoticeDismissed, setPendingNoticeDismissed] = useState(false)
   const [conflictDecisions, setConflictDecisions] = useState<Record<string, ProjectConflictResolution>>({})
   useEffect(() => {
     let active = true
-    setPlan(null); setPending(null); setError(null); setRecovering(false); setChecking(false); setPendingNoticeDismissed(false); setConflictDecisions({})
+    setPlan(null); setPending(null); setError(null); setRecovering(false); setNoChanges(false); setChecking(false); setPendingNoticeDismissed(false); setConflictDecisions({})
     // 新建配置尚未产生 Ageneat 操作记录，不应因预填会话目录触发恢复检查。 / A new configuration has no Ageneat operation to recover, so a prefilled session directory must not trigger the recovery check.
     if (!path || !changeConfig || !checkPendingOnMount) return
     setChecking(true)
@@ -54,7 +71,7 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
       .finally(() => { if (active) setChecking(false) })
     return () => { active = false }
   }, [changeConfig, checkPendingOnMount, path, services])
-  useEffect(() => { onBusyChange(loading || checking || Boolean(plan) || recovering) }, [loading, checking, plan, recovering, onBusyChange])
+  useEffect(() => { onBusyChange(loading || checking || Boolean(plan) || recovering || noChanges) }, [loading, checking, plan, recovering, noChanges, onBusyChange])
   const prepare = async () => {
     if (!agentId || loading || checking || (!pending && !readyToPrepare)) return
     if (pending) { setRecovering(true); return }
@@ -62,7 +79,10 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
     try {
       const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
-        if (result.value.snapshot.lock || result.value.conflicts?.length) setPlan(result.value)
+        if (result.value.snapshot.lock || result.value.conflicts?.length) {
+          if (!result.value.conflicts?.length && isReapplyOnly(result.value)) setNoChanges(true)
+          else setPlan(result.value)
+        }
         else await apply(result.value)
       }
       else {
@@ -87,14 +107,7 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
     catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setPlan(null); setRecovering(false); setLoading(false) }
   }
-  const previousIds = new Set(plan?.snapshot.lock?.resources.map((resource) => resource.resourceId))
-  const nextIds = new Set(plan?.resources.map((resource) => resource.resourceId))
-  const changes = ['instruction', 'skill', 'mcp', 'plugin'].map((kind) => ({
-    kind,
-    added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id)).length,
-    removed: [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length,
-    retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
-  })).filter((change) => change.added || change.removed || change.retained)
+  const changes = plan ? configurationChanges(plan) : []
   const conflicts = plan?.conflicts ?? []
   const setConflictDecision = (id: string, decision: ProjectConflictResolution) => setConflictDecisions((current) => ({ ...current, [id]: decision }))
   const resolveConflicts = async () => {
@@ -102,7 +115,11 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
     setLoading(true); setError(null)
     try {
       const result = await services.resolveProjectConflicts(plan, conflictDecisions)
-      if (result.ok) { setPlan(result.value); setConflictDecisions({}) }
+      if (result.ok) {
+        if (!result.value.conflicts?.length && isReapplyOnly(result.value)) { setPlan(null); setNoChanges(true) }
+        else setPlan(result.value)
+        setConflictDecisions({})
+      }
       else setError(result.error)
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setLoading(false) }
@@ -113,6 +130,8 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
       footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
     {pending && !error && !pendingNoticeDismissed && createPortal(<ActionDialog title={t(`${labels}.interruptedTitle`)} onClose={() => setPendingNoticeDismissed(true)}
       footer={<Button onClick={() => setPendingNoticeDismissed(true)}>{t('operationError.close')}</Button>}><p>{t(`${labels}.interrupted`)}</p></ActionDialog>, document.body)}
+    {noChanges && createPortal(<ActionDialog title={t(`${labels}.noChangesTitle`)} onClose={() => setNoChanges(false)}
+      footer={<Button onClick={() => { setNoChanges(false); onNoChanges?.() }}>{t('projectWrite.folderErrorConfirm')}</Button>}><p>{t(`${labels}.noChanges`)}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
     {(plan || recovering) && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
