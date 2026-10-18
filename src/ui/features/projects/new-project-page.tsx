@@ -63,6 +63,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
   const [category, setCategory] = useState<string | null>(null)
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
+  const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(new Set())
   const [modifiedIds, setModifiedIds] = useState<ReadonlySet<string>>(new Set())
   const [instructionSource, setInstructionSource] = useState<ProjectFile | null>(null)
   const [instructionReady, setInstructionReady] = useState(false)
@@ -256,7 +257,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
     if (id === agentId || interactionBusy) return
     setAppliedPreset(null); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     setAgentId(id)
-    setModifiedIds(new Set()); setSkillModes({})
+    setModifiedIds(new Set()); setLockedIds(new Set()); setRemovedIds(new Set()); setSkillModes({})
     setChangeConfig(false)
     setGitIgnoreMode(null)
     setSelectedIds(new Set())
@@ -281,7 +282,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
       }
       if (!result.value) {
         setChangeConfig(false)
-        setModifiedIds(new Set()); setSkillModes({})
+        setModifiedIds(new Set()); setLockedIds(new Set()); setRemovedIds(new Set()); setSkillModes({})
         setPath(selectedPath)
       }
       else if (selectedIds.size) setPendingFolder(result.value)
@@ -296,6 +297,8 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
   const commitFolder = (folder: PreparedProjectFolder, mode: 'merge' | 'replace') => {
     setSkillModes(Object.fromEntries(folder.selection.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode ?? 'copy'])))
     setPath(folder.path)
+    setLockedIds(new Set(folder.selection.map(resource => resource.id)))
+    setRemovedIds(new Set())
     setChangeConfig(true)
     setModifiedIds(new Set(folder.selection.filter(resource => resource.modified).map(resource => resource.id)))
     setSelectedIds(new Set(combineProjectResources(selected, folder.selection.filter(resource => resource.kind !== 'instruction'), mode).map((resource) => resource.id)))
@@ -327,7 +330,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
   const toggleResource = (id: string) => {
     if (interactionBusy) return
     dismissToast()
-    if (modifiedIds.has(id)) { if (!selectedIds.has(id)) setSelectedIds(current => new Set([...current, id])); else toggleRemoved(id); return }
+    if (modifiedIds.has(id) || lockedIds.has(id)) { if (!selectedIds.has(id)) setSelectedIds(current => new Set([...current, id])); else toggleRemoved(id); return }
     if (removedIds.has(id)) { toggleRemoved(id); return }
     setSelectedIds((current) => {
       const next = new Set(current)
@@ -428,7 +431,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
               {plugin.enabled === null ? <span className="user-plugin-reason">{t('userPlugins.unknown')}</span> : <Switch label={`Enable ${plugin.name}`} checked={pluginStates[plugin.identifier] ?? plugin.enabled} disabled={interactionBusy || !plugin.validation.passed} onCheckedChange={enabled => setPluginStates(current => ({ ...current, [plugin.identifier]: enabled }))} />}
             </div>)}
           </> : <>
-          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource operationHint={kind === 'plugin' && scope === 'project' && agentId && services.pluginConfigurationPath?.(agentId) ? `Add to <project>/${services.pluginConfigurationPath(agentId)}` : undefined} removed={removedIds.has(resource.id)} reversible={Boolean(resource.modified)} skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}</>}
+          {selected.filter((resource) => resource.kind === kind).map((resource) => <PreviewResource operationHint={kind === 'plugin' && scope === 'project' && !lockedIds.has(resource.id) && agentId && services.pluginConfigurationPath?.(agentId) ? `Add to <project>/${services.pluginConfigurationPath(agentId)}` : undefined} removed={removedIds.has(resource.id)} reversible={Boolean(resource.modified) || lockedIds.has(resource.id)} skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />)}</>}
           </ResourcePreviewSection>)}
         </div>
       </div>
@@ -479,13 +482,13 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
 function PreviewResource({ operationHint, removed = false, reversible = false, skillHintAnchor, resource, onRemove, disabled, onSkillModeChange, showPath = true }: { operationHint?: string; removed?: boolean; reversible?: boolean; skillHintAnchor?: RefObject<HTMLElement | null>; onSkillModeChange?: (mode: SkillWriteMode) => void; resource: LibraryResource; onRemove: () => void; disabled: boolean; showPath?: boolean }) {
   const { t, i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
-  return <div className="project-preview-resource">
-    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}<span className="configuration-modified"> (Modified)</span></ReversibleRemove> : <><button disabled={disabled} className="project-preview-resource__remove" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}><span aria-hidden="true" className="ui-symbol ui-symbol--minus" /></button>
+  return <div className={`project-preview-resource${removed ? ' is-removed' : ''}`}>
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</ReversibleRemove> : <><button disabled={disabled} className="reversible-remove__button" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}></button>
     <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span></>}
     {operationHint && <span className="project-plugin-target">{operationHint}</span>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}
-    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}
+    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{!resource.modified && <SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.skillMode === 'symlink'} disabled={disabled || removed} onChange={event => onSkillModeChange?.(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint>}</span>}
     {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}
   </div>
 }
