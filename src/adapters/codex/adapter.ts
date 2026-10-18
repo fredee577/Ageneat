@@ -1,3 +1,4 @@
+import { pluginManifestPaths, readPluginManifest } from './plugin-manifest'
 import { validatePluginAvailability } from './plugin-validation'
 import { projectPlugins, toggleProjectPlugin } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
@@ -89,31 +90,29 @@ export class CodexAdapter implements AgentAdapter {
           }] : []
         })
       } else if (config && kind === 'plugin') {
+        const configRoot = dirname(normalize(config.file.sourcePath))
+        const home = dirname(configRoot)
+        const validation = validatePluginAvailability({ scope: 'user', configRoot, scan: result, inspectedPaths: [normalize(config.file.sourcePath), ...(this.createFollowUpUserScanRequest('plugin', result)?.relativePaths ?? []).map(path => `${home}/${path}`)] })
         resources = Object.entries(object(config.value.plugins) ?? {}).flatMap(([identifier, value]) => {
           const identity = pluginIdentity(identifier)
           const setting = object(value)
           if (!identity || typeof setting?.enabled !== 'boolean') return []
-          const prefix = `/.codex/plugins/cache/${identity.marketplace}/${identity.name}/`
-          const manifests = result.files.filter((file) => {
-            const path = normalize(file.sourcePath)
-            const offset = path.lastIndexOf(prefix)
-            return offset >= 0 && /^[^/]+\/\.codex-plugin\/plugin\.json$/u.test(path.slice(offset + prefix.length))
-          })
-          // 只处理可唯一定位的本地包，不创建配置占位或多版本缓存资源。 / Require one identifiable local package; do not create config placeholders or cache-version resources.
-          if (manifests.length !== 1) return []
-          const file = manifests[0]
-          const manifest = json(file.content)
-          if (!string(manifest?.name)) return []
-          const root = dirname(dirname(normalize(file.sourcePath)))
-          const files = result.files.filter((item) => normalize(item.sourcePath).startsWith(`${root}/`))
-          const relative = (item: NativeScannedFile) => normalize(item.sourcePath).slice(root.length + 1)
+          const checked = validation.plugins.find(plugin => plugin.identifier === identifier)
+          const root = checked?.installationCheck.path
+          if (!checked?.passed || !root) return []
+          // 使用验证确认的实体目录，合并 latest 等别名。 / Use the validated real package root and deduplicate aliases.
+          const files = [...new Map(result.files.filter(item => normalize(item.resolvedPath).startsWith(`${root}/`)).map(item => [normalize(item.resolvedPath), item])).values()]
+          const relative = (item: NativeScannedFile) => normalize(item.resolvedPath).slice(root.length + 1)
+          const file = pluginManifestPaths.map(path => files.find(item => relative(item) === path)).find(Boolean)
+          const manifest = json(file?.content)
+          if (!manifest) return []
           const mcpFile = files.find((item) => relative(item) === '.mcp.json')
           const hooksFile = files.find((item) => relative(item) === 'hooks/hooks.json')
           const mcpCount = Object.keys(object(json(mcpFile?.content)?.mcpServers) ?? {}).length + Object.keys(object(manifest?.mcpServers) ?? {}).length
           return [{
             kind: 'plugin', id: `plugin:${identifier}`,
             name: identity.name, marketplace: identity.marketplace, description: string(manifest?.description), enabled: setting.enabled,
-            version: string(manifest?.version), scope: 'user', sourcePath: dirname(dirname(file.sourcePath)), resolvedPath: dirname(dirname(file.resolvedPath)),
+            version: string(manifest?.version), scope: 'user', sourcePath: root, resolvedPath: root,
             skillCount: files.filter((item) => /^skills\/[^/]+\/SKILL\.md$/u.test(relative(item))).length,
             agentCount: files.filter((item) => /^agents\/[^/]+\.md$/u.test(relative(item))).length,
             mcpCount, hookFileCount: hookCount(object(json(hooksFile?.content)?.hooks)) + hookCount(object(manifest?.hooks)),
@@ -234,8 +233,13 @@ export class CodexAdapter implements AgentAdapter {
       return { ...candidate, source, definition, definitionTransport }
     }), plugins: request.plugins.map((candidate) => {
       const pluginSource = snapshot(candidate.originalPath)
-      const manifest = json(pluginSource.textFiles['.codex-plugin/plugin.json'])
-      if (!manifest) throw Object.assign(new Error('missing plugin manifest'), { code: 'preconditionFailed', params: { reason: 'missing plugin manifest' } })
+      const manifests = pluginManifestPaths.filter(path => Object.hasOwn(pluginSource.textFiles, path) || pluginSource.files.some(file => file.path === path)).map(path => {
+        const result = readPluginManifest(pluginSource.textFiles[path], candidate.identifier.split('@')[0])
+        if (result.reason) throw Object.assign(new Error(result.reason), { code: 'preconditionFailed', params: { reason: result.reason } })
+        return result.manifest!
+      })
+      const manifest = manifests[0]
+      if (!manifest) throw Object.assign(new Error('missingFiles'), { code: 'preconditionFailed', params: { reason: 'missingFiles' } })
       const setting = object(object(config.plugins)?.[candidate.identifier])
       if (typeof setting?.enabled !== 'boolean') throw Object.assign(new Error('missing plugin setting'), { code: 'preconditionFailed', params: { reason: 'missing plugin setting' } })
       return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
@@ -336,7 +340,7 @@ function uniqueByPath<T extends { originalPath: string }>(candidates: readonly T
 function pluginMcpNames(files: readonly NativeScannedFile[]): Set<string> {
   const names = new Set<string>()
   for (const file of files) {
-    if (!/\/\.codex\/plugins\/cache\/[^/]+\/[^/]+\/[^/]+\/(?:\.mcp\.json|\.codex-plugin\/plugin\.json)$/u.test(normalize(file.sourcePath))) continue
+    if (!/\/\.codex\/plugins\/cache\/[^/]+\/[^/]+\/[^/]+\/(?:\.mcp\.json|(?:\.codex-plugin\/)?plugin\.json)$/u.test(normalize(file.sourcePath))) continue
     const config = json(file.content)
     for (const name of Object.keys(object(config?.mcpServers) ?? {})) names.add(name)
   }

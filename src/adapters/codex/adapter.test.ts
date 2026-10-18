@@ -135,3 +135,51 @@ describe('Codex 原有资源契约', () => {
     expect(request.nativeWrites[0].content).toContain('[mcp_servers.keep]')
   })
 })
+
+it.each(['plugin.json', '.codex-plugin/plugin.json'])('验证、发现和入库统一支持 %s，并保留自动禁用', manifestPath => {
+  const text = '{"name":"demo","version":"1"}'
+  const configText = '[plugins."demo@test"]\nenabled = true\n'
+  const native = scan(config(configText), file(`.codex/plugins/cache/test/demo/1/${manifestPath}`, text))
+  const checked = adapter.validatePluginAvailability({ scope: 'user', configRoot: '/home/test/.codex', inspectedPaths: ['/home/test/.codex'], scan: native })
+  expect(checked.plugins[0].passed).toBe(true)
+  const report = adapter.interpretUserScan('plugin', native)
+  expect(report.resources).toHaveLength(1)
+  const intent = adapter.createResourceOrganizePreparationRequest(report, ['plugin'])
+  const resolved = adapter.resolveResourceSources(intent, [
+    { agentId: 'codex', path: '.codex/config.toml', checksum: 'config', content: configText, files: [], textFiles: {} },
+    { agentId: 'codex', path: intent.plugins[0].originalPath, checksum: 'package', content: null, files: [{ path: manifestPath, sizeBytes: text.length }], textFiles: { [manifestPath]: text } },
+  ])
+  expect(resolved.plugins[0].manifest).toEqual({ name: 'demo', version: '1' })
+  const prepared: NativePrepareResourceOrganizeResult = { ...resolved, mcps: [], conflicts: [], plugins: resolved.plugins.map(candidate => ({ ...candidate, checksum: 'plugin', libraryAction: 'register', libraryStatus: 'new', resourceId: candidate.libraryResourceId, userEnabled: true })) }
+  const request = adapter.createResourceOrganizeRequest(report, ['plugin'], 'backup', prepared, [])
+  expect(request.nativeWrites[0].content).toContain('enabled = false')
+})
+
+it('同一实体的两种 Manifest 和版本别名只发现一个插件，异名及越界仍拒绝', () => {
+  const cfg = config('[plugins."demo@test"]\nenabled = false')
+  const root = file('.codex/plugins/cache/test/demo/1/plugin.json', '{"name":"demo"}')
+  const alias = { ...manifest('latest'), resolvedPath: manifest().resolvedPath }
+  const result = adapter.interpretUserScan('plugin', scan(cfg, root, manifest(), alias))
+  expect(result.resources).toHaveLength(1)
+  expect(result.resources[0].sourcePath).toBe('/home/test/.codex/plugins/cache/test/demo/1')
+  expect(adapter.interpretUserScan('plugin', scan(cfg, { ...root, content: '{"name":"other"}' })).resources).toEqual([])
+  expect(adapter.interpretUserScan('plugin', scan(cfg, { ...root, resolvedPath: '/outside/plugin.json' })).resources).toEqual([])
+})
+
+it('入库不绕过另一份损坏或不可读 Manifest', () => {
+  const cfg = config('[plugins."demo@test"]\nenabled = false')
+  const report = adapter.interpretUserScan('plugin', scan(cfg, manifest()))
+  const intent = adapter.createResourceOrganizePreparationRequest(report, ['plugin'])
+  for (const content of ['{bad', '{"name":"other"}', undefined]) {
+    expect(() => adapter.resolveResourceSources(intent, [
+      { agentId: 'codex', path: '.codex/config.toml', checksum: 'config', content: cfg.content, files: [], textFiles: {} },
+      { agentId: 'codex', path: intent.plugins[0].originalPath, checksum: 'package', content: null, files: [{ path: 'plugin.json', sizeBytes: 5 }], textFiles: { '.codex-plugin/plugin.json': '{"name":"demo"}', ...(content === undefined ? {} : { 'plugin.json': content }) } },
+    ])).toThrow()
+  }
+})
+
+it('根目录 Manifest 声明的 MCP 仍识别为插件来源，不当作用户 MCP 整理', () => {
+  const report = adapter.interpretUserScan('mcp', scan(config('[mcp_servers.demo]\ncommand="node"'), file('.codex/plugins/cache/test/demo/1/plugin.json', '{"name":"demo","mcpServers":{"demo":{"command":"node"}}}')))
+  expect(report.resources[0]).toMatchObject({ origin: 'pluginDerived' })
+  expect(adapter.createResourceOrganizePreparationRequest(report, ['mcp']).mcps).toEqual([])
+})

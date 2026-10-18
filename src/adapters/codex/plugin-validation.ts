@@ -1,3 +1,4 @@
+import { readPluginManifest } from './plugin-manifest'
 import { parse } from 'smol-toml'
 import type { PluginValidationInput, PluginValidationItem, PluginValidationReason, PluginValidationResult } from '../../contracts/plugin-validation'
 import { atOrBelow, normalizePluginPath, record, validPluginIdentifier, validationContext, validationItem } from '../plugin-validation'
@@ -41,10 +42,8 @@ export function validatePluginAvailability(input: PluginValidationInput): Plugin
       const unreadableManifest = context.unavailable(normalizePluginPath(file.sourcePath), false)
       if (unreadableManifest) return fail(unreadableManifest)
       if (file.content === null) { context.addIssue('readFailed', file.sourcePath); return fail('readFailed') }
-      let manifest: Record<string, unknown> | undefined
-      try { manifest = record(JSON.parse(file.content)) } catch { /* 返回格式错误。 / Report malformed manifests. */ }
-      if (!manifest) return fail('invalidManifest')
-      if (manifest.name !== name) return fail('identityMismatch')
+      const manifest = readPluginManifest(file.content, name)
+      if (manifest.reason) return fail(manifest.reason)
     }
     // Manifest 仅核对实体身份，不诊断声明的组件。 / Check package identity only, not declared components.
     return { passed: true, path: actual }
