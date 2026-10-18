@@ -6,9 +6,29 @@ use std::sync::OnceLock;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct SessionClient { pub originator: String, pub source: String }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SessionPolicy {
+    pub record_type: String,
+    pub id_paths: Vec<String>,
+    pub project_path: String,
+    pub source_path: String,
+    pub originator_path: String,
+    pub desktop_clients: Vec<SessionClient>,
+    pub cli_origins: Vec<String>,
+    pub cli_sources: Vec<String>,
+    pub deep_link_prefix: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct AgentBoundary {
     #[serde(default)]
     pub project_history_root: Option<String>,
+    #[serde(default)]
+    pub session_policy: Option<SessionPolicy>,
     // 目录深度与文件格式由 Adapter 声明，Rust 只执行边界校验。 / Adapters declare depth and filenames; Rust enforces the boundaries.
     #[serde(default)]
     pub project_history_depth: Option<usize>,

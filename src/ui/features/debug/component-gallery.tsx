@@ -209,6 +209,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           <Button variant="secondary" onClick={() => setSessionBusy((value) => !value)}>{sessionBusy ? '显示可用状态' : '显示禁用状态'}</Button>
           <SessionCard busy={sessionBusy} now={Date.parse('2026-08-05T02:00:00Z')} session={{ title: '解释插件缓存目录结构', projectPath: '/demo/ageneat', createdAt: '2026-08-05T00:00:00Z', updatedAt: '2026-08-05T01:00:00Z', preview: '加载个人中心页面，检查当前用户状态与控制台输出。', userMessageCount: 12, resumeCommand: 'claude --resume 12345678-1234-1234-1234-123456789012' }} onResume={() => showToast('恢复会话演示：不启动终端')} onDelete={() => setDialogOpen(true)} onCopy={() => showToast('复制命令演示')} />
         </div></ComponentRow>
+        <ComponentRow name="SessionCard · App / unavailable"><div style={{ width: '100%', maxWidth: 560 }}>
+          {[true, false].map(available => <SessionCard key={String(available)} busy={sessionBusy} now={Date.parse('2026-08-05T02:00:00Z')} session={{ title: available ? 'Desktop 会话' : '来源未确认', projectPath: null, createdAt: null, updatedAt: null, preview: '', userMessageCount: 0, resumeCommand: available ? 'open "codex://threads/12345678-1234-1234-1234-123456789012"' : '', actions: { resume: available ? { kind: 'appLink', url: 'codex://threads/12345678-1234-1234-1234-123456789012' } : null, delete: false } }} onResume={() => showToast('恢复会话演示：不打开 App')} onDelete={() => {}} onCopy={() => showToast('复制命令演示')} />)}
+        </div></ComponentRow>
         <ComponentRow name="PresetControls"><PresetControls current={null} agentIcons={galleryAgentIcons} modified={false} busy={false} canUpdate={false} canSave onUpdate={() => showToast('更新预设演示')} onSave={() => showToast('新建预设演示')} /></ComponentRow>
         <ComponentRow name="ListContainer"><div style={{ height: 150, maxWidth: 560, width: '100%' }}><ListContainer
           activeId={galleryListActive} label={t('resourceList.categories')} onSelect={setGalleryListActive}

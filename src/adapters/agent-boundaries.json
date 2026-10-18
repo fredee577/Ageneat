@@ -79,6 +79,28 @@
     ],
     "scanRoot": ".codex",
     "projectHistoryRoot": ".codex/sessions",
+    "sessionPolicy": {
+      "recordType": "session_meta",
+      "idPaths": [
+        "/payload/id",
+        "/payload/session_id"
+      ],
+      "projectPath": "/payload/cwd",
+      "sourcePath": "/payload/source",
+      "originatorPath": "/payload/originator",
+      "desktopClients": [
+        { "originator": "Codex Desktop", "source": "vscode" },
+        { "originator": "Codex Desktop", "source": "exec" },
+        { "originator": "codex_work_desktop", "source": "vscode" }
+      ],
+      "cliOrigins": [
+        "codex-tui"
+      ],
+      "cliSources": [
+        "cli"
+      ],
+      "deepLinkPrefix": "codex://threads/"
+    },
     "projectHistoryDepth": 3,
     "sessionFilePattern": "^rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-(?P<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?\\.jsonl$",
     "projectHistoryIndex": ".codex/session_index.jsonl",

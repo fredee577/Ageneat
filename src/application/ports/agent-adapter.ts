@@ -20,6 +20,8 @@ export interface AgentAdapter {
   readonly discovery?: import('../../contracts/agent-discovery').AgentDiscoveryTarget
   readonly latestVersionSource?: LatestVersionSource
   parseSession?(reference: import('../../contracts/project-session').SessionReference, snapshot: import('../../contracts/project-session').SessionSnapshot): import('../../contracts/project-session').SessionSummary
+  readonly sessionDeleteSupported?: boolean
+  sessionActions?(session: import('../../contracts/project-session').SessionSummary, sessions: readonly import('../../contracts/project-session').SessionSummary[], incomplete: boolean): import('../../contracts/project-session').SessionActions
   sessionResumeCommand?(session: import('../../contracts/project-session').SessionSummary): import('../../contracts/project-session').TerminalCommand
   readonly projectHistoryRequest?: import('../../contracts/project-discovery').ProjectHistoryRequest
   readonly projectListFilters?: readonly import('../../contracts/project-discovery').ProjectListFilterDefinition[]

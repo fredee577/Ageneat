@@ -4,7 +4,7 @@ import { projectPlugins, toggleProjectPlugin } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { parse } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
-import { parseSession, sessionResumeCommand } from './project-session'
+import { parseSession, sessionResumeCommand, sessionActions } from './project-session'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanReport, ScanResource, ScanResourceKind, ScanSkill } from '../../contracts/scan-result'
@@ -37,6 +37,7 @@ export class CodexAdapter implements AgentAdapter {
   readonly projectHistoryRequest = projectHistoryRequest
   readonly projectListFilters = projectListFilters
   interpretProjectHistory = interpretProjectHistory
+  sessionActions = sessionActions
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand
   readonly agentId = 'codex' as const

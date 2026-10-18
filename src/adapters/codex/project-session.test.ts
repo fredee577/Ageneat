@@ -39,3 +39,11 @@ describe('Codex session summaries', () => {
     expect(parseSession(reference, { content: `${JSON.stringify(meta)}\n${JSON.stringify(user('one', 'Hello'))}\n{"broken":`, checksum: 'hash' }).userMessageCount).toBe(1)
   })
 })
+
+it('按来源组合识别 Desktop、CLI，未知值不猜测', () => {
+  for (const [originator, source, expected] of [
+    ['Codex Desktop', 'vscode', 'desktop'], ['Codex Desktop', 'exec', 'desktop'],
+    ['codex_work_desktop', 'vscode', 'desktop'], ['codex-tui', 'cli', 'cli'],
+    ['codex_sdk_ts', 'exec', 'unknown'], ['other', 'vscode', 'unknown'], ['', 'cli', 'unknown'],
+  ]) expect(parse([{ ...meta, payload: { ...meta.payload, originator, source } }]).origin).toBe(expected)
+})

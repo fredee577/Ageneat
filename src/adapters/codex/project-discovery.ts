@@ -43,5 +43,5 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       sessions.set(id, { ...selected, createdAt: earliestCreatedAt.length ? Math.min(...earliestCreatedAt) : undefined, updatedAt: Math.max(previous?.updatedAt ?? 0, project.updatedAt ?? 0) })
     } catch { incomplete = true }
   }
-  return { projects: [...sessions.values()], incomplete }
+  return { projects: [...sessions.values()].map(project => ({ ...project, sessionsIncomplete: incomplete })), incomplete }
 }

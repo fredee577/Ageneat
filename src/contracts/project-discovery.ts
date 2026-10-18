@@ -16,6 +16,7 @@ export interface ProjectHistorySnapshot {
   incomplete: boolean
 }
 export interface DiscoveredProject {
+  sessionsIncomplete?: boolean
   agentId: AgentId
   source: string
   path: string | null

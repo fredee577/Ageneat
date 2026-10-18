@@ -10,7 +10,11 @@ export interface SessionReference {
 export interface SessionSnapshot { content: string; checksum: string }
 export interface TerminalCommand { cwd: string; executable: string; args: string[] }
 export interface NewProjectSessionRequest { path: string; agentId: AgentId }
+export type SessionResumeAction = { kind: 'terminal'; command: TerminalCommand } | { kind: 'appLink'; url: string }
+export interface SessionActions { resume: SessionResumeAction | null; delete: boolean }
 export interface SessionSummary {
+  origin?: 'desktop' | 'cli' | 'unknown'
+  actions?: SessionActions
   id: string
   reference: SessionReference
   checksum: string
@@ -26,6 +30,7 @@ export interface ProjectSessionResult { sessions: SessionSummary[]; incomplete: 
 export interface SessionGateway {
   readSession(reference: SessionReference): Promise<SessionSnapshot>
   deleteSession(request: { reference: SessionReference; checksum: string }): Promise<void>
+  openSessionLink?(request: { reference: SessionReference; url: string }): Promise<void>
   launchSession(request: { reference: SessionReference; command: TerminalCommand; terminalId: string }): Promise<void>
   launchNewProjectSession(request: NewProjectSessionRequest): Promise<void>
 }

@@ -27,3 +27,11 @@ pub async fn launch_session(request: LaunchSession) -> Result<(), AppError> {
     .await
     .map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn open_session_link(request: OpenSessionLink) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_session_link(&crate::platform::current_user_home()?, &request)?;
+        tauri_plugin_opener::open_url(&request.url, None::<&str>).map_err(|_| AppError::operation_failed())
+    }).await.map_err(|_| AppError::operation_failed())?
+}

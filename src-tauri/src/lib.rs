@@ -54,6 +54,7 @@ pub fn run() {
             commands::session::read_session,
             commands::session::delete_session,
             commands::session::launch_session,
+            commands::session::open_session_link,
             commands::preset::save_preset,
             commands::agent_configuration::read_agent_lock,
             commands::agent_configuration::ensure_agent_lock,

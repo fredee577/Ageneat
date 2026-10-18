@@ -34,7 +34,7 @@ it('supports Codex titles, resume and deletion through the same service', async 
   const path = `.codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-${id}.jsonl`
   const reference = { agentId: 'codex' as const, path, title: 'Saved title' }
   const gateway: SessionGateway = {
-    readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'session_meta', payload: { id, cwd: '/project', source: 'cli' } }), checksum: 'hash' })),
+    readSession: vi.fn(async () => ({ content: JSON.stringify({ type: 'session_meta', payload: { id, cwd: '/project', source: 'cli', originator: 'codex-tui' } }), checksum: 'hash' })),
     deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}), launchNewProjectSession: vi.fn(async () => {}),
   }
   const service = createProjectSessionServices(createAdapterRegistry(), gateway, () => 'system')
@@ -46,4 +46,35 @@ it('supports Codex titles, resume and deletion through the same service', async 
   expect(gateway.launchSession).toHaveBeenCalledWith({ reference, command: { cwd: '/project', executable: 'codex', args: ['resume', id] }, terminalId: 'system' })
   await service.remove(result.sessions[0])
   expect(gateway.deleteSession).toHaveBeenCalledWith({ reference, checksum: 'hash' })
+})
+
+it('混合项目逐会话打开 App，禁止删除；纯 CLI 与不完整状态独立处理', async () => {
+  const secondId = '22345678-1234-1234-1234-123456789012'
+  const files = [id, secondId].map(id => ({ id, path: `.codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-${id}.jsonl` }))
+  let desktop = true
+  const gateway: SessionGateway = {
+    readSession: vi.fn(async reference => ({ checksum: 'hash', content: JSON.stringify({ type: 'session_meta', payload: {
+      id: reference.path.includes(secondId) ? secondId : id, cwd: '/project',
+      source: desktop && reference.path.includes(secondId) ? 'vscode' : 'cli',
+      originator: desktop && reference.path.includes(secondId) ? 'Codex Desktop' : 'codex-tui',
+    } }) })),
+    openSessionLink: vi.fn(async () => {}), deleteSession: vi.fn(async () => {}), launchSession: vi.fn(async () => {}), launchNewProjectSession: vi.fn(async () => {}),
+  }
+  const service = createProjectSessionServices(createAdapterRegistry(), gateway)
+  const input = { ...project, agentId: 'codex' as const, sessionFiles: files }
+  const mixed = await service.load(input)
+  for (const session of mixed.sessions) {
+    expect(session.actions?.delete).toBe(false)
+    expect(session.resumeCommand).toBe(`open "codex://threads/${session.id}"`)
+    await service.resume(session)
+    expect(gateway.openSessionLink).toHaveBeenLastCalledWith({ reference: session.reference, url: `codex://threads/${session.id}` })
+    await expect(service.remove(session)).rejects.toThrow()
+  }
+  expect(gateway.launchSession).not.toHaveBeenCalled()
+  expect(gateway.deleteSession).not.toHaveBeenCalled()
+  desktop = false
+  const cli = await service.load(input)
+  expect(cli.sessions.every(item => item.actions?.delete && item.actions.resume?.kind === 'terminal')).toBe(true)
+  const incomplete = await service.load({ ...input, sessionsIncomplete: true })
+  expect(incomplete.sessions.every(item => !item.actions?.delete)).toBe(true)
 })

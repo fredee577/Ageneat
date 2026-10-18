@@ -19,8 +19,8 @@ pub struct HistoryRequest {
 #[serde(rename_all = "camelCase")]
 pub struct HistoryFile {
     directory: String,
-    name: String,
-    content: String,
+    pub(crate) name: String,
+    pub(crate) content: String,
     tail_content: String,
     truncated: bool,
     modified_at: u64,
@@ -32,8 +32,8 @@ pub struct HistorySnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     index_content: Option<String>,
     directories: Vec<String>,
-    files: Vec<HistoryFile>,
-    incomplete: bool,
+    pub(crate) files: Vec<HistoryFile>,
+    pub(crate) incomplete: bool,
 }
 
 pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnapshot, AppError> {

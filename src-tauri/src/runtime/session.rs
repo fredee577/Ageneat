@@ -102,8 +102,66 @@ pub fn read_at_home(
     Ok(SessionSnapshot { content, checksum })
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenSessionLink {
+    pub reference: SessionReference,
+    pub url: String,
+}
+
+fn metadata(content: &str, expected_id: &str, policy: &super::path_guard::SessionPolicy) -> Result<Option<(String, bool, bool)>, AppError> {
+    let record = content.lines().filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .find(|value| value.get("type").and_then(|value| value.as_str()) == Some(&policy.record_type))
+        .ok_or_else(AppError::precondition_failed)?;
+    let id = policy.id_paths.iter().find_map(|path| record.pointer(path).and_then(|value| value.as_str()));
+    if id != Some(expected_id) { return Err(AppError::precondition_failed()); }
+    let source = record.pointer(&policy.source_path);
+    if source.is_some_and(|value| value.as_str() == Some("subagent") || value.get("subagent").is_some()) { return Ok(None); }
+    let cwd = record.pointer(&policy.project_path).and_then(|value| value.as_str()).filter(|value| Path::new(value).is_absolute()).ok_or_else(AppError::precondition_failed)?;
+    let origin = record.pointer(&policy.originator_path).and_then(|value| value.as_str()).unwrap_or_default();
+    let source = source.and_then(|value| value.as_str()).unwrap_or_default();
+    let desktop = policy.desktop_clients.iter().any(|client| client.originator == origin && client.source == source);
+    let cli = policy.cli_origins.iter().any(|value| value == origin) && policy.cli_sources.iter().any(|value| value == source);
+    Ok(Some((cwd.trim_end_matches(['/', '\\']).to_owned(), desktop, cli)))
+}
+
+// 执行时重新核对项目全部主会话，不能信任界面传来的删除权限。 / Recheck all project main sessions at execution, never trust UI permissions.
+fn project_session_access(home: &Path, reference: &SessionReference) -> Result<(bool, bool), AppError> {
+    let scope = boundary(&reference.agent_id)?;
+    let Some(policy) = &scope.session_policy else { return Ok((false, true)); };
+    let id = session_file_id(scope, reference.path.rsplit('/').next().unwrap_or_default()).ok_or_else(AppError::invalid_request)?;
+    let current = read_at_home(home, reference)?;
+    let (project, _, _) = metadata(&current.content, &id, policy)?.ok_or_else(AppError::precondition_failed)?;
+    let history = super::project_history::read_at_home(home, &super::project_history::HistoryRequest {
+        agent_id: reference.agent_id.clone(), root: scope.project_history_root.clone().ok_or_else(AppError::unsupported)?,
+    })?;
+    let mut complete = !history.incomplete;
+    let mut desktop = false;
+    let mut cli_only = true;
+    let mut found = false;
+    for file in history.files {
+        let Some(id) = session_file_id(scope, &file.name) else { continue; };
+        match metadata(&file.content, &id, policy) {
+            Ok(Some((cwd, is_desktop, is_cli))) if cwd == project => { found = true; desktop |= is_desktop; cli_only &= is_cli; }
+            Err(_) => complete = false,
+            _ => (),
+        }
+    }
+    Ok((desktop, found && complete && cli_only && !desktop))
+}
+
+pub fn validate_session_link(home: &Path, request: &OpenSessionLink) -> Result<(), AppError> {
+    session_path(home, &request.reference)?;
+    let scope = boundary(&request.reference.agent_id)?;
+    let policy = scope.session_policy.as_ref().ok_or_else(AppError::unsupported)?;
+    let id = session_file_id(scope, request.reference.path.rsplit('/').next().unwrap_or_default()).ok_or_else(AppError::invalid_request)?;
+    if request.url != format!("{}{id}", policy.deep_link_prefix) || !project_session_access(home, &request.reference)?.0 { return Err(AppError::invalid_request()); }
+    Ok(())
+}
+
 pub fn delete_at_home(home: &Path, request: &DeleteSession) -> Result<(), AppError> {
     let path = session_path(home, &request.reference)?;
+    if !project_session_access(home, &request.reference)?.1 { return Err(AppError::precondition_failed()); }
     if read_at_home(home, &request.reference)?.checksum != request.checksum {
         return Err(AppError::precondition_failed());
     }
@@ -131,6 +189,11 @@ pub fn validate_launch(home: &Path, request: &LaunchSession) -> Result<(), AppEr
     {
         return Err(AppError::invalid_request());
     }
+    if let Some(policy) = &scope.session_policy {
+        let current = read_at_home(home, &request.reference)?;
+        let (_, _, cli) = metadata(&current.content, &id, policy)?.ok_or_else(AppError::precondition_failed)?;
+        if !cli || project_session_access(home, &request.reference)?.0 { return Err(AppError::precondition_failed()); }
+    }
     let cwd = Path::new(&request.command.cwd);
     if !cwd.is_absolute() || !cwd.is_dir() || request.command.cwd.contains(['\0', '\n', '\r']) {
         return Err(AppError::invalid_request());
@@ -155,7 +218,8 @@ mod tests {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));
         let reference = SessionReference { agent_id: "codex".into(), path: ".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012_22345678-1234-1234-1234-123456789012.jsonl".into() };
         fs::create_dir_all(home.join(".codex/sessions/2026/09/25")).unwrap();
-        fs::write(home.join(&reference.path), "{}\n").unwrap();
+        let content = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"12345678-1234-1234-1234-123456789012\",\"cwd\":\"/project\",\"source\":\"cli\",\"originator\":\"codex-tui\"}}}}\n");
+        fs::write(home.join(&reference.path), &content).unwrap();
         fs::write(home.join(".codex/session_index.jsonl"), "index").unwrap();
         let snapshot = read_at_home(&home, &reference).unwrap();
         let mut launch = LaunchSession {
@@ -195,12 +259,39 @@ mod tests {
         };
         fs::write(home.join(&reference.path), "changed").unwrap();
         assert!(delete_at_home(&home, &deletion).is_err());
-        fs::write(home.join(&reference.path), "{}\n").unwrap();
+        fs::write(home.join(&reference.path), &content).unwrap();
         delete_at_home(&home, &deletion).unwrap();
         assert!(!home.join(&reference.path).exists());
         assert!(home.join(".codex/session_index.jsonl").exists());
         fs::remove_dir_all(home).unwrap();
     }
+    #[test]
+    fn mixed_project_blocks_delete_and_only_accepts_exact_app_link() {
+        let home = std::env::temp_dir().join(format!("ageneat-session-policy-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".codex/sessions/2026/09/25");
+        fs::create_dir_all(&dir).unwrap();
+        let ids = ["12345678-1234-1234-1234-123456789012", "22345678-1234-1234-1234-123456789012"];
+        let paths: Vec<String> = ids.iter().map(|id| format!(".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-{id}.jsonl")).collect();
+        for (index, id) in ids.iter().enumerate() {
+            fs::write(home.join(&paths[index]), serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":"/project","source":if index == 0 {"cli"} else {"vscode"},"originator":if index == 0 {"codex-tui"} else {"Codex Desktop"}}}).to_string()).unwrap();
+        }
+        let reference = SessionReference { agent_id: "codex".into(), path: paths[0].clone() };
+        let deletion = DeleteSession { reference: reference.clone(), checksum: read_at_home(&home, &reference).unwrap().checksum };
+        assert!(delete_at_home(&home, &deletion).is_err());
+        assert!(home.join(&paths[0]).exists());
+        let mut link = OpenSessionLink { reference: reference.clone(), url: format!("codex://threads/{}", ids[0]) };
+        assert!(validate_session_link(&home, &link).is_ok());
+        link.url = format!("codex://threads/{}", ids[1]);
+        assert!(validate_session_link(&home, &link).is_err());
+        link.url = "https://example.com".into();
+        assert!(validate_session_link(&home, &link).is_err());
+        fs::write(home.join(&paths[1]), serde_json::json!({"type":"session_meta","payload":{"id":ids[1],"cwd":"/project","source":"exec","originator":"codex_sdk_ts"}}).to_string()).unwrap();
+        assert!(delete_at_home(&home, &deletion).is_err());
+        fs::remove_file(home.join(&paths[1])).unwrap();
+        assert!(delete_at_home(&home, &deletion).is_ok());
+        fs::remove_dir_all(home).unwrap();
+    }
+
     fn fixture() -> (PathBuf, SessionReference) {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));
         let reference = SessionReference {

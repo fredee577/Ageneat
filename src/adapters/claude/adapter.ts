@@ -31,6 +31,7 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@anthropic-ai/claude-code', tag: 'latest' } as const
 
+  readonly sessionDeleteSupported = true
   parseSession = parseSession
   sessionResumeCommand = sessionResumeCommand
   readonly projectHistoryRequest = projectHistoryRequest

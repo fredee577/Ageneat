@@ -1,3 +1,5 @@
+import boundaries from '../agent-boundaries.json'
+const policy = boundaries.codex.sessionPolicy
 import type { SessionReference, SessionSnapshot, SessionSummary, TerminalCommand } from '../../contracts/project-session'
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
@@ -18,7 +20,8 @@ export function sessionMetadata(content: string, expectedId: string) {
   const meta = records[0].payload
   if (meta.source === 'subagent' || (meta.source && typeof meta.source === 'object' && 'subagent' in meta.source)) return null
   const cwd = typeof meta.cwd === 'string' && /^(\/|[a-z]:[\\/])/i.test(meta.cwd) ? meta.cwd : null
-  return { id: expectedId, path: cwd ? (/^[a-z]:[\\/]$/i.test(cwd) ? cwd : cwd.replace(/[\\/]+$/, '') || '/') : null, timestamp: meta.timestamp }
+  const origin = policy.desktopClients.some(client => client.originator === meta.originator && client.source === meta.source) ? 'desktop' : policy.cliOrigins.includes(meta.originator) && policy.cliSources.includes(meta.source) ? 'cli' : 'unknown'
+  return { origin: origin as 'desktop' | 'cli' | 'unknown', id: expectedId, path: cwd ? (/^[a-z]:[\\/]$/i.test(cwd) ? cwd : cwd.replace(/[\\/]+$/, '') || '/') : null, timestamp: meta.timestamp }
 }
 
 function userText(text: string): string {
@@ -68,11 +71,19 @@ export function parseSession(reference: SessionReference, snapshot: SessionSnaps
     const messageTurnId = payload.internal_chat_message_metadata_passthrough?.turn_id
     addMessage(typeof messageTurnId === 'string' ? messageTurnId : turnId || null, text)
   })
-  return { id, reference, checksum: snapshot.checksum, title: (reference.title || firstMessage).slice(0, 160), projectPath: meta.path,
+  return { id, reference, origin: meta.origin, checksum: snapshot.checksum, title: (reference.title || firstMessage).slice(0, 160), projectPath: meta.path,
     createdAt, updatedAt, preview: preview.slice(0, 500), userMessageCount: userMessageKeys.size, resumeCommand: `codex resume ${id}` }
 }
 
 export function sessionResumeCommand(session: SessionSummary): TerminalCommand {
   if (!session.projectPath || sessionFileId(session.reference.path.split('/').at(-1) ?? '') !== session.id) throw new Error('Invalid session')
   return { cwd: session.projectPath, executable: 'codex', args: ['resume', session.id] }
+}
+
+export function sessionActions(session: SessionSummary, sessions: readonly SessionSummary[], incomplete: boolean): import('../../contracts/project-session').SessionActions {
+  const desktop = sessions.some(item => item.origin === 'desktop')
+  // 混合项目整体使用 App；只有完整确认的纯 CLI 项目允许删除。 / Mixed projects use the app; deletion requires a fully confirmed CLI-only project.
+  if (desktop) return { resume: { kind: 'appLink', url: policy.deepLinkPrefix + session.id }, delete: false }
+  const cliOnly = !incomplete && sessions.length > 0 && sessions.every(item => item.origin === 'cli')
+  return { resume: session.origin === 'cli' && session.projectPath ? { kind: 'terminal', command: sessionResumeCommand(session) } : null, delete: cliOnly }
 }
