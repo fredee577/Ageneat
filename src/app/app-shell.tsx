@@ -86,7 +86,7 @@ const agentTranslationKeys = {
   claude: { name: 'initialization.agents.claude', icon: '/asset/agentlogo/claude.svg' },
   codex: { name: 'initialization.agents.codex', icon: '/asset/agentlogo/openai.svg' },
   piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/agentlogo/pi.svg' },
-  hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/agentlogo/hermes.png' },
+  hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/agentlogo/hermes.svg' },
 } as const
 
 const supportedAgents = agentDefinitions.filter((agent) => createScanAdapterRegistry().has(agent.id))

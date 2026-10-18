@@ -35,7 +35,7 @@ const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
   codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
   piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
-  hermesAgent: new URL('../../../../asset/agentlogo/hermes.png', import.meta.url).href,
+  hermesAgent: new URL('../../../../asset/agentlogo/hermes.svg', import.meta.url).href,
 }
 const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'api'] as const
 const previewKinds = ['skill', 'plugin', 'mcp'] as const

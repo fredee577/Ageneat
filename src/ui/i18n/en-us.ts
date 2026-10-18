@@ -170,7 +170,7 @@ export const enUs = {
     replace: 'Replace',
     folderReadFailed: 'Unable to read the project configuration. Your folder and selections have not changed.',
     folderSkipped: '{{count}} unavailable or incompatible resources were skipped.',
-    comingSoon: 'Coming soon', title: 'New Project', changeConfig: 'Change Config', stepOne: 'Step–1', chooseAgent: 'Choose Agent', chooseResource: 'Choose Resource', library: 'Ageneat Library',
+    comingSoon: 'Coming soon', title: 'New Project', changeConfig: 'Project Config', stepOne: 'Step–1', chooseAgent: 'Choose Agent', chooseResource: 'Choose Resource', library: 'Ageneat Library',
     categories: { preset: 'Preset', instruction: 'Instruction', skill: 'Skill', plugin: 'Plugin', mcp: 'MCP', api: 'API' },
     preset: 'Preset', path: 'Path', agent: 'Agent', pathPlaceholder: 'Choose a project folder',
     loading: 'Loading Library', loadFailed: 'Could not read Ageneat Library. Please retry in the desktop app.', retry: 'Retry',
@@ -248,7 +248,7 @@ export const enUs = {
   },
   agentsPage: {
     repairCommand: 'Repair', recheckCommand: 'Check again', launchCommand: 'CLI Command:', launchStatus: { checking: 'Checking…', available: 'Working', commandNotFound: 'Missing', executionFailed: 'Failed', timeout: 'Timed out', unsupported: 'Not supported' },
-    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Overview', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
+    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
   initialization: {
     cliLaunch: {
       title: 'Terminal launch command unavailable',

@@ -15,7 +15,7 @@ import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 import type { AgentId } from '../../../domain/agent'
 
-const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.png' }
+const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
 
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
 type ScanStatus = 'preparing' | 'scanning' | 'checking' | 'done'

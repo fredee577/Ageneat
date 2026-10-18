@@ -20,7 +20,7 @@ const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
   codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
   piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
-  hermesAgent: new URL('../../../../asset/agentlogo/hermes.png', import.meta.url).href,
+  hermesAgent: new URL('../../../../asset/agentlogo/hermes.svg', import.meta.url).href,
 }
 const folderIcon = new URL('../../../../asset/folder-open.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
