@@ -49,3 +49,18 @@ it('polls only the selected Agent until the first session is discovered', async 
   expect(readProjectHistory).toHaveBeenCalledTimes(2)
   expect(readProjectHistory).toHaveBeenLastCalledWith({ agentId: 'claude', root: '.claude/projects' })
 })
+
+it('历史读取不完整不能当作无会话，也不能自动启动', async () => {
+  const launchInitialSession = vi.fn()
+  const service = createInitialSessionServices(registry, { launchInitialSession, readProjectHistory: async () => ({ directories: [], files: [], incomplete: true }) })
+  expect(await service.hasHistory({ agentId: 'claude', path: '/project' })).toMatchObject({ ok: false, error: { params: { reason: 'historyReadFailed' } } })
+  expect(await service.start({ agentId: 'claude', path: '/project' })).toBe('launchFailed')
+  expect(launchInitialSession).not.toHaveBeenCalled()
+})
+it('历史检查只读，能区分已有会话与空目录', async () => {
+  const launchInitialSession = vi.fn()
+  const service = createInitialSessionServices(registry, { launchInitialSession, readProjectHistory: async () => ({ directories: [], files: [{ name: '/existing', directory: '', content: '', truncated: false }], incomplete: false }) })
+  expect(await service.hasHistory({ agentId: 'claude', path: '/existing/' })).toEqual({ ok: true, value: true })
+  expect(await service.hasHistory({ agentId: 'claude', path: '/new' })).toEqual({ ok: true, value: false })
+  expect(launchInitialSession).not.toHaveBeenCalled()
+})

@@ -24,7 +24,7 @@
     ],
     "newExecutable": "claude",
     "newArgs": [],
-    "initialArgs": ["hello"],
+    "initialArgs": ["sayhello"],
     "skillRoot": ".claude/skills",
     "instructionFiles": [
       ".claude/CLAUDE.md"
@@ -86,7 +86,7 @@
     "resumeArgs": ["resume", "{sessionId}"],
     "newExecutable": "codex",
     "newArgs": [],
-    "initialArgs": ["hello"],
+    "initialArgs": ["sayhello"],
     "skillRoot": ".codex/skills",
     "instructionFiles": [
       ".codex/AGENTS.md",

@@ -1,3 +1,5 @@
+import { Checkbox } from '../../components/form-controls'
+import type { InitialSessionServices } from '../../../application/initial-session'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -36,7 +38,8 @@ function isReapplyOnly(plan: ProjectPlan): boolean {
   return !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.removed)
 }
 
-export function ProjectWriteControls({ pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ initialSessions, pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+  initialSessions?: InitialSessionServices
   pluginState?: import('../../../contracts/project-write').PluginStateDraft
   removedResources?: string[]
   instruction?: import('../../../contracts/project-write').InstructionDraft
@@ -49,6 +52,9 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
 }) {
   const { t } = useTranslation()
   const labels = scope === 'user' ? 'agentWrite' : 'projectWrite'
+  const creating = scope === 'project' && !changeConfig
+  const [needsInitialSession, setNeedsInitialSession] = useState(false)
+  const [autoStartSession, setAutoStartSession] = useState(true)
   const [loading, setLoading] = useState(false)
   const [checking, setChecking] = useState(false)
   const [plan, setPlan] = useState<ProjectPlan | null>(null)
@@ -80,11 +86,18 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
     try {
       const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
+        let offerInitialSession = false
+        if (initialSessions) {
+          const history = await initialSessions.hasHistory({ agentId, path })
+          if (!history.ok) { setError(history.error); return }
+          offerInitialSession = !history.value
+          setNeedsInitialSession(offerInitialSession); setAutoStartSession(true)
+        }
         if (result.value.snapshot.lock || result.value.conflicts?.length) {
-          if (!result.value.conflicts?.length && isReapplyOnly(result.value)) setNoChanges(true)
+          if (!result.value.conflicts?.length && isReapplyOnly(result.value) && !offerInitialSession) setNoChanges(true)
           else setPlan(result.value)
         }
-        else await apply(result.value)
+        else setPlan(result.value)
       }
       else {
         setError(result.error)
@@ -96,7 +109,7 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
   }
   const apply = async (nextPlan: ProjectPlan | null) => {
     const result = nextPlan ? await services.applyProject(nextPlan) : await services.resumeProject(path)
-    if (result.ok) { setPending(null); onSaved({ skippedSkills: result.value.skippedSkills ?? [], startInitialSession: Boolean(nextPlan && !nextPlan.snapshot.lock) }) }
+    if (result.ok) { setPending(null); onSaved({ skippedSkills: result.value.skippedSkills ?? [], startInitialSession: Boolean(nextPlan && (initialSessions ? needsInitialSession && autoStartSession : !nextPlan.snapshot.lock)) }) }
     else setError(result.error)
     const interrupted = await services.pendingProject(path)
     if (interrupted.ok) { setPending(interrupted.value); setPendingNoticeDismissed(false) }
@@ -117,7 +130,7 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
     try {
       const result = await services.resolveProjectConflicts(plan, conflictDecisions)
       if (result.ok) {
-        if (!result.value.conflicts?.length && isReapplyOnly(result.value)) { setPlan(null); setNoChanges(true) }
+        if (!result.value.conflicts?.length && isReapplyOnly(result.value) && !needsInitialSession) { setPlan(null); setNoChanges(true) }
         else setPlan(result.value)
         setConflictDecisions({})
       }
@@ -134,15 +147,15 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
     {noChanges && createPortal(<ActionDialog title={t(`${labels}.noChangesTitle`)} onClose={() => setNoChanges(false)}
       footer={<Button onClick={() => { setNoChanges(false); onNoChanges?.() }}>{t('projectWrite.folderErrorConfirm')}</Button>}><p>{t(`${labels}.noChanges`)}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || checking || !path || !agentId || (!pending && (!readyToPrepare))} onClick={() => void prepare()}><img src={star} alt="" />{t(loading || checking ? 'projectWrite.working' : pending ? 'projectWrite.resume' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
-    {(plan || recovering) && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : recovering ? 'projectWrite.resume' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
-      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : 'projectWrite.confirm')}</Button></>}>
+    {(plan || recovering) && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : recovering ? 'projectWrite.resume' : creating ? 'projectWrite.createReview' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setRecovering(false); setConflictDecisions({}) }}
+      footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setRecovering(false) }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : recovering ? 'projectWrite.resume' : creating ? 'projectWrite.createConfirm' : 'projectWrite.confirm')}</Button></>}>
       {!conflicts.length && <p className="project-write-path">{plan?.snapshot.input.path ?? path}</p>}
       {conflicts.length > 0 && <div className="project-write-conflicts"><p className="project-write-conflicts__hint">{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span title={conflict.path}>{t(`newProject.categories.${conflict.kind}`)}: {conflict.kind === 'mcp' || conflict.kind === 'plugin' ? conflict.path.split(': ').at(-1) : conflict.path.split('/').at(-1)}</span><div>{conflict.resolutions.map((resolution) => {
         const button = <Button disabled={loading} className={`project-write-conflict__option${conflictDecisions[conflict.id] === resolution ? ' is-selected' : ''}`} aria-pressed={conflictDecisions[conflict.id] === resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>
         return resolution === 'append' ? <HoverInfo key={resolution} showOnFocus={false} content={t('projectWrite.appendHint')}>{button}</HoverInfo> : <span key={resolution}>{button}</span>
       })}</div></div>)}</div>}
       {!conflicts.length && <>
-      <p>{t(recovering ? 'projectWrite.resumeDescription' : `${labels}.description`)}</p>
+      <p>{t(recovering ? 'projectWrite.resumeDescription' : creating ? 'projectWrite.createDescription' : `${labels}.description`)}</p>
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[
           change.added ? t('projectWrite.addCount', { count: change.added }) : '',
@@ -150,6 +163,10 @@ export function ProjectWriteControls({ pluginState, removedResources, instructio
           change.retained ? t('projectWrite.reapplyCount', { count: change.retained }) : '',
         ].filter(Boolean).join(', ')}
       </li>)}</ul>}
+      {needsInitialSession && !recovering && <div className="project-initial-session-option">
+        <label><Checkbox checked={autoStartSession} disabled={loading} onChange={event => setAutoStartSession(event.currentTarget.checked)} />{t('initialSession.autoStart')}</label>
+        <p>{t('initialSession.autoStartHint')}</p>
+      </div>}
       <details className="project-write-preview"><summary>{t('projectWrite.details')}</summary>
         {plan?.skills.map((skill) => <p key={skill.path}>{skill.resourceId === null ? '−' : '~'} {skill.path}</p>)}
         {plan?.writes.map((write) => <details key={write.path}>

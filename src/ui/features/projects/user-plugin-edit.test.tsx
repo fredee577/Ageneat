@@ -38,7 +38,7 @@ it('用户 Edit 开关只生成批量草稿，取消不写入且不修改原始�
   const applyProject = vi.fn()
   const services = { loadUserPlugins: vi.fn(async () => ({ ok: true, value: data })), instructionTarget: () => '.codex/AGENTS.md', applyProject } as unknown as ConfigurationLibraryServices
   const onCancel = vi.fn()
-  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'codex', path: '/home' }, services, initialSessions: { start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel, onSaved: vi.fn() }) }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'codex', path: '/home' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel, onSaved: vi.fn() }) }
   render(); hooks.effects[1]()
   await Promise.resolve(); await Promise.resolve()
   const initial = render()
@@ -68,7 +68,7 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
     loadResources: async () => ({ ok: true, value: catalog }),
     prepareFolder: async () => ({ ok: true, value: { path: '/project', selection: [catalog.resources[0]], skippedCount: 0, gitIgnoreMode: null } }),
   } as unknown as ConfigurationLibraryServices
-  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
   const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
   render(); hooks.effects.forEach(effect => effect()); await settle()
   render(); hooks.effects.forEach(effect => effect()); await settle()

@@ -86,6 +86,8 @@ export const enUs = {
     errors: { identityConflict: 'The Agent lock is invalid or belongs to another Agent.', pendingOperation: 'This Agent has an unfinished write. Resume it first.' },
   },
   projectWrite: {
+    createReview: 'Create project?', createConfirm: 'Create',
+    createDescription: 'Create this project with the selected resources?',
     folderErrorTitle: 'Invalid project folder', folderErrorConfirm: 'OK',
     review: 'Update project configuration?', confirm: 'Apply', apply: 'Apply', resume: 'Resume write', working: 'Working…', replace: 'Replace', append: 'Append', continue: 'Continue',
     errorTitle: 'Project configuration could not be saved',
@@ -101,6 +103,7 @@ export const enUs = {
     interrupted: 'An unfinished write exists for this project. Resume it before applying new selections.',
     resumeDescription: 'Continue the previously confirmed write. Current selections will not replace the unfinished operation. Files changed outside Ageneat will stop recovery.',
     errors: {
+      historyReadFailed: 'Could not check conversation history. Please retry.',
       writeFailed: 'Could not finish writing. Your selections are kept. Retry or resume the unfinished operation.',
       pendingOperation: 'This project has an unfinished write. Resume it first.',
       fileChanged: 'A file changed outside Ageneat. Resolve the conflict before continuing: {{path}}',
@@ -123,6 +126,8 @@ export const enUs = {
     },
   },
   initialSession: {
+    autoStart: 'Start the first session automatically',
+    autoStartHint: 'No history found for this Agent in this folder. Start first session to show this project in the project list, or start one manually later.',
     initializing: 'Project initializing…',
     starting: 'Configuration saved. Starting first session…',
     ready: 'Project created.',
