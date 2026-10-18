@@ -9,7 +9,6 @@ export interface PreparedPreset {
   resource: LibraryResource
   catalog: LibraryCatalog
   selection: LibraryResource[]
-  versionChanges: Array<{ name: string; saved: string; current: string }>
 }
 
 export interface PresetSaveInput {
@@ -31,17 +30,16 @@ export function presetReferences(selection: readonly LibraryResource[]): Gateway
   const references: PresetResourceReference[] = []
   for (const resource of selection) {
     if (resource.kind === 'preset') return invalid('nestedPreset', resource.id)
-    references.push({ resourceId: resource.id, ...(resource.kind === 'instruction' ? { order: order++ } : {}), ...(resource.kind === 'plugin' && resource.version ? { version: resource.version } : {}) })
+    references.push({ resourceId: resource.id, ...(resource.kind === 'instruction' ? { order: order++ } : {}) })
   }
   return { ok: true, value: references }
 }
 
-export function validatePresetSelection(preset: PresetDefinition, catalog: LibraryCatalog): GatewayResult<Pick<PreparedPreset, 'selection' | 'versionChanges'>> {
+export function validatePresetSelection(preset: PresetDefinition, catalog: LibraryCatalog): GatewayResult<Pick<PreparedPreset, 'selection'>> {
   if (!preset.resources.length) return invalid('emptySelection')
   const seen = new Set<string>()
   const orders = new Set<number>()
   const selection: Array<{ resource: LibraryResource; order?: number }> = []
-  const versionChanges: PreparedPreset['versionChanges'] = []
   for (const reference of preset.resources) {
     const resource = catalog.resources.find((item) => item.id === reference.resourceId)
     if (!resource) return invalid('missingResource', reference.resourceId)
@@ -52,19 +50,16 @@ export function validatePresetSelection(preset: PresetDefinition, catalog: Libra
       if (!Number.isSafeInteger(reference.order) || reference.order! < 0 || orders.has(reference.order!)) return invalid('invalidOrder', resource.id)
       orders.add(reference.order!)
     } else if (reference.order !== undefined) return invalid('invalidOrder', resource.id)
-    if (resource.kind === 'plugin') {
-      if (reference.version !== undefined && (!reference.version.trim() || reference.version.length > 200)) return invalid('invalidVersion', resource.id)
-      if (reference.version && resource.version && reference.version !== resource.version) versionChanges.push({ name: resource.name, saved: reference.version, current: resource.version })
-    } else if (reference.version !== undefined) return invalid('invalidVersion', resource.id)
+    if (resource.kind !== 'plugin' && reference.version !== undefined) return invalid('invalidVersion', resource.id)
     selection.push({ resource, order: reference.order })
   }
   selection.sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
-  return { ok: true, value: { selection: selection.map((item) => item.resource), versionChanges } }
+  return { ok: true, value: { selection: selection.map((item) => item.resource) } }
 }
 
 function selectionSignature(agentId: string, references: PresetResourceReference[]): string {
   const instructions = references.filter((item) => item.order !== undefined).sort((a, b) => a.order! - b.order!).map((item) => item.resourceId)
-  const others = references.filter((item) => item.order === undefined).map((item) => [item.resourceId, item.version ?? '']).sort((a, b) => a[0].localeCompare(b[0]))
+  const others = references.filter((item) => item.order === undefined).map((item) => item.resourceId).sort()
   return JSON.stringify([agentId, instructions, others])
 }
 
@@ -72,10 +67,7 @@ export function isPresetModified(current: LibraryResource | null, agentId: Agent
   if (!current?.preset || !agentId) return false
   const references = presetReferences(selection)
   if (!references.ok) return true
-  // 缺失版本不表示配置被修改；只比较双方已知的版本。 / Missing versions do not mark edits; compare versions known on both sides.
-  const knownVersions = new Set(references.value.filter((item) => item.version && current.preset!.resources.some((saved) => saved.resourceId === item.resourceId && saved.version)).map((item) => item.resourceId))
-  const comparable = (items: PresetResourceReference[]) => items.map((item) => knownVersions.has(item.resourceId) ? item : { ...item, version: undefined })
-  return selectionSignature(agentId, comparable(references.value)) !== selectionSignature(current.preset.agentId, comparable(current.preset.resources))
+  return selectionSignature(agentId, references.value) !== selectionSignature(current.preset.agentId, current.preset.resources)
 }
 
 export async function preparePreset(
@@ -132,7 +124,5 @@ export async function savePreset(
 }
 
 export function mergeSavedPreset(catalog: LibraryCatalog, saved: LibraryResource): LibraryCatalog {
-  const versions = new Map(saved.preset?.resources.filter((reference) => reference.resourceId.startsWith('plugin/')).map((reference) => [reference.resourceId, reference.version]))
-  return { ...catalog, resources: [...catalog.resources.filter((resource) => resource.id !== saved.id).map((resource) =>
-    resource.kind === 'plugin' && versions.has(resource.id) ? { ...resource, version: versions.get(resource.id) } : resource), saved] }
+  return { ...catalog, resources: [...catalog.resources.filter(resource => resource.id !== saved.id), saved] }
 }

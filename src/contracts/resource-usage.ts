@@ -10,7 +10,13 @@ export interface ResourceUsageLock {
   resourceIds: string[]
   outputs: { path: string; mode: SkillWriteMode | null; target: string | null }[]
 }
-export interface ResourceUsageSnapshot { locks: ResourceUsageLock[]; incomplete: boolean }
+export interface PluginUsageConfiguration {
+  scope: ConfigurationScope; agentId: AgentId; path: string; projectId: string | null; projectName: string | null
+  file: import('./project-write').ProjectFile | null; readFailed: boolean
+}
+export interface ResourceUsageSnapshot { locks: ResourceUsageLock[]; pluginConfigs: PluginUsageConfiguration[]; incomplete: boolean }
+export interface ResourceUsageIssue { agentId?: AgentId; scope?: ConfigurationScope; path: string; identifier?: string; reason: 'readFailed' | 'invalidConfiguration' | 'unknownState' | 'resourceMappingFailed' | 'unsupported' }
+
 export interface ResourceUsageLocation {
   scope: ConfigurationScope
   agentId: AgentId
@@ -22,6 +28,7 @@ export interface ResourceUsageLocation {
   target?: string
 }
 export interface ResourceUsage {
+  issues: ResourceUsageIssue[]
   byResourceId: Record<string, ResourceUsageLocation[]>
   incomplete: boolean
 }

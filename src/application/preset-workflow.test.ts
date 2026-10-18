@@ -28,16 +28,16 @@ describe('Preset 流程', () => {
     expect(validatePresetSelection({ ...reviewResource.preset!, resources: [{ resourceId: reviewResource.id }] }, catalog)).toMatchObject({ ok: false, error: { params: { reason: 'nestedPreset' } } })
     expect(validatePresetSelection({ ...starterResource.preset!, resources: [{ resourceId: instruction.id, order: 0 }, { resourceId: context.id, order: 0 }] }, catalog)).toMatchObject({ ok: false, error: { params: { reason: 'invalidOrder' } } })
   })
-  it('reports Plugin version drift only when both versions are known', () => {
+  it('Plugin 版本变化不阻断应用或写入版本引用', () => {
     const result = validatePresetSelection({ ...reviewResource.preset!, resources: [{ resourceId: plugin.id, version: '1.0' }] }, catalog)
-    expect(result.ok && result.value.versionChanges).toEqual([{ name: plugin.name, saved: '1.0', current: '2.0' }])
+    expect(result.ok).toBe(true)
     expect(presetReferences([{ ...plugin, version: undefined }])).toEqual({ ok: true, value: [{ resourceId: plugin.id }] })
   })
   it.each([[undefined, undefined], ['1.0', undefined], [undefined, '2.0']])('allows apply with saved %s and current %s without a false modification', (savedVersion, currentVersion) => {
     const currentPlugin = { ...plugin, version: currentVersion }
     const resource = { ...reviewResource, preset: { ...reviewResource.preset!, resources: [{ resourceId: plugin.id, ...(savedVersion ? { version: savedVersion } : {}) }] } }
     const result = validatePresetSelection(resource.preset, { resources: [currentPlugin], unavailableCount: 0 })
-    expect(result.ok && result.value.versionChanges).toEqual([])
+    expect(result.ok).toBe(true)
     expect(isPresetModified(resource, 'claude', [currentPlugin])).toBe(false)
   })
   it('saves and updates a selection containing an unversioned Plugin', async () => {
@@ -60,7 +60,7 @@ describe('Preset 流程', () => {
   it('writes reference-only presets and restricts order/version to their resource kinds', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
     await savePreset({ agentId: 'claude', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', description: 'Description' }, createAdapterRegistry(), read, write)
-    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id, version: '2.0' }] } }])
+    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id }] } }])
   })
   it('updates with the read checksum while preserving identity and absent description', async () => {
     const current = { ...reviewResource, preset: { ...reviewResource.preset!, description: undefined } }
@@ -68,11 +68,12 @@ describe('Preset 流程', () => {
     await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Ignored', description: 'Ignored', current }, createAdapterRegistry(), read, write)
     expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'claude', resources: [{ resourceId: instruction.id, order: 0 }] } }])
   })
-  it('refreshes Plugin versions after save so the saved configuration is not marked modified', () => {
+  it('保存 Preset 不改变 Library Plugin 版本', () => {
     const saved = { ...reviewResource, preset: { ...reviewResource.preset!, resources: [{ resourceId: plugin.id, version: '3.0' }] } }
     const updated = mergeSavedPreset(catalog, saved)
     expect(isPresetModified(saved, 'claude', updated.resources.filter((resource) => resource.id === plugin.id))).toBe(false)
     expect(updated.resources.filter((resource) => resource.id === saved.id)).toHaveLength(1)
+    expect(updated.resources.find(resource => resource.id === plugin.id)?.version).toBe('2.0')
   })
   it('does not write an empty selection, supports Codex resources, and preserves native failure', async () => {
     const write = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { reason: 'stalePreset' } } }))

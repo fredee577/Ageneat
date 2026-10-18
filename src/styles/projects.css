@@ -180,8 +180,6 @@
 .preset-dialog input, .preset-dialog textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; padding: 8px; width: 100%; }
 .preset-dialog textarea { min-height: 76px; resize: vertical; }
 .preset-dialog input:focus-visible, .preset-dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.preset-version-warning { background: var(--surface-subtle); border-radius: 6px; font-size: 12px; padding: 8px 12px; }
-.preset-version-warning ul { padding-left: 18px; }
 
 .project-write-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .project-write-controls > p { max-width: 380px; margin: 0; font-size: 13px; }

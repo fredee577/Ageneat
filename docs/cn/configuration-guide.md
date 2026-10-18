@@ -119,11 +119,17 @@ Library 以资源实体为唯一来源，不读写 `library/registry.json`，残
 
 ### 资源引用查询（Resource Usage）
 
-`application/resource-usage.ts` 的 `loadResourceUsage(gateway, adapters)` 每次调用读取一轮用户级 Lock 和已登记项目的项目级 Lock，返回按 `resourceId` 汇总的 `byResourceId` 索引。引用包含作用域、Agent、项目名称与路径；Skill 另外提供可解析的 Copy／Symlink 方式和链接目标。
+`application/resource-usage.ts` 的 `loadResourceUsage(gateway, adapters)` 返回按 `resourceId` 汇总的 `byResourceId` 索引。Skill、MCP 等继续统计用户级与项目级 Lock 引用，Skill 保留 Copy／Symlink 方式和目标。
 
-项目入口来自 `~/.ageneat/projects/<id>/project.json`，不搜索未登记项目，不读取 Session，不检查资源实体或计算哈希，也不创建 Lock。单个登记或 Lock 损坏、项目不可访问、读取超限、Skill 方式无法解析时保留可用结果并设置 `incomplete: true`；不存在的 Lock 正常跳过。统计表示 Lock 引用，不表示资源实际存在或已被加载。
+Plugin 不读取 Lock 引用，读取各 Adapter 的用户级原生配置，以及已登记项目的项目级原生配置。仅启用值明确为 `true` 的条目计入；禁用不计入，未知状态不猜测。通过 Agent 和完整 Plugin 标识映射 Library，不把用户配置继承关系计作项目显式引用，不代表实际加载或安装验证通过。
 
-本阶段只提供接口，无 UI 反馈及自动调用。后续 Library 每次进入调用一次，切换资源复用结果；不保存磁盘索引或安装文件监听。
+项目入口来自 `~/.ageneat/projects/<id>/project.json`，不要求项目 Lock 存在，不搜索未登记项目、不读取 Session、不扫描安装实体、不创建或改写 Lock。Rust 按边界受限读取配置字节，Adapter 解释字段；配置缺失正常为空，读取失败、格式错误和未知状态返回具体 `issues` 并设置 `incomplete`，保留其他可用结果。非 Plugin 统计延续原有不完整标记。
+
+进入 Library 时统一读取一次并保存在页面数据中，切换资源不重复读取。离开页面释放数据；配置修改位于其他页面，返回 Library 会重新读取，避免跨操作复用过期缓存。不保存磁盘索引，不增加统计展示布局。
+
+### Preset 的 Plugin 引用
+
+Preset 仅保存 Plugin 资源 ID，不保存或约束版本；应用、修改判断及保存不比较 Plugin 版本，也不显示版本变化确认。Library 的版本元数据保持原样。资源存在性、Agent 匹配、重复引用与 Instruction 顺序验证、Preset 自身保存哈希校验均保留。共享引用结构中的版本字段仍供项目 Lock 等现有流程使用，本轮不调整项目配置归属规则，不增加旧数据迁移。
 
 ### Instruction 详情编辑
 

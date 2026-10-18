@@ -1,10 +1,11 @@
 use super::{
     path_guard::boundaries,
+    filesystem::sha256,
     project::{guard, project_root},
 };
 use crate::{
     errors::AppError,
-    models::project::{AgentLock, ProjectInfo, ProjectLock, SkillWriteMode},
+    models::project::{AgentLock, ProjectInfo, ProjectLock, ProjectFile, SkillWriteMode},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, fs, io::Read, path::Path};
@@ -27,14 +28,27 @@ pub(crate) struct UsageLock {
     resource_ids: Vec<String>,
     outputs: Vec<UsageOutput>,
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PluginConfiguration {
+    scope: &'static str,
+    agent_id: String,
+    path: String,
+    project_id: Option<String>,
+    project_name: Option<String>,
+    file: Option<ProjectFile>,
+    read_failed: bool,
+}
+
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ResourceUsageSnapshot {
     locks: Vec<UsageLock>,
+    plugin_configs: Vec<PluginConfiguration>,
     incomplete: bool,
 }
 
-// 只读取登记与 Lock，限制单文件及整轮读取量；不检查资源实体或重算哈希。 / Read registration and locks with bounded IO; never inspect resources or hash contents.
+// 限制登记与 Lock 读取量；Plugin 原生配置另行受限读取。 / Bound registration and lock reads; native plugin configs are read separately.
 fn read<T: for<'de> Deserialize<'de>>(
     root: &Path,
     relative: &str,
@@ -74,10 +88,39 @@ fn outputs(values: Vec<crate::models::project::ProjectOutput>) -> Vec<UsageOutpu
         })
         .collect()
 }
+// 原生层只受限读取配置，启用字段由 Adapter 解释。 / Read bounded config bytes; adapters interpret enablement.
+fn plugin_config(root: &Path, relative: &str, budget: &mut u64) -> Result<ProjectFile, AppError> {
+    let path = guard(root, relative)?;
+    let bytes = match fs::File::open(path) {
+        Ok(file) => {
+            let limit = (*budget).min(16 * 1024 * 1024);
+            let metadata = file.metadata().map_err(|_| AppError::operation_failed())?;
+            if !metadata.is_file() || metadata.len() > limit { return Err(AppError::precondition_failed()); }
+            let mut bytes = Vec::new();
+            file.take(limit + 1).read_to_end(&mut bytes).map_err(|_| AppError::operation_failed())?;
+            *budget = budget.saturating_sub(bytes.len() as u64);
+            if bytes.len() as u64 > limit { return Err(AppError::precondition_failed()); }
+            Some(bytes)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(AppError::operation_failed()),
+    };
+    Ok(ProjectFile { path: relative.to_owned(), hash: bytes.as_ref().map(|bytes| sha256(bytes)), bytes, target: None, directory: false })
+}
+fn collect_plugin_config(result: &mut ResourceUsageSnapshot, root: &Path, agent: &str, relative: &str, info: Option<&ProjectInfo>, budget: &mut u64) {
+    let file = plugin_config(root, relative, budget);
+    result.incomplete |= file.is_err();
+    result.plugin_configs.push(PluginConfiguration {
+        scope: if info.is_some() { "project" } else { "user" }, agent_id: agent.to_owned(),
+        path: root.to_string_lossy().into_owned(), project_id: info.map(|info| info.project_id.clone()), project_name: info.map(|info| info.name.clone()),
+        read_failed: file.is_err(), file: file.ok(),
+    });
+}
 pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot {
     let mut result = ResourceUsageSnapshot::default();
     let mut budget = 64 * 1024 * 1024;
     for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
+        if let Some(path) = &boundary.plugin_config_path { collect_plugin_config(&mut result, home, agent, path, None, &mut budget); }
         match read::<AgentLock>(
             home,
             &format!(".ageneat/agents/{}/agent-lock.json", boundary.directory),
@@ -151,6 +194,7 @@ pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot {
             continue;
         }
         for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
+            if let Some(path) = &boundary.plugin_config_path { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
             match read::<ProjectLock>(
                 &root,
                 &format!(".ageneat/{}/project-lock.json", boundary.directory),
@@ -235,4 +279,31 @@ mod tests {
         }
         fs::remove_dir_all(base).unwrap();
     }
+    #[test]
+    fn reads_native_plugin_files_without_locks_and_observes_external_deletion() {
+        let base = std::env::temp_dir().join(format!("ageneat-usage-native-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home"); let project = base.join("project");
+        fs::create_dir_all(&home).unwrap(); fs::create_dir_all(&project).unwrap();
+        let id = uuid::Uuid::new_v4().to_string();
+        write(&home.join(format!(".ageneat/projects/{id}/project.json")), json!({"projectId":id,"name":"Demo","path":project}));
+        for root in [&home, &project] {
+            write(&root.join(".claude/settings.json"), json!({"enabledPlugins":{"demo@market":true}}));
+            fs::create_dir_all(root.join(".codex")).unwrap();
+            fs::write(root.join(".codex/config.toml"), "[plugins.demo]\nenabled = false\n").unwrap();
+        }
+        let first = read_at_home(&home);
+        assert!(!first.incomplete); assert!(first.locks.is_empty());
+        assert_eq!(first.plugin_configs.len(), 4);
+        assert!(first.plugin_configs.iter().all(|config| config.file.as_ref().unwrap().bytes.is_some()));
+        fs::remove_file(project.join(".claude/settings.json")).unwrap();
+        let second = read_at_home(&home);
+        assert!(!second.incomplete);
+        assert!(second.plugin_configs.iter().find(|config| config.scope == "project" && config.agent_id == "claude").unwrap().file.as_ref().unwrap().bytes.is_none());
+        fs::create_dir(project.join(".claude/settings.json")).unwrap();
+        let failed = read_at_home(&home);
+        assert!(failed.incomplete);
+        assert!(failed.plugin_configs.iter().any(|config| config.scope == "project" && config.agent_id == "claude" && config.read_failed));
+        fs::remove_dir_all(base).unwrap();
+    }
+
 }

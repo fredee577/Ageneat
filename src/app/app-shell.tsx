@@ -1,3 +1,4 @@
+import { loadResourceUsage } from '../application/resource-usage'
 import { createUserPluginServices } from '../application/user-plugin'
 import { createProjectPluginServices } from '../application/project-plugin'
 import { createLaunchCommandChecker } from '../application/check-agent-launch'
@@ -190,7 +191,11 @@ export function AppShell() {
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
   const readPluginFiles = useMemo(() => (id: string, path: string) => loadPluginFiles(id, path, adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
   const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
-  const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
+  const loadLibrary = useMemo(() => async () => {
+    const [library, usage] = await Promise.all([loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), loadResourceUsage(nativeGateway, adapterRegistry)])
+    if (!library.ok) return library
+    return { ok: true as const, value: { ...library.value, usage: usage.ok ? usage.value : { byResourceId: {}, incomplete: true, issues: [{ path: '', reason: 'readFailed' as const }] } } }
+  }, [nativeGateway, adapterRegistry])
   const projectLibrary = useMemo(() => ({
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request)),

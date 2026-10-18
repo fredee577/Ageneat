@@ -171,7 +171,7 @@ fn recovers_completed_preset_but_keeps_external_edits() {
 }
 
 #[test]
-fn records_plugin_version_and_rejects_stale_version_or_metadata_updates() {
+fn ignores_plugin_version_and_preserves_metadata_update_guards() {
     let fixture = Fixture::new();
     fs::create_dir_all(
         fixture
@@ -190,12 +190,10 @@ fn records_plugin_version_and_rejects_stale_version_or_metadata_updates() {
         version: Some("1.0".to_owned()),
         order: None,
     }];
-    assert!(save_preset_at_home(&fixture.0, &request).is_err());
-    request.preset.resources[0].version = Some("2.0".to_owned());
     let saved = save_preset_at_home(&fixture.0, &request).unwrap();
     assert_eq!(
         saved.preset.unwrap().resources[0].version.as_deref(),
-        Some("2.0")
+        None
     );
     request.expected_checksum = saved.checksum;
     request.preset.name = "Renamed".to_owned();

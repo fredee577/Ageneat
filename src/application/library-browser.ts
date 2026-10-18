@@ -14,7 +14,7 @@ export function orderPinnedResources<T extends { id: string }>(items: readonly T
   return [...items].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)))
 }
 
-export interface LibraryBrowserData { items: LibraryBrowserItem[]; unavailableCount: number }
+export interface LibraryBrowserData { usage?: import('../contracts/resource-usage').ResourceUsage; items: LibraryBrowserItem[]; unavailableCount: number }
 
 // 单次加载合并两种来源，筛选与展示不再访问文件。
 export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResult<LibraryCatalog>>, readKeys: () => Promise<GatewayResult<ApiKeySummary[]>>): Promise<GatewayResult<LibraryBrowserData>> {

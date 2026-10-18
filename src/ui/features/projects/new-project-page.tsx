@@ -232,8 +232,8 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
       const result = await services.preparePreset(id)
       if (!mounted.current) return
       if (!result.ok) { showPresetError(result.error); return }
-      if (appliedPreset?.id === id && !isPresetModified(result.value.resource, agentId, presetSelected) && !result.value.versionChanges.length) { commitPreset(result.value); return }
-      if (selectedIds.size > 0 || result.value.versionChanges.length > 0) setPendingPreset(result.value)
+      if (appliedPreset?.id === id && !isPresetModified(result.value.resource, agentId, presetSelected)) { commitPreset(result.value); return }
+      if (selectedIds.size > 0) setPendingPreset(result.value)
       else commitPreset(result.value)
     } catch { if (mounted.current) showPresetError({ code: 'operationFailed', params: { reason: 'readFailed' } }) }
     finally { presetOperation.current = false; if (mounted.current) setPresetBusy(false) }
@@ -463,7 +463,6 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', sc
     {pendingPreset && <PresetDialog title={t('preset.apply')} onClose={cancelPreset}
       footer={<><Button variant="secondary" onClick={cancelPreset}>{t('preset.cancel')}</Button><Button onClick={() => commitPreset(pendingPreset)}>{t('preset.apply')}</Button></>}>
       <p>{t('preset.confirmApply', { name: pendingPreset.resource.name })}</p>
-      {pendingPreset.versionChanges.length > 0 && <div className="preset-version-warning"><p>{t('preset.versionChanges')}</p><ul>{pendingPreset.versionChanges.map((change) => <li key={change.name}>{change.name}: {change.saved} → {change.current}</li>)}</ul></div>}
     </PresetDialog>}
     {saveDialogOpen && <PresetDialog title={t('preset.saveNew')} busy={presetBusy} onClose={() => setSaveDialogOpen(false)}
       footer={<><Button variant="secondary" disabled={interactionBusy} onClick={() => setSaveDialogOpen(false)}>{t('preset.cancel')}</Button><Button type="submit" form="save-preset-form" disabled={presetBusy || !presetName.trim()}>{t(presetBusy ? 'preset.saving' : 'preset.save')}</Button></>}>

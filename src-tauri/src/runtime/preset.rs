@@ -84,14 +84,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
                 }
             }
             "plugin" => {
-                if reference.order.is_some()
-                    || reference
-                        .version
-                        .as_ref()
-                        .is_some_and(|version| version.trim().is_empty() || version.len() > 200)
-                {
-                    return Err(failure("invalidVersion"));
-                }
+                if reference.order.is_some() { return Err(failure("invalidOrder")); }
                 // 宿主标识来自共享边界声明，不在 Rust 写 Agent 业务分支。 / Host identity comes from shared boundaries, not Agent-specific Rust branches.
                 if !reference.resource_id.starts_with(&format!(
                     "plugin/{}/",
@@ -170,7 +163,10 @@ pub(crate) fn save_preset_at_home(
     super::library_instruction::recover_delete(home)?;
     recover_pending(home)?;
     validate_definition(&request.preset)?;
-    let preset = &request.preset;
+    let mut definition = request.preset.clone();
+    // Preset 只保存插件身份，不锁定安装版本。 / Presets reference plugin identity, not installed versions.
+    for reference in &mut definition.resources { if reference.resource_id.starts_with("plugin/") { reference.version = None; } }
+    let preset = &definition;
     let relative = preset_relative_path(&preset.resource_id)?;
     let previous_preset = read_optional(home, &relative)?;
     if let Some(expected) = &request.expected_checksum {
@@ -201,20 +197,11 @@ pub(crate) fn save_preset_at_home(
         return Err(failure("duplicateName"));
     }
     for reference in &preset.resources {
-        let resource = catalog
+        catalog
             .resources
             .iter()
             .find(|resource| resource.id == reference.resource_id)
             .ok_or_else(|| failure("missingResource"))?;
-        if resource.kind == "plugin"
-            && resource
-                .version
-                .as_ref()
-                .zip(reference.version.as_ref())
-                .is_some_and(|(current, saved)| current != saved)
-        {
-            return Err(failure("versionChanged"));
-        }
     }
     let entry = json!({"type":"preset", "path":relative, "status":"active"});
     let next_preset =
