@@ -5,6 +5,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface PreparedPreset {
+  pluginIdentifiers?: string[]
   resource: LibraryResource
   catalog: LibraryCatalog
   selection: LibraryResource[]

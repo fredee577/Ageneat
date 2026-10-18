@@ -33,10 +33,11 @@ function configurationChanges(plan: ProjectPlan) {
 }
 
 function isReapplyOnly(plan: ProjectPlan): boolean {
-  return configurationChanges(plan).every((change) => !change.added && !change.removed)
+  return !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.removed)
 }
 
-export function ProjectWriteControls({ removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+  pluginState?: import('../../../contracts/project-write').PluginStateDraft
   removedResources?: string[]
   instruction?: import('../../../contracts/project-write').InstructionDraft
   scope?: 'project' | 'user'
@@ -77,7 +78,7 @@ export function ProjectWriteControls({ removedResources, instruction, scope = 'p
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(skillModes ? { skillModes } : {}) })
+      const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
         if (result.value.snapshot.lock || result.value.conflicts?.length) {
           if (!result.value.conflicts?.length && isReapplyOnly(result.value)) setNoChanges(true)

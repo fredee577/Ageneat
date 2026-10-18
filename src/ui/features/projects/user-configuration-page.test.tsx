@@ -27,7 +27,7 @@ it('用户编辑复用选择器，隐藏项目专属控件，保存不启动会�
   const onSaved = vi.fn()
   const tree = NewProjectPage({ pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'claude', path: '/home/.claude' }, services, initialSessions: { start }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved })
   const selector = find(tree, element => element.type === ResourceList)!
-  expect((selector.props.categories as { id: string }[]).map(category => category.id)).toEqual(['preset', 'instruction', 'skill', 'plugin', 'mcp'])
+  expect((selector.props.categories as { id: string }[]).map(category => category.id)).toEqual(['preset', 'instruction', 'skill', 'mcp'])
   expect(find(tree, element => element.props.className === 'project-path-picker')).toBeUndefined()
   expect(find(tree, element => String(element.props.className).startsWith('project-git-ignore'))).toBeUndefined()
   const controls = find(tree, element => element.type === ProjectWriteControls)!

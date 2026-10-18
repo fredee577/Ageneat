@@ -20,6 +20,7 @@ const configPath = '.codex/config.toml'
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  readonly pluginConfigurationPath = '.codex/config.toml'
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const

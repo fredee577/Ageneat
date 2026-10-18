@@ -25,11 +25,12 @@ it('用户级筛选 Instruction，并拒绝越 scope 的直接请求', async () 
   expect((await services.prepareProject({ path: '/ignored', agentId: 'codex', resources: [{ resourceId: 'instruction/project', order: 0 }] })).ok).toBe(false)
   expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
 })
-it('用户入口使用独立 Native 契约，Plugin 按实际选择参与写入', async () => {
+it('用户入口排除 Plugin 资源引用，独立转发开关草稿', async () => {
   const { gateway, services } = fixture()
   vi.mocked(gateway.readAgentLock).mockResolvedValue({ ok: true, value: { schemaVersion: '1.0', agentId: 'codex', updatedAt: '', resources: [{ resourceId: 'plugin/codex/old' }], outputs: [] } })
-  await services.prepareProject({ path: '/ignored', agentId: 'codex', resources: [{ resourceId: 'skill/demo' }, { resourceId: 'plugin/codex/demo' }] })
-  expect(gateway.prepareAgentConfiguration).toHaveBeenCalledWith({ agentId: 'codex', resources: [{ resourceId: 'skill/demo' }, { resourceId: 'plugin/codex/demo' }] })
+  const pluginState = { path: '.codex/config.toml', expectedHash: 'baseline', changes: [{ identifier: 'demo@market', enabled: false }] }
+  await services.prepareProject({ path: '/ignored', agentId: 'codex', pluginState, resources: [{ resourceId: 'skill/demo' }, { resourceId: 'plugin/codex/demo' }] })
+  expect(gateway.prepareAgentConfiguration).toHaveBeenCalledWith({ agentId: 'codex', pluginState, resources: [{ resourceId: 'skill/demo' }] })
   expect(gateway.applyAgentConfiguration).not.toHaveBeenCalled()
   await services.pendingProject('/ignored')
   await services.resumeProject('/ignored')

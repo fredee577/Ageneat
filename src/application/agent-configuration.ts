@@ -14,6 +14,7 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginSource>>
   readInstructionOverview?(request: import('../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../contracts/instruction-overview').InstructionOverviewFile[]>>
   inspectConfiguration(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
   ensureAgentLock(agentId: AgentId): Promise<GatewayResult<AgentLock>>
@@ -35,20 +36,24 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   const read = async (): Promise<GatewayResult<LibraryCatalog>> => {
     const result = await gateway.readLibrary()
     if (!result.ok) return result
-    return { ok: true, value: { ...result.value, resources: result.value.resources.filter(resource =>
-      adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project')
-    ) } }
+    const resources = result.value.resources.filter(resource => adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project'))
+    const resolved = await Promise.all(resources.map(async resource => {
+      if (resource.kind !== 'plugin' || !gateway.readPluginSource) return resource
+      const source = await gateway.readPluginSource(resource.id, resource.path)
+      return source.ok && source.value.agentId === agentId ? { ...resource, pluginIdentifier: source.value.identifier } : resource
+    }))
+    return { ok: true, value: { ...result.value, resources: resolved } }
   }
   const inspection = { adapter, scope: 'user' as const, files: () => gateway.inspectConfiguration('', agentId, 'user') }
   const writes = createConfigurationWriteServices(adapters, {
     async prepareProject(input) {
       const catalog = await read()
       if (!catalog.ok) return catalog
-      const resources = input.resources
+      const resources = input.resources.filter(item => !item.resourceId.startsWith('plugin/'))
       if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId))) {
         return { ok: false, error: { code: 'invalidRequest', params: {} } }
       }
-      return gateway.prepareAgentConfiguration({ agentId, resources, instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
+      return gateway.prepareAgentConfiguration({ agentId, resources, ...(input.pluginState ? { pluginState: input.pluginState } : {}), instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
     },
     applyProject: plan => gateway.applyAgentConfiguration(plan),
     pendingProject: () => gateway.pendingAgentConfiguration(agentId),
@@ -70,11 +75,12 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, resources: lock.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } }), { ...inspection, omitInstructions: true })
       return folder.ok ? { ok: true, value: [...instructions, ...(folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && resource.kind !== 'plugin')] } : folder
     },
+    pluginConfigurationPath: () => adapter?.pluginConfigurationPath,
     instructionTarget: () => adapter?.userInstructionPath,
     loadResources: () => read(),
     prepareFolder: (path, _agentId, catalog) => prepareProjectFolder(path, agentId, catalog, async () => {
       const result = await gateway.readAgentLock(agentId)
-      return result.ok ? { ok: true, value: result.value ? { ...result.value, projectId: agentId } : null } : result
+      return result.ok ? { ok: true, value: result.value ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } : null } : result
     }, { ...inspection, omitInstructions: true }),
     async preparePreset(id) {
       const result = await preparePreset(id, adapters, () => gateway.readLibrary())
@@ -82,7 +88,15 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (result.value.resource.preset?.agentId !== agentId) return { ok: false, error: { code: 'invalidRequest', params: {} } }
       const catalog = await read()
       if (!catalog.ok) return catalog
-      return { ok: true, value: { ...result.value, catalog: catalog.value,
+      const pluginIdentifiers: string[] = []
+      for (const resource of result.value.selection.filter(item => item.kind === 'plugin')) {
+        if (!gateway.readPluginSource) return { ok: false, error: { code: 'unsupported', params: {} } }
+        const source = await gateway.readPluginSource(resource.id, resource.path)
+        if (!source.ok) return source
+        if (source.value.agentId !== agentId) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+        pluginIdentifiers.push(source.value.identifier)
+      }
+      return { ok: true, value: { ...result.value, pluginIdentifiers, catalog: catalog.value,
         selection: result.value.selection.filter(resource => catalog.value.resources.some(item => item.id === resource.id)),
       } }
     },

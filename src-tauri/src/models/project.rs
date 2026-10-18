@@ -24,7 +24,16 @@ pub struct InstructionDraft {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginStateChange { pub identifier: String, pub enabled: bool }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginStateDraft { pub path: String, pub expected_hash: String, pub changes: Vec<PluginStateChange> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction: Option<InstructionDraft>,
     #[serde(default)]
@@ -219,6 +228,8 @@ pub struct AgentLock {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentConfigurationInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction: Option<InstructionDraft>,
     #[serde(default)]

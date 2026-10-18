@@ -26,6 +26,7 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
 }
 export class ClaudeAdapter implements AgentAdapter {
+  readonly pluginConfigurationPath = '.claude/settings.json'
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@anthropic-ai/claude-code', tag: 'latest' } as const

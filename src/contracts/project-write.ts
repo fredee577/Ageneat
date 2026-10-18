@@ -5,7 +5,8 @@ export type SkillWriteMode = 'copy' | 'symlink'
 export type ProjectGitIgnoreMode = 'gitignore' | 'gitInfoExclude'
 // 草稿固定读取时的文件基准，删除父项与清空子项分别表达。 / Pin the read baseline and distinguish deleting the parent from emptying its children.
 export interface InstructionDraft { path: string; expectedHash: string | null; keepExisting: boolean; removed: boolean }
-export interface ProjectInput { instruction?: InstructionDraft; removedResources?: string[]; path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
+export interface PluginStateDraft { path: string; expectedHash: string; changes: { identifier: string; enabled: boolean }[] }
+export interface ProjectInput { pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
 // 资源快照仅跟踪内容，不采集或比较执行权限。 / Resource snapshots track content, not execution permissions.
 export interface ProjectFile {
   path: string; bytes: number[] | null; hash: string | null
@@ -79,6 +80,6 @@ export interface ProjectClearResult { failedPaths: string[] }
 export type ConfigurationScope = 'project' | 'user'
 // 用户输出路径相对 Home，持久化时不含项目专属字段。 / User output paths are Home-relative, with no project-only fields persisted.
 export type AgentLock = Omit<ProjectLock, 'projectId' | 'gitIgnoreMode' | 'gitIgnoreEntries'>
-export interface AgentConfigurationInput { instruction?: InstructionDraft; removedResources?: string[]; agentId: AgentId; resources: PresetResourceReference[]; skillModes?: Record<string, SkillWriteMode> }
+export interface AgentConfigurationInput { pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; agentId: AgentId; resources: PresetResourceReference[]; skillModes?: Record<string, SkillWriteMode> }
 
 export interface InitialAgentLockRequest { agentId: AgentId; plans: ProjectPlan[] }

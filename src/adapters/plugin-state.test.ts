@@ -45,6 +45,7 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
         : 'model = "external"\n[plugins."demo@local"]\nenabled = false\ncustom = "preserve"\n[plugins."demo@other"]\nenabled = false\n') }],
       resources: [{ resourceId: 'plugin/demo', kind: 'plugin', files: [{ path: 'resource-meta.json', hash: 'meta', bytes: bytes('{"spec":{"identifier":"demo@local"}}') }] }],
     }
+    if (scope === 'user') snapshot.input.pluginState = { path, expectedHash: 'current', changes: [{ identifier: 'demo@local', enabled: true }] }
     const plan = (agent === 'claude' ? claudePlan : codexPlan)(snapshot, {}, scope)
     expect(plan.conflicts).toEqual([])
     const output = new TextDecoder().decode(new Uint8Array(plan.writes.find(write => write.path === path)!.bytes!))

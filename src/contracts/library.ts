@@ -10,6 +10,8 @@ export interface SkillMetrics {
 }
 
 export interface LibraryResource {
+  // 用户编辑的临时匹配标识，不持久化。 / Transient identity for user editing, never persisted.
+  pluginIdentifier?: string
   id: string
   // 原生 Instruction 展示状态，不写入 Library 或 Lock。 / Native Instruction display state, never persisted to Library or Lock.
   instructionFile?: { empty: boolean }

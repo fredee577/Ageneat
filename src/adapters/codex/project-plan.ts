@@ -1,3 +1,5 @@
+import { planUserPluginChanges } from '../user-plugin-plan'
+import { toggleProjectPlugin } from './project-plugin'
 import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import { parse, stringify } from 'smol-toml'
 import type { ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
@@ -155,7 +157,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       }
     }
     const plugins = configValue.plugins === undefined ? {} : object(configValue.plugins, configPath)
-    const selectedPlugins = snapshot.resources.filter((resource) => resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
+    const selectedPlugins = snapshot.resources.filter((resource) => scope !== 'user' && resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
       const spec = object(metadata(snapshot, resource.resourceId).spec, resource.resourceId)
       const identifier = name(spec.identifier, resource.resourceId)
       // 同标识 Plugin 直接更新启用字段，保留原表其他属性。 / Update matching plugin enablement without replacing other table fields.
@@ -202,5 +204,5 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcp?.preserveReferences(plan.resources)
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  return plan
+  return scope === 'user' ? planUserPluginChanges(plan, '.codex/config.toml', toggleProjectPlugin) : plan
 }

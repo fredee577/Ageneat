@@ -192,6 +192,7 @@ export function AppShell() {
   const readLibraryTree = useMemo(() => (id: string, path: string) => nativeGateway.readLibraryTree!(id, path), [nativeGateway])
   const loadLibrary = useMemo(() => () => loadLibraryBrowser(() => nativeGateway.readLibrary(), () => nativeGateway.listApiKeys!()), [nativeGateway])
   const projectLibrary = useMemo(() => ({
+    pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request)),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),

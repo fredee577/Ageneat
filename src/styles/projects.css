@@ -229,3 +229,5 @@
 
 .projects-overview-plugin { justify-content: space-between; gap: 16px; }
 .projects-overview-plugin .toggle-switch { flex-shrink: 0; margin-left: auto; }
+
+.project-plugin-target { font-weight: 300;color: var(--foreground-placeholder); font-size: 10px; margin-left: auto; text-align: right; overflow-wrap: anywhere; }

@@ -362,7 +362,7 @@ pub(crate) fn user_snapshot(
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     snapshot_in(
         home,
-        &ProjectInput { removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
+        &ProjectInput { plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
             skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
@@ -376,7 +376,7 @@ pub(crate) fn user_snapshot(
 // 初始化登记与配置应用分离：读取快照不会清理文件，提交仅创建 Lock。 / Adoption reads without cleanup and only creates a lock.
 pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
-    configuration_snapshot(home, &ProjectInput { removed_resources: vec![], instruction: None,
+    configuration_snapshot(home, &ProjectInput { plugin_state: None, removed_resources: vec![], instruction: None,
         skill_modes: Default::default(),
         path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
         resources: input.resources.clone(), git_ignore_mode: None,
@@ -400,13 +400,13 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             || !plan.conflicts.is_empty() || !plan.retained_paths.is_empty()
             || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
         { return Err(AppError::invalid_request()); }
-        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { removed_resources: vec![], instruction: None,
+        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { plugin_state: None, removed_resources: vec![], instruction: None,
             skill_modes: Default::default(),
             agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
         })?;
         if encode(&fresh)? != encode(&plan.snapshot)? { return Err(failure("previewExpired", &fresh.input.path)); }
         if plan.writes.is_empty() && plan.skills.is_empty() { return Err(AppError::invalid_request()); }
-        for reference in plan.resources.iter().filter(|reference| !reference.resource_id.starts_with("instruction/")) {
+        for reference in plan.resources.iter().filter(|reference| !reference.resource_id.starts_with("instruction/") && !reference.resource_id.starts_with("plugin/")) {
             if !ids.insert(reference.resource_id.clone()) { return Err(AppError::invalid_request()); }
             resources.push(reference.clone());
         }
@@ -422,6 +422,9 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             {
                 continue;
             }
+            let boundary = super::path_guard::boundary(&request.agent_id)?;
+            if boundary.plugin_config_path.as_deref() == Some(&write.path) && !boundary.mcp_config_paths.contains(&write.path) { continue; }
+            if boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() { continue; }
             let output = outputs.entry(write.path.clone()).or_insert(ProjectOutput {
                 plugin_keys: vec![],
                 mode: None,
@@ -1458,7 +1461,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
         }
     }
     if op.files.iter().any(|file| {
-        let covered = instruction_paths.contains(&file.path) || output_paths.contains(&file.path)
+        let covered = instruction_paths.contains(&file.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&file.path)) || output_paths.contains(&file.path)
             || write_scope.skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
         !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path)) && file.bytes.is_some() && !covered
@@ -1846,6 +1849,37 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
     Ok(())
 }
 
+// 用户级只允许明确草稿中的布尔开关变化，MCP 仍走原有独立校验。 / User drafts may only change existing booleans; MCP retains its separate checks.
+fn validate_user_plugin_changes(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> Result<(), AppError> {
+    let boundary = super::path_guard::boundary(&snapshot.input.agent_id)?;
+    let Some(path) = boundary.plugin_config_path.as_deref() else { return Ok(()); };
+    let file = snapshot.files.iter().find(|file| file.path == path).ok_or_else(AppError::invalid_request)?;
+    let key = boundary.plugin_config_key.as_deref().ok_or_else(AppError::unsupported)?;
+    let mut expected = entry_document(path, file.bytes.as_deref())?;
+    if let Some(draft) = &snapshot.input.plugin_state {
+        if draft.path != path || file.hash.as_deref() != Some(&draft.expected_hash) || draft.changes.len() > 4096 { return Err(failure("previewExpired", path)); }
+        let mut ids = BTreeSet::new();
+        for change in &draft.changes {
+            if change.identifier.is_empty() || change.identifier.len() > 2048 || !ids.insert(&change.identifier) { return Err(AppError::invalid_request()); }
+            let mut value = expected.get_mut(key).and_then(|plugins| plugins.get_mut(&change.identifier)).ok_or_else(AppError::precondition_failed)?;
+            for field in &boundary.plugin_enabled_path { value = value.get_mut(field).ok_or_else(AppError::precondition_failed)?; }
+            if !value.is_boolean() { return Err(AppError::precondition_failed()); }
+            *value = serde_json::json!(change.enabled);
+        }
+    }
+    let write = plan.writes.iter().find(|write| write.path == path);
+    if write.is_some_and(|write| !write.plugin_keys.is_empty()) { return Err(AppError::invalid_request()); }
+    let mut actual = entry_document(path, write.map_or(file.bytes.as_deref(), |write| write.bytes.as_deref()))?;
+    if boundary.mcp_config_paths.iter().any(|candidate| candidate == path) {
+        if let Some(mcp_key) = &boundary.mcp_config_key {
+            if let Some(object) = expected.as_object_mut() { object.remove(mcp_key); }
+            if let Some(object) = actual.as_object_mut() { object.remove(mcp_key); }
+        }
+    } else if write.is_some_and(|write| !write.owned_keys.is_empty() || !write.entries.is_empty()) { return Err(AppError::invalid_request()); }
+    if expected != actual { return Err(AppError::invalid_request()); }
+    Ok(())
+}
+
 pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> { apply_in(home, plan, WriteScope::Project) }
 pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
     // 前端必须先完成所有冲突决策，Rust 不接受带未决冲突的计划。 / The frontend must resolve every conflict before Rust accepts a plan.
@@ -1857,6 +1891,11 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(failure("previewExpired", &fresh.input.path));
     }
     let root = write_scope.root(home, &fresh.input.path)?;
+    if write_scope == WriteScope::User {
+        if fresh.input.resources.iter().chain(plan.resources.iter()).any(|item| item.resource_id.starts_with("plugin/")) { return Err(AppError::invalid_request()); }
+        validate_user_plugin_changes(&fresh, plan)?;
+    } else if fresh.input.plugin_state.is_some() { return Err(AppError::invalid_request()); }
+
     for id in &fresh.input.removed_resources {
         if fresh.input.resources.iter().any(|reference| &reference.resource_id == id)
             || !fresh.lock.as_ref().is_some_and(|lock| lock.resources.iter().any(|reference| &reference.resource_id == id)) { return Err(AppError::invalid_request()); }
@@ -1900,7 +1939,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         })
         .unwrap_or_default();
     // Instruction 仅参与本次执行校验，不再成为持久化托管输出。 / Instructions participate in execution checks, not persistent ownership.
-    outputs.retain(|path, _| !instruction_paths.contains(path));
+    outputs.retain(|path, output| !instruction_paths.contains(path) && !(write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(path) && output.entries.is_empty() && !boundary.mcp_config_paths.contains(path)));
     let mut budget = MAX_BYTES;
     if plan.writes.len() > MAX_FILES {
         return Err(AppError::invalid_request());
@@ -1964,7 +2003,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             .ok_or_else(AppError::invalid_request)?;
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
-            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path) {
+            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path)
+                && !(write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) {
                 outputs.insert(
                     write.path.clone(),
                     ProjectOutput {
@@ -1995,10 +2035,11 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             outputs.remove(&write.path);
         }
         if old.hash == after_hash && after_hash.is_some() {
-            if instruction_paths.contains(&write.path) { continue; }
+            if instruction_paths.contains(&write.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) { outputs.remove(&write.path); continue; }
             retained.push(ProjectFile { bytes: None, ..old.clone() });
             continue;
         }
+        if write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() { outputs.remove(&write.path); }
         files.push(OperationFile {
             path: write.path.clone(),
             before_hash: old.hash.clone(),

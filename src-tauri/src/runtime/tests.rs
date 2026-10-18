@@ -410,7 +410,7 @@ fn scans_organizes_configures_and_restores_skills_for_both_agents() {
         assert!(!temporary_home.join(".ageneat/library/registry.json").exists());
         let project_root = temporary_home.join("project");
         fs::create_dir_all(&project_root).unwrap();
-        let input = crate::models::project::ProjectInput { removed_resources: vec![], instruction: None,
+        let input = crate::models::project::ProjectInput { plugin_state: None, removed_resources: vec![], instruction: None,
             skill_modes: Default::default(),
             path: project_root.to_string_lossy().into_owned(),
             agent_id: agent.into(),

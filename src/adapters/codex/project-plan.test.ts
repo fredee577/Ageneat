@@ -94,12 +94,13 @@ it('用户级优先写入已有 override，保留 AGENTS.md；不存在时使用
   expect(createProjectPlan(source, {}, 'user').writes[0].path).toBe('.codex/AGENTS.md')
 })
 
-it('用户级 Plugin 能力可写入，禁写策略保留原配置', () => {
+it('用户级 Plugin 不再通过资源选择写入，只接受已有条目的开关草稿', () => {
   const source = snapshot()
   source.files = [file('.codex/AGENTS.md'), file('.codex/AGENTS.override.md'), file('.codex/config.toml', '[plugins."demo@local"]\nenabled = false\n')]
   add(source, 'plugin/codex/demo', 'plugin', '{"spec":{"identifier":"demo@local"}}')
-  expect(text(createProjectPlan(source, {}, 'user').writes[0].bytes)).toContain('enabled = true')
+  expect(createProjectPlan(source, {}, 'user').writes).toEqual([])
   expect(createProjectPlan(source, {}, 'user', ['plugin']).writes).toEqual([])
   source.files[2] = file('.codex/config.toml', '[plugins."demo@local"]\nenabled = true\n')
-  expect(createProjectPlan(source, {}, 'user').writes).toHaveLength(1)
+  source.input.pluginState = { path: '.codex/config.toml', expectedHash: source.files[2].hash!, changes: [{ identifier: 'demo@local', enabled: false }] }
+  expect(text(createProjectPlan(source, {}, 'user').writes[0].bytes)).toContain('enabled = false')
 })

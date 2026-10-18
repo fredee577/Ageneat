@@ -1,3 +1,5 @@
+import { planUserPluginChanges } from '../user-plugin-plan'
+import { toggleProjectPlugin } from './project-plugin'
 import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import type { ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
@@ -52,6 +54,10 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   const mcpStates: ReturnType<typeof mcpEntryState>[] = []
   for (const { kind, path, field } of nativeGroups) {
     if (state.blocked(path)) continue
+    if (kind === 'plugin' && scope === 'user') {
+      if (previous.some(output => output.path === path)) write(path, current(path).bytes)
+      continue
+    }
     if (protectedKinds.includes(kind)) {
       const owned = previous.find(output => output.path === path)
       if (owned) write(path, current(path).bytes, owned.ownedKeys, owned.entries)
@@ -103,5 +109,5 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  return plan
+  return scope === 'user' ? planUserPluginChanges(plan, '.claude/settings.json', toggleProjectPlugin) : plan
 }

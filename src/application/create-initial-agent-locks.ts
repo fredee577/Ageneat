@@ -36,14 +36,12 @@ export async function createInitialAgentLocks(
             references.set(library.id, { resourceId: library.id })
             skillPaths.set(library.id, candidate.originalPath)
           }
-        } else if (resource.kind === 'mcp' || resource.kind === 'plugin') {
-          if (resource.kind === 'plugin' && resource.scope !== 'user' || resource.kind === 'mcp' && resource.origin && resource.origin !== 'user') continue
-          // 复用入库比对，Plugin 只有 upToDate 才登记，避免收录不同内容的旧版本。 / Reuse ingestion comparison; only up-to-date plugins qualify.
+        } else if (resource.kind === 'mcp') {
+          if (resource.origin && resource.origin !== 'user') continue
+          // 仅登记可跟踪的 MCP；用户级 Plugin 状态以原生配置为准。 / Track MCP only; native config owns user plugin states.
           const result = await prepareResourceCandidates({ ...report, resources: [resource] }, [resource.kind], adapters, gateway)
           if (!result.ok || result.value.conflicts.length) continue
-          const candidates = resource.kind === 'mcp'
-            ? result.value.mcps.filter(item => item.libraryStatus === 'existing')
-            : result.value.plugins.filter(item => item.libraryAction === 'upToDate' && item.userEnabled)
+          const candidates = result.value.mcps.filter(item => item.libraryStatus === 'existing')
           for (const item of candidates) {
             const library = catalog.value.resources.find(entry => entry.id === item.resourceId)
             if (library) references.set(library.id, { resourceId: library.id, ...(library.version ? { version: library.version } : {}) })

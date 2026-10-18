@@ -62,7 +62,7 @@ describe('Claude project planning', () => {
   })
 })
 
-it('用户级 MCP 写入 .claude.json，保留其他字段，Plugin 和 Skill 沿用原操作', () => {
+it('用户级 MCP 写入 .claude.json，保留其他字段，Plugin 资源引用不影响原生状态，Skill 沿用原操作', () => {
   const source = snapshot()
   source.files[2] = file('.claude.json', '{"projects":{"/work":{}},"mcpServers":{"keep":{"command":"keep"}}}')
   source.files.push(directory('.claude/skills/demo'))
@@ -74,6 +74,7 @@ it('用户级 MCP 写入 .claude.json，保留其他字段，Plugin 和 Skill �
   const plan = createProjectPlan(source, {}, 'user')
   expect(plan.writes.some(write => write.path === '.mcp.json')).toBe(false)
   expect(JSON.parse(text(plan.writes.find(write => write.path === '.claude.json')!.bytes))).toEqual({ projects: { '/work': {} }, mcpServers: { keep: { command: 'keep' }, demo: { command: 'tool' } } })
-  expect(JSON.parse(text(plan.writes.find(write => write.path === '.claude/settings.json')!.bytes)).enabledPlugins['demo@local']).toBe(true)
+  expect(plan.writes.some(write => write.path === '.claude/settings.json')).toBe(false)
+  expect(plan.resources.some(item => item.resourceId.startsWith('plugin/'))).toBe(false)
   expect(plan.skills[0].path).toBe('.claude/skills/demo')
 })
