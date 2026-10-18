@@ -10,6 +10,8 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  missingUserPlugins?(result: import('../../contracts/plugin-validation').PluginValidationResult): import('../../contracts/missing-user-plugins').MissingUserPlugin[]
+  addMissingUserPlugins?(file: import('../../contracts/project-write').ProjectFile, identifiers: readonly string[]): import('../../contracts/project-write').ProjectFile
   validatePluginAvailability?(input: import('../../contracts/plugin-validation').PluginValidationInput): import('../../contracts/plugin-validation').PluginValidationResult
   projectPlugins?(files: import('../../contracts/project-write').ProjectFile[]): import('../../contracts/project-plugin').ProjectPlugin[]
   toggleProjectPlugin?(file: import('../../contracts/project-write').ProjectFile, identifier: string, enabled: boolean): import('../../contracts/project-write').ProjectFile

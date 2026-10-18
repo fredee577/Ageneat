@@ -1,3 +1,4 @@
+import type { MissingUserPlugin, AddMissingUserPluginsRequest } from '../contracts/missing-user-plugins'
 import type { AgentId } from '../domain/agent'
 import type { ProjectFile } from '../contracts/project-write'
 import type { ProjectPlugin, ProjectPluginWrite } from '../contracts/project-plugin'
@@ -8,29 +9,41 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 
 export interface UserPluginConfiguration { home: string; configRoot: string; file: ProjectFile }
 export interface UserPlugin extends ProjectPlugin { validation: PluginValidationItem }
-export interface UserPluginOverview { plugins: UserPlugin[]; issues: PluginValidationResult['issues']; incomplete: boolean }
+export interface UserPluginOverview { missingPlugins?: MissingUserPlugin[]; promptPlugins?: MissingUserPlugin[]; plugins: UserPlugin[]; issues: PluginValidationResult['issues']; incomplete: boolean }
 export interface UserPluginGateway {
+  addMissingUserPlugins?(request: AddMissingUserPluginsRequest): Promise<GatewayResult<void>>
+  readUserPluginPromptDismissed?(agentId: AgentId): Promise<GatewayResult<boolean>>
+  dismissUserPluginPrompt?(agentId: AgentId): Promise<GatewayResult<void>>
   readUserPluginConfiguration?(agentId: AgentId): Promise<GatewayResult<UserPluginConfiguration>>
   writeUserPlugin?(request: ProjectPluginWrite): Promise<GatewayResult<void>>
   scanUserResources(request: NativeScanRequest): Promise<GatewayResult<NativeScanResult>>
 }
 export interface UserPluginUpdate { identifier: string; enabled: boolean; hash: string }
 export interface UserPluginServices {
+  addMissingUserPlugins?(identifiers: string[]): Promise<GatewayResult<UserPluginOverview>>
+  dismissMissingUserPlugins?(identifiers: string[], forever: boolean): Promise<GatewayResult<void>>
   loadUserPlugins(): Promise<GatewayResult<UserPluginOverview>>
   setUserPluginEnabled(plugin: UserPlugin, enabled: boolean): Promise<GatewayResult<UserPluginUpdate>>
 }
 const failure = (code: 'unsupported' | 'operationFailed' | 'preconditionFailed'): GatewayResult<never> => ({ ok: false, error: { code, params: {} } })
 
+// 会话内跳过跨页面保留，永久选择由本机设置保存。 / Session skips survive navigation; permanent dismissal uses native settings.
+const skippedPrompts = new WeakMap<UserPluginGateway, Map<AgentId, Set<string>>>()
 export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegistry, gateway: UserPluginGateway): UserPluginServices {
   const adapter = adapters.get(agentId)
-  const loadUserPlugins = async (): Promise<GatewayResult<UserPluginOverview>> => {
+  let skippedByAgent = skippedPrompts.get(gateway)
+  if (!skippedByAgent) { skippedByAgent = new Map(); skippedPrompts.set(gateway, skippedByAgent) }
+  let skipped = skippedByAgent.get(agentId)
+  if (!skipped) { skipped = new Set(); skippedByAgent.set(agentId, skipped) }
+  const batchKey = (identifiers: string[]) => JSON.stringify([...new Set(identifiers)].sort())
+  const inspectUserPlugins = async (): Promise<GatewayResult<{ overview: UserPluginOverview; file: ProjectFile }>> => {
     try {
       if (!gateway.readUserPluginConfiguration || !adapter?.projectPlugins || !adapter.validatePluginAvailability) return failure('unsupported')
       const snapshot = await gateway.readUserPluginConfiguration(agentId)
       if (!snapshot.ok) return snapshot
       const { home, configRoot, file } = snapshot.value
       const plugins = adapter.projectPlugins([file])
-      if (!plugins.length) return { ok: true, value: { plugins: [], issues: [], incomplete: false } }
+      if (!plugins.length && !adapter.missingUserPlugins) return { ok: true, value: { overview: { plugins: [], issues: [], incomplete: false }, file } }
       const request = adapter.createUserScanRequest('plugin')
       const first = await gateway.scanUserResources(request)
       if (!first.ok) return first
@@ -49,19 +62,62 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       scan.files = scan.files.filter(item => item.sourcePath.replace(/\\/gu, '/') !== configPath)
       if (file.bytes !== null) scan.files.push({ sourcePath: configPath, resolvedPath: configPath, content: new TextDecoder().decode(new Uint8Array(file.bytes)), sizeBytes: file.bytes.length })
       const inspectedPaths = [request, ...(followUp ? [followUp] : [])].flatMap(item => [...item.relativePaths.map(path => `${home}/${path}`), ...(item.exactFilePaths ?? [])])
-      const validation = adapter.validatePluginAvailability({ scope: 'user', configRoot, identifiers: plugins.map(plugin => plugin.identifier), inspectedPaths, scan })
+      const validation = adapter.validatePluginAvailability({ scope: 'user', configRoot, identifiers: adapter.missingUserPlugins ? undefined : plugins.map(plugin => plugin.identifier), inspectedPaths, scan })
       const latest = await gateway.readUserPluginConfiguration(agentId)
       if (!latest.ok) return latest
       if (latest.value.file.hash !== file.hash) return failure('preconditionFailed')
-      return { ok: true, value: { ...validation, plugins: plugins.map(plugin => {
+      return { ok: true, value: { file, overview: { ...validation, missingPlugins: adapter.missingUserPlugins?.(validation) ?? [], plugins: plugins.map(plugin => {
         const result = validation.plugins.find(item => item.identifier === plugin.identifier)
         if (!result) throw new Error('Missing validation result')
         return { ...plugin, validation: result }
-      }) } }
+      }) } } }
+    } catch { return failure('operationFailed') }
+  }
+  const loadUserPlugins = async (): Promise<GatewayResult<UserPluginOverview>> => {
+    const result = await inspectUserPlugins()
+    if (!result.ok) return result
+    const overview = result.value.overview
+    const candidates = overview.missingPlugins ?? []
+    if (!candidates.length || !gateway.readUserPluginPromptDismissed || skipped!.has(batchKey(candidates.map(item => item.identifier)))) return { ok: true, value: overview }
+    try {
+      const dismissed = await gateway.readUserPluginPromptDismissed(agentId)
+      if (!dismissed.ok) return dismissed
+      return { ok: true, value: { ...overview, promptPlugins: dismissed.value ? [] : candidates } }
     } catch { return failure('operationFailed') }
   }
   return {
     loadUserPlugins,
+    ...(adapter?.missingUserPlugins && adapter.addMissingUserPlugins ? {
+      async dismissMissingUserPlugins(identifiers: string[], forever: boolean): Promise<GatewayResult<void>> {
+        try {
+          if (forever) {
+            if (!gateway.dismissUserPluginPrompt) return failure('unsupported')
+            const saved = await gateway.dismissUserPluginPrompt(agentId)
+            if (!saved.ok) return saved
+          }
+          skipped!.add(batchKey(identifiers))
+          return { ok: true, value: undefined }
+        } catch { return failure('operationFailed') }
+      },
+      async addMissingUserPlugins(identifiers: string[]): Promise<GatewayResult<UserPluginOverview>> {
+        try {
+          if (!gateway.addMissingUserPlugins || !identifiers.length) return failure('unsupported')
+          const current = await inspectUserPlugins()
+          if (!current.ok) return current
+          const { overview, file } = current.value
+          const missing = overview.missingPlugins ?? []
+          const requested = [...new Set(identifiers)]
+          // 已被外部配置的条目不覆盖，其余必须重新通过安装检查。 / Preserve externally configured entries; revalidate installations for the rest.
+          const pending = requested.filter(id => !overview.plugins.some(plugin => plugin.identifier === id))
+          if (pending.some(id => !missing.some(plugin => plugin.identifier === id))) return failure('preconditionFailed')
+          if (pending.length) {
+            const result = await gateway.addMissingUserPlugins({ agentId, identifiers: pending, expectedHash: file.hash, file: adapter.addMissingUserPlugins!(file, pending) })
+            if (!result.ok) return result
+          }
+          return await loadUserPlugins()
+        } catch { return failure('operationFailed') }
+      },
+    } : {}),
     async setUserPluginEnabled(plugin, enabled) {
       try {
         if (!gateway.readUserPluginConfiguration || !gateway.writeUserPlugin || !adapter?.toggleProjectPlugin) return failure('unsupported')

@@ -1,5 +1,12 @@
 export const zhCn = {
   userPlugins: {
+    addTitle: "将已安装插件加入配置？",
+    addDescription: "将这些插件加入用户级配置，默认禁用。",
+    switchDescription: "之后可随时开启或关闭。",
+    never: "不再提示",
+    notNow: "暂不添加",
+    add: "添加",
+    added: "插件已加入配置。",
     "unknown": "未知",
     "failed": "无法加载插件，请切换 Agent 或重新进入此页面重试。",
     "incomplete": "部分插件信息未能完成验证。",

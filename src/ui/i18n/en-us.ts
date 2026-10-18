@@ -1,5 +1,12 @@
 export const enUs = {
   userPlugins: {
+    addTitle: "Add installed plugins to configuration?",
+    addDescription: "Add to ~/.claude/settings.json as disabled.",
+    switchDescription: "Use the switch to enable / disable plugins anytime.",
+    never: "never mind again",
+    notNow: "Not now",
+    add: "Add",
+    added: "Plugins added to configuration.",
     "unknown": "Unknown",
     "failed": "Could not load plugins. Switch agents or reopen this page to retry.",
     "incomplete": "Some plugin information could not be verified.",

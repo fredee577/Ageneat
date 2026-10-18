@@ -269,3 +269,57 @@ mod library_tests {
         fs::remove_dir_all(home).unwrap();
     }
 }
+
+fn check_plugin_prompt_agent(agent: &str) -> Result<(), AppError> {
+    if !super::path_guard::boundary(agent)?.allow_user_plugin_entry_addition { return Err(AppError::unsupported()); }
+    Ok(())
+}
+pub(crate) fn read_plugin_prompt_dismissed(home: &Path, agent: &str) -> Result<bool, AppError> {
+    check_plugin_prompt_agent(agent)?;
+    let value = library_settings(home)?;
+    let dismissed = value.get("uiState").and_then(|v| v.get("pluginConfigurationPrompts")).and_then(|v| v.get(agent)).and_then(|v| v.get("dismissed"));
+    match dismissed { None => Ok(false), Some(value) => value.as_bool().ok_or_else(AppError::invalid_request) }
+}
+pub(crate) fn dismiss_plugin_prompt(home: &Path, agent: &str) -> Result<(), AppError> {
+    check_plugin_prompt_agent(agent)?;
+    let mut value = library_settings(home)?;
+    let ui = value.as_object_mut().ok_or_else(AppError::invalid_request)?.entry("uiState").or_insert_with(|| serde_json::json!({}));
+    let prompts = ui.as_object_mut().ok_or_else(AppError::invalid_request)?.entry("pluginConfigurationPrompts").or_insert_with(|| serde_json::json!({}));
+    prompts.as_object_mut().ok_or_else(AppError::invalid_request)?.insert(agent.into(), serde_json::json!({ "dismissed": true }));
+    let bytes = serde_json::to_vec_pretty(&value).map_err(|_| AppError::operation_failed())?;
+    if bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    let path = super::project::guard(home, ".ageneat/setting.json")?;
+    fs::create_dir_all(path.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
+    replace_file_atomically(&super::project::guard(home, ".ageneat/setting.json")?, &bytes)
+}
+
+#[cfg(test)]
+mod plugin_prompt_tests {
+    use super::*;
+    #[test]
+    fn plugin_prompt_dismissal_preserves_other_settings_and_is_scoped() {
+        let home = std::env::temp_dir().join(format!("ageneat-plugin-prompt-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".ageneat")).unwrap();
+        fs::write(home.join(".ageneat/setting.json"), r#"{"locale":"zh-CN","uiState":{"projects":{"agentFilter":"codex"}}}"#).unwrap();
+        assert!(!read_plugin_prompt_dismissed(&home, "claude").unwrap());
+        dismiss_plugin_prompt(&home, "claude").unwrap();
+        assert!(read_plugin_prompt_dismissed(&home, "claude").unwrap());
+        assert!(dismiss_plugin_prompt(&home, "codex").is_err());
+        let value = library_settings(&home).unwrap();
+        assert_eq!(value["locale"], "zh-CN");
+        assert_eq!(value["uiState"]["projects"]["agentFilter"], "codex");
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[cfg(unix)]
+    #[test]
+    fn plugin_prompt_dismissal_rejects_symlink_settings() {
+        let home = std::env::temp_dir().join(format!("ageneat-plugin-prompt-link-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".ageneat")).unwrap();
+        fs::write(home.join("outside.json"), "{}").unwrap();
+        std::os::unix::fs::symlink(home.join("outside.json"), home.join(".ageneat/setting.json")).unwrap();
+        assert!(dismiss_plugin_prompt(&home, "claude").is_err());
+        assert!(read_plugin_prompt_dismissed(&home, "claude").is_err());
+        assert_eq!(fs::read_to_string(home.join("outside.json")).unwrap(), "{}");
+        fs::remove_dir_all(home).unwrap();
+    }
+}

@@ -64,22 +64,98 @@ fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<()
     if !target.is_boolean() { return Err(AppError::precondition_failed()); }
     *target = serde_json::json!(request.enabled);
     if expected != project::entry_document(&request.file.path, Some(bytes))? { return Err(AppError::invalid_request()); }
-    // 单文件原子替换，先保留并验证最近一次原文备份，不改变 Lock。 / Back up and verify originals before atomically replacing one file; leave the lock unchanged.
-    let backup_relative = format!(".ageneat/plugin-switch-backups/{}.json", sha256(format!("{}:{}", root.display(), request.agent_id).as_bytes()));
+    save_verified(home, root, &request.agent_id, &before, &request.file)
+}
+
+fn save_verified(home: &Path, root: &Path, agent: &str, before: &ProjectFile, file: &ProjectFile) -> Result<(), AppError> {
+    let bytes = file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
+    // 写入前备份并重新检查基准，新增条目与开关共享同一安全边界。 / Additions and switches share backup and freshness safeguards.
+    let backup_relative = format!(".ageneat/plugin-switch-backups/{}.json", sha256(format!("{}:{}", root.display(), agent).as_bytes()));
     let backup = guard(home, &backup_relative)?;
     fs::create_dir_all(backup.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
-    let saved = serde_json::to_vec(&serde_json::json!({ "path": root.join(&request.file.path), "checksum": before.hash, "bytes": before.bytes })).map_err(|_| AppError::operation_failed())?;
+    let saved = serde_json::to_vec(&serde_json::json!({ "path": root.join(&file.path), "checksum": before.hash, "bytes": before.bytes })).map_err(|_| AppError::operation_failed())?;
     replace_file_atomically_with_mode(&backup, &saved, Some(0o600))?;
     let mut verified = Vec::new();
     fs::File::open(guard(home, &backup_relative)?).map_err(|_| AppError::operation_failed())?.take(saved.len() as u64 + 1).read_to_end(&mut verified).map_err(|_| AppError::operation_failed())?;
     if verified != saved { return Err(AppError::precondition_failed()); }
-    if project::read_file(&root, &request.file.path)?.hash.as_deref() != Some(&request.expected_hash) { return Err(AppError::precondition_failed()); }
-    replace_file_atomically_with_mode(&guard(&root, &request.file.path)?, bytes, Some(0o600))
+    if project::read_file(root, &file.path)?.hash != before.hash { return Err(AppError::precondition_failed()); }
+    let target = guard(root, &file.path)?;
+    fs::create_dir_all(target.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
+    replace_file_atomically_with_mode(&guard(root, &file.path)?, bytes, Some(0o600))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AddMissingUserPlugins {
+    pub agent_id: String,
+    pub identifiers: Vec<String>,
+    pub expected_hash: Option<String>,
+    pub file: ProjectFile,
+}
+
+pub(crate) fn add_missing_user(home: &Path, request: &AddMissingUserPlugins) -> Result<(), AppError> {
+    let config = boundary(&request.agent_id)?;
+    if !config.allow_user_plugin_entry_addition || !config.plugin_enabled_path.is_empty() || config.plugin_config_path.as_deref() != Some(&request.file.path) || !config.user_files.contains(&request.file.path) {
+        return Err(AppError::invalid_request());
+    }
+    if request.identifiers.is_empty() || request.identifiers.len() > 512 || request.identifiers.iter().any(|id| {
+        let parts: Vec<_> = id.split('@').collect();
+        id.len() > 2048 || parts.len() != 2 || parts.iter().any(|part| part.is_empty() || [".", "..", "__proto__", "constructor", "prototype"].contains(part) || part.chars().any(|c| c.is_whitespace() || c.is_control() || c == '/' || c == '\\'))
+    }) { return Err(AppError::invalid_request()); }
+    if project::pending_agent(home, &request.agent_id)?.is_some() { return Err(AppError::precondition_failed()); }
+    let before = project::read_file(home, &request.file.path)?;
+    if before.hash != request.expected_hash { return Err(AppError::precondition_failed()); }
+    let bytes = request.file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
+    if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    let mut expected = project::entry_document(&request.file.path, before.bytes.as_deref())?;
+    let object = expected.as_object_mut().ok_or_else(AppError::invalid_request)?;
+    let key = config.plugin_config_key.as_ref().ok_or_else(AppError::unsupported)?;
+    let entries = object.entry(key).or_insert_with(|| serde_json::json!({})).as_object_mut().ok_or_else(AppError::invalid_request)?;
+    for identifier in &request.identifiers {
+        if entries.contains_key(identifier) { return Err(AppError::precondition_failed()); }
+        entries.insert(identifier.clone(), serde_json::json!(false));
+    }
+    if expected != project::entry_document(&request.file.path, Some(bytes))? { return Err(AppError::invalid_request()); }
+    save_verified(home, home, &request.agent_id, &before, &request.file)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn missing_user_entries_require_exact_additions_and_fresh_config() {
+        let home = std::env::temp_dir().join(format!("ageneat-plugin-add-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        let path = ".claude/settings.json";
+        let original = r#"{"enabledPlugins":{"keep@market":true},"mcpServers":{"keep":{}}}"#;
+        fs::write(home.join(path), original).unwrap();
+        let next = r#"{"enabledPlugins":{"keep@market":true,"demo@market":false},"mcpServers":{"keep":{}}}"#;
+        let mut request = AddMissingUserPlugins { agent_id: "claude".into(), identifiers: vec!["demo@market".into()], expected_hash: Some(sha256(original.as_bytes())), file: ProjectFile { path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+        for bad in [r#"{"enabledPlugins":{"keep@market":false,"demo@market":false},"mcpServers":{"keep":{}}}"#, r#"{"enabledPlugins":{"keep@market":true,"demo@market":true},"mcpServers":{"keep":{}}}"#, r#"{"enabledPlugins":{"keep@market":true,"demo@market":false}}"#] {
+            request.file.bytes = Some(bad.as_bytes().to_vec());
+            assert!(add_missing_user(&home, &request).is_err());
+            assert_eq!(fs::read_to_string(home.join(path)).unwrap(), original);
+        }
+        request.file.bytes = Some(next.as_bytes().to_vec());
+        request.agent_id = "codex".into();
+        assert!(add_missing_user(&home, &request).is_err());
+        request.agent_id = "claude".into();
+        request.file.path = "../settings.json".into();
+        assert!(add_missing_user(&home, &request).is_err());
+        request.file.path = path.into();
+        add_missing_user(&home, &request).unwrap();
+        assert_eq!(fs::read_to_string(home.join(path)).unwrap(), next);
+        assert!(add_missing_user(&home, &request).is_err());
+        request.expected_hash = Some(sha256(next.as_bytes()));
+        assert!(add_missing_user(&home, &request).is_err());
+        fs::remove_file(home.join(path)).unwrap();
+        request.expected_hash = None;
+        request.file.bytes = Some(br#"{"enabledPlugins":{"demo@market":false}}"#.to_vec());
+        add_missing_user(&home, &request).unwrap();
+        assert!(!home.join(".ageneat/agents").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn user_switch_preserves_mcp_and_lock_and_rejects_other_changes() {
         for (agent, path, original, next, malicious) in [

@@ -332,6 +332,18 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('set_library_pin', { resourceId, pinned }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async addMissingUserPlugins(request: import('../contracts/missing-user-plugins').AddMissingUserPluginsRequest): Promise<GatewayResult<void>> {
+    try { await invoke('add_missing_user_plugins', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async readUserPluginPromptDismissed(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<boolean>> {
+    try { return { ok: true, value: await invoke('read_user_plugin_prompt_dismissed', { agentId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async dismissUserPluginPrompt(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<void>> {
+    try { await invoke('dismiss_user_plugin_prompt', { agentId }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readUserPluginConfiguration(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../application/user-plugin').UserPluginConfiguration>> {
     try { return { ok: true, value: await invoke('read_user_plugin_configuration', { agentId }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }

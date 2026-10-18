@@ -53,3 +53,6 @@
 
 .toggle-switch.user-plugin-switch--waiting:disabled { opacity: 1; cursor: default; }
 .toggle-switch.user-plugin-switch--pending:disabled { opacity: 1; cursor: progress; }
+
+.missing-plugin-dialog__names { overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; }
+.missing-plugin-dialog__points { margin: 14px 0 0; padding-left: 18px; }

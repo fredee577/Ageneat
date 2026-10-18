@@ -1,3 +1,4 @@
+import { MissingPluginDialog } from './missing-plugin-dialog'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import type { UserPluginOverview as Overview, UserPluginServices, UserPluginUpdate } from '../../../application/user-plugin'
@@ -81,5 +82,70 @@ it('切换失败保留列表但暂停操作，窗口聚焦完整刷新后恢复'
   await settle()
   expect(rows(render())!.props.blocked).toBe(false)
   expect(services.loadUserPlugins).toHaveBeenCalledTimes(2)
+  cleanup?.()
+})
+
+function dialog(node: ReactNode): ReactElement<Parameters<typeof MissingPluginDialog>[0]> | undefined {
+  if (Array.isArray(node)) return node.map(dialog).find(Boolean)
+  if (!node || typeof node !== 'object' || !('props' in node)) return undefined
+  const element = node as ReactElement<{ children?: ReactNode }>
+  return element.type === MissingPluginDialog ? element as ReturnType<typeof dialog> : dialog(element.props.children)
+}
+it.each(['later', 'never'] as const)('弹窗 %s 仅提交提示偏好，不触发配置写入', async choice => {
+  const candidate = { identifier: 'new@market', name: 'new' }
+  const services: UserPluginServices = {
+    loadUserPlugins: vi.fn(async () => ({ ok: true as const, value: { ...data, promptPlugins: [candidate] } })),
+    setUserPluginEnabled: vi.fn(), addMissingUserPlugins: vi.fn(),
+    dismissMissingUserPlugins: vi.fn(async () => ({ ok: true as const, value: undefined })),
+  }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
+  render(); const cleanup = hooks.effects[0]()
+  await settle()
+  const before = render()
+  expect(dialog(before)!.props.plugins).toEqual([candidate])
+  expect(rows(before)!.props.blocked).toBe(true)
+  dialog(before)!.props.onChoose(choice)
+  await settle()
+  expect(dialog(render())).toBeUndefined()
+  expect(services.dismissMissingUserPlugins).toHaveBeenCalledWith(['new@market'], choice === 'never')
+  expect(services.addMissingUserPlugins).not.toHaveBeenCalled()
+  cleanup?.()
+})
+it('Add 期间阻止重复提交；切换页面后不接收旧请求结果', async () => {
+  let finish!: (result: GatewayResult<Overview>) => void
+  const candidate = { identifier: 'new@market', name: 'new' }
+  const services: UserPluginServices = {
+    loadUserPlugins: vi.fn(async () => ({ ok: true as const, value: { ...data, promptPlugins: [candidate] } })),
+    setUserPluginEnabled: vi.fn(),
+    addMissingUserPlugins: vi.fn(() => new Promise<GatewayResult<Overview>>(resolve => { finish = resolve })),
+  }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
+  render(); const cleanup = hooks.effects[0]()
+  await settle()
+  const prompt = dialog(render())!
+  prompt.props.onChoose('add'); prompt.props.onChoose('add')
+  expect(dialog(render())!.props.busy).toBe(true)
+  expect(services.addMissingUserPlugins).toHaveBeenCalledTimes(1)
+  expect(rows(render())!.props.data.plugins).toBe(data.plugins)
+  cleanup?.()
+  finish({ ok: true, value: { ...data, plugins: [] } })
+  await settle()
+  expect(rows(render())!.props.data.plugins).toBe(data.plugins)
+})
+it('Add 成功后关闭弹窗并原位回显', async () => {
+  const candidate = { identifier: 'new@market', name: 'new' }
+  const next = { ...data, plugins: [...data.plugins, { ...data.plugins[0], identifier: candidate.identifier, name: candidate.name }] }
+  const services: UserPluginServices = {
+    loadUserPlugins: vi.fn(async () => ({ ok: true as const, value: { ...data, promptPlugins: [candidate] } })),
+    setUserPluginEnabled: vi.fn(), addMissingUserPlugins: vi.fn(async () => ({ ok: true as const, value: next })),
+  }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
+  render(); const cleanup = hooks.effects[0]()
+  await settle()
+  dialog(render())!.props.onChoose('add')
+  await settle()
+  expect(dialog(render())).toBeUndefined()
+  expect(rows(render())!.props.data).toBe(next)
+  expect(rows(render())!.props.blocked).toBe(false)
   cleanup?.()
 })

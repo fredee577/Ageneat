@@ -1,3 +1,4 @@
+import { missingUserPlugins, addMissingUserPlugins } from './missing-user-plugins'
 import { validatePluginAvailability } from './plugin-validation'
 import { projectPlugins, toggleProjectPlugin } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
@@ -37,6 +38,8 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly userInstructionPath = '.claude/CLAUDE.md'
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
+  missingUserPlugins = missingUserPlugins
+  addMissingUserPlugins = addMissingUserPlugins
   validatePluginAvailability = validatePluginAvailability
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin

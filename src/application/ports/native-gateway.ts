@@ -62,6 +62,9 @@ export interface NativeGateway {
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
   readLibraryUiState?(): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
   setLibraryPin?(resourceId: string, pinned: boolean): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
+  addMissingUserPlugins?(request: import('../../contracts/missing-user-plugins').AddMissingUserPluginsRequest): Promise<GatewayResult<void>>
+  readUserPluginPromptDismissed?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<boolean>>
+  dismissUserPluginPrompt?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<void>>
   readUserPluginConfiguration?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<import('../user-plugin').UserPluginConfiguration>>
   writeUserPlugin?(request: import('../../contracts/project-plugin').ProjectPluginWrite): Promise<GatewayResult<void>>
   writeProjectPlugin?(request: import('../../contracts/project-plugin').ProjectPluginWrite): Promise<GatewayResult<void>>

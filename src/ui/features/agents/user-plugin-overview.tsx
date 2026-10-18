@@ -1,3 +1,5 @@
+import { MissingPluginDialog } from './missing-plugin-dialog'
+import type { MissingUserPlugin } from '../../../contracts/missing-user-plugins'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyUserPluginUpdate } from '../../../application/user-plugin'
@@ -26,6 +28,7 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
   const { t } = useTranslation()
   const [data, setData] = useState<Overview | null>(null)
   const [busy, setBusy] = useState(true)
+  const [prompt, setPrompt] = useState<MissingUserPlugin[]>([])
   const [pending, setPending] = useState<string | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [failed, setFailed] = useState(false)
@@ -41,10 +44,10 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
       const result = await services.loadUserPlugins()
       if (!alive.current || id !== generation.current) return
       setFailed(!result.ok)
-      if (result.ok) setData(result.value)
-      else setError(result.error)
+      if (result.ok) { setData(result.value); setPrompt(result.value.promptPlugins ?? []) }
+      else { setPrompt([]); setError(result.error) }
     } catch {
-      if (alive.current && id === generation.current) { setFailed(true); setError({ code: 'operationFailed', params: {} }) }
+      if (alive.current && id === generation.current) { setPrompt([]); setFailed(true); setError({ code: 'operationFailed', params: {} }) }
     } finally { if (alive.current && id === generation.current) setBusy(false) }
   }, [services])
   useEffect(() => {
@@ -55,7 +58,7 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
     return () => { alive.current = false; generation.current++; window.removeEventListener('focus', onFocus) }
   }, [refresh])
   const toggle = async (plugin: UserPlugin, enabled: boolean) => {
-    if (writing.current || busy || failed) return
+    if (writing.current || busy || failed || prompt.length) return
     writing.current = true
     const id = ++generation.current
     setPending(plugin.identifier)
@@ -68,16 +71,46 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
         setFailed(false)
         showToast(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
       } else { setFailed(true); setError(result.error) }
-    } catch { if (alive.current && id === generation.current) { setFailed(true); setError({ code: 'operationFailed', params: {} }) } }
+    } catch { if (alive.current && id === generation.current) { setPrompt([]); setFailed(true); setError({ code: 'operationFailed', params: {} }) } }
     finally {
       writing.current = false
       if (alive.current && id === generation.current) { setPending(null); setBusy(false) }
     }
   }
+  const choosePrompt = async (choice: 'never' | 'later' | 'add') => {
+    if (writing.current || busy || !prompt.length) return
+    writing.current = true
+    const id = ++generation.current
+    setBusy(true)
+    const identifiers = prompt.map(plugin => plugin.identifier)
+    try {
+      if (choice === 'add') {
+        const result = await services.addMissingUserPlugins?.(identifiers)
+        if (!alive.current || id !== generation.current) return
+        setPrompt([])
+        if (result?.ok) {
+          setData(result.value); setFailed(false)
+          setPrompt(result.value.promptPlugins ?? [])
+          showToast(t('userPlugins.added'), 'success', 'success')
+        } else { setFailed(true); setError(result && !result.ok ? result.error : { code: 'unsupported', params: {} }) }
+      } else {
+        const result = await services.dismissMissingUserPlugins?.(identifiers, choice === 'never')
+        if (!alive.current || id !== generation.current) return
+        setPrompt([])
+        if (!result?.ok) setError(result && !result.ok ? result.error : { code: 'unsupported', params: {} })
+      }
+    } catch {
+      if (alive.current && id === generation.current) { setPrompt([]); setFailed(choice === 'add'); setError({ code: 'operationFailed', params: {} }) }
+    } finally {
+      writing.current = false
+      if (alive.current && id === generation.current) setBusy(false)
+    }
+  }
   return <div aria-busy={busy}>
     {failed && <p role="status" className="user-plugin-reason">{t('userPlugins.failed')}</p>}
     {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={issue.path}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
-    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
+    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
+    {prompt.length > 0 && !error && <MissingPluginDialog plugins={prompt} busy={busy} onChoose={choice => void choosePrompt(choice)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </div>
