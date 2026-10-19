@@ -63,3 +63,5 @@ pub(crate) mod preferences;
 pub(crate) mod project_plugin;
 
 pub(crate) mod resource_policy;
+
+pub(crate) mod session_reader;

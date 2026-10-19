@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.5.1", features = [] }
 
 [dependencies]
+zstd = { version = "0.13", default-features = false }
 chrono = { version = "0.4", default-features = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

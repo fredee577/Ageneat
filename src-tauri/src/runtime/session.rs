@@ -91,7 +91,7 @@ pub fn read_at_home(
         return Err(AppError::precondition_failed());
     }
     let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1)
+    super::session_reader::reader(file, reference.path.ends_with(".zst"))?.take(MAX_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| AppError::scan_failed())?;
     if bytes.len() as u64 > MAX_BYTES {
@@ -213,6 +213,24 @@ pub fn validate_launch(home: &Path, request: &LaunchSession) -> Result<(), AppEr
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compressed_session_reads_without_changing_source() {
+        let home = std::env::temp_dir().join(format!("ageneat-zst-session-{}", uuid::Uuid::new_v4()));
+        let relative = ".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012.jsonl.zst";
+        fs::create_dir_all(home.join(relative).parent().unwrap()).unwrap();
+        let content = "{\"type\":\"session_meta\"}\n";
+        let compressed = zstd::stream::encode_all(content.as_bytes(), 1).unwrap();
+        fs::write(home.join(relative), &compressed).unwrap();
+        let reference = SessionReference { agent_id: "codex".into(), path: relative.into() };
+        let result = read_at_home(&home, &reference).unwrap();
+        assert_eq!(result.content, content);
+        assert_eq!(result.checksum, format!("{:x}", Sha256::digest(content.as_bytes())));
+        assert_eq!(fs::read(home.join(relative)).unwrap(), compressed);
+        fs::write(home.join(relative), b"invalid zstd").unwrap();
+        assert!(read_at_home(&home, &reference).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn nested_sessions_validate_resume_identity_and_delete_only_unchanged_transcripts() {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));

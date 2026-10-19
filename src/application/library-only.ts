@@ -46,7 +46,7 @@ export async function importUnselectedResources(
           continue
         }
         if (!gateway.readSourceSnapshots) continue
-        const intent = adapter.createResourceOrganizePreparationRequest(own, [resource.kind])
+        const intent = adapter.createResourceOrganizePreparationRequest(own, [resource.kind], 'libraryOnly')
         const snapshots = await gateway.readSourceSnapshots(adapter.resourceSourceReferences(intent))
         if (!snapshots.ok) continue
         const resolved = adapter.resolveResourceSources(intent, snapshots.value)

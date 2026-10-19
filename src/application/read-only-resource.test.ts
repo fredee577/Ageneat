@@ -24,3 +24,9 @@ it('项目 Overview 排除只读 Plugin，直接调用开关也拒绝', async ()
   expect(result.ok).toBe(false)
   expect(write).not.toHaveBeenCalled()
 })
+
+it('computer-use 使用完整 Plugin 标识保护，不再匹配同名 MCP', async () => {
+  const { resolveResourcePolicy } = await import('./resource-policy')
+  expect(resolveResourcePolicy({ agentId: 'codex', kind: 'plugin', resourceId: 'plugin:computer-use@openai-bundled' }, builtInResourcePolicies)).toEqual({ scan: true, import: true, access: 'readOnly' })
+  expect(resolveResourcePolicy({ agentId: 'codex', kind: 'mcp', resourceId: 'mcp:computer-use' }, builtInResourcePolicies).access).toBe('managed')
+})

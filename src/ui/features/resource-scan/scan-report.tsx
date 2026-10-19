@@ -1,3 +1,4 @@
+import { IconButton } from '../../components/icon-button'
 import { HoverInfo } from '../../components/hover-info'
 import type { ResourcePolicies } from '../../../contracts/resource-policy'
 import { emptyResourcePolicies, resolveResourcePolicy } from '../../../application/resource-policy'
@@ -19,6 +20,8 @@ import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 import type { AgentId } from '../../../domain/agent'
 
+const linkIcon = new URL('../../../../asset/link.svg', import.meta.url).href
+const linkMask = { maskImage: `url(${JSON.stringify(linkIcon)})`, WebkitMaskImage: `url(${JSON.stringify(linkIcon)})` }
 const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit in the native app.</>
@@ -42,6 +45,8 @@ export function ScanReportView({
   onRevealLocalFile,
   onRevealSharedSkillFile,
   onOrganize,
+  onRefresh,
+  refreshing = false,
   onSkipOrganize,
   onCompleteInitialization,
   completingInitialization = false,
@@ -56,6 +61,8 @@ export function ScanReportView({
   scanning?: boolean
   onRevealLocalFile: (path: string) => Promise<GatewayResult<void>>
   onRevealSharedSkillFile: (path: string) => Promise<GatewayResult<void>>
+  onRefresh?: () => void
+  refreshing?: boolean
   onOrganize: (selections: OrganizeSelection[], sharedSkillsSelected: boolean) => void
   onSkipOrganize?: () => void
   onCompleteInitialization?: () => void
@@ -251,6 +258,8 @@ export function ScanReportView({
             </button>
           </div>
           <div className="organize-next-step">
+            <div className="scan-organize-actions">
+            {onRefresh && <HoverInfo content="Rescan"><IconButton className="scan-refresh-button" iconSrc="/asset/refresh-cw.svg" label="Rescan" disabled={!detailsReady || refreshing} onClick={onRefresh} /></HoverInfo>}
             <span className={`organize-next-button-wrap${!activeOrganizeMode ? ' is-awaiting-mode' : ''}`}>
               <Button
                 className="organize-next-button"
@@ -267,6 +276,7 @@ export function ScanReportView({
               </Button>
               {!activeOrganizeMode && <span className="organize-mode-required-tip" role="tooltip">{t('scanReport.selectOrganizeModeFirst')}</span>}
             </span>
+            </div>
             <small>{t('scanReport.organizeBackup')}</small>
           </div>
         </footer>
@@ -289,6 +299,7 @@ export function ScanReportView({
         footer={<Button onClick={() => setDismissedIssueKey(scanIssueKey)}>{t('operationError.close')}</Button>}><p>{t('scanReport.issuesDescription')}</p><ul className="scan-issues-list">{scanIssues.map((issue) => <li key={issue.id}><strong>{issue.source}</strong>: {issue.message}</li>)}</ul></ActionDialog>}
       {detailsReady && selectedDetail && (
         <ScanDetailDialog
+          symlinkPaths={selectedDetail.source === 'shared' ? sharedSkillReport?.symlinkPaths ?? [] : reports.find(row => row.report.agentId === selectedDetail.agentId)?.report.symlinkPaths ?? []}
           resourcePolicies={resourcePolicies}
           agentId={selectedDetail.source === 'agent' ? selectedDetail.agentId : sharedSkillReport!.sourceId}
           kind={selectedDetail.kind}
@@ -360,7 +371,8 @@ function useRisingNumber(target: number, active: boolean): number {
   return value
 }
 
-function ScanDetailDialog({ resourcePolicies, agentId, kind, onClose, onRevealLocalFile, resources, sourceLabel }: {
+function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClose, onRevealLocalFile, resources, sourceLabel }: {
+  symlinkPaths: readonly string[]
   resourcePolicies: ResourcePolicies
   agentId: AgentId
   kind: ScanResourceKind
@@ -395,7 +407,7 @@ function ScanDetailDialog({ resourcePolicies, agentId, kind, onClose, onRevealLo
         <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>
         <div className="scan-detail-table" data-kind={kind}>
           <DetailHeader kind={kind} />
-          {resources.map((resource) => <DetailRow readOnly={resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: resource.id }, resourcePolicies).access === 'readOnly'} key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
+          {resources.map((resource) => <DetailRow symlink={symlinkPaths.includes(resource.sourcePath) || resource.sourcePath !== resource.resolvedPath || (resource.kind === 'skill' && resource.linkStatus === 'unavailable')} readOnly={resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: resource.id }, resourcePolicies).access === 'readOnly'} key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
         </div>
       </section>
     </div>
@@ -427,7 +439,8 @@ function DetailHeader({ kind }: { kind: ScanResourceKind }) {
   return <div className="scan-detail-row scan-detail-header">{keys.map((key) => <span key={key}>{t(`scanReport.columns.${key}`)}</span>)}</div>
 }
 
-function DetailRow({ onRevealLocalFile, resource, readOnly }: {
+function DetailRow({ onRevealLocalFile, resource, readOnly, symlink }: {
+  symlink: boolean
   readOnly: boolean
   onRevealLocalFile: (path: string) => void
   resource: ScanResource
@@ -437,7 +450,7 @@ function DetailRow({ onRevealLocalFile, resource, readOnly }: {
   if (resource.kind === 'skill') {
     return (
       <div className="scan-detail-row">
-        <ResourceName resource={resource} readOnly={readOnly} />
+        <ResourceName resource={resource} readOnly={readOnly} symlink={symlink} />
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: estimateTokensFromBytes(resource.preloadBytes) })}</span>
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: estimateTokensFromBytes(resource.fullLoadBytes) })}</span>
         <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatFileSize(resource.extraFileBytes) })}</span>
@@ -449,7 +462,7 @@ function DetailRow({ onRevealLocalFile, resource, readOnly }: {
   if (resource.kind === 'instruction') {
     return (
       <div className="scan-detail-row">
-        <span>{resource.name}</span>
+        <ResourceName resource={resource} readOnly={readOnly} symlink={symlink} />
         <span>{t(`scanReport.instructionTypes.${resource.type}`)}</span>
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: estimateTokensFromBytes(resource.fullLoadBytes) })}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
@@ -460,7 +473,7 @@ function DetailRow({ onRevealLocalFile, resource, readOnly }: {
   if (resource.kind === 'mcp') {
     return (
       <div className="scan-detail-row">
-        <ResourceName resource={resource} readOnly={readOnly} />
+        <ResourceName resource={resource} readOnly={readOnly} symlink={symlink} />
         <ScanDescription text={resource.description ?? '—'} />
         <span>{resource.transport}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
@@ -470,7 +483,7 @@ function DetailRow({ onRevealLocalFile, resource, readOnly }: {
 
   return (
     <div className="scan-detail-row">
-      <ResourceName resource={resource} readOnly={readOnly} />
+      <ResourceName resource={resource} readOnly={readOnly} symlink={symlink} />
       <ScanDescription text={resource.description ?? '—'} />
       <PluginComponents resource={resource} />
       <span>{resource.enabled ? t('scanReport.userStatus.enabled') : t('scanReport.userStatus.disabled')}</span>
@@ -501,8 +514,8 @@ function ScanDescription({ text }: { text: string }) {
   </div>
 }
 
-function ResourceName({ resource, readOnly }: { resource: Exclude<ScanResource, { kind: 'instruction' }>; readOnly: boolean }) {
-  return <><UnavailableSymlinkTag resource={resource} /><NewResourceTag resource={resource} /><span className="scan-resource-name"><span>{resource.name}</span>{readOnly && <HoverInfo content={protectedHint}><span className="scan-resource-protected" style={shieldMask} role="img" aria-label="Protected" tabIndex={0} /></HoverInfo>}</span></>
+function ResourceName({ resource, readOnly, symlink }: { resource: ScanResource; readOnly: boolean; symlink: boolean }) {
+  return <>{resource.kind !== 'instruction' && <UnavailableSymlinkTag resource={resource} />}<NewResourceTag resource={resource} /><span className="scan-resource-name"><span>{resource.name}</span>{symlink && <HoverInfo content="symlink"><span className="scan-resource-symlink" style={linkMask} role="img" aria-label="symlink" tabIndex={0} /></HoverInfo>}{readOnly && <HoverInfo content={protectedHint}><span className="scan-resource-protected" style={shieldMask} role="img" aria-label="Protected" tabIndex={0} /></HoverInfo>}</span></>
 }
 
 function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {

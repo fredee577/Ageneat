@@ -3,8 +3,8 @@
   "topRules": [
     {
       "agentId": "codex",
-      "kind": "mcp",
-      "resourceId": "mcp:computer-use",
+      "kind": "plugin",
+      "resourceId": "plugin:computer-use@openai-bundled",
       "scan": true,
       "import": true,
       "access": "readOnly"

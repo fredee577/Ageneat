@@ -414,7 +414,7 @@ export const enUs = {
   },
   backup: {
     title: 'BACKUP',
-    description: 'You can restore backups in [agents management]',
+    description: 'All affected files backed up. View them on the [Agents] page.',
     restoreFailed: 'The backup could not be restored. Your current workflow remains open.',
     discardFailed: 'Could not discard this backup. Your organize plan remains available.',
     collapse: 'Collapse backup details',

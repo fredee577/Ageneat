@@ -100,3 +100,25 @@ it('选中的只读 MCP 仍仅入库，不进入原生整理', async () => {
   expect(importLibraryOnly.mock.calls[0][0].kind).toBe('mcp')
   expect(options.protectedResources).toHaveLength(1)
 })
+
+it.each([{ selectedKinds: [] }, { selectedKinds: ['mcp'] }] as const)('Codex 宿主 MCP 在选择 $selectedKinds 时均可只读入库', async ({ selectedKinds }) => {
+  const { builtInResourcePolicies } = await import('../app/resource-policy-services')
+  const content = '[mcp_servers.node_repl]\ncommand = "/Applications/ChatGPT.app/Contents/node_repl"\n'
+  const source = { agentId: 'codex' as const, path: '.codex/config.toml', checksum: 'baseline', content, files: [], textFiles: {} }
+  const importLibraryOnly = vi.fn().mockResolvedValue(ok(undefined))
+  const readSourceSnapshots = vi.fn().mockResolvedValue(ok([source]))
+  const options = initializationOrganizeOptions({
+    report: { agentId: 'codex', rootAvailable: true, skippedPaths: [], resources: [{ kind: 'mcp', id: 'mcp:node_repl', name: 'node_repl', origin: 'hostManaged', transport: 'stdio', description: null, sourcePath: '/home/test/.codex/config.toml', resolvedPath: '/home/test/.codex/config.toml' }] },
+    selectedKinds, sharedSkillsSelected: false, resourcePolicies: builtInResourcePolicies,
+    adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(),
+    gateway: { initializeAgeneatData: async () => ok(undefined), readSourceSnapshots, importLibraryOnly } as unknown as NativeGateway,
+    onBackupCreated: vi.fn(), onCompleted: vi.fn(),
+  })
+  await options.onLibraryOnly!()
+  expect(readSourceSnapshots).toHaveBeenCalledWith([{ agentId: 'codex', path: '.codex/config.toml' }])
+  expect(importLibraryOnly).toHaveBeenCalledTimes(1)
+  expect(importLibraryOnly).toHaveBeenCalledWith({ kind: 'mcp', candidate: {
+    agentId: 'codex', name: 'node_repl', originalPath: '.codex/config.toml', source,
+    definition: { command: '/Applications/ChatGPT.app/Contents/node_repl' }, definitionTransport: 'stdio',
+  } })
+})

@@ -101,6 +101,7 @@ describe('Codex 原有资源契约', () => {
       ['computer-use', 'pluginDerived'], ['node_repl', 'hostManaged'], ['user', 'user'],
     ])
     expect(adapter.createResourceOrganizePreparationRequest(report, ['mcp']).mcps).toEqual([{ agentId: 'codex', name: 'user', originalPath: '.codex/config.toml' }])
+    expect(adapter.createResourceOrganizePreparationRequest(report, ['mcp'], 'libraryOnly').mcps.map(item => item.name)).toEqual(['computer-use', 'node_repl', 'user'])
   })
 
   it('为双主 Instruction、原生 Skill 和配置清理生成同一批计划', () => {

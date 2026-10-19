@@ -149,7 +149,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
             let result = (|| -> Result<Option<HistoryFile>, AppError> {
                 let entry = entry.map_err(|_| AppError::scan_failed())?;
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if !name.ends_with(".jsonl") {
+                if !name.ends_with(".jsonl") && !(pattern.is_some() && name.ends_with(".jsonl.zst")) {
                     return Ok(None);
                 }
                 if pattern
@@ -179,11 +179,19 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                     .map(|duration| duration.as_millis() as u64)
                     .unwrap_or(0);
                 // 项目发现只传开头完整记录窗口，兼容不同 Agent 的元数据位置。 / Project discovery returns only an initial complete-record window to support metadata positions across Agents.
-                (&mut file).take(limit as u64)
-                    .read_to_end(&mut bytes)
-                    .map_err(|_| AppError::scan_failed())?;
+                let compressed = name.ends_with(".zst");
+                let truncated = if compressed {
+                    // 压缩历史只解码开头窗口，不为读取末尾而展开整个文件。 / Decode only the prefix instead of expanding the entire archive for its tail.
+                    super::session_reader::reader(file.try_clone().map_err(|_| AppError::scan_failed())?, true)?
+                        .take(limit as u64 + 1).read_to_end(&mut bytes).map_err(|_| AppError::scan_failed())?;
+                    let truncated = bytes.len() > limit;
+                    bytes.truncate(limit);
+                    truncated
+                } else {
+                    (&mut file).take(limit as u64).read_to_end(&mut bytes).map_err(|_| AppError::scan_failed())?;
+                    size > bytes.len() as u64
+                };
                 remaining -= bytes.len();
-                let truncated = size > bytes.len() as u64;
                 if truncated {
                     if let Some(end) = bytes.iter().rposition(|byte| *byte == b'\n') {
                         bytes.truncate(end + 1)
@@ -194,6 +202,8 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                 // 末尾窗口只供 Adapter 提取最新活动时间，不解析或传输完整会话。 / The tail window only lets adapters read the latest activity time, never full sessions.
                 let tail_content = if !truncated {
                     String::from_utf8_lossy(&bytes).into_owned()
+                } else if compressed {
+                    String::new()
                 } else {
                     let tail_limit = remaining.min(MAX_HISTORY_TAIL_BYTES);
                     if tail_limit == 0 {
@@ -241,6 +251,31 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compressed_history_is_bounded_and_corruption_is_reported() {
+        let home = std::env::temp_dir().join(format!("ageneat-zst-history-{}", uuid::Uuid::new_v4()));
+        let root = home.join(".codex/sessions/2026/09/25");
+        fs::create_dir_all(&root).unwrap();
+        let name = "rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012.jsonl.zst";
+        let content = "{\"type\":\"session_meta\"}\n".to_owned() + &"{}\n".repeat(100_000);
+        let compressed = zstd::stream::encode_all(content.as_bytes(), 1).unwrap();
+        fs::write(root.join(name), &compressed).unwrap();
+        let request = HistoryRequest { agent_id: "codex".into(), root: ".codex/sessions".into() };
+        let result = read_at_home(&home, &request).unwrap();
+        assert!(!result.incomplete);
+        assert_eq!(result.files.len(), 1);
+        assert!(result.files[0].truncated);
+        assert!(result.files[0].content.starts_with("{\"type\":\"session_meta\"}"));
+        assert!(result.files[0].content.len() <= MAX_HISTORY_PREFIX_BYTES);
+        assert!(result.files[0].tail_content.is_empty());
+        assert_eq!(fs::read(root.join(name)).unwrap(), compressed);
+        fs::write(root.join(name), b"invalid zstd").unwrap();
+        let result = read_at_home(&home, &request).unwrap();
+        assert!(result.incomplete);
+        assert!(result.files.is_empty());
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn reads_declared_nested_history_and_optional_index_only() {
         let home = std::env::temp_dir().join(format!("ageneat-history-{}", uuid::Uuid::new_v4()));

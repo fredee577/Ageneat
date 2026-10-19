@@ -57,6 +57,8 @@ mod tests {
         assert!(!is_read_only("claude", "plugin", "browser@openai-bundled"));
         assert!(!is_read_only("codex", "plugin", "browser@other"));
         assert!(is_read_only("codex", "mcp", "node_repl"));
+        assert!(is_read_only("codex", "plugin", "computer-use@openai-bundled"));
+        assert!(!is_read_only("codex", "mcp", "computer-use"));
     }
     #[test]
     fn shared_config_preserves_protected_entries() {

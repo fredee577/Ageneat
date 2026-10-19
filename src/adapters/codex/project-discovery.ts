@@ -33,13 +33,13 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       const tailTimes = timestampRange(file.tailContent ?? '')
       const metaTime = typeof meta.timestamp === 'string' ? Date.parse(meta.timestamp) : NaN
       const createdAt = headTimes.createdAt ?? (Number.isFinite(metaTime) ? metaTime : undefined)
-      const updatedAt = tailTimes.updatedAt ?? headTimes.updatedAt ?? (Number.isFinite(metaTime) ? metaTime : undefined) ?? file.modifiedAt
+      const updatedAt = file.name.endsWith('.zst') && file.truncated ? file.modifiedAt : tailTimes.updatedAt ?? headTimes.updatedAt ?? (Number.isFinite(metaTime) ? metaTime : undefined) ?? file.modifiedAt
       const project: DiscoveredProject = { agentId: 'codex', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdAt, updatedAt,
         ...(isDesktopScratchPath(meta.path) ? { filterReasons: ['codex.desktopScratchPath'] } : {}),
         sessionFiles: [{ id, path: `${projectHistoryRequest.root}/${file.directory}/${file.name}`, ...(titles.has(id) ? { title: titles.get(id) } : {}) }] }
       const previous = sessions.get(id)
       const earliestCreatedAt = [previous?.createdAt, project.createdAt].filter((value): value is number => typeof value === 'number' && value > 0)
-      const selected = !previous || (project.updatedAt ?? 0) > (previous.updatedAt ?? 0) ? project : previous
+      const selected = !previous || (previous.source.endsWith('.zst') && !project.source.endsWith('.zst')) || (previous.source.endsWith('.zst') === project.source.endsWith('.zst') && (project.updatedAt ?? 0) > (previous.updatedAt ?? 0)) ? project : previous
       sessions.set(id, { ...selected, createdAt: earliestCreatedAt.length ? Math.min(...earliestCreatedAt) : undefined, updatedAt: Math.max(previous?.updatedAt ?? 0, project.updatedAt ?? 0) })
     } catch { incomplete = true }
   }

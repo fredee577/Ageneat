@@ -195,10 +195,11 @@ export class CodexAdapter implements AgentAdapter {
     return { backupId, candidates: prepared.candidates, decisions: [...decisions], nativeWrites: [...nativeWrites] }
   }
 
-  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent {
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], purpose: 'organize' | 'libraryOnly' = 'organize'): ResourcePreparationIntent {
     const selected = new Set(selectedKinds)
+    // 仅入库可读取宿主或插件配置；原生整理仍仅允许用户 MCP。 / Import may read host/plugin entries; organization remains user-only.
     return {
-      mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp' && resource.origin === 'user'
+      mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp' && (purpose === 'libraryOnly' || resource.origin === 'user')
         ? [{ agentId: this.agentId, name: resource.name, originalPath: configPath }] : []) : [],
       plugins: selected.has('plugin') ? report.resources.flatMap((resource) => resource.kind === 'plugin'
         ? [{ agentId: this.agentId, identifier: pluginIdentifier(resource.id), name: resource.name, originalPath: codexPluginPath(resource.sourcePath) ?? '', settingsPath: configPath }]

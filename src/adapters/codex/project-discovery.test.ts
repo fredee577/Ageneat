@@ -46,3 +46,16 @@ it('uses the existing discovery service to group sessions by cwd', async () => {
   expect(result.projects).toHaveLength(2)
   expect(result.projects.find((project) => project.path === '/project')?.sessionCount).toBe(2)
 })
+
+it('发现压缩会话并按 ID 去重，优先选择可用的未压缩文件', () => {
+  const plain = file()
+  const compressed = { ...plain, name: plain.name + '.zst', truncated: true, modifiedAt: 300 }
+  for (const files of [[compressed, plain], [plain, compressed]]) {
+    const result = interpretProjectHistory({ directories: [], incomplete: false, files })
+    expect(result.projects).toHaveLength(1)
+    expect(result.projects[0].sessionFiles?.[0].path).toBe('.codex/sessions/2026/09/25/' + plain.name)
+  }
+  const result = interpretProjectHistory({ directories: [], incomplete: false, files: [compressed] })
+  expect(result.projects[0]).toMatchObject({ path: '/project', updatedAt: 300 })
+  expect(result.projects[0].sessionFiles?.[0].path.endsWith('.jsonl.zst')).toBe(true)
+})

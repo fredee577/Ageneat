@@ -352,7 +352,7 @@ export function AppShell() {
   const isInitializationHeaderLoading = ['findingAgents', 'scanningResources', 'prechecking', 'creatingBackup', 'organizing', 'settingNewInstruction'].includes(initializationHeaderStatus)
 
   const startScan = async () => {
-    if (!canStartScan || savingDiscovery || discoveryState.kind !== 'ready') return
+    if (!canStartScan || savingDiscovery || scanningAllAgents || discoveryState.kind !== 'ready') return
     setSavingDiscovery(true)
     const saved = await saveDiscoveredAgents(nativeGateway, discoveryState.agents)
     if (!saved.ok) { setSavingDiscovery(false); setFindingErrors([saved.error]); return }
@@ -570,6 +570,8 @@ export function AppShell() {
             }}
           /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanStates.length > 0 && (
             <ScanReportView
+              onRefresh={() => void startScan()}
+              refreshing={savingDiscovery || scanningAllAgents}
               resourcePolicies={resourcePolicies}
               reports={scanAgentIds.flatMap((agentId) => {
                 const state = agentScanStates[agentId]

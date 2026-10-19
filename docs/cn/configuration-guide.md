@@ -233,6 +233,8 @@ New Project 点击 Create 后先生成计划并展示确认弹窗，确认前不
 
 ### 只读资源边界
 
-内置 Codex 只读资源：MCP `computer-use`、`node_repl`；Plugin `unified-computer-use@openai-bundled`、`codex-app-tools@openai-bundled`、`browser@openai-bundled`。它们可扫描、可入库，Library 显示 Protected，禁止编辑；不进入 Choose Resource、用户级或项目级 Overview/Edit、Preset 分配及 Lock。初始化保留原生配置、实体与启用状态。
+内置 Codex 只读资源：MCP `node_repl`；Plugin `computer-use@openai-bundled`、`unified-computer-use@openai-bundled`、`codex-app-tools@openai-bundled`、`browser@openai-bundled`。它们可扫描、可入库，Library 显示 Protected，禁止编辑；不进入 Choose Resource、用户级或项目级 Overview/Edit、Preset 分配及 Lock。初始化保留原生配置、实体与启用状态。
 
 Library 读取时按原始 Agent、类型和完整标识计算权限，不信任调用方传入的权限标记。Rust 独立拦截受保护资源的开关和写入；共享配置文件仅允许其他条目变化，不能通过删除整个文件移除保护条目。现有 PluginValidationResult 规则不变。不迁移旧入库数据或旧 Lock，请重新初始化生成。
+
+仅入库准备通过 `purpose: libraryOnly` 与原生整理区分：Codex 可从现有配置读取宿主或插件来源的 MCP（包括 `node_repl`），但不生成原生写入；普通整理仍只接收用户 MCP。入库继续校验最新来源快照与有效连接配置，不凭名称补建原生条目。

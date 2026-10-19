@@ -47,7 +47,7 @@ export interface AgentAdapter {
   skillOrganizeSourceReferences?(report: ScanReport, prepared: NativePrepareSkillOrganizeResult): SourceReference[]
   createSkillOrganizeNativeWrites?(report: ScanReport, prepared: NativePrepareSkillOrganizeResult, snapshots: readonly SourceSnapshot[]): import('../../contracts/source-snapshot').NativeFileWrite[]
   createSkillOrganizeRequest(prepared: NativePrepareSkillOrganizeResult, backupId: string, decisions: readonly SkillConflictDecision[], nativeWrites?: readonly import('../../contracts/source-snapshot').NativeFileWrite[]): NativeOrganizeSkillsRequest
-  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[]): ResourcePreparationIntent
+  createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], purpose?: 'organize' | 'libraryOnly'): ResourcePreparationIntent
   createResourceOrganizeRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], deferredSkills?: NativePrepareSkillOrganizeResult): NativeResourceOrganizeRequest
   createNewInstructionTargets(): NewInstructionTarget[]
   createFollowUpUserScanRequest?(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null
