@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({ states: [] as unknown[], cursor: 0, effects: [
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
   useMemo: (create: () => unknown) => create(),
+  useCallback: (callback: unknown) => callback,
   useState: (initial: unknown) => {
     const index = hooks.cursor++
     if (!(index in hooks.states)) hooks.states[index] = initial

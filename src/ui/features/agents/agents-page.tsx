@@ -1,3 +1,4 @@
+import { AgentCard } from './agent-card'
 import { UserPluginOverview } from './user-plugin-overview'
 import { CliLaunchModal } from '../agent-discovery/cli-launch-modal'
 import { createCliLaunchWarning } from '../../../application/find-installed-agents'
@@ -6,7 +7,7 @@ import { ManagedResources } from '../projects/project-overview'
 import type { LibraryResource } from '../../../contracts/library'
 import { DottedDivider } from '../../components/dotted-divider'
 import { Button } from '../../components/button'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import type { AgentInstallations } from '../../../contracts/agent-discovery'
@@ -42,6 +43,8 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   const [repairOpen, setRepairOpen] = useState(false)
   const [launchRefresh, setLaunchRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [installationsReady, setInstallationsReady] = useState(false)
+  const [cardPlugins, setCardPlugins] = useState<{ agentId: string; data: import('../../../application/user-plugin').UserPluginOverview } | null>(null)
+  const onPluginsChange = useCallback((data: import('../../../application/user-plugin').UserPluginOverview) => setCardPlugins({ agentId: selected, data }), [selected])
   const currentCliVersion = installations[selected]?.editions.cli?.version ?? null
   const refreshLaunchCommand = () => setLaunchRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
   useEffect(() => {
@@ -93,7 +96,7 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <button key={id} type="button" aria-pressed={selected === id} className={`agents-card${selected === id ? ' is-active' : ''}`} onClick={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }}><img data-monochrome={id === 'codex' || undefined} src={agent.logo} alt="" /><span>{agent.name}</span></button>
+        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins?.agentId === id ? cardPlugins.data : undefined} loadOverview={loadOverview} pluginServices={pluginServices} onSelect={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
     </nav>
     <section aria-label={t('agentsPage.details')} className="agents-details">
@@ -114,7 +117,7 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <section aria-label={t('agentsPage.configuration')} className="agents-content">
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
-      {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
+      {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
     </section>
     {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

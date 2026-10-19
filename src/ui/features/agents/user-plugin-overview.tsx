@@ -24,7 +24,7 @@ export function UserPluginRows({ data, busy, pending, blocked = false, onToggle 
   })}</>
 }
 
-export function UserPluginOverview({ services }: { services: UserPluginServices }) {
+export function UserPluginOverview({ services, onChange }: { services: UserPluginServices; onChange?: (data: Overview) => void }) {
   const { t } = useTranslation()
   const [data, setData] = useState<Overview | null>(null)
   const [busy, setBusy] = useState(true)
@@ -57,6 +57,7 @@ export function UserPluginOverview({ services }: { services: UserPluginServices 
     window.addEventListener('focus', onFocus)
     return () => { alive.current = false; generation.current++; window.removeEventListener('focus', onFocus) }
   }, [refresh])
+  useEffect(() => { if (data) onChange?.(data) }, [data, onChange])
   const toggle = async (plugin: UserPlugin, enabled: boolean) => {
     if (writing.current || busy || failed || prompt.length) return
     writing.current = true
