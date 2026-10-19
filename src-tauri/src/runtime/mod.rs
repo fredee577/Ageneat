@@ -61,3 +61,5 @@ pub(crate) mod instruction_overview;
 pub(crate) mod preferences;
 
 pub(crate) mod project_plugin;
+
+pub(crate) mod resource_policy;

@@ -41,7 +41,8 @@ export function resolveResourcePolicy(
 ): ResolvedResourcePolicy {
   return {
     scan: resolveField('scan', target, policies),
-    organize: resolveField('organize', target, policies),
+    import: resolveField('import', target, policies),
+    access: [...policies.builtIn.topRules, ...policies.builtIn.agentRules, ...policies.builtIn.globalRules, ...policies.user.rules].some(rule => matches(rule, target) && rule.access === 'readOnly') ? 'readOnly' : 'managed',
   }
 }
 
@@ -62,7 +63,7 @@ export function filterScanDisabledReport(report: ScanReport, policies: ResourceP
 }
 
 export function filterOrganizeDisabledReport(report: ScanReport, policies: ResourcePolicies): ScanReport {
-  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.agentId, resource), policies).organize) }
+  return { ...report, resources: report.resources.filter((resource) => canOrganizeResource(resourceTarget(report.agentId, resource), policies)) }
 }
 
 export function filterScanDisabledSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
@@ -70,11 +71,11 @@ export function filterScanDisabledSharedSkillReport(report: SharedSkillScanRepor
 }
 
 export function filterOrganizeDisabledSharedSkillReport(report: SharedSkillScanReport, policies: ResourcePolicies): SharedSkillScanReport {
-  return { ...report, resources: report.resources.filter((resource) => resolveResourcePolicy(resourceTarget(report.sourceId, resource), policies).organize) }
+  return { ...report, resources: report.resources.filter((resource) => canOrganizeResource(resourceTarget(report.sourceId, resource), policies)) }
 }
 
 function resolveField(
-  field: 'scan' | 'organize',
+  field: 'scan' | 'import',
   target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
   policies: ResourcePolicies,
 ): boolean {
@@ -87,7 +88,7 @@ function resolveField(
 
 function findField(
   rules: readonly (GlobalResourcePolicyRule | AgentResourcePolicyRule | TopResourcePolicyRule | UserResourcePolicyRule)[],
-  field: 'scan' | 'organize',
+  field: 'scan' | 'import',
   target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
 ): boolean | undefined {
   return rules
@@ -138,14 +139,16 @@ function parseUserRule(value: unknown): UserResourcePolicyRule | null {
   return rule && rule.resourceId === undefined ? rule : null
 }
 
-function parseAction(value: unknown): { scan?: boolean; organize?: boolean } | null {
+function parseAction(value: unknown): { scan?: boolean; import?: boolean; access?: 'managed' | 'readOnly' } | null {
   if (!isRecord(value)) return null
   if (value.scan !== undefined && typeof value.scan !== 'boolean') return null
-  if (value.organize !== undefined && typeof value.organize !== 'boolean') return null
-  if (value.scan === undefined && value.organize === undefined) return null
+  if (value.import !== undefined && typeof value.import !== 'boolean') return null
+  if (value.access !== undefined && value.access !== 'managed' && value.access !== 'readOnly') return null
+  if (value.scan === undefined && value.import === undefined && value.access === undefined) return null
   return {
     ...(typeof value.scan === 'boolean' ? { scan: value.scan } : {}),
-    ...(typeof value.organize === 'boolean' ? { organize: value.organize } : {}),
+    ...(typeof value.import === 'boolean' ? { import: value.import } : {}),
+    ...(value.access === 'managed' || value.access === 'readOnly' ? { access: value.access } : {}),
   }
 }
 
@@ -194,4 +197,13 @@ function isOptionalResourceId(value: unknown): value is string | undefined {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+export function canOrganizeResource(target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string }, policies: ResourcePolicies): boolean {
+  const policy = resolveResourcePolicy(target, policies)
+  return policy.scan && policy.import && policy.access === 'managed'
+}
+
+export function isReadOnlyNativeResource(agentId: AgentId, kind: ScanResourceKind, identifier: string, policies: ResourcePolicies): boolean {
+  return resolveResourcePolicy({ agentId, kind, resourceId: `${kind}:${identifier}` }, policies).access === 'readOnly'
 }

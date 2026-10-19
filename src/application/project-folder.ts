@@ -43,7 +43,7 @@ export async function prepareProjectFolder(
     }
     for (const reference of [...lock.resources].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))) {
       const resource = catalog.resources.find((entry) => entry.id === reference.resourceId)
-      if (!resource || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
+      if (!resource || resource.access === 'readOnly' || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
         skippedCount += 1
       } else {
         const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined

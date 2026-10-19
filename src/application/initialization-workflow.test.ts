@@ -25,7 +25,7 @@ it('完成统计保留受保护 Instruction 基线，并等待只读复查结果
       sourcePath: '/home/.claude/CLAUDE.md', resolvedPath: '/home/.claude/CLAUDE.md', fullLoadBytes: 400, fullLoadTokens: 100,
     }] },
     selectedKinds: [], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
-    resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'instruction', organize: false }], agentRules: [] }, user: { rules: [] } },
+    resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'instruction', import: true, access: 'readOnly' }], agentRules: [] }, user: { rules: [] } },
     onBackupCreated: vi.fn(), onCompleted,
   })
   await options.onOrganizationComplete!({ instructionResult: null, preparedInstructions: null, preparedSkills: null, resourceResult: null, skillResult: null })
@@ -67,7 +67,7 @@ describe('初始化恢复边界', () => {
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })
   })
 
-  it('organize 为 false 时仍展示资源，但不会进入整理预检候选', async () => {
+  it('readOnly 仍展示资源，但不会进入整理预检候选', async () => {
     const prepareInstructions = vi.fn(async () => ok({ candidates: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined),
@@ -82,7 +82,7 @@ describe('初始化恢复边界', () => {
       adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway,
       resourcePolicies: {
         builtIn: { topRules: [], globalRules: [], agentRules: [] },
-        user: { rules: [{ agentId: 'claude', kind: 'instruction', organize: false }] },
+        user: { rules: [{ agentId: 'claude', kind: 'instruction', import: true, access: 'readOnly' }] },
       },
       onBackupCreated: vi.fn(), onCompleted: vi.fn(),
     })

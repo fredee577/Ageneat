@@ -3,7 +3,7 @@ import type { ApiKeySummary } from '../contracts/api-key-registry'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 
-export interface LibraryBrowserItem { id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryBrowserItem { access?: 'managed' | 'readOnly'; id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
 export interface LibraryPinSettings {
   load: () => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
   set: (id: string, pinned: boolean) => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
@@ -23,7 +23,7 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
     if (!library.ok) return library
     if (!keys.ok) return keys
     return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
-      ...library.value.resources.map(({ id, kind, name, tags, description, path, skillMetrics, preset }) => ({ id, agentId: kind === 'preset' ? preset?.agentId : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
+      ...library.value.resources.map(({ access, id, kind, name, tags, description, path, skillMetrics, preset }) => ({ access, id, agentId: kind === 'preset' ? preset?.agentId : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
       ...keys.value.map(key => ({ id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: '' })),
     ] } }
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
@@ -48,6 +48,7 @@ export function resolvePresetResources(preset: import('../contracts/preset').Pre
 }
 
 export async function saveLibraryResourceTags(resource: LibraryBrowserItem, tags: string[], write: (request: import('../contracts/library').SaveLibraryTagsRequest) => Promise<GatewayResult<string[]>>): Promise<GatewayResult<string[]>> {
+  if (resource.access === 'readOnly') return { ok: false, error: { code: 'preconditionFailed', params: { reason: 'readOnlyResource' } } }
   if (!['skill', 'plugin'].includes(resource.kind) || !resource.path) return { ok: false, error: { code: 'invalidRequest', params: {} } }
   try {
     return await write({ resourceId: resource.id, path: resource.path, expectedTags: resource.tags, tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))] })

@@ -45,6 +45,7 @@ pub(crate) fn save(
     request: &SaveInstructionRequest,
 ) -> Result<InstructionDocument, AppError> {
     let (path, text, mut meta, _) = source(home, &request.resource_id, &request.path)?;
+    if super::resource_policy::metadata_access(&meta) == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     if sha256(text.as_bytes()) != request.expected_checksum {
         return Err(AppError::precondition_failed());
     }

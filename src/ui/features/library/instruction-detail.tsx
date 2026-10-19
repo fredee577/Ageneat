@@ -14,7 +14,7 @@ const CodeEditor = lazy(() => import('../../components/code-editor'))
 
 export function InstructionDetail({ resource, services, availableTags, onTagsSaved, onReveal, onDirtyChange }: { resource: LibraryBrowserItem; services: InstructionServices; availableTags: string[]; onTagsSaved: (tags: string[]) => void; onReveal: (path: string) => Promise<GatewayResult<void>>; onDirtyChange: (dirty: boolean) => void }) {
   const { i18n } = useTranslation()
-  const readOnly = resource.kind === 'mcp'
+  const readOnly = resource.kind === 'mcp' || resource.access === 'readOnly'
   const [document, setDocument] = useState<InstructionDocument | null>(null)
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -34,7 +34,7 @@ export function InstructionDetail({ resource, services, availableTags, onTagsSav
     return () => { active = false }
   }, [resource.id, resource.path, services, attempt])
   const save = async (tags?: string[]) => {
-    if (!document || busy || (readOnly && !tags)) return
+    if (!document || busy || resource.access === 'readOnly' || (readOnly && !tags)) return
     setBusy(true)
     const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, ...(tags ? { tags } : { body }) })
     if (result.ok) { setDocument(result.value); if (!tags) setBody(result.value.body); onTagsSaved(result.value.tags) } else setError(result.error)
@@ -43,7 +43,7 @@ export function InstructionDetail({ resource, services, availableTags, onTagsSav
   return <div className={`library-instruction-detail${readOnly ? ' library-mcp-detail' : ''}`}>
     <button className="library-skill-path" type="button" title="Reveal in Finder" onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
     <div className="library-instruction-summary"><span><b>Name:</b> {resource.name}</span>
-    <div className="library-instruction-tags"><b>Tags:</b><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy} removeLabel={`Remove ${tag}`} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={!document || busy} onClick={() => setPicker(true)} /></div></div></div>
+    <div className="library-instruction-tags"><b>Tags:</b><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={!document || busy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></div></div>
     {document ? <div className="library-instruction-editor"><Suspense fallback={<p>Loading editor…</p>}><CodeEditor language={resource.kind === 'mcp' ? 'json' : 'markdown'} value={body} onChange={setBody} disabled={busy || readOnly} /></Suspense>{!readOnly && <footer><span className="library-instruction-tokens"><span className="library-instruction-token-count">≈ {formatNumber(estimateTokensFromBytes(new TextEncoder().encode(body).length), i18n.language)}</span>{'\u00a0\u00a0\u00a0'}<small>tokens</small></span><span role="status">{busy ? 'Saving…' : dirty ? 'Unsaved changes' : ''}</span><button type="button" disabled={busy || !dirty} onClick={() => void save()}>Save</button></footer>}</div> : <p role="status">{failed ? <button onClick={() => { setError(null); setAttempt(value => value + 1) }}>Retry</button> : 'Loading…'}</p>}
     {picker && <TagPicker selectedTags={document?.tags ?? []} availableTags={availableTags} onApply={tags => void save(tags)} onClose={() => setPicker(false)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

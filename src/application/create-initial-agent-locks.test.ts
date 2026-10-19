@@ -59,7 +59,7 @@ it('只有 libraryOnly 时先入库再生成 Lock；policy 禁止项不参与，
   f.createInitialAgentLock.mockImplementation(async () => { calls.push('lock'); return ok(undefined) })
   const options = initializationOrganizeOptions({ participants: [{ report: report(['demo', 'protected']), selectedKinds: [] }], sharedSkillsSelected: false,
     adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway: f.gateway, onBackupCreated: vi.fn(), onCompleted: () => { calls.push('complete') },
-    resourcePolicies: { builtIn: { globalRules: [], agentRules: [], topRules: [{ agentId: 'claude', kind: 'skill', resourceId: 'skill:protected', organize: false }] }, user: { rules: [] } },
+    resourcePolicies: { builtIn: { globalRules: [], agentRules: [], topRules: [{ agentId: 'claude', kind: 'skill', resourceId: 'skill:protected', import: false }] }, user: { rules: [] } },
   })
   const workflow = createOrganizeWorkflow(options)
   await workflow.prepareOrganize()

@@ -3,6 +3,8 @@ import { emptyUserResourcePolicy, parseBuiltInResourcePolicy, parseUserResourceP
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
+export const builtInResourcePolicies: ResourcePolicies = { builtIn: parseBuiltInResourcePolicy(builtInPolicy), user: emptyUserResourcePolicy }
+
 export async function loadResourcePolicies(gateway: NativeGateway): Promise<ResourcePolicies> {
   const builtIn = parseBuiltInResourcePolicy(builtInPolicy)
   if (!gateway.readResourcePolicy) return { builtIn, user: emptyUserResourcePolicy }

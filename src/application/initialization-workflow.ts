@@ -1,5 +1,5 @@
 import { createInitialAgentLocks } from './create-initial-agent-locks'
-import { importUnselectedResources, isLibraryOnlyCandidate } from './library-only'
+import { importUnselectedResources } from './library-only'
 import { organizeItem } from '../contracts/organize-report'
 import { addIssue } from './organize-outcome'
 import { findInstalledAgents, saveDiscoveredAgents } from './find-installed-agents'
@@ -61,9 +61,9 @@ export function initializationOrganizeOptions(input: {
   const policies = input.resourcePolicies ?? emptyResourcePolicies
   const rawParticipants = input.participants ?? (input.report ? [{ report: input.report, selectedKinds: input.selectedKinds ?? [] }] : [])
   const participants = rawParticipants.map(({ report, selectedKinds }) => ({ report: filterOrganizeDisabledReport(report, policies), selectedKinds }))
-  // 策略保护项保留给计划页说明，但不进入任何整理候选。 / Preserve protected items for plan visibility without producing candidates.
+  // 策略保护项保留给计划页说明，但仅入库，不进入原生整理候选。 / Protected items are imported without native organization.
   const protectedResources: ProtectedOrganizeResource[] = rawParticipants.flatMap(({ report, selectedKinds }) => report.resources.flatMap((resource) => (
-    selectedKinds.includes(resource.kind) && !resolveResourcePolicy({ agentId: report.agentId, kind: resource.kind, resourceId: resource.id }, policies).organize
+    selectedKinds.includes(resource.kind) && resolveResourcePolicy({ agentId: report.agentId, kind: resource.kind, resourceId: resource.id }, policies).access === 'readOnly'
       ? [{ agentId: report.agentId, resource }]
       : []
   )))
@@ -75,7 +75,7 @@ export function initializationOrganizeOptions(input: {
     : undefined
   if (rawSharedSkillReport && sharedSkillsSelected) {
     protectedResources.push(...rawSharedSkillReport.resources.flatMap((resource) => (
-      !resolveResourcePolicy({ agentId: rawSharedSkillReport.sourceId, kind: resource.kind, resourceId: resource.id }, policies).organize
+      resolveResourcePolicy({ agentId: rawSharedSkillReport.sourceId, kind: resource.kind, resourceId: resource.id }, policies).access === 'readOnly'
         ? [{ agentId: rawSharedSkillReport.sourceId, resource }]
         : []
     )))
@@ -102,10 +102,17 @@ export function initializationOrganizeOptions(input: {
   }
   return {
     protectedResources,
-    onLibraryOnly: participants.some(({ report, selectedKinds }) => report.resources.some(resource => isLibraryOnlyCandidate(resource) && !selectedKinds.includes(resource.kind))) || (!sharedSkillsSelected && !!sharedSkillReport?.resources.some(isLibraryOnlyCandidate))
-      ? () => importUnselectedResources(participants, sharedSkillsSelected ? undefined : sharedSkillReport, adapters, sources, gateway)
-      // 无入库项也等待用户确认，避免预检阶段提前写 Lock。 / Even empty imports await confirmation before lock persistence.
-      : async () => {},
+    onLibraryOnly: async () => {
+      // 只读资源仅入库，不进入整理、初始 Lock 或预设。 / Read-only resources import without organization, lock adoption or presets.
+      const imports = rawParticipants.map(({ report, selectedKinds }) => ({
+        selectedKinds: [] as ScanResourceKind[],
+        report: { ...report, resources: report.resources.filter(resource => {
+          const policy = resolveResourcePolicy({ agentId: report.agentId, kind: resource.kind, resourceId: resource.id }, policies)
+          return policy.scan && policy.import && (policy.access === 'readOnly' || !selectedKinds.includes(resource.kind))
+        }) },
+      }))
+      await importUnselectedResources(imports, sharedSkillsSelected ? undefined : sharedSkillReport, adapters, sources, gateway)
+    },
     onCreateBackup: async (skillPaths, instructionPaths, preparedResources) => {
       const stage = await setInitializationStage(gateway, 'backup')
       if (!stage.ok) return stage

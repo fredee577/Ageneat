@@ -10,6 +10,7 @@ export interface SkillMetrics {
 }
 
 export interface LibraryResource {
+  access?: 'managed' | 'readOnly'
   // 用户编辑的临时匹配标识，不持久化。 / Transient identity for user editing, never persisted.
   pluginIdentifier?: string
   id: string

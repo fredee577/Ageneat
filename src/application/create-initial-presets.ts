@@ -72,7 +72,7 @@ export async function createInitialPresets(input: InitialPresetInput, gateway: N
       summary.existingAgentIds.push(agentId)
       continue
     }
-    const resources = resourceIds.flatMap((id) => catalog.value.resources.find((resource) => resource.id === id) ?? [])
+    const resources = resourceIds.flatMap((id) => catalog.value.resources.find((resource) => resource.id === id && resource.access !== 'readOnly') ?? [])
     const request = createRequest(agentId, resources)
     if (!request) continue
     let saved: Awaited<ReturnType<NonNullable<NativeGateway['savePreset']>>>

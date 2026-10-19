@@ -6,11 +6,11 @@
 
 | 入口 | 用途与使用方法 |
 | --- | --- |
-| [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、整理开关。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan` 控制扫描，`organize` 同时控制整理、入库及初始化 Lock 登记。 |
+| [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、入库与管理权限。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan` 控制扫描，`import` 控制入库，`access` 控制是否允许管理（`managed` / `readOnly`）。 |
 | [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 名称、Logo、支持的 `editions`，以及资源选择器加载和页面控件例外规则。UI 规则只写 `disabled` 或 `hidden`；默认可用时省略规则。 |
 | [src/adapters/agent-discovery.json](../../src/adapters/agent-discovery.json) | Finding 检测规则。调整默认目录、CLI 候选、Desktop 名称/Bundle ID、包内 CLI 路径和默认启动命令。`cliPaths` 支持单层 `*`；`launch.versionPattern` 用命名捕获组 `version` 提取语义版本。 |
 | [src/adapters/agent-boundaries.json](../../src/adapters/agent-boundaries.json) | 原生操作边界与路径声明，包括扫描根目录、指令/Skill 位置、项目会话位置及启动参数。修改时必须核对 Adapter 与 Rust 校验，不是任意目录的放行配置。 |
-| `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/整理策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
+| `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/入库策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
 | `~/.ageneat/library/presets/*.json` | 项目资源组合预设。优先通过应用创建、编辑；手动维护须遵守 [Preset 契约](../../src/contracts/preset.ts)。按目录读取。 |
 
 资源类型包括 `instruction`、`skill`、`plugin`、`mcp`。系统规则修改后随应用构建发布；涉及 Rust 内嵌 JSON 时，需要重新编译原生应用。磁盘设置和 Preset 在相应功能重新读取时生效，不保证实时刷新。
@@ -20,12 +20,12 @@
 在 `resource-policy.json` 的 `agentRules` 中加入：
 
 ```json
-{ "agentId": "codex", "kind": "plugin", "scan": true, "organize": false }
+{ "agentId": "codex", "kind": "plugin", "scan": true, "import": false }
 ```
 
 表示允许扫描 Codex Plugin，但不整理、不入库，也不加入初始化 agent-lock。若作为本机覆盖规则，放入 `setting.json` 的 `resourcePolicy.rules`。
 
-当前按字段取值的优先级：**用户规则 → topRules → agentRules → globalRules → 默认允许**。用户规则按 `agentId + kind` 配置；同层优先匹配更具体的规则；`topRules` 只在内置规则中优先，用户规则仍可覆盖。
+`scan`、`import` 按字段取值的优先级：**用户规则 → topRules → agentRules → globalRules → 默认允许**。用户规则按 `agentId + kind` 配置；同层优先匹配更具体的规则；`topRules` 只在内置规则中优先，用户规则仍可覆盖扫描与入库开关。任一匹配规则声明 `readOnly` 时均保持只读，用户不能解除内置只读限制。
 
 ## 整理准备与用户选择
 
@@ -38,7 +38,7 @@
 | --- | --- |
 | Mode 未选类别 | 不整理来源；符合条件的 Skill、MCP、Plugin 最后走 `libraryOnly`，Instruction 不入库。 |
 | `userSkip`：保留来源 | 已选类别中的单项选择：Instruction 跳过整项；Skill 改为复制；MCP、Plugin 保留来源配置后仍可入库。冲突关联项、软链接不提供相应跳过选项。 |
-| Protected：策略禁止 | 最终 `organize:false`，不进入整理、`libraryOnly` 或初始化 Lock；被选中的禁止项在计划页展示为 Protected。 |
+| Protected：策略禁止 | `access:readOnly`，允许扫描与入库时走 `libraryOnly`；不修改原生来源、不进入 Lock。被选中的只读项在计划页展示为 Protected。 |
 | `libraryOnly`：仅入库 | 不修改来源、不创建备份；同名不同内容静默跳过，失败静默且不标记成功。执行时重新检查 Library。 |
 
 备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与Skill、MCP、Plugin 配置应用的 `Keep existing / Replace` 属于不同流程。
@@ -68,7 +68,7 @@
 
 ## 未选资源的静默入库（libraryOnly）
 
-扫描保持只读。点击 `Start Organize` 后，先执行选中的整理，再收录未选中的 Skill、Plugin、MCP；Instruction 不参与。`organize: false` 同时禁止静默入库。
+扫描保持只读。点击 `Start Organize` 后，先执行选中的整理，再收录未选中的 Skill、Plugin、MCP；Instruction 不参与。`import: false` 禁止入库；可扫描可导入的只读 MCP、Plugin 无论类别是否选中都走仅入库流程。
 
 - Skill 仅复制；其他类型仅新增登记。
 - 按整理后的 Library 状态判重；已有资源（包括不同版本）不覆盖、不提示。
@@ -230,3 +230,9 @@ Overview 完整刷新时，Claude Adapter 同时验证原生配置与用户级�
 New Project 点击 Create 后先生成计划并展示确认弹窗，确认前不写配置。通过当前 Agent 的历史记录检查当前目录：明确没有会话时，显示默认勾选的自动启动选项；已有会话不显示，读取失败或检查不完整时提示重试，不视为无会话。
 
 取消勾选仍保存配置，但不拉起会话；项目需后续手动创建会话后才会被历史列表发现。勾选时在配置成功保存后再次检查历史，仅仍无会话时发送 `sayhello` 启动首个会话。用户级编辑及从已有项目进入的配置编辑不自动启动会话。
+
+### 只读资源边界
+
+内置 Codex 只读资源：MCP `computer-use`、`node_repl`；Plugin `unified-computer-use@openai-bundled`、`codex-app-tools@openai-bundled`、`browser@openai-bundled`。它们可扫描、可入库，Library 显示 Protected，禁止编辑；不进入 Choose Resource、用户级或项目级 Overview/Edit、Preset 分配及 Lock。初始化保留原生配置、实体与启用状态。
+
+Library 读取时按原始 Agent、类型和完整标识计算权限，不信任调用方传入的权限标记。Rust 独立拦截受保护资源的开关和写入；共享配置文件仅允许其他条目变化，不能通过删除整个文件移除保护条目。现有 PluginValidationResult 规则不变。不迁移旧入库数据或旧 Lock，请重新初始化生成。

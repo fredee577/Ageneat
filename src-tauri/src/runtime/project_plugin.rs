@@ -49,6 +49,7 @@ pub(crate) fn write(home: &Path, request: &ProjectPluginWrite) -> Result<(), App
 }
 
 fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<(), AppError> {
+    super::resource_policy::ensure_managed(&request.agent_id, "plugin", &request.identifier)?;
     let config = boundary(&request.agent_id)?;
     if config.plugin_config_path.as_deref() != Some(&request.file.path) || request.identifier.is_empty() || request.identifier.len() > 2048 {
         return Err(AppError::invalid_request());
@@ -69,6 +70,7 @@ fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<()
 
 fn save_verified(home: &Path, root: &Path, agent: &str, before: &ProjectFile, file: &ProjectFile) -> Result<(), AppError> {
     let bytes = file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
+    super::resource_policy::ensure_config_unchanged(&file.path, before.bytes.as_deref(), file.bytes.as_deref())?;
     // 写入前备份并重新检查基准，新增条目与开关共享同一安全边界。 / Additions and switches share backup and freshness safeguards.
     let backup_relative = format!(".ageneat/plugin-switch-backups/{}.json", sha256(format!("{}:{}", root.display(), agent).as_bytes()));
     let backup = guard(home, &backup_relative)?;
@@ -122,6 +124,19 @@ pub(crate) fn add_missing_user(home: &Path, request: &AddMissingUserPlugins) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn protected_plugin_switch_is_rejected_without_writing() {
+        let home = std::env::temp_dir().join(format!("ageneat-protected-switch-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".codex")).unwrap();
+        let original = "[plugins.\"browser@openai-bundled\"]\nenabled = true\n";
+        fs::write(home.join(".codex/config.toml"), original).unwrap();
+        let request = ProjectPluginWrite { path: String::new(), agent_id: "codex".into(), identifier: "browser@openai-bundled".into(), enabled: false,
+            expected_hash: sha256(original.as_bytes()), file: ProjectFile { path: ".codex/config.toml".into(), bytes: Some(original.replace("true", "false").into_bytes()), hash: None, target: None, directory: false } };
+        assert!(write_user(&home, &request).is_err());
+        assert_eq!(fs::read_to_string(home.join(".codex/config.toml")).unwrap(), original);
+        fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn missing_user_entries_require_exact_additions_and_fresh_config() {
         let home = std::env::temp_dir().join(format!("ageneat-plugin-add-{}", uuid::Uuid::new_v4()));

@@ -3,15 +3,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import '../../i18n'
 import { ScanReportView } from './scan-report'
 
-const renderState = vi.hoisted(() => ({ index: 0, mode: null as 'neat' | 'custom' | null, options: undefined as { excludeSmallInstructions: boolean; excludeInstructions: boolean } | undefined }))
+const renderState = vi.hoisted(() => ({ index: 0, detail: null as { kind: 'plugin'; source: 'agent'; agentId: 'codex' } | null, mode: null as 'neat' | 'custom' | null, options: undefined as { excludeSmallInstructions: boolean; excludeInstructions: boolean } | undefined }))
 vi.mock('react', async (importOriginal) => {
   const react = await importOriginal<typeof import('react')>()
   return { ...react, useState: (initial: unknown) => {
     const index = renderState.index++
-    return react.useState(index === 1 && renderState.mode ? renderState.mode : index === 2 && renderState.options ? renderState.options : initial)
+    return react.useState(index === 0 && renderState.detail ? renderState.detail : index === 1 && renderState.mode ? renderState.mode : index === 2 && renderState.options ? renderState.options : initial)
   } }
 })
-afterEach(() => { renderState.index = 0; renderState.mode = null; renderState.options = undefined })
+afterEach(() => { renderState.index = 0; renderState.detail = null; renderState.mode = null; renderState.options = undefined })
 
 const reveal = async () => ({ ok: true as const, value: undefined })
 const report = { agentId: 'codex' as const, rootAvailable: true, resources: [], skippedPaths: [] }
@@ -96,6 +96,15 @@ describe('只读扫描结果展示', () => {
     expect(completedHtml).not.toContain('organize-mode-option is-selected')
     expect(completedHtml).toContain('organize-next-button" type="button" disabled=""')
     expect(renderToStaticMarkup(<ScanReportView {...props} scanning />)).not.toContain('organize-mode-picker')
+    for (const phase of [{ scanning: true }, { checking: true }, { sharedSkillScanning: true }]) {
+      const html = renderToStaticMarkup(<ScanReportView {...props} {...phase} />)
+      expect(html).not.toContain('organize-mode-picker')
+      const cards = html.match(/<button[^>]*class="scan-summary-card[^>]*>/g) ?? []
+      expect(cards.length).toBeGreaterThan(0)
+      expect(cards.every(card => card.includes('disabled=""'))).toBe(true)
+    }
+    expect(completedHtml).toMatch(/class="scan-summary-card" type="button">/)
+
   })
 
   it('扫描中不预选整理 mode 或资源', () => {
@@ -227,4 +236,19 @@ it('Custom 未选整理范围时，有可静默入库资源仍允许继续', () 
     organizeAgentIds={['codex']} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal}
   />)
   expect(html).not.toContain('organize-next-button" type="button" disabled=""')
+})
+
+
+it('打开的详情使用最新报告更新 NEW 标签，资源移除后也不保留旧行', () => {
+  renderState.detail = { kind: 'plugin', source: 'agent', agentId: 'codex' }
+  const plugin = { id: 'plugin:demo', kind: 'plugin' as const, name: 'demo', description: null, enabled: true, marketplace: 'test', scope: 'user', version: null, agentCount: 0, hookFileCount: 0, mcpCount: 0, skillCount: 0, sourcePath: '/demo', resolvedPath: '/demo' }
+  const render = (resources: import('../../../contracts/scan-result').ScanResource[]) => {
+    renderState.index = 0
+    const html = renderToStaticMarkup(<ScanReportView reports={[{ report: { ...report, resources } }]} onOrganize={vi.fn()} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
+    return html.slice(html.indexOf('scan-detail-backdrop'))
+  }
+  expect(render([plugin])).not.toContain('scan-resource-new')
+  expect(render([{ ...plugin, libraryStatus: 'new' }])).toContain('scan-resource-new')
+  expect(render([{ ...plugin, libraryStatus: 'existing' }])).not.toContain('scan-resource-new')
+  expect(render([])).not.toContain('scan-resource-name')
 })

@@ -1,6 +1,9 @@
+import { HoverInfo } from '../../components/hover-info'
+import type { ResourcePolicies } from '../../../contracts/resource-policy'
+import { emptyResourcePolicies, resolveResourcePolicy } from '../../../application/resource-policy'
 import { Checkbox } from '../../components/form-controls'
 import { defaultNeatModeOptions, neatModeSelections } from '../../../application/neat-mode-selection'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScanKindFailure, ScanReport, ScanResource, ScanResourceKind } from '../../../contracts/scan-result'
 import type { SharedSkillScanReport } from '../../../contracts/shared-skill-source'
@@ -9,22 +12,27 @@ import { Button } from '../../components/button'
 import { ActionDialog } from '../../components/action-dialog'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { LoadingDots } from '../../components/loading-dots'
+import { formatNumber } from '../../formatters/locale'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { AppError } from '../../../contracts/app-error'
 import type { AgentId } from '../../../domain/agent'
 
+const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
+const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
+const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit in the native app.</>
 const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
 
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
 type ScanStatus = 'preparing' | 'scanning' | 'checking' | 'done'
 type OrganizeMode = 'neat' | 'custom'
 export interface OrganizeSelection { agentId: AgentId, selectedKinds: ScanResourceKind[] }
-type ScanDetailTarget = { kind: ScanResourceKind; source: 'agent' | 'shared'; report?: ScanReport }
+type ScanDetailTarget = { kind: ScanResourceKind } & ({ source: 'agent'; agentId: AgentId } | { source: 'shared' })
 
 export function ScanReportView({
   reports = [],
+  resourcePolicies = emptyResourcePolicies,
   organizeAgentIds = [],
   sharedSkillReport,
   sharedSkillError,
@@ -38,6 +46,7 @@ export function ScanReportView({
   onCompleteInitialization,
   completingInitialization = false,
 }: {
+  resourcePolicies?: ResourcePolicies
   reports?: { configRootMissing?: boolean; report: ScanReport; activeKind?: ScanResourceKind; failures?: readonly ScanKindFailure[]; visibleKinds?: ScanResourceKind[]; skippedKinds?: ScanResourceKind[]; error?: AppError }[]
   organizeAgentIds?: readonly AgentId[]
   sharedSkillReport?: SharedSkillScanReport
@@ -53,6 +62,7 @@ export function ScanReportView({
   completingInitialization?: boolean
 }) {
   const { t } = useTranslation()
+  // 仅记录详情定位，避免保留 Library 核对前的快照。 / Keep identity only so Library status updates reach the open dialog.
   const [selectedDetail, setSelectedDetail] = useState<ScanDetailTarget | null>(null)
   const [organizeMode, setOrganizeMode] = useState<OrganizeMode | null>(null)
   const [neatOptions, setNeatOptions] = useState(defaultNeatModeOptions)
@@ -80,6 +90,7 @@ export function ScanReportView({
     setDismissedIssueKey(null)
   }, [scanning])
 
+  const detailsReady = !scanning && !checking && !sharedSkillScanning
   const status: ScanStatus = checking ? 'checking' : scanning ? 'scanning' : reports.length ? 'done' : 'preparing'
   const activeOrganizeMode = scanning ? null : organizeMode
   const scanIssues = !scanning ? [
@@ -142,7 +153,7 @@ export function ScanReportView({
                 <div className="scan-summary-cell" key={kind}>
                   <button
                     className={`scan-summary-card${sharedSkillScanning ? ' is-scanning' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
-                    disabled={resources.length === 0}
+                    disabled={!detailsReady || resources.length === 0}
                     onClick={() => setSelectedDetail({ kind, source: 'shared' })}
                     type="button"
                   >
@@ -188,8 +199,8 @@ export function ScanReportView({
             <div className="scan-summary-cell" key={kind}>
               <button
                 className={`scan-summary-card${row.report?.rootAvailable === false ? ' is-unavailable' : ''}${failure ? ' is-failed' : ''}${isActiveScan ? ' is-scanning' : ''}${isActiveScan && !isVisible && !failure ? ' is-waiting' : ''}${isNeatSelected ? ' is-selected' : ''}${isCustomSelected ? ' is-custom-selected' : ''}`}
-                disabled={resources.length === 0}
-                onClick={() => setSelectedDetail({ kind, source: 'agent', report: row.report })}
+                disabled={!detailsReady || resources.length === 0}
+                onClick={() => setSelectedDetail({ kind, source: 'agent', agentId: row.report.agentId })}
                 type="button"
               >
                 {failure ? <ScanFailureMetric /> : isVisible && <ScanMetric active={isActiveScan} count={resources.length} rootAvailable={row.report?.rootAvailable ?? true} tokenTotal={tokenTotal} />}
@@ -211,7 +222,7 @@ export function ScanReportView({
       })}
         </div>)}
       </div>
-      {organizeAgentIds.length > 0 && !scanning && hasOrganizableResources && (
+      {organizeAgentIds.length > 0 && detailsReady && hasOrganizableResources && (
         <footer className="scan-report-footer">
           <div className="organize-mode-picker" role="group" aria-label={t('scanReport.chooseMode')}>
             <span>{t('scanReport.chooseMode')}</span>
@@ -276,13 +287,15 @@ export function ScanReportView({
       )}
       {scanIssuesVisible && <ActionDialog title={t('scanReport.issuesTitle')} onClose={() => setDismissedIssueKey(scanIssueKey)}
         footer={<Button onClick={() => setDismissedIssueKey(scanIssueKey)}>{t('operationError.close')}</Button>}><p>{t('scanReport.issuesDescription')}</p><ul className="scan-issues-list">{scanIssues.map((issue) => <li key={issue.id}><strong>{issue.source}</strong>: {issue.message}</li>)}</ul></ActionDialog>}
-      {selectedDetail && (
+      {detailsReady && selectedDetail && (
         <ScanDetailDialog
+          resourcePolicies={resourcePolicies}
+          agentId={selectedDetail.source === 'agent' ? selectedDetail.agentId : sharedSkillReport!.sourceId}
           kind={selectedDetail.kind}
           onClose={() => setSelectedDetail(null)}
           onRevealLocalFile={selectedDetail.source === 'shared' ? onRevealSharedSkillFile : onRevealLocalFile}
-          resources={selectedDetail.source === 'shared' ? sharedSkillReport?.resources ?? [] : selectedDetail.report?.resources.filter((resource) => resource.kind === selectedDetail.kind) ?? []}
-          sourceLabel={selectedDetail.source === 'shared' ? t('scanReport.sharedSkillSource') : t(`initialization.agents.${selectedDetail.report?.agentId}`)}
+          resources={selectedDetail.source === 'shared' ? sharedSkillReport?.resources ?? [] : reports.find(row => row.report.agentId === selectedDetail.agentId)?.report.resources.filter((resource) => resource.kind === selectedDetail.kind) ?? []}
+          sourceLabel={selectedDetail.source === 'shared' ? t('scanReport.sharedSkillSource') : t(`initialization.agents.${selectedDetail.agentId}`)}
         />
       )}
     </div>
@@ -347,7 +360,9 @@ function useRisingNumber(target: number, active: boolean): number {
   return value
 }
 
-function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceLabel }: {
+function ScanDetailDialog({ resourcePolicies, agentId, kind, onClose, onRevealLocalFile, resources, sourceLabel }: {
+  resourcePolicies: ResourcePolicies
+  agentId: AgentId
   kind: ScanResourceKind
   onClose: () => void
   onRevealLocalFile: (path: string) => Promise<GatewayResult<void>>
@@ -380,7 +395,7 @@ function ScanDetailDialog({ kind, onClose, onRevealLocalFile, resources, sourceL
         <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>
         <div className="scan-detail-table" data-kind={kind}>
           <DetailHeader kind={kind} />
-          {resources.map((resource) => <DetailRow key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
+          {resources.map((resource) => <DetailRow readOnly={resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: resource.id }, resourcePolicies).access === 'readOnly'} key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
         </div>
       </section>
     </div>
@@ -412,7 +427,8 @@ function DetailHeader({ kind }: { kind: ScanResourceKind }) {
   return <div className="scan-detail-row scan-detail-header">{keys.map((key) => <span key={key}>{t(`scanReport.columns.${key}`)}</span>)}</div>
 }
 
-function DetailRow({ onRevealLocalFile, resource }: {
+function DetailRow({ onRevealLocalFile, resource, readOnly }: {
+  readOnly: boolean
   onRevealLocalFile: (path: string) => void
   resource: ScanResource
 }) {
@@ -421,7 +437,7 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'skill') {
     return (
       <div className="scan-detail-row">
-        <ResourceName resource={resource} />
+        <ResourceName resource={resource} readOnly={readOnly} />
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.preloadBytes), tokens: estimateTokensFromBytes(resource.preloadBytes) })}</span>
         <span>{t('scanReport.sizeTokens', { size: formatFileSize(resource.fullLoadBytes), tokens: estimateTokensFromBytes(resource.fullLoadBytes) })}</span>
         <span>{t('scanReport.extraFiles', { count: resource.extraFileCount, size: formatFileSize(resource.extraFileBytes) })}</span>
@@ -444,8 +460,8 @@ function DetailRow({ onRevealLocalFile, resource }: {
   if (resource.kind === 'mcp') {
     return (
       <div className="scan-detail-row">
-        <ResourceName resource={resource} />
-        <span>{resource.description ?? '—'}</span>
+        <ResourceName resource={resource} readOnly={readOnly} />
+        <ScanDescription text={resource.description ?? '—'} />
         <span>{resource.transport}</span>
         <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
       </div>
@@ -454,8 +470,8 @@ function DetailRow({ onRevealLocalFile, resource }: {
 
   return (
     <div className="scan-detail-row">
-      <ResourceName resource={resource} />
-      <span>{resource.description ?? '—'}</span>
+      <ResourceName resource={resource} readOnly={readOnly} />
+      <ScanDescription text={resource.description ?? '—'} />
       <PluginComponents resource={resource} />
       <span>{resource.enabled ? t('scanReport.userStatus.enabled') : t('scanReport.userStatus.disabled')}</span>
       <PathValue onRevealLocalFile={onRevealLocalFile} resource={resource} />
@@ -463,8 +479,30 @@ function DetailRow({ onRevealLocalFile, resource }: {
   )
 }
 
-function ResourceName({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {
-  return <><UnavailableSymlinkTag resource={resource} /><NewResourceTag resource={resource} /><span className="scan-resource-name">{resource.name}</span></>
+function ScanDescription({ text }: { text: string }) {
+  const { t, i18n } = useTranslation()
+  const content = useRef<HTMLSpanElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [overflowing, setOverflowing] = useState(false)
+  useEffect(() => setExpanded(false), [text])
+  useEffect(() => {
+    if (expanded) return
+    const element = content.current
+    if (!element) return
+    const measure = () => setOverflowing(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [text, expanded])
+  return <div className="scan-description">
+    <span ref={content} className={`scan-description__text${expanded ? '' : ' is-collapsed'}`}>{text}</span>
+    {overflowing && <button type="button" className="text-display__expand" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? t('scanReport.collapseDescription') : t('scanReport.expandDescription', { count: formatNumber(text.length, i18n.language) })}</button>}
+  </div>
+}
+
+function ResourceName({ resource, readOnly }: { resource: Exclude<ScanResource, { kind: 'instruction' }>; readOnly: boolean }) {
+  return <><UnavailableSymlinkTag resource={resource} /><NewResourceTag resource={resource} /><span className="scan-resource-name"><span>{resource.name}</span>{readOnly && <HoverInfo content={protectedHint}><span className="scan-resource-protected" style={shieldMask} role="img" aria-label="Protected" tabIndex={0} /></HoverInfo>}</span></>
 }
 
 function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {

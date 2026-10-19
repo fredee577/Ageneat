@@ -13,6 +13,7 @@ pub struct SkillMetrics {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryResource {
     pub id: String,
+    pub access: String,
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,

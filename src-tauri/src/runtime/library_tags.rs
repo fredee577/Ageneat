@@ -32,6 +32,7 @@ pub(crate) fn save(home: &Path, request: &SaveLibraryTagsRequest) -> Result<Vec<
         &serde_json::json!({"type":kind, "path":relative}),
         &mut budget,
     )?;
+    if current.access == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     let normalize = |values: &[String]| {
         let mut tags: Vec<String> = values
             .iter()

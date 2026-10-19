@@ -200,7 +200,7 @@ pub(crate) fn save_preset_at_home(
         catalog
             .resources
             .iter()
-            .find(|resource| resource.id == reference.resource_id)
+            .find(|resource| resource.id == reference.resource_id && resource.access != "readOnly")
             .ok_or_else(|| failure("missingResource"))?;
     }
     let entry = json!({"type":"preset", "path":relative, "status":"active"});

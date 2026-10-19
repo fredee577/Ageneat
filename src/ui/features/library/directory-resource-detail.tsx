@@ -20,7 +20,7 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
   const [pickerOpen, setPickerOpen] = useState(false)
   const [savingTags, setSavingTags] = useState(false)
   const saveTags = async (tags: string[]) => {
-    if (savingTags) return
+    if (savingTags || resource.access === 'readOnly') return
     setSavingTags(true)
     try { const result = await onSaveTags(tags); if (!result.ok) setError(result.error) }
     catch { setError({ code: 'operationFailed', params: {} }) }
@@ -65,7 +65,7 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
       <button type="button" className="library-skill-path" title="Reveal in Finder" disabled={!displayPath} onClick={() => {
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
       }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? 'Plugin directory unavailable' : 'Locating plugin…')}</span></button>
-      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags} onClick={() => setPickerOpen(true)} /></dd></dl>
+      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
       <section aria-label="Resource files">
         {unavailable ? <p role="status">Plugin directory unavailable. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : nodes ? <FileTree rootName={displayPath?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>Unable to load files. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading files…</p>}
       </section>

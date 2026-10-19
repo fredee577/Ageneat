@@ -7,7 +7,7 @@ import type { GatewayResult, NativeGateway } from './ports/native-gateway'
 import type { OrganizeExecutionSummaryInput } from './session-load-summary'
 import { prepareResourceCandidates } from './organize-resources'
 
-/** 仅初始化调用；输入已排除 organize:false，最终以保留实体和 Library 的一致性为准。 / Initialization only; policy-filtered inputs require matching retained native content. */
+/** 仅初始化调用；输入已排除不可管理资源，最终以保留实体和 Library 的一致性为准。 / Initialization only; policy-filtered inputs require matching retained native content. */
 export async function createInitialAgentLocks(
   reports: readonly ScanReport[], execution: OrganizeExecutionSummaryInput,
   adapters: AdapterRegistry, gateway: NativeGateway,
@@ -44,7 +44,7 @@ export async function createInitialAgentLocks(
           const candidates = result.value.mcps.filter(item => item.libraryStatus === 'existing')
           for (const item of candidates) {
             const library = catalog.value.resources.find(entry => entry.id === item.resourceId)
-            if (library) references.set(library.id, { resourceId: library.id, ...(library.version ? { version: library.version } : {}) })
+            if (library && library.access !== 'readOnly') references.set(library.id, { resourceId: library.id, ...(library.version ? { version: library.version } : {}) })
           }
         }
       }

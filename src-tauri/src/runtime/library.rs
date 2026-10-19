@@ -286,6 +286,7 @@ pub(crate) fn read_resource(
             return Err(AppError::precondition_failed());
         }
         return Ok(LibraryResource {
+            access: "managed".into(),
             id: id.to_owned(),
             kind: kind.to_owned(),
             name: preset.name.clone(),
@@ -300,6 +301,7 @@ pub(crate) fn read_resource(
             preset: Some(preset),
         });
     }
+    let mut access = "managed".to_string();
     let mut scope = None;
     let mut version = None;
     let mut description = String::new();
@@ -330,6 +332,7 @@ pub(crate) fn read_resource(
         if meta["resourceId"].as_str() != Some(id) || meta["type"].as_str() != Some(kind) {
             return Err(AppError::precondition_failed());
         }
+        access = super::resource_policy::metadata_access(&meta);
         if let Some(value) = meta["description"].as_str() {
             description = value.to_owned();
         }
@@ -364,6 +367,7 @@ pub(crate) fn read_resource(
     tags.sort();
     tags.dedup();
     Ok(LibraryResource {
+        access,
         id: id.to_owned(),
         kind: kind.to_owned(),
         scope,

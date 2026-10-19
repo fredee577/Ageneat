@@ -114,6 +114,9 @@ pub(crate) fn execute_native_writes(
             &write.original_path,
             &write.expected_checksum,
         )?;
+        let path = guarded_source(home, &write.agent_id, &write.original_path)?;
+        let before = std::fs::read(&path).map_err(|_| AppError::operation_failed())?;
+        super::resource_policy::ensure_config_unchanged(&write.original_path, Some(&before), Some(write.content.as_bytes()))?;
     }
     for write in writes {
         let path = guarded_source(home, &write.agent_id, &write.original_path)?;

@@ -151,6 +151,8 @@ pub(crate) fn organize_resources_at_home(
     user_home: &Path,
     request: &NativeResourceOrganizeRequest,
 ) -> Result<NativeResourceOrganizeResult, AppError> {
+    for item in &request.mcps { super::resource_policy::ensure_managed(&item.agent_id, "mcp", &item.name)?; }
+    for item in &request.plugins { super::resource_policy::ensure_managed(&item.agent_id, "plugin", &item.identifier)?; }
     let mut progress = crate::runtime::organize_error::OrganizeProgress::new();
     let result = (|| {
         if !is_safe_backup_id(&request.backup_id) {
@@ -438,6 +440,7 @@ pub(crate) fn prepare_mcp_candidate(
     let checksum = json_checksum(&candidate.definition)?;
     let library_root = user_home.join(".ageneat/library");
     let resource_id = mcp_resource_id(&candidate.name, &candidate.definition_transport);
+    if inventory.catalog.resources.iter().any(|r| r.id == resource_id && r.access == "readOnly") { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     let library_status =
         if existing_resource_checksum(&library_root, inventory, &resource_id)?.is_some() {
             "existing"
@@ -495,6 +498,7 @@ pub(crate) fn prepare_plugin_candidate(
     )?;
     let library_root = user_home.join(".ageneat/library");
     let resource_id = candidate.library_resource_id.clone();
+    if inventory.catalog.resources.iter().any(|r| r.id == resource_id && r.access == "readOnly") { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     let existing = existing_resource_checksum(&library_root, inventory, &resource_id)?;
     let library_status = if existing.is_some() {
         "existing"

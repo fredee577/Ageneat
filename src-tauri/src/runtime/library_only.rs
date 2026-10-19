@@ -184,6 +184,32 @@ mod tests {
     }
 
     #[test]
+    fn protected_mcp_imports_read_only_without_touching_native_config() {
+        let home = Home::new();
+        fs::create_dir_all(home.0.join(".codex")).unwrap();
+        let content = "[mcp_servers.node_repl]\ncommand = 'node'\n";
+        fs::write(home.0.join(".codex/config.toml"), content).unwrap();
+        let candidate = NativeMcpOrganizeCandidate {
+            agent_id: "codex".into(), original_path: ".codex/config.toml".into(),
+            source: Some(super::super::source_snapshot::read_source_at_home(&home.0, &SourceReference { agent_id: "codex".into(), path: ".codex/config.toml".into(), allow_read_only_symlinks: false }).unwrap()),
+            name: "node_repl".into(), definition: serde_json::json!({"command":"node"}),
+            definition_transport: "stdio".into(), ..Default::default()
+        };
+        import_at_home(&home.0, &LibraryOnlyRequest::Mcp(candidate)).unwrap();
+        let catalog = crate::runtime::library::read_library_at_home(&home.0).unwrap();
+        let item = catalog.resources.iter().find(|r| r.kind == "mcp").unwrap();
+        assert_eq!(item.access, "readOnly");
+        assert_eq!(fs::read_to_string(home.0.join(".codex/config.toml")).unwrap(), content);
+        assert!(!home.0.join(".ageneat/agent-lock.json").exists());
+        let document = crate::runtime::library_mcp::read(&home.0, &item.id, &item.path).unwrap();
+        let request = crate::runtime::library_instruction::SaveInstructionRequest {
+            resource_id: item.id.clone(), path: item.path.clone(), expected_checksum: document.checksum,
+            body: None, tags: Some(vec!["changed".into()]),
+        };
+        assert!(crate::runtime::library_mcp::save(&home.0, &request).is_err());
+    }
+
+    #[test]
     fn copies_skill_without_source_changes_or_backup_and_skips_existing_versions() {
         let home = Home::new();
         let request = home.skill("sample", "original");

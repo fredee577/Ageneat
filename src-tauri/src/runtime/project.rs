@@ -1152,6 +1152,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             .iter()
             .find(|r| r.id == reference.resource_id)
             .ok_or_else(|| failure("missingResource", &reference.resource_id))?;
+        if resource.access == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
         if write_scope == WriteScope::User && resource.kind == "instruction" && resource.scope.as_deref() == Some("project") { return Err(failure("missingResource", &resource.id)); }
         if !ids.insert(reference.resource_id.clone())
             || resource.kind == "preset"
@@ -1508,6 +1509,8 @@ fn apply_file(root: &Path, file: &OperationFile) -> Result<(), AppError> {
     if check(root, file)? {
         return Ok(());
     }
+    let before = read_file(root, &file.path)?;
+    super::resource_policy::ensure_config_unchanged(&file.path, before.bytes.as_deref(), file.bytes.as_deref())?;
     if let Some(bytes) = &file.bytes {
         store(root, &file.path, bytes)?;
     } else {
@@ -1795,6 +1798,7 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
         let after = entry_document(&write.path, write.bytes.as_deref())?;
         let mut seen = BTreeSet::new();
         for key in &write.plugin_keys {
+            super::resource_policy::ensure_managed(agent, "plugin", key)?;
             if key.is_empty()
                 || key.len() > 2048
                 || !seen.insert(key)
@@ -1819,6 +1823,7 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
         }
     }
     for entry in &write.entries {
+        if let Some(key) = entry.key_path.get(1) { super::resource_policy::ensure_managed(agent, "mcp", key)?; }
         if !previous.is_empty() && !previous.iter().any(|prior| prior.key_path[0] == entry.key_path[0]) { return Err(AppError::invalid_request()); }
         if !ids.insert(&entry.resource_id) || !keys.insert(&entry.key_path) || !resources.iter().any(|reference| reference.resource_id == entry.resource_id)
             || entry_at(&after, &entry.key_path).is_none() { return Err(AppError::invalid_request()); }
@@ -1887,6 +1892,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(AppError::invalid_request());
     }
     let fresh = snapshot_in(home, &plan.snapshot.input, write_scope)?;
+    let catalog = read_library_at_home(home)?;
+    if plan.resources.iter().any(|reference| catalog.resources.iter().any(|r| r.id == reference.resource_id && r.access == "readOnly")) { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     if encode(&fresh)? != encode(&plan.snapshot)? {
         return Err(failure("previewExpired", &fresh.input.path));
     }
@@ -1953,6 +1960,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             .iter()
             .find(|f| f.path == write.path)
             .ok_or_else(AppError::invalid_request)?;
+        super::resource_policy::ensure_config_unchanged(&write.path, old.bytes.as_deref(), write.bytes.as_deref())?;
         let owned = fresh
             .lock
             .as_ref()

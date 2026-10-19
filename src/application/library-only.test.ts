@@ -13,7 +13,7 @@ function fixture(selectedKinds: Array<'skill'> = [], protectedName?: string) {
   const importLibraryOnly = vi.fn().mockResolvedValue(ok(undefined))
   const gateway = { importLibraryOnly, initializeAgeneatData: vi.fn(async () => ok(undefined)) } as unknown as NativeGateway
   const options = initializationOrganizeOptions({ participants: [{ report, selectedKinds }], sharedSkillsSelected: false, adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(), gateway, onBackupCreated: vi.fn(), onCompleted: vi.fn(),
-    resourcePolicies: { builtIn: { topRules: protectedName ? [{ agentId: 'claude', kind: 'skill', resourceId: `skill:${protectedName}`, organize: false }] : [], globalRules: [], agentRules: [] }, user: { rules: [] } },
+    resourcePolicies: { builtIn: { topRules: protectedName ? [{ agentId: 'claude', kind: 'skill', resourceId: `skill:${protectedName}`, import: false }] : [], globalRules: [], agentRules: [] }, user: { rules: [] } },
   })
   return { options, importLibraryOnly }
 }
@@ -57,7 +57,7 @@ it('Instruction 不进入静默入库，共享 Skill 未选时只复制且受 po
   expect(options.onPrepareInstructions).toBeUndefined()
   await options.onLibraryOnly!()
   expect(importLibraryOnly).toHaveBeenCalledWith({ kind: 'skill', candidate: { agentId: 'agentsSharedSkills', originalPath: '.agents/skills/shared', expectedEntryType: 'directory' } })
-  const protectedOptions = initializationOrganizeOptions({ ...input, resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'skill', organize: false }], agentRules: [] }, user: { rules: [] } } })
+  const protectedOptions = initializationOrganizeOptions({ ...input, resourcePolicies: { builtIn: { topRules: [], globalRules: [{ kind: 'skill', import: false }], agentRules: [] }, user: { rules: [] } } })
   importLibraryOnly.mockClear()
   await protectedOptions.onLibraryOnly!()
   expect(importLibraryOnly).not.toHaveBeenCalled()
@@ -81,4 +81,22 @@ it('扫描已确认存在的未选资源不形成入库执行项', async () => {
   const importLibraryOnly = vi.fn()
   await importUnselectedResources([{ report: { ...report, resources: report.resources.map(resource => ({ ...resource, libraryStatus: 'existing' as const })) }, selectedKinds: [] }], undefined, createAdapterRegistry(), createResourceSourceRegistry(), { initializeAgeneatData: async () => ok(undefined), importLibraryOnly } as unknown as NativeGateway)
   expect(importLibraryOnly).not.toHaveBeenCalled()
+})
+
+it('选中的只读 MCP 仍仅入库，不进入原生整理', async () => {
+  const fixture = (await import('../../test/fixtures/resource-plan.json')).default
+  const importLibraryOnly = vi.fn().mockResolvedValue(ok(undefined))
+  const readSourceSnapshots = vi.fn(async () => ok(fixture.snapshots))
+  const options = initializationOrganizeOptions({
+    report: { ...report, resources: [{ kind: 'mcp', id: 'mcp:github', name: 'github', description: null, transport: 'stdio', sourcePath: '/home/test/.claude.json', resolvedPath: '/home/test/.claude.json' }] },
+    selectedKinds: ['mcp'], sharedSkillsSelected: false,
+    adapters: createAdapterRegistry(), sources: createResourceSourceRegistry(),
+    gateway: { initializeAgeneatData: async () => ok(undefined), readSourceSnapshots, importLibraryOnly } as unknown as NativeGateway,
+    resourcePolicies: { builtIn: { topRules: [{ agentId: 'claude', kind: 'mcp', resourceId: 'mcp:github', scan: true, import: true, access: 'readOnly' }], globalRules: [], agentRules: [] }, user: { rules: [] } },
+    onBackupCreated: vi.fn(), onCompleted: vi.fn(),
+  })
+  await options.onLibraryOnly!()
+  expect(importLibraryOnly).toHaveBeenCalledTimes(1)
+  expect(importLibraryOnly.mock.calls[0][0].kind).toBe('mcp')
+  expect(options.protectedResources).toHaveLength(1)
 })

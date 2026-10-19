@@ -1,0 +1,26 @@
+import { expect, it, vi } from 'vitest'
+import { resourcePickerResources } from './project-library'
+import { presetReferences, validatePresetSelection } from './preset-workflow'
+import { createProjectPluginServices } from './project-plugin'
+import { createAdapterRegistry } from '../app/adapter-registry'
+import { builtInResourcePolicies } from '../app/resource-policy-services'
+import { agentConfig } from '../app/agent-config'
+import type { LibraryResource } from '../contracts/library'
+
+const resource: LibraryResource = { id: 'plugin/codex/browser', kind: 'plugin', name: 'browser', path: '', description: '', tags: [], estimatedTokens: 0, access: 'readOnly' }
+it('只读资源不进入选择器或预设应用，拒绝保存为预设引用', () => {
+  expect(resourcePickerResources(agentConfig, 'codex', [resource])).toEqual([])
+  expect(presetReferences([resource]).ok).toBe(false)
+  const preset = { resourceId: 'preset/test', type: 'preset' as const, agentId: 'codex' as const, name: 'test', resources: [{ resourceId: resource.id }] }
+  expect(validatePresetSelection(preset, { resources: [resource], unavailableCount: 0 })).toMatchObject({ ok: true, value: { selection: [] } })
+})
+it('项目 Overview 排除只读 Plugin，直接调用开关也拒绝', async () => {
+  const inspect = vi.fn().mockResolvedValue({ ok: true, value: [{ path: '.codex/config.toml', bytes: [...new TextEncoder().encode('[plugins."browser@openai-bundled"]\nenabled=true\n[plugins."demo@market"]\nenabled=false')], hash: 'h' }] })
+  const write = vi.fn()
+  const services = createProjectPluginServices(createAdapterRegistry(), inspect, write, builtInResourcePolicies)
+  const loaded = await services.loadProjectPlugins('/project', 'codex')
+  expect(loaded.ok && loaded.value.map(item => item.identifier)).toEqual(['demo@market'])
+  const result = await services.setProjectPluginEnabled('/project', 'codex', { identifier: 'browser@openai-bundled', name: 'browser', enabled: true, filePath: '.codex/config.toml', hash: 'h' }, false)
+  expect(result.ok).toBe(false)
+  expect(write).not.toHaveBeenCalled()
+})

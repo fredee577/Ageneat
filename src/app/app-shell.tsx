@@ -60,12 +60,12 @@ import { LoadingDots } from '../ui/components/loading-dots'
 import { AppTopBar } from '../ui/components/app-top-bar'
 import { Button } from '../ui/components/button'
 import { Modal } from '../ui/components/modal'
-import { loadResourcePolicies } from './resource-policy-services'
+import { builtInResourcePolicies, loadResourcePolicies } from './resource-policy-services'
 import { loadProjectListFilterSettings, saveProjectListFilterSettings } from './project-filter-settings'
 import { loadProjectUiState, saveProjectUiState } from './project-ui-state'
 import { loadWindowSettings, saveWindowSettings } from './window-settings'
 import { createLatestVersionChecker } from '../application/agent-version-check'
-import { emptyResourcePolicies, isScanKindEnabled, isScanKindFullyEnabled } from '../application/resource-policy'
+import { isScanKindEnabled, isScanKindFullyEnabled } from '../application/resource-policy'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
@@ -103,7 +103,7 @@ export function AppShell() {
   const [agentScanStates, setAgentScanStates] = useState<Partial<Record<AgentId, ScanState>>>({})
   const [scanErrors, setScanErrors] = useState<Partial<Record<AgentId, AppError>>>({})
   const [scanError, setScanError] = useState<AppError | null>(null)
-  const [resourcePolicies, setResourcePolicies] = useState<ResourcePolicies>(emptyResourcePolicies)
+  const [resourcePolicies, setResourcePolicies] = useState<ResourcePolicies>(builtInResourcePolicies)
 
   const [scanningAllAgents, setScanningAllAgents] = useState(false)
   const [dismissedInitializationError, setDismissedInitializationError] = useState<AppError | null>(null)
@@ -184,7 +184,7 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies])
   const mcpServices = useMemo(() => createInstructionServices({ readLibraryInstruction: (id, path) => nativeGateway.readLibraryMcp(id, path), saveLibraryInstruction: request => nativeGateway.saveLibraryMcp(request) }), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
   const readPluginFiles = useMemo(() => (id: string, path: string) => loadPluginFiles(id, path, adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
@@ -196,7 +196,7 @@ export function AppShell() {
   }, [nativeGateway, adapterRegistry])
   const projectLibrary = useMemo(() => ({
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
-    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request)),
+    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
@@ -210,7 +210,7 @@ export function AppShell() {
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
     pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),
     loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary()),
-  }), [adapterRegistry, nativeGateway])
+  }), [adapterRegistry, nativeGateway, resourcePolicies])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 
   useEffect(() => {
@@ -385,7 +385,7 @@ export function AppShell() {
     setSavingDiscovery(false)
     try {
       await waitForNextPaint()
-      const policies = scanPlan.some(target => target.kind === 'scan') ? await loadResourcePolicies(nativeGateway) : emptyResourcePolicies
+      const policies = scanPlan.some(target => target.kind === 'scan') ? await loadResourcePolicies(nativeGateway) : builtInResourcePolicies
       if (scanRunId.current !== currentScanRunId) return
       setResourcePolicies(policies)
 
@@ -570,6 +570,7 @@ export function AppShell() {
             }}
           /> : isOrganizing && newInstructionState === 'done' ? <DoneStep onEnter={() => void markInitializationCompleted()} onStartAgeneat={() => setApplicationMode('daily')} summaries={sessionLoadSummaries} /> : scanStates.length > 0 && (
             <ScanReportView
+              resourcePolicies={resourcePolicies}
               reports={scanAgentIds.flatMap((agentId) => {
                 const state = agentScanStates[agentId]
                 if (!state) return []

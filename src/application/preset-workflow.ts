@@ -29,6 +29,7 @@ export function presetReferences(selection: readonly LibraryResource[]): Gateway
   let order = 0
   const references: PresetResourceReference[] = []
   for (const resource of selection) {
+    if (resource.access === 'readOnly') return invalid('readOnlyResource', resource.id)
     if (resource.kind === 'preset') return invalid('nestedPreset', resource.id)
     references.push({ resourceId: resource.id, ...(resource.kind === 'instruction' ? { order: order++ } : {}) })
   }
@@ -43,6 +44,7 @@ export function validatePresetSelection(preset: PresetDefinition, catalog: Libra
   for (const reference of preset.resources) {
     const resource = catalog.resources.find((item) => item.id === reference.resourceId)
     if (!resource) return invalid('missingResource', reference.resourceId)
+    if (resource.access === 'readOnly') continue
     if (resource.kind === 'preset') return invalid('nestedPreset', reference.resourceId)
     if (seen.has(resource.id)) return invalid('duplicateResource', resource.id)
     seen.add(resource.id)

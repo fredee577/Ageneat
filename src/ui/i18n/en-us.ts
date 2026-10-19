@@ -343,7 +343,7 @@ export const enUs = {
   scanReport: {
     configRootMissing: 'config root missing',
     completeInitialization: 'Complete initialization',
-    title: 'SCAN RESULT OVERVIEW',
+    title: 'Scan result overview',
     subtitle: 'Click each result to view its detailed information',
     agentName: 'claude',
     sharedSkillSource: '/.agents',
@@ -380,6 +380,7 @@ export const enUs = {
     userStatus: { enabled: 'Enabled', disabled: 'Disabled' },
     dismiss: 'Close',
     detailTitle: '{{kind}} details',
+    expandDescription: 'Show full text ({{count}} characters)', collapseDescription: 'Show less',
     close: 'Close details',
     skillDetailGuide: {
       preload: '{name} + {description} from SKILL.md',

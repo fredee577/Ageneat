@@ -36,7 +36,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   const read = async (): Promise<GatewayResult<LibraryCatalog>> => {
     const result = await gateway.readLibrary()
     if (!result.ok) return result
-    const resources = result.value.resources.filter(resource => adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project'))
+    const resources = result.value.resources.filter(resource => resource.access !== 'readOnly' && adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project'))
     const resolved = await Promise.all(resources.map(async resource => {
       if (resource.kind !== 'plugin' || !gateway.readPluginSource) return resource
       const source = await gateway.readPluginSource(resource.id, resource.path)

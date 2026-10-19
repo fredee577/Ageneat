@@ -3,8 +3,9 @@ import type { ScanResourceKind } from './scan-result'
 
 interface ResourcePolicyAction {
   scan?: boolean
-  // 同时约束整理、入库和初始化 Lock 登记。 / Gates organization, import and initial lock adoption together.
-  organize?: boolean
+  // 入库与原生管理权限独立。 / Import and native management are independent.
+  import?: boolean
+  access?: 'managed' | 'readOnly'
 }
 
 export interface GlobalResourcePolicyRule extends ResourcePolicyAction {
@@ -30,7 +31,7 @@ export interface UserResourcePolicyRule extends ResourcePolicyAction {
 }
 
 export interface BuiltInResourcePolicy {
-  // 内置优先规则，仍可被用户规则覆盖。 / Highest built-in priority, still overridden by user rules.
+  // 内置只读限制不能被用户解除。 / Users cannot relax built-in read-only restrictions.
   topRules: TopResourcePolicyRule[]
   globalRules: GlobalResourcePolicyRule[]
   agentRules: AgentResourcePolicyRule[]
@@ -46,6 +47,7 @@ export interface ResourcePolicies {
 }
 
 export interface ResolvedResourcePolicy {
-  organize: boolean
+  import: boolean
+  access: 'managed' | 'readOnly'
   scan: boolean
 }

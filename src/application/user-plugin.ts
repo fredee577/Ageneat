@@ -1,3 +1,5 @@
+import type { ResourcePolicies } from '../contracts/resource-policy'
+import { emptyResourcePolicies, isReadOnlyNativeResource } from './resource-policy'
 import type { MissingUserPlugin, AddMissingUserPluginsRequest } from '../contracts/missing-user-plugins'
 import type { AgentId } from '../domain/agent'
 import type { ProjectFile } from '../contracts/project-write'
@@ -29,7 +31,7 @@ const failure = (code: 'unsupported' | 'operationFailed' | 'preconditionFailed')
 
 // 会话内跳过跨页面保留，永久选择由本机设置保存。 / Session skips survive navigation; permanent dismissal uses native settings.
 const skippedPrompts = new WeakMap<UserPluginGateway, Map<AgentId, Set<string>>>()
-export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegistry, gateway: UserPluginGateway): UserPluginServices {
+export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegistry, gateway: UserPluginGateway, policies: ResourcePolicies = emptyResourcePolicies): UserPluginServices {
   const adapter = adapters.get(agentId)
   let skippedByAgent = skippedPrompts.get(gateway)
   if (!skippedByAgent) { skippedByAgent = new Map(); skippedPrompts.set(gateway, skippedByAgent) }
@@ -42,7 +44,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       const snapshot = await gateway.readUserPluginConfiguration(agentId)
       if (!snapshot.ok) return snapshot
       const { home, configRoot, file } = snapshot.value
-      const plugins = adapter.projectPlugins([file])
+      const plugins = adapter.projectPlugins([file]).filter(plugin => !isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies))
       if (!plugins.length && !adapter.missingUserPlugins) return { ok: true, value: { overview: { plugins: [], issues: [], incomplete: false }, file } }
       const request = adapter.createUserScanRequest('plugin')
       const first = await gateway.scanUserResources(request)
@@ -66,7 +68,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       const latest = await gateway.readUserPluginConfiguration(agentId)
       if (!latest.ok) return latest
       if (latest.value.file.hash !== file.hash) return failure('preconditionFailed')
-      return { ok: true, value: { file, overview: { ...validation, missingPlugins: adapter.missingUserPlugins?.(validation) ?? [], plugins: plugins.map(plugin => {
+      return { ok: true, value: { file, overview: { ...validation, missingPlugins: adapter.missingUserPlugins?.(validation).filter(plugin => !isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies)) ?? [], plugins: plugins.map(plugin => {
         const result = validation.plugins.find(item => item.identifier === plugin.identifier)
         if (!result) throw new Error('Missing validation result')
         return { ...plugin, validation: result }
@@ -120,6 +122,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
     } : {}),
     async setUserPluginEnabled(plugin, enabled) {
       try {
+        if (isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies)) return failure('preconditionFailed')
         if (!gateway.readUserPluginConfiguration || !gateway.writeUserPlugin || !adapter?.toggleProjectPlugin) return failure('unsupported')
         if (!plugin.validation.passed) return failure('preconditionFailed')
         const snapshot = await gateway.readUserPluginConfiguration(agentId)
