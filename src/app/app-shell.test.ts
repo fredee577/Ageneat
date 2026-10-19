@@ -61,7 +61,7 @@ describe('初始化发现 Effect 的阶段边界', () => {
 })
 
 
-it('Finding 至少 2.5 秒，随后每项间隔 450ms 展示，最后反馈启动异常', async () => {
+it('Finding 至少 2.5 秒，随后每项间隔 450ms 展示，不反馈启动异常', async () => {
   const pending: Array<{ callback: () => void; delay: number }> = []
   window.setTimeout = vi.fn((callback: () => void, delay: number) => {
     pending.push({ callback, delay })
@@ -87,6 +87,6 @@ it('Finding 至少 2.5 秒，随后每项间隔 450ms 展示，最后反馈启�
     expect(hooks.updates).toHaveBeenCalledWith(item)
   }
   expect(pending).toHaveLength(0)
-  expect(hooks.updates.mock.calls.some(([value]) => Array.isArray(value) && value.some(entry => entry?.launch))).toBe(true)
+  expect(hooks.updates.mock.calls.some(([value]) => Array.isArray(value) && value.some(entry => entry?.launch))).toBe(false)
   cleanup?.()
 })

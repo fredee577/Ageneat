@@ -15,7 +15,7 @@
           "sessionDelete": {
             "when": "desktopInstalled",
             "availability": "hidden",
-            "reason": "请在 Codex 客户端中管理会话删除"
+            "reason": "\u8bf7\u5728 Codex \u5ba2\u6237\u7aef\u4e2d\u7ba1\u7406\u4f1a\u8bdd\u5220\u9664"
           }
         }
       }
@@ -25,8 +25,7 @@
         "name": "Claude",
         "logo": "/asset/agentlogo/claude.svg",
         "editions": [
-          "cli",
-          "desktop"
+          "cli"
         ]
       }
     }

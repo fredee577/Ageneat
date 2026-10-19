@@ -12,7 +12,7 @@ export interface DiscoveredAgent {
 }
 
 export async function findInstalledAgents(
-  nativeGateway: Pick<NativeGateway, 'discoverAgents'>,
+  nativeGateway: Pick<NativeGateway, 'discoverAgents' | 'readAgentInstallations'>,
   adapterRegistry: AdapterRegistry,
   config?: import('../contracts/agent-config').AgentConfig,
 ) {
@@ -24,13 +24,22 @@ export async function findInstalledAgents(
   })
   if (!result.ok) return result
 
+  const saved = await nativeGateway.readAgentInstallations?.()
+  if (saved && !saved.ok) return saved
   const installations = new Map(result.value.agents.map((agent) => [agent.agentId, agent]))
   const agents: DiscoveredAgent[] = agentDefinitions.filter((definition) => adapterRegistry.has(definition.id)).map((definition) => {
     const installation = installations.get(definition.id)
     const adapter = adapterRegistry.get(definition.id)
-    const editions = Object.fromEntries(Object.entries(installation?.editions ?? {}).filter(([edition]) => !config || config.agents[definition.id]?.info.editions.includes(edition as 'cli' | 'desktop')).map(([edition, state]) => [edition, {
-      ...state, ...(edition === 'cli' ? { executablePath: state.executablePath ?? null } : {}), version: state.version ? adapter?.parseDiscoveryVersion?.(edition as 'cli' | 'desktop', state.version) ?? null : null,
-    }]))
+    const editions = Object.fromEntries(Object.entries(installation?.editions ?? {}).filter(([edition]) => !config || config.agents[definition.id]?.info.editions.includes(edition as 'cli' | 'desktop')).map(([edition, state]) => {
+      // 手动结论优先，检测证据仍更新。 / Keep manual decisions while refreshing probe evidence.
+      const previous = saved?.ok ? saved.value[definition.id]?.editions[edition as 'cli' | 'desktop'] : undefined
+      const installed = previous?.manualAdjust ? previous.installed : state.installed
+      return [edition, {
+        ...state, installed, manualAdjust: previous?.manualAdjust || state.manualAdjust,
+        ...(edition === 'cli' ? { executablePath: state.executablePath ?? null } : {}),
+        version: installed && state.version ? adapter?.parseDiscoveryVersion?.(edition as 'cli' | 'desktop', state.version) ?? null : null,
+      }]
+    }))
     return {
       agentId: definition.id,
       supported: true,
@@ -46,7 +55,7 @@ export async function findInstalledAgents(
 
 export function correctEdition(agent: DiscoveredAgent, edition: import('../contracts/agent-discovery').Edition, installed: boolean): DiscoveredAgent {
   const previous = agent.editions?.[edition]
-  if (previous?.installed === installed) return agent
+  if (!previous || previous.installed === installed) return agent
   return { ...agent, editions: { ...agent.editions, [edition]: { ...previous, installed, version: null, manualAdjust: true } } }
 }
 

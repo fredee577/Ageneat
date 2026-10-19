@@ -12,18 +12,13 @@
       "/usr/local/bin/claude",
       "~/.local/share/claude/versions/*",
       "~/.nvm/versions/node/*/bin/claude",
-      "%APPDATA%/npm/claude.cmd"
+      "%APPDATA%/npm/claude.cmd",
+      "~/.local/bin/claude.exe",
+      "%LOCALAPPDATA%/Microsoft/WinGet/Links/claude.exe"
     ],
-    "desktopNames": [
-      "Claude"
-    ],
-    "desktopBundleIds": [
-      "com.anthropic.claudefordesktop"
-    ],
-    "windowsDesktopPaths": [
-      "%LOCALAPPDATA%/AnthropicClaude/claude.exe",
-      "%LOCALAPPDATA%/Programs/Claude/Claude.exe"
-    ],
+    "desktopNames": [],
+    "desktopBundleIds": [],
+    "windowsDesktopPaths": [],
     "bundledCliPaths": [],
     "launch": {
       "command": "claude",
@@ -31,7 +26,8 @@
         "--version"
       ],
       "versionPattern": "(?m)^(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?) \\(Claude Code\\)"
-    }
+    },
+    "windowsPackageNames": []
   },
   "codex": {
     "agentId": "codex",
@@ -44,7 +40,9 @@
       "/opt/homebrew/bin/codex",
       "/usr/local/bin/codex",
       "~/.nvm/versions/node/*/bin/codex",
-      "%APPDATA%/npm/codex.cmd"
+      "%APPDATA%/npm/codex.cmd",
+      "~/.local/bin/codex.exe",
+      "%LOCALAPPDATA%/Microsoft/WinGet/Links/codex.exe"
     ],
     "desktopNames": [
       "Codex",
@@ -54,7 +52,10 @@
       "com.openai.codex"
     ],
     "windowsDesktopPaths": [
-      "%LOCALAPPDATA%/Programs/Codex/Codex.exe"
+      "%LOCALAPPDATA%/Programs/Codex/Codex.exe",
+      "%LOCALAPPDATA%/Programs/ChatGPT/ChatGPT.exe",
+      "%ProgramFiles%/Codex/Codex.exe",
+      "%ProgramFiles%/ChatGPT/ChatGPT.exe"
     ],
     "bundledCliPaths": [
       "Contents/Resources/codex",
@@ -66,6 +67,10 @@
         "--version"
       ],
       "versionPattern": "(?m)^codex-cli (?P<version>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?)(?:\\s|$)"
-    }
+    },
+    "windowsPackageNames": [
+      "OpenAI.Codex",
+      "OpenAI.ChatGPT-Desktop"
+    ]
   }
 }

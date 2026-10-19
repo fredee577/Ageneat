@@ -14,11 +14,10 @@ import { createInstructionServices } from '../application/library-instruction'
 import { loadLibraryBrowser, saveLibraryResourceTags } from '../application/library-browser'
 import { resourcePickerResources } from '../application/project-library'
 import { createAgentConfigurationServices } from '../application/agent-configuration'
-import { CliLaunchModal } from '../ui/features/agent-discovery/cli-launch-modal'
 import { DiscoveryResults } from '../ui/features/agent-discovery/discovery-results'
 import { OperationErrorModal } from '../ui/components/operation-error-modal'
 import { agentConfig } from './agent-config'
-import { cliLaunchWarnings, correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
+import { correctEdition, saveDiscoveredAgents } from '../application/find-installed-agents'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
 import { createProjectWriteServices } from '../application/project-write'
 import { prepareProjectFolder } from '../application/project-folder'
@@ -96,7 +95,6 @@ export function AppShell() {
   const { t } = useTranslation()
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [revealedDiscoveryCount, setRevealedDiscoveryCount] = useState(0)
-  const [launchWarnings, setLaunchWarnings] = useState<ReturnType<typeof cliLaunchWarnings>>([])
   const [findingErrors, setFindingErrors] = useState<AppError[]>([])
   const [savingDiscovery, setSavingDiscovery] = useState(false)
   const [discoveryState, setDiscoveryState] = useState<DiscoveryState>({ kind: 'finding' })
@@ -261,7 +259,6 @@ export function AppShell() {
     // 新指令及 Done 阶段均已结束发现，禁止覆盖持久化状态。 / Discovery has ended in both new-instruction and Done stages; preserve persisted status.
     if (applicationMode !== 'initialization' || newInstructionState !== 'inactive' || isRecoveryBlocked) return
     let active = true
-    setLaunchWarnings([])
     setFindingErrors([])
     setRevealedDiscoveryCount(0)
     setDiscoveryState({ kind: 'finding' })
@@ -287,7 +284,6 @@ export function AppShell() {
           setRevealedDiscoveryCount(index + 1)
         }
         setFindingErrors([...(discovery.saveError ? [discovery.saveError] : []), ...result.value.flatMap(agent => agent.directoryError ? [agent.directoryError] : [])])
-        setLaunchWarnings(cliLaunchWarnings(result.value))
       }
       else setFindingErrors([result.error])
     })()
@@ -635,7 +631,6 @@ export function AppShell() {
             />
             <FooterMark />
           </div>}
-          {!findingErrors.length && launchWarnings.length > 0 && <CliLaunchModal warnings={launchWarnings} onClose={() => setLaunchWarnings([])} />}
           {findingErrors[0] && <OperationErrorModal error={findingErrors[0]} onClose={() => setFindingErrors(errors => errors.slice(1))} />}
 
         </section>

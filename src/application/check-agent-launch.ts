@@ -11,9 +11,9 @@ export function createLaunchCommandChecker(registry: AdapterRegistry, gateway: P
     const target = registry.get(agentId)?.discovery
     const command = target?.launch?.command ?? '—'
     if (!target?.launch) return { command, commandPath: null, status: 'unsupported' }
-    // 只探测当前卡片，不保存安装状态或修改终端配置。 / Probe the current card without persisting installations or changing shell configuration.
+    // 卡片仅查询 CLI，避免桌面发现唤起应用；不保存安装状态。 / Probe CLI only to avoid desktop activation; do not persist installations.
     try {
-      const result = await gateway.discoverAgents({ agents: [target] })
+      const result = await gateway.discoverAgents({ agents: [target], cliOnly: true })
       if (result.ok) {
         const launch = result.value.agents.find(agent => agent.agentId === agentId)?.editions.cli?.launch
         if (launch) return launch

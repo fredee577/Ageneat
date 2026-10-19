@@ -12,6 +12,8 @@ pub struct AgentDiscoveryTarget {
     pub desktop_names: Vec<String>,
     pub desktop_bundle_ids: Vec<String>,
     pub windows_desktop_paths: Vec<String>,
+    #[serde(default)]
+    pub windows_package_names: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub struct CliLaunch {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentDiscoveryRequest {
+    #[serde(default)]
+    pub cli_only: bool,
     pub agents: Vec<AgentDiscoveryTarget>,
 }
 

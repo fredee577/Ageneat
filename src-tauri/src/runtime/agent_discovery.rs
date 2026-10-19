@@ -48,6 +48,7 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
                 .desktop_names
                 .iter()
                 .chain(target.desktop_bundle_ids.iter())
+                .chain(target.windows_package_names.iter())
                 .any(|s| !safe_name(s))
             || target
                 .cli_paths
@@ -101,12 +102,15 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
             }
             candidates.extend(discovery::cli_candidates(&target.cli_paths, &home));
         }
-        let desktops = discovery::desktop_candidates(
+        // CLI 查询不执行桌面查找，避免应用解析产生启动副作用。 / CLI queries skip desktop lookup and its activation side effects.
+        let supports_desktop = !target.desktop_names.is_empty() || !target.windows_package_names.is_empty();
+        let desktops = if request.cli_only || !supports_desktop { Vec::new() } else { discovery::desktop_candidates(
             &target.desktop_names,
             &target.desktop_bundle_ids,
             &target.windows_desktop_paths,
+            &target.windows_package_names,
             &home,
-        );
+        ) };
         let mut desktop = EditionInstallation {
             installed: false,
             version: None,
@@ -165,7 +169,7 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
             agent_id: target.agent_id,
             target_root: root.to_string_lossy().into_owned(),
             config_root,
-            editions: BTreeMap::from([("cli".into(), cli), ("desktop".into(), desktop)]),
+            editions: if request.cli_only || !supports_desktop { BTreeMap::from([("cli".into(), cli)]) } else { BTreeMap::from([("cli".into(), cli), ("desktop".into(), desktop)]) },
             directory_error,
         });
     }
@@ -230,6 +234,7 @@ pub(crate) fn save(
                     }))
                 || value.editions.iter().any(|(edition, state)| {
                     !matches!(edition.as_str(), "cli" | "desktop")
+                        || (edition == "desktop" && rules().get(id).is_none_or(|rule| rule.desktop_names.is_empty() && rule.windows_package_names.is_empty()))
                         || (!state.installed && state.version.is_some())
                         || state.version.as_ref().is_some_and(|v| v.len() > 256)
                         || state.executable_path.as_ref().is_some_and(|p| {
@@ -326,6 +331,18 @@ mod tests {
     }
 
     #[test]
+    fn rejects_unsupported_desktop_state() {
+        let home = fixture();
+        let mut values = settings(&home);
+        let mut value = values.remove("codex").unwrap();
+        value.config_root = Some(home.join(".claude").to_string_lossy().into_owned());
+        let cli = value.editions.remove("cli").unwrap();
+        value.editions.insert("desktop".into(), cli);
+        assert!(save(&home, BTreeMap::from([("claude".into(), value)])).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn save_merges_settings_and_preserves_other_agents() {
         let home = fixture();
         let path = home.join(".ageneat/setting.json");
@@ -363,6 +380,7 @@ mod tests {
         value["codex"]["cliPaths"] = serde_json::json!(["/tmp/arbitrary-executable"]);
         let target = serde_json::from_value(value["codex"].clone()).unwrap();
         assert!(discover(AgentDiscoveryRequest {
+            cli_only: false,
             agents: vec![target]
         })
         .is_err());

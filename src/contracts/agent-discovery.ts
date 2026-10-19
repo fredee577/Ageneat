@@ -34,8 +34,9 @@ export interface AgentDiscoveryTarget {
   desktopNames: string[]
   desktopBundleIds: string[]
   windowsDesktopPaths: string[]
+  windowsPackageNames?: string[]
 }
-export interface AgentDiscoveryRequest { agents: AgentDiscoveryTarget[] }
+export interface AgentDiscoveryRequest { agents: AgentDiscoveryTarget[]; cliOnly?: boolean }
 export interface AgentInstallation {
   agentId: AgentId
   configRoot: string | null

@@ -69,3 +69,22 @@ it('手动修正保留命令检测证据；仅本体存在且命令异常时汇�
   expect(cliLaunchWarnings([found])).toEqual([expect.objectContaining({ agentId: 'codex', fallbackCommand: "'/Applications/ChatGPT.app/codex'", launch })])
   expect(cliLaunchWarnings([{ ...found, editions: { cli: { ...found.editions.cli, launch: { ...launch, status: 'available' } } } }])).toEqual([])
 })
+
+
+it('重扫保留手动安装结论，同时刷新默认配置目录', async () => {
+  const result = await findInstalledAgents({
+    discoverAgents: async () => ({ ok: true, value: { platform: 'macos', agents: [agent] } }),
+    readAgentInstallations: async () => ({ ok: true, value: { codex: { configRoot: null, editions: { cli: { installed: false, version: null, manualAdjust: true } } } } }),
+  }, createScanAdapterRegistry(), agentConfig)
+  expect(result.ok && result.value[1]).toMatchObject({ configRoot: '/test/.codex', editions: { cli: { installed: false, version: null, manualAdjust: true } } })
+})
+
+it('Claude 仅声明 CLI，不能通过手动修正增加 Desktop', () => {
+  expect(agentConfig.agents.claude?.info.editions).toEqual(['cli'])
+  const target = createScanAdapterRegistry().get('claude')!.discovery!
+  expect(target.desktopNames).toEqual([])
+  expect(target.desktopBundleIds).toEqual([])
+  expect(target.windowsDesktopPaths).toEqual([])
+  const cliOnly = { ...agent, agentId: 'claude' as const, editions: { cli: agent.editions.cli } }
+  expect(correctEdition(cliOnly, 'desktop', true)).toBe(cliOnly)
+})

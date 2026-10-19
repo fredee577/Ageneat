@@ -91,32 +91,49 @@ pub(crate) fn desktop_candidates(
     names: &[String],
     ids: &[String],
     windows: &[String],
+    packages: &[String],
     home: &Path,
 ) -> Vec<PathBuf> {
     if cfg!(target_os = "windows") {
-        return windows.iter().filter_map(|p| expand(p, home)).collect();
+        let mut paths: Vec<_> = windows.iter().filter_map(|p| expand(p, home)).collect();
+        // 只查询声明的应用登记，不扫描磁盘或启动应用。 / Query declared app registrations without disk traversal or activation.
+        for package in packages {
+            let package = package.replace('\'', "''");
+            let script = format!("Get-AppxPackage -Name '{package}' | ForEach-Object {{ $root=$_.InstallLocation; $m=Get-AppxPackageManifest -Package $_; $m.Package.Applications.Application | ForEach-Object {{ if ($_.Executable) {{ Join-Path $root $_.Executable }} }} }}");
+            if let Some(found) = output(Path::new("powershell.exe"), &["-NoProfile", "-NonInteractive", "-Command", &script]) {
+                paths.extend(found.lines().map(PathBuf::from).filter(|p| p.is_absolute()));
+            }
+        }
+        paths.sort();
+        paths.dedup();
+        return paths;
     }
+    desktop_candidates_with_query(names, ids, home, |query| {
+        output(Path::new("/usr/bin/mdfind"), &[query])
+    })
+}
+
+fn desktop_candidates_with_query(
+    names: &[String],
+    ids: &[String],
+    home: &Path,
+    mut query_index: impl FnMut(&str) -> Option<String>,
+) -> Vec<PathBuf> {
     let mut paths = Vec::new();
     for name in names {
         paths.push(PathBuf::from("/Applications").join(format!("{name}.app")));
         paths.push(home.join("Applications").join(format!("{name}.app")));
     }
     for id in ids {
-        // Spotlight 与 LaunchServices 互为补充；最终仍核对 Bundle ID。 / Spotlight and LaunchServices complement each other; verify bundle identity afterward.
+        // 仅查询索引，避免 AppleScript 应用解析触发启动；最终仍核对 Bundle ID。 / Query metadata only: AppleScript application resolution may launch apps; verify bundle identity afterward.
         let query = format!("kMDItemCFBundleIdentifier == '{id}'");
-        if let Some(found) = output(Path::new("/usr/bin/mdfind"), &[&query]) {
+        if let Some(found) = query_index(&query) {
             paths.extend(
                 found
                     .lines()
                     .filter(|s| s.starts_with('/'))
                     .map(PathBuf::from),
             );
-        }
-        let script = format!("POSIX path of (path to application id \"{id}\")");
-        if let Some(found) = output(Path::new("/usr/bin/osascript"), &["-e", &script]) {
-            if found.starts_with('/') {
-                paths.push(PathBuf::from(found));
-            }
         }
     }
     paths.sort();
@@ -160,6 +177,32 @@ pub(crate) fn desktop_version(path: &Path, ids: &[String]) -> Option<Option<Stri
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_lookup_uses_metadata_and_keeps_directory_fallback() {
+        let home = Path::new("/Users/example");
+        let names = vec!["Example".into()];
+        let ids = vec!["com.example.app".into()];
+        let paths = desktop_candidates_with_query(&names, &ids, home, |query| {
+            assert_eq!(query, "kMDItemCFBundleIdentifier == 'com.example.app'");
+            Some("/Volumes/Apps/Example.app\n/Applications/Example.app\ninvalid".into())
+        });
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("/Applications/Example.app"),
+                home.join("Applications/Example.app"),
+                PathBuf::from("/Volumes/Apps/Example.app"),
+            ]
+        );
+        assert_eq!(
+            desktop_candidates_with_query(&names, &ids, home, |_| None),
+            vec![
+                PathBuf::from("/Applications/Example.app"),
+                home.join("Applications/Example.app")
+            ],
+        );
+    }
+
     #[test]
     fn desktop_name_alone_does_not_establish_identity() {
         let root =

@@ -266,8 +266,9 @@ export const enUs = {
     },
     discovery: {
       title: 'Check the results', hint: 'Adjust them manually if needed', finding: 'finding...',
-      agent: 'Agent', configRoot: 'Config Root', installed: 'installed', uninstalled: 'uninstalled',
-      found: 'found', notFound: 'not found', cliOnly: 'CLI only', desktopOnly: 'Desktop only',
+      defaultPathsHint: '[ Default paths only ]',
+      agent: 'Agent', configRoot: 'Config Root', installed: 'Installed', uninstalled: 'Uninstalled',
+      found: 'found', notFound: 'not found', cliOnly: 'Unsupported', desktopOnly: 'Unsupported',
     },
     headerStatus: 'initializing',
     headerStatuses: {

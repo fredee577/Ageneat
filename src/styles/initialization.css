@@ -516,6 +516,7 @@
 .discovery-results__heading { min-height: 116px; text-align: center; }
 .discovery-results__heading h1 { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0; font-size: 32px; font-weight: 300; }
 .discovery-results__heading p { margin: 8px 0 0; font-size: 20px; }
+.discovery-results__note { display: inline-block; color: var(--danger); font-size: 10px; font-weight: 300; margin-left: 12px; }
 .discovery-results__table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
 .discovery-results__table th { padding: 8px 16px; border-bottom: 1px solid currentColor; font-size: 12px; font-weight: 400; }
 .discovery-results__table td { padding: 16px 16px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
@@ -524,11 +525,13 @@
 .discovery-results__table th:last-child { width: 35%; }
 .discovery-results__table th:nth-child(2), .discovery-results__table th:nth-child(3) { width: max(136px, 14%); }
 .discovery-results__table :is(th, td):nth-child(2), .discovery-results__table :is(th, td):nth-child(3) { padding-left: 8px; padding-right: 8px; }
-.discovery-results__table td:last-child { font-size: 12px; }
+.discovery-results__table td:last-child,
+.discovery-results__unsupported { font-size: 12px; }
 .discovery-results__table .form-select { width: 120px; max-width: 100%; }
 .discovery-results__table .form-select .agent-picker__trigger { padding: 3px 10px; }
 .discovery-results__agent { display: inline-flex; align-items: center; gap: 12px; }
 .discovery-results__agent img { width: 26px; height: 26px; }
+.discovery-results__found { color: var(--accent); }
 .discovery-results__muted,
 .discovery-results__table .form-select.discovery-results__muted .agent-picker__value { color: var(--border); }
 .discovery-results__start { display: flex; justify-content: center; align-items: center; min-height: 116px; margin-top: auto; }

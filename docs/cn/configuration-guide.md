@@ -156,6 +156,7 @@ Library Instruction 详情右上角支持删除模板：按钮和确认弹窗沿
 
 Settings 使用固定左栏锚点导航，右侧单页依次展示通用和配置导入设置。修改后即时保存到 `~/.ageneat/setting.json`，语言沿用顶层 `locale`，其他选项保存到 `preferences` 字段，保留其他配置；保存失败时保留原值并提示重试。
 
+- Agent 卡片的本机启动检测使用 `cliOnly: true`，仅执行 Adapter 声明的 CLI 版本探测，跳过 Desktop 查找和包内 CLI 搜索；不保存安装状态。初始化的完整 Finding 流程保持不变。
 - `cliVersionFrequency`：`daily`（默认）、`weekly`、`never`。进入日常模式、应用恢复前台或打开 Agent 详情时按周期检查，关闭应用期间不运行后台任务。检查结果和时间缓存在当前应用 WebView 本地存储，界面不展示检查时间；失败也计入周期，可用 Latest CLI Version 左侧刷新按钮随时重试。
 - `terminalId`：第一版仅支持 `system`，页面展示系统终端，不提供尚未实现的启动器选项。
 - `skillWriteMode`：`copy`（默认）或 `symlink`。用于用户级、项目级配置中新选择的 Skill；已存在的写入模式和单项选择优先，不重写现有文件。

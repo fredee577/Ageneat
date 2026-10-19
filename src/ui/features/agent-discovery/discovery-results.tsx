@@ -17,7 +17,7 @@ export function DiscoveryResults({ agents, config, finding, saving, canStart, re
     <header className="discovery-results__heading">
       {finding ? <h1><span aria-hidden="true" className="discovery-results__spinner" />{t('initialization.discovery.finding')}</h1> : <><h1>{t('initialization.discovery.title')}</h1><p>{t('initialization.discovery.hint')}</p></>}
     </header>
-    <table className="discovery-results__table"><thead><tr><th>{t('initialization.discovery.agent')}</th><th>CLI</th><th>Desktop</th><th>{t('initialization.discovery.configRoot')}</th></tr></thead>
+    <table className="discovery-results__table"><thead><tr><th>{t('initialization.discovery.agent')}</th><th>CLI</th><th>Desktop</th><th>{t('initialization.discovery.configRoot')}<span className="discovery-results__note">{t('initialization.discovery.defaultPathsHint')}</span></th></tr></thead>
       <tbody>{agents.map((agent, index) => {
         const rootPending = finding || index * 3 + 2 >= revealedCount
         const info = config.agents[agent.agentId]?.info
@@ -26,10 +26,10 @@ export function DiscoveryResults({ agents, config, finding, saving, canStart, re
           {(['cli', 'desktop'] as const).map((edition, column) => {
             const pending = finding || index * 3 + column >= revealedCount
             return <td key={edition}>
-            {!info?.editions.includes(edition) ? <span className="discovery-results__muted">{t(edition === 'desktop' ? 'initialization.discovery.cliOnly' : 'initialization.discovery.desktopOnly')}</span> :
+            {!info?.editions.includes(edition) ? <span className="discovery-results__unsupported">{t(edition === 'desktop' ? 'initialization.discovery.cliOnly' : 'initialization.discovery.desktopOnly')}</span> :
               <Select label={`${info.name} ${edition}`} disabled={finding || revealing || saving} className={pending || !agent.editions?.[edition]?.installed ? 'discovery-results__muted' : ''} value={pending ? '' : agent.editions?.[edition]?.installed ? 'installed' : 'uninstalled'} onChange={value => onChange(agent.agentId, edition, value === 'installed')} options={[...(pending ? [{ value: '', label: '–' }] : []), { value: 'installed', label: t('initialization.discovery.installed') }, { value: 'uninstalled', label: t('initialization.discovery.uninstalled') }]} />}
           </td>})}
-          <td className={rootPending || !agent.configRoot ? 'discovery-results__muted' : ''}>{agent.targetRoot}{!rootPending && <span> → {t(agent.configRoot ? 'initialization.discovery.found' : 'initialization.discovery.notFound')}</span>}</td>
+          <td className={rootPending || !agent.configRoot ? 'discovery-results__muted' : ''}>{agent.targetRoot}{!rootPending && <span> → <span className={agent.configRoot ? 'discovery-results__found' : undefined}>{t(agent.configRoot ? 'initialization.discovery.found' : 'initialization.discovery.notFound')}</span></span>}</td>
         </tr>
       })}</tbody>
     </table>
