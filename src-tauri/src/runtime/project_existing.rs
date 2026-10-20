@@ -53,17 +53,26 @@ pub(super) fn inspect(home: &Path, path: &str, agent: &str) -> Result<ProjectRes
     let snapshot = configuration_snapshot(home, &input, WriteScope::Project, true)?;
     let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();
     let mut skill_metrics = BTreeMap::new();
+    let mut library_linked_skills = Vec::new();
     for name in skill_names {
         let path = format!("{prefix}/{name}");
         if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
         files.insert(path.clone(), inspected_skill(home, &root, &path)?);
         // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.
         let resolved = entity(&root, &path)?;
+        // 比较解析后的实体路径，兼容相对链接；内容相同不代表指向相同。 / Compare canonical paths, including relative links; equal content does not imply equal targets.
+        if files[&path].target.is_some() {
+            if let Some(resource) = snapshot.resources.iter().find(|resource| resource.resource_id == format!("skill/{name}")) {
+                if let Some(file) = resource.files.first() {
+                    if fs::canonicalize(home.join(&file.path)).is_ok_and(|target| target == resolved) { library_linked_skills.push(path.clone()); }
+                }
+            }
+        }
         let (title, description) = super::super::skill::read_skill_frontmatter(&resolved.join("SKILL.md")).unwrap_or((name.clone(), String::new()));
         skill_metrics.insert(path.clone(), super::super::skill::skill_package_metrics(&resolved, &title, &description)?);
         if files.len() > MAX_FILES { return Err(AppError::invalid_request()); }
     }
-    Ok(ProjectResourceInspection { skill_metrics, files: files.into_values().collect(), resources: snapshot.resources, lock: snapshot.lock })
+    Ok(ProjectResourceInspection { library_linked_skills, skill_metrics, files: files.into_values().collect(), resources: snapshot.resources, lock: snapshot.lock })
 }
 
 pub(super) fn validate(home: &Path, root: &Path, input: &ProjectInput, lock: Option<&ProjectLock>) -> Result<(), AppError> {

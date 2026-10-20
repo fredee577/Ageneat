@@ -1,3 +1,4 @@
+import { resolvePluginLibraryIdentity } from './plugin-library-identity'
 import type { UserPluginServices } from './user-plugin'
 import { loadInstructionDraft } from './project-library'
 import { instructionOverviewResources } from './instruction-overview'
@@ -37,12 +38,8 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     const result = await gateway.readLibrary()
     if (!result.ok) return result
     const resources = result.value.resources.filter(resource => resource.access !== 'readOnly' && adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project'))
-    const resolved = await Promise.all(resources.map(async resource => {
-      if (resource.kind !== 'plugin' || !gateway.readPluginSource) return resource
-      const source = await gateway.readPluginSource(resource.id, resource.path)
-      return source.ok && source.value.agentId === agentId ? { ...resource, pluginIdentifier: source.value.identifier } : resource
-    }))
-    return { ok: true, value: { ...result.value, resources: resolved } }
+    const catalog = { ...result.value, resources }
+    return gateway.readPluginSource ? resolvePluginLibraryIdentity(catalog, agentId, (id, path) => gateway.readPluginSource!(id, path)) : { ok: true, value: catalog }
   }
   const inspection = { adapter, scope: 'user' as const, files: () => gateway.inspectConfiguration('', agentId, 'user') }
   const writes = createConfigurationWriteServices(adapters, {
@@ -97,7 +94,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
         pluginIdentifiers.push(source.value.identifier)
       }
       return { ok: true, value: { ...result.value, pluginIdentifiers, catalog: catalog.value,
-        selection: result.value.selection.filter(resource => catalog.value.resources.some(item => item.id === resource.id)),
+        selection: result.value.selection.flatMap(resource => { const resolved = catalog.value.resources.find(item => item.id === resource.id); return resolved ? [resolved] : [] }),
       } }
     },
     savePreset: input => savePreset(input, adapters, read, request => gateway.savePreset(request)),

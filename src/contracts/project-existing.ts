@@ -13,10 +13,12 @@ export interface ExistingResourceDraft {
 export interface ExistingProjectResource extends ExistingResourceDraft {
   status: Exclude<ProjectResourceStatus, 'new'>
   skillMetrics?: SkillMetrics
+  linkedToLibrary?: boolean
   symlink: boolean
   managed: boolean
 }
 export interface ProjectResourceInspection {
+  libraryLinkedSkills?: string[]
   skillMetrics?: Record<string, SkillMetrics>
   files: ProjectFile[]
   resources: ProjectSnapshot['resources']

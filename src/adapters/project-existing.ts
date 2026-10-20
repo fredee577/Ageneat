@@ -8,7 +8,7 @@ export function existingProjectResources(inspection: ProjectResourceInspection, 
   for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
     const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
     const library = inspection.resources.find(r => r.resourceId === resourceId)
-    result.push({ kind: 'skill', skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
+    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
   }
   const file = inspection.files.find(f => f.path === mcpPath)
   if (!file?.hash) return result

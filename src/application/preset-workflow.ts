@@ -1,3 +1,4 @@
+import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { PresetDefinition, PresetResourceReference, SavePresetRequest } from '../contracts/preset'
 import type { AgentId, ExecutableAgentId } from '../domain/agent'
@@ -76,6 +77,7 @@ export async function preparePreset(
   id: string,
   adapters: AdapterRegistry,
   read: () => Promise<GatewayResult<LibraryCatalog>>,
+  readPluginSource?: ReadPluginSource,
 ): Promise<GatewayResult<PreparedPreset>> {
   try {
     const result = await read()
@@ -84,7 +86,12 @@ export async function preparePreset(
     if (!resource?.preset) return invalid('missingPreset', id)
     const adapter = adapters.get(resource.preset.agentId)
     if (!adapter?.supportsLibraryResource) return invalid('unsupportedAgent')
-    const catalog = { ...result.value, resources: result.value.resources.filter((item) => adapter.supportsLibraryResource!(item)) }
+    let catalog = { ...result.value, resources: result.value.resources.filter((item) => adapter.supportsLibraryResource!(item)) }
+    if (readPluginSource) {
+      const resolved = await resolvePluginLibraryIdentity(catalog, resource.preset.agentId, readPluginSource)
+      if (!resolved.ok) return resolved
+      catalog = resolved.value
+    }
     const validation = validatePresetSelection(resource.preset, catalog)
     if (!validation.ok) return validation
     return { ok: true, value: { resource, catalog, ...validation.value } }

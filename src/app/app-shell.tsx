@@ -208,10 +208,10 @@ export function AppShell() {
     },
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
-    preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary()),
+    preparePreset: (id: string) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary(), (id, path) => nativeGateway.readPluginSource!(id, path)),
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
     pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),
-    loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary()),
+    loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary(), (id, path) => nativeGateway.readPluginSource!(id, path)),
   }), [adapterRegistry, nativeGateway, resourcePolicies])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 

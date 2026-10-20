@@ -42,7 +42,7 @@ pub struct ExistingResourceDraft {
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ProjectResourceInspection { pub skill_metrics: std::collections::BTreeMap<String, crate::models::library::SkillMetrics>, pub files: Vec<ProjectFile>, pub resources: Vec<ProjectResource>, pub lock: Option<ProjectLock> }
+pub struct ProjectResourceInspection { pub library_linked_skills: Vec<String>, pub skill_metrics: std::collections::BTreeMap<String, crate::models::library::SkillMetrics>, pub files: Vec<ProjectFile>, pub resources: Vec<ProjectResource>, pub lock: Option<ProjectLock> }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

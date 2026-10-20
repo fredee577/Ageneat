@@ -252,10 +252,12 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 ## 项目已有 Skill 与 MCP
 
 - 项目编辑页读取原生 Skill、MCP，无 Lock 或已有 Lock 的项目使用同一发现流程。未纳管条目默认保留；移除支持撤销，Apply 后才执行。
-- 状态与 Lock 归属分离：`Existing` 表示与 Library 内容相同，`Modified` 表示内容不同，`Not in Library` 显式表示未收录，`New` 表示尚未写入项目。Plugin 仅按完整标识匹配；Instruction 保留原文与新增片段规则。
+- 状态与 Lock 归属分离：`Existing` 表示与 Library 内容相同，`Modified` 表示内容不同，`Not in Library` 显式表示未收录，`New` 表示尚未写入项目。Plugin 已有原生配置条目统一显示 `Existing`，新增待写入显示 `New`，不参与 `Modified` 或 `Not in Library` 状态；Instruction 保留原文与新增片段规则。
 - Skill 比较实际包内容（不含 Ageneat 元信息），软链接同时固定链接本身与目标内容基准。MCP 比较解析后的配置，忽略字段顺序和排版。读取失败中止预检，不归类为 Modified。
 - 预览不入库。Apply 时，保留且未收录的 Skill/MCP 先追加到 Library，再按正常项目写入流程登记 Lock；同名已有 Library 内容不覆盖。
 - 外部 Skill 软链接成功入库或匹配 Library 后重定向至 Library，外部源目录不删除。普通 Skill 使用当前写入方式设置。
 - Modified 默认保留项目版本且不自动覆盖 Library；选择 Use Library version 明确使用 Library 内容。该操作可在 Apply 前改回使用项目版本。
 - 入库采用临时目录校验后发布；项目写入继续使用现有备份与恢复流程。若入库成功但随后项目写入失败，已发布的 Library 副本保留，原项目按执行日志恢复或重试，不删除外部源。
 - Protected 不进入项目编辑操作，执行层再次校验。用户级配置及安装卸载流程不变。不增加旧数据兼容。
+
+- Plugin 配置匹配统一使用原生完整标识（包含市场），不使用显示名称或 Library 资源 ID 推导。用户级、项目级及 Preset 加载均从 Library 元数据读取并补齐该标识；读取失败或 Agent 不一致时返回错误，不视为未匹配。

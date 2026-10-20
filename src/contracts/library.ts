@@ -11,7 +11,7 @@ export interface SkillMetrics {
 
 export interface LibraryResource {
   access?: 'managed' | 'readOnly'
-  // 用户编辑的临时匹配标识，不持久化。 / Transient identity for user editing, never persisted.
+  // 配置编辑与 Preset 共用的原生完整标识，不持久化。 / Native full identity shared by configuration editing and presets, never persisted.
   pluginIdentifier?: string
   id: string
   // 原生 Instruction 展示状态，不写入 Library 或 Lock。 / Native Instruction display state, never persisted to Library or Lock.

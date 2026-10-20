@@ -2067,6 +2067,7 @@ fn existing_external_skill_is_imported_and_linked_without_touching_source() {
     std::os::unix::fs::symlink(&external, f.root.join(".claude/skills/demo")).unwrap();
     let inspection = inspect_existing(&f.home, &f.root.to_string_lossy(), "claude").unwrap();
     assert!(!f.home.join(".ageneat/projects").exists());
+    assert!(inspection.library_linked_skills.is_empty());
     let metrics = &inspection.skill_metrics[".claude/skills/demo"];
     assert_eq!(metrics.skill_total_bytes, 15);
     assert_eq!(metrics.preload_bytes, 4);
@@ -2086,6 +2087,15 @@ fn existing_external_skill_is_imported_and_linked_without_touching_source() {
     assert!(result.skipped_skills.is_empty());
     assert_eq!(fs::canonicalize(f.root.join(".claude/skills/demo")).unwrap(), f.home.join(".ageneat/library/skills/demo"));
     assert_eq!(fs::read_to_string(external.join("SKILL.md")).unwrap(), "# Demo\ncontent\n");
+    let linked = inspect_existing(&f.home, &f.root.to_string_lossy(), "claude").unwrap();
+    assert_eq!(linked.library_linked_skills, vec![".claude/skills/demo"]);
+    let link = f.root.join(".claude/skills/demo");
+    fs::remove_file(&link).unwrap();
+    let relative = "../../../.ageneat/library/skills/demo";
+    std::os::unix::fs::symlink(relative, &link).unwrap();
+    let linked = inspect_existing(&f.home, &f.root.to_string_lossy(), "claude").unwrap();
+    assert_eq!(linked.library_linked_skills, vec![".claude/skills/demo"]);
+
 }
 
 #[test]

@@ -9,7 +9,7 @@ for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
   const root = claude ? '.claude/skills' : '.agents/skills'
   const path = claude ? '.mcp.json' : '.codex/config.toml'
   const content = claude ? '{"mcpServers":{"same":{"command":"same"},"changed":{"command":"local"},"missing":{"command":"new"}}}' : '[mcp_servers.same]\ncommand="same"\n[mcp_servers.changed]\ncommand="local"\n[mcp_servers.missing]\ncommand="new"\n'
-  const inspection: ProjectResourceInspection = { lock: null, skillMetrics: Object.fromEntries(['same', 'changed', 'missing'].map(name => [`${root}/${name}`, { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }])), files: [
+  const inspection: ProjectResourceInspection = { lock: null, libraryLinkedSkills: [`${root}/same`], skillMetrics: Object.fromEntries(['same', 'changed', 'missing'].map(name => [`${root}/${name}`, { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }])), files: [
     { path, hash: 'config', bytes: bytes(content) },
     ...['same', 'changed', 'missing'].map(name => ({ path: `${root}/${name}`, hash: `link:${name}`, contentHash: name === 'same' ? 'same-content' : 'local-content', target: '/outside', directory: true, bytes: null })),
   ], resources: [
@@ -20,6 +20,7 @@ for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
     const rows = adapter.existingProjectResources(inspection)
     expect(rows.map(r => r.status)).toEqual(['existing', 'modified', 'notInLibrary', 'existing', 'modified', 'notInLibrary'])
     expect(rows[0].symlink).toBe(true)
+    expect(rows.slice(0, 3).map(row => row.linkedToLibrary)).toEqual([true, false, false])
     expect(rows.slice(0, 3).map(row => row.skillMetrics?.skillTotalBytes)).toEqual([2048, 2048, 2048])
     const lock = { schemaVersion: '1.0', projectId: 'p', agentId: adapter.agentId, updatedAt: '', resources: [{ resourceId: 'skill/same' }, { resourceId: 'mcp/same' }], outputs: [{ path, ownedKeys: ['same'], entries: [{ resourceId: 'mcp/same', keyPath: [claude ? 'mcpServers' : 'mcp_servers', 'same'], value: { command: 'same' } }] }] }
     expect(adapter.existingProjectResources({ ...inspection, lock }).filter(r => !r.managed).map(r => r.name)).toEqual(['changed', 'missing', 'changed', 'missing'])

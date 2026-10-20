@@ -58,3 +58,29 @@ it('当前产品配置允许用户级与项目级选择 Codex Plugin', async () 
     if (result.ok) expect(resourcePickerResources(agentConfig, 'codex', result.value.resources).map(item => item.id)).toEqual(['plugin/codex/review'])
   }
 })
+
+it.each(['claude', 'codex'] as const)('%s 项目与 Preset 保留同名不同市场的完整 Plugin 标识', async agent => {
+  const { preparePreset } = await import('./preset-workflow')
+  const plugins = ['first', 'second'].map(market => ({ ...plugin(agent), id: `plugin/${agent}/review-${market}`, path: `/library/${market}` }))
+  const preset: LibraryResource = { ...instruction, id: 'preset/demo', kind: 'preset', preset: { resourceId: 'preset/demo', type: 'preset', name: 'demo', agentId: agent, resources: plugins.map(resource => ({ resourceId: resource.id })) } }
+  const catalog = { resources: [...plugins, preset], unavailableCount: 0 }
+  const read = async () => ({ ok: true as const, value: catalog })
+  const source = vi.fn(async (_id: string, path: string) => ({ ok: true as const, value: { agentId: agent, identifier: `review@${path.split('/').pop()}` } }))
+  const result = await loadProjectLibrary(agent, createAdapterRegistry(), read, source)
+  expect(result.ok && result.value.resources.filter(r => r.kind === 'plugin').map(r => r.pluginIdentifier)).toEqual(['review@first', 'review@second'])
+  const prepared = await preparePreset(preset.id, createAdapterRegistry(), read, source)
+  expect(prepared.ok && prepared.value.selection.map(r => r.pluginIdentifier)).toEqual(['review@first', 'review@second'])
+  const { createAgentConfigurationServices } = await import('./agent-configuration')
+  const user = createAgentConfigurationServices(agent, createAdapterRegistry(), { readLibrary: read, readPluginSource: source } as unknown as import('./agent-configuration').AgentConfigurationGateway)
+  const userPreset = await user.preparePreset(preset.id)
+  expect(userPreset.ok && userPreset.value.selection.map(r => r.pluginIdentifier)).toEqual(['review@first', 'review@second'])
+  expect(userPreset.ok && userPreset.value.pluginIdentifiers).toEqual(['review@first', 'review@second'])
+  expect(plugins.every(resource => !('pluginIdentifier' in resource))).toBe(true)
+})
+
+it('Plugin 标识读取失败或 Agent 不一致不作为缺失标识继续加载', async () => {
+  const read = async () => ({ ok: true as const, value: { resources: [plugin('claude')], unavailableCount: 0 } })
+  const error = { ok: false as const, error: { code: 'operationFailed' as const, params: {} } }
+  expect(await loadProjectLibrary('claude', createAdapterRegistry(), read, async () => error)).toEqual(error)
+  expect(await loadProjectLibrary('claude', createAdapterRegistry(), read, async () => ({ ok: true, value: { agentId: 'codex', identifier: 'review@market' } }))).toMatchObject({ ok: false })
+})

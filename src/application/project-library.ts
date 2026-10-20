@@ -1,3 +1,4 @@
+import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { ProjectWriteServices } from './project-write'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { AgentId } from '../domain/agent'
@@ -27,13 +28,15 @@ export async function loadProjectLibrary(
   agentId: AgentId,
   adapters: AdapterRegistry,
   readLibrary: () => Promise<GatewayResult<LibraryCatalog>>,
+  readPluginSource?: ReadPluginSource,
 ): Promise<GatewayResult<LibraryCatalog>> {
   const adapter = adapters.get(agentId)
   if (!adapter?.supportsLibraryResource) return { ok: false, error: { code: 'unsupported', params: { agentId } } }
   try {
     const result = await readLibrary()
     if (!result.ok) return result
-    return { ok: true, value: { ...result.value, resources: result.value.resources.filter((resource) => resource.access !== 'readOnly' && adapter.supportsLibraryResource!(resource)) } }
+    const catalog = { ...result.value, resources: result.value.resources.filter((resource) => resource.access !== 'readOnly' && adapter.supportsLibraryResource!(resource)) }
+    return readPluginSource ? await resolvePluginLibraryIdentity(catalog, agentId, readPluginSource) : { ok: true, value: catalog }
   } catch {
     return { ok: false, error: { code: 'operationFailed', params: {} } }
   }
