@@ -10,6 +10,20 @@ const scan = (...files: NativeScannedFile[]): NativeScanResult => ({ rootAvailab
 const config = (content: string | null) => file('.codex/config.toml', content)
 const manifest = (version = '1') => file(`.codex/plugins/cache/test/demo/${version}/.codex-plugin/plugin.json`, '{"name":"demo","version":"1"}')
 
+it.each([false, true])('内联 Hook 包装层 %s 均按执行动作统计', wrapped => {
+  const events = Object.fromEntries(['Interrupt', 'SubagentStop', 'Stop'].map(event => [
+    event, [{ hooks: [{ type: 'mcp_tool', server: 'node_repl', tool: 'turn_ended' }] }],
+  ]))
+  const report = adapter.interpretUserScan('plugin', scan(
+    config('[plugins."demo@test"]\nenabled = true'),
+    file('.codex/plugins/cache/test/demo/1/.codex-plugin/plugin.json', JSON.stringify({
+      name: 'demo', hooks: wrapped ? { hooks: events } : events,
+    })),
+  ))
+  expect(report.resources).toHaveLength(1)
+  expect(report.resources[0]).toMatchObject({ hookFileCount: 3 })
+})
+
 describe('Codex 原有资源契约', () => {
   it('项目 Library 接受通用资源与 Codex Plugin，不接受其他 Agent Plugin', () => {
     expect(adapter.supportsLibraryResource({ id: 'instruction/demo', kind: 'instruction' } as never)).toBe(true)

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { LibraryBrowserItem } from '../../../application/library-browser'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { LibraryFileNode } from '../../../contracts/library'
+import type { PluginComponent } from '../../../contracts/plugin-files'
 import type { AppError } from '../../../contracts/app-error'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { formatFileSize } from '../../formatters/file-size'
@@ -27,6 +28,7 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
     finally { setSavingTags(false) }
   }
   const isPlugin = resource.kind === 'plugin'
+  const [components, setComponents] = useState<PluginComponent[] | null>(null)
   const [nativePath, setNativePath] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const displayPath = isPlugin ? nativePath : resource.path
@@ -36,11 +38,11 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    setNodes(null); setFailed(false); setError(null); setNativePath(null); setUnavailable(false)
+    setNodes(null); setFailed(false); setError(null); setNativePath(null); setUnavailable(false); setComponents(null)
     if (isPlugin) {
       void readPluginFiles(resource.id, resource.path ?? '').then(result => {
         if (!active) return
-        if (result.ok && result.value) { setNativePath(result.value.path); setNodes(result.value.nodes) }
+        if (result.ok && result.value) { setNativePath(result.value.path); setNodes(result.value.nodes); setComponents(result.value.components ?? []) }
         else setUnavailable(true)
       }).catch(() => { if (active) setUnavailable(true) })
       return () => { active = false }
@@ -66,6 +68,10 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
       }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? 'Plugin directory unavailable' : 'Locating plugin…')}</span></button>
       <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
+      {isPlugin && <section className="library-plugin-components" aria-label="Plugin components">
+        <div className="library-plugin-components-title">Component :</div>
+        <div className="library-plugin-components-list">{components === null ? <span>{unavailable ? 'Unavailable' : 'Loading…'}</span> : components.length ? components.map(component => <span key={component.label}>{component.label} × {formatNumber(component.count, i18n.language)}</span>) : <span>—</span>}</div>
+      </section>}
       <section aria-label="Resource files">
         {unavailable ? <p role="status">Plugin directory unavailable. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : nodes ? <FileTree rootName={displayPath?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>Unable to load files. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading files…</p>}
       </section>

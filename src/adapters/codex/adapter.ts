@@ -282,7 +282,9 @@ function pluginIdentity(identifier: string) {
   return parts.length === 2 && parts.every((part) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u.test(part)) ? { name: parts[0], marketplace: parts[1] } : null
 }
 function hookCount(hooks: Record<string, unknown> | null): number {
-  return Object.values(hooks ?? {}).reduce<number>((total, matchers) => total + (Array.isArray(matchers) ? matchers.reduce<number>((sum, matcher) => sum + (Array.isArray(object(matcher)?.hooks) ? (object(matcher)!.hooks as unknown[]).length : 0), 0) : 0), 0)
+  // 内联配置可包含 hooks 包装层，统一按事件下的动作计数。 / Inline config may wrap events in hooks; count handlers in either shape.
+  const events = object(hooks?.hooks) ?? hooks
+  return Object.values(events ?? {}).reduce<number>((total, matchers) => total + (Array.isArray(matchers) ? matchers.reduce<number>((sum, matcher) => sum + (Array.isArray(object(matcher)?.hooks) ? (object(matcher)!.hooks as unknown[]).length : 0), 0) : 0), 0)
 }
 function object(value: unknown): Record<string, unknown> | null { return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null }
 function json(content: string | null | undefined): Record<string, unknown> | null { try { return object(JSON.parse(content ?? '')) } catch { return null } }

@@ -1,3 +1,4 @@
+import shieldSvg from '../../../../asset/shield-ellipsis.svg?raw'
 import { HoverInfo } from '../../components/hover-info'
 import { BookmarkButton } from '../../components/bookmark-button'
 import { InstructionDetail } from './instruction-detail'
@@ -20,9 +21,9 @@ import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
 export interface LibraryPageProps { pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
-const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
+const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
-const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit in the native app.</>
+const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit or uninstall in the native app.</>
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = [
@@ -144,7 +145,9 @@ export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, i
       </div>
     </section>
     <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label="Resource details">
-      {selected && <PanelHeader title={selected.name} actions={<>{selected.access === 'readOnly' && <span className="library-detail-protected">Protected<HoverInfo content={protectedHint}><span className="library-detail-protected-icon" style={shieldMask} role="img" aria-label="Protected" tabIndex={0} /></HoverInfo></span>}{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
+      {selected && <PanelHeader title={selected.name} actions={selected.access === 'readOnly' ?
+        <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />Readonly</span></HoverInfo> :
+        <>{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />

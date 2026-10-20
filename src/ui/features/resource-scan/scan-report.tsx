@@ -24,7 +24,7 @@ const linkIcon = new URL('../../../../asset/link.svg', import.meta.url).href
 const linkMask = { maskImage: `url(${JSON.stringify(linkIcon)})`, WebkitMaskImage: `url(${JSON.stringify(linkIcon)})` }
 const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
-const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit in the native app.</>
+const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit or uninstall in the native app.</>
 const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
 
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
