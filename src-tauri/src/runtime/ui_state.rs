@@ -47,6 +47,8 @@ pub(crate) fn read_project_at_home(home: &Path) -> Result<ProjectUiState, AppErr
     Ok(ProjectUiState {
         agent_filter,
         selected_project_id,
+        hidden_project_ids: read_project_ids(state, "hiddenProjectIds")?,
+        project_highlights: read_project_highlights(state)?,
     })
 }
 
@@ -54,7 +56,8 @@ pub(crate) fn save_project_at_home(
     home: &Path,
     state: &ProjectUiState,
 ) -> Result<ProjectUiState, AppError> {
-    if !is_valid_agent_filter(&state.agent_filter)
+    if !valid_project_ids(&state.hidden_project_ids) || !valid_project_highlights(&state.project_highlights)
+        || !is_valid_agent_filter(&state.agent_filter)
         || state
             .selected_project_id
             .as_deref()
@@ -84,12 +87,37 @@ pub(crate) fn save_project_at_home(
     let ui_state = ui_state
         .as_object_mut()
         .ok_or_else(AppError::operation_failed)?;
-    ui_state.insert("projects".into(), serde_json::json!({ "schemaVersion": 1, "agentFilter": state.agent_filter, "selectedProjectId": state.selected_project_id }));
+    ui_state.insert("projects".into(), serde_json::json!({ "schemaVersion": 1, "agentFilter": state.agent_filter, "selectedProjectId": state.selected_project_id, "hiddenProjectIds": state.hidden_project_ids, "projectHighlights": state.project_highlights }));
     replace_file_atomically(
         &path,
         &serde_json::to_vec_pretty(&value).map_err(|_| AppError::operation_failed())?,
     )?;
     Ok(state.clone())
+}
+
+fn valid_project_highlights(values: &std::collections::BTreeMap<String, String>) -> bool {
+    values.len() <= 10000 && values.iter().all(|(id, level)| is_valid_project_id(id) && ["highlight1", "highlight2"].contains(&level.as_str()))
+}
+fn read_project_highlights(state: Option<&Value>) -> Result<std::collections::BTreeMap<String, String>, AppError> {
+    let values = match state.and_then(|value| value.get("projectHighlights")) {
+        None => Default::default(),
+        Some(value) => serde_json::from_value(value.clone()).map_err(|_| AppError::invalid_request())?,
+    };
+    if !valid_project_highlights(&values) { return Err(AppError::invalid_request()); }
+    Ok(values)
+}
+
+fn valid_project_ids(ids: &[String]) -> bool {
+    ids.len() <= 10000 && ids.iter().all(|id| is_valid_project_id(id))
+}
+
+fn read_project_ids(state: Option<&Value>, key: &str) -> Result<Vec<String>, AppError> {
+    let ids: Vec<String> = match state.and_then(|value| value.get(key)) {
+        None => Vec::new(),
+        Some(value) => serde_json::from_value(value.clone()).map_err(|_| AppError::invalid_request())?,
+    };
+    if !valid_project_ids(&ids) { return Err(AppError::invalid_request()); }
+    Ok(ids)
 }
 
 fn is_valid_agent_filter(value: &str) -> bool {
@@ -111,6 +139,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn validates_project_highlight_levels() {
+        assert!(valid_project_highlights(&[("codex:/demo".into(), "highlight1".into())].into()));
+        assert!(!valid_project_highlights(&[("codex:/demo".into(), "highlight3".into())].into()));
+        assert!(!valid_project_highlights(&[("".into(), "highlight2".into())].into()));
+    }
+    #[test]
     fn preserves_other_settings_when_saving_project_state() {
         let home = std::env::temp_dir().join(format!("ageneat-ui-state-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(home.join(".ageneat")).unwrap();
@@ -122,6 +156,8 @@ mod tests {
         let state = ProjectUiState {
             agent_filter: "claude".into(),
             selected_project_id: Some("claude:/project".into()),
+            hidden_project_ids: vec!["codex:/hidden".into()],
+            project_highlights: [("claude:/project".into(), "highlight2".into())].into(),
         };
         save_project_at_home(&home, &state).unwrap();
         let value: Value =
@@ -131,6 +167,9 @@ mod tests {
             read_project_at_home(&home).unwrap().selected_project_id,
             state.selected_project_id
         );
+        let loaded = read_project_at_home(&home).unwrap();
+        assert_eq!(loaded.hidden_project_ids, state.hidden_project_ids);
+        assert_eq!(loaded.project_highlights, state.project_highlights);
         fs::remove_dir_all(home).unwrap();
     }
 }

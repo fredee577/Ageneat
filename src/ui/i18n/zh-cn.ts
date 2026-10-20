@@ -35,6 +35,10 @@ export const zhCn = {
   initialization: { cliLaunch: { fallback: '{{agent}} 备用启动命令（有可能生效）' } },
   agentsPage: { repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
+    highlightTitle: '项目名称高亮样式',
+    projectTimeRange: '项目列表显示时间范围', projectTimeRangeHint: '以项目子会话的最新活跃时间为准。', projectTimeRanges: { all: '全部', oneMonth: '近 1 个月', threeMonths: '近 3 个月', sixMonths: '近 6 个月', oneYear: '近 1 年' },
+    project: '项目', highlightHint: '项目名称在列表中的显示样式。', projectPreview: '项目名称',
+    highlightStyles: { rainbow: '彩虹跑马灯', shimmer: '闪光', gradient: '缓慢渐变色', bold: '加粗', green: '绿色 · 加粗', red: '红色 · 加粗', blink: '黑白闪烁' },
     "title": "设置",
     "categories": "设置分类",
     "general": "通用",

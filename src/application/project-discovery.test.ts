@@ -106,3 +106,17 @@ it('默认隐藏缺失与无效路径，保留读取失败，关闭过滤可查�
   restored = true
   expect((await service.load({}, true)).projects.find(p => p.path === '/gone')?.pathStatus).toBe('available')
 })
+
+it('创建来源取最早会话，无来源和相同时间的冲突显示未知', async () => {
+  const adapter = new ClaudeAdapter()
+  const first = { agentId: 'claude' as const, source: 'first', path: '/project', sessionIds: ['a'], createdAt: 10, createdBy: 'cli' as const }
+  const later = { ...first, source: 'later', sessionIds: ['b'], createdAt: 20, createdBy: 'desktop' as const }
+  for (const projects of [[first, later], [later, first]]) {
+    adapter.interpretProjectHistory = () => ({ incomplete: false, projects })
+    const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }))
+    expect((await service.load()).projects[0]).toMatchObject({ createdAt: 10, createdBy: 'cli' })
+  }
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [first, { ...later, createdAt: 10 }] })
+  const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }))
+  expect((await service.load()).projects[0].createdBy).toBe('unknown')
+})

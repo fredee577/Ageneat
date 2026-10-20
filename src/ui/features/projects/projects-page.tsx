@@ -1,3 +1,6 @@
+import { filterProjectsByTimeRange } from '../../../application/project-time-range'
+import { defaultPreferences, type Preferences } from '../../../contracts/preferences'
+import { ProjectRowMenu } from './project-row-menu'
 import { PanelHeader } from '../../components/panel-header'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +25,8 @@ const agentIcons: Record<string, string> = {
   piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
   hermesAgent: new URL('../../../../asset/agentlogo/hermes.svg', import.meta.url).href,
 }
+const collapseIcon = new URL('../../../../asset/chevron-down.svg', import.meta.url).href
+const ghostIcon = new URL('../../../../asset/ghost.svg', import.meta.url).href
 const folderIcon = new URL('../../../../asset/folder-open.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 const refreshIcon = new URL('../../../../asset/rotate-cw.svg', import.meta.url).href
@@ -39,12 +44,12 @@ function localDate(value?: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: ProjectUiState['agentFilter'], selectedProjectId: string | null): string | null {
-  const visible = projects.filter((project) => filter === 'all' || project.agentId === filter)
+function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: ProjectUiState['agentFilter'], selectedProjectId: string | null, hidden: readonly string[] = []): string | null {
+  const visible = projects.filter((project) => !hidden.includes(project.id) && (filter === 'all' || project.agentId === filter))
   return visible.some((project) => project.id === selectedProjectId) ? selectedProjectId : visible[0]?.id ?? null
 }
 
-export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => void; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
+export function ProjectsPage({ timeRange = 'all', highlightStyles = defaultPreferences.projectHighlightStyles, cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { timeRange?: Preferences['projectTimeRange']; highlightStyles?: Preferences['projectHighlightStyles']; cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => Promise<boolean>; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t, i18n } = useTranslation()
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
@@ -53,10 +58,18 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
   const [clearFailures, setClearFailures] = useState<ClearFailures | null>(null)
   const [clearBusy, setClearBusy] = useState(false)
   const [newSessionBusy, setNewSessionBusy] = useState(false)
+  const [hiddenOpen, setHiddenOpen] = useState(false)
+  const [preferenceBusy, setPreferenceBusy] = useState(false)
+  const preferencePending = useRef(false)
+  const latestTimeRange = useRef(timeRange)
+  latestTimeRange.current = timeRange
+  const latestUiState = useRef(uiState)
+  latestUiState.current = uiState
   const loaded = useRef(false)
   const mounted = useRef(true)
   const requestVersion = useRef(0)
   const filterMenu = useRef<HTMLDivElement>(null)
+  const hiddenPanel = useRef<HTMLDivElement>(null)
   const { notification, showToast, dismissToast } = useStatusToast()
   useEffect(() => {
     mounted.current = true
@@ -65,8 +78,9 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
   const applyResult = useCallback((result: ProjectDiscoveryResult) => {
     setProjects(result.projects)
     // 首次进入选中第一项，刷新时保留有效选择。 / Select the first project initially; preserve a valid selection on refresh.
-    const selectedProjectId = selectedVisibleProjectId(result.projects, uiState.agentFilter, uiState.selectedProjectId)
-    if (selectedProjectId !== uiState.selectedProjectId) onUiStateChange({ ...uiState, selectedProjectId })
+    const state = latestUiState.current
+    const selectedProjectId = selectedVisibleProjectId(filterProjectsByTimeRange(result.projects, latestTimeRange.current), state.agentFilter, state.selectedProjectId, state.hiddenProjectIds)
+    if (selectedProjectId !== state.selectedProjectId) void onUiStateChange({ ...state, selectedProjectId })
     onCache(result)
     if (result.incomplete) showToast(t('projects.incomplete'))
   }, [onCache, onUiStateChange, showToast, t, uiState])
@@ -103,12 +117,57 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
     document.addEventListener('pointerdown', outside)
     return () => document.removeEventListener('pointerdown', outside)
   }, [filterMenuOpen])
-  const visible = projects.filter((project) => uiState.agentFilter === 'all' || project.agentId === uiState.agentFilter)
+  useEffect(() => {
+    if (!hiddenOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!hiddenPanel.current?.contains(event.target as Node)) setHiddenOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setHiddenOpen(false) }
+    document.addEventListener('pointerdown', outside, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside, true)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [hiddenOpen])
+  const [filterNow, setFilterNow] = useState(Date.now)
+  useEffect(() => {
+    if (timeRange === 'all') return
+    const refreshTime = () => setFilterNow(Date.now())
+    refreshTime()
+    const timer = window.setInterval(refreshTime, 60000)
+    window.addEventListener('focus', refreshTime)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshTime) }
+  }, [timeRange])
+  const timeFiltered = filterProjectsByTimeRange(projects, timeRange, filterNow)
+  const filtered = timeFiltered.filter((project) => uiState.agentFilter === 'all' || project.agentId === uiState.agentFilter)
+  const visible = filtered.filter(project => !uiState.hiddenProjectIds.includes(project.id))
+  const hidden = projects.filter(project => uiState.hiddenProjectIds.includes(project.id))
+  const nextSelection = selectedVisibleProjectId(timeFiltered, uiState.agentFilter, uiState.selectedProjectId, uiState.hiddenProjectIds)
+  useEffect(() => {
+    if (!loading && uiStateReady && nextSelection !== uiState.selectedProjectId) void onUiStateChange({ ...uiState, selectedProjectId: nextSelection })
+  }, [loading, uiStateReady, nextSelection, uiState, onUiStateChange])
   const currentProject = visible.find((project) => project.id === uiState.selectedProjectId)
   const changeAgentFilter = (agentFilter: ProjectUiState['agentFilter']) => {
-    const selectedProjectId = selectedVisibleProjectId(projects, agentFilter, uiState.selectedProjectId)
-    onUiStateChange({ agentFilter, selectedProjectId })
+    const selectedProjectId = selectedVisibleProjectId(timeFiltered, agentFilter, uiState.selectedProjectId, uiState.hiddenProjectIds)
+    onUiStateChange({ ...uiState, agentFilter, selectedProjectId })
   }
+  const savePreference = async (state: ProjectUiState) => {
+    if (preferencePending.current) return
+    preferencePending.current = true
+    setPreferenceBusy(true)
+    try { if (!await onUiStateChange(state)) showToast(t('projects.preferenceSaveFailed')) }
+    catch { showToast(t('projects.preferenceSaveFailed')) }
+    finally { preferencePending.current = false; setPreferenceBusy(false) }
+  }
+  const hideProject = (id: string) => {
+    const hiddenProjectIds = [...uiState.hiddenProjectIds, id]
+    const index = visible.findIndex(project => project.id === id)
+    const selectedProjectId = uiState.selectedProjectId === id ? (visible[index + 1] ?? visible[index - 1])?.id ?? null : uiState.selectedProjectId
+    void savePreference({ ...uiState, hiddenProjectIds, selectedProjectId })
+  }
+  const projectLabel = (project: ProjectListItem) => <span className="projects-project-label"><span aria-hidden="true" className="projects-icon" style={mask(folderIcon)} /><span className={`projects-project-label__name${uiState.projectHighlights[project.id] ? ` project-highlight--${highlightStyles[uiState.projectHighlights[project.id]]}` : ''}`}>{project.name || t('projects.unknownPath')}</span><ProjectManagementIndicator managed={project.managed === true} /></span>
+  const projectLogo = (project: ProjectListItem) => <img className="projects-agent-logo" data-monochrome={project.agentId === 'codex' || undefined} alt={t(`initialization.agents.${project.agentId}`)} src={agentIcons[project.agentId]} />
   const selectableFilters = services.filters.filter((definition) => definition.userConfigurable)
   const activeFilterCount = selectableFilters.filter((definition) => filterStates[definition.id] ?? definition.defaultEnabled).length
   const inspectProjectClear = async (project: ProjectListItem) => {
@@ -162,20 +221,30 @@ export function ProjectsPage({ cachedResult, filterSettingsReady, uiState, uiSta
           placeholder={loading ? <p className="projects-empty">{t('projects.loading')}</p> : visible.length === 0 ? <p className="projects-empty">{t('projects.empty')}</p> : undefined}
           items={visible.map((project) => ({
             id: project.id,
-            label: <span className="projects-project-label"><span aria-hidden="true" className="projects-icon" style={mask(folderIcon)} /><span className="projects-project-label__name">{project.name || t('projects.unknownPath')}</span><ProjectManagementIndicator managed={project.managed === true} /></span>,
-            leading: <img className="projects-agent-logo" data-monochrome={project.agentId === 'codex' || undefined} alt={t(`initialization.agents.${project.agentId}`)} src={agentIcons[project.agentId]} />,
-            trailing: <span className="projects-row-count" aria-label={t('projects.sessionCount', { count: project.sessionCount })}>× {project.sessionCount}</span>,
+            label: projectLabel(project),
+            leading: projectLogo(project),
+            action: <ProjectRowMenu name={project.name} highlight={uiState.projectHighlights[project.id]} disabled={preferenceBusy} onHide={() => hideProject(project.id)} onHighlight={(level) => {
+              const projectHighlights = { ...uiState.projectHighlights }
+              if (projectHighlights[project.id] === level) delete projectHighlights[project.id]
+              else projectHighlights[project.id] = level
+              void savePreference({ ...uiState, projectHighlights })
+            }} />,
           }))} />
       </section>
+      <div className="projects-hidden-space" aria-hidden="true" />
+      <div ref={hiddenPanel} className={`projects-hidden${hiddenOpen ? ' is-open' : ''}`}>
+        <button type="button" className="projects-hidden-toggle" aria-expanded={hiddenOpen} onClick={() => setHiddenOpen(open => !open)}><span aria-hidden="true" className="projects-icon" style={mask(ghostIcon)} /><span>{t('projects.hidden')}</span><span className="projects-hidden-count">× {hidden.length}</span></button>
+        <div className="projects-hidden-body" inert={!hiddenOpen} aria-hidden={!hiddenOpen}><div className="projects-hidden-list">{hidden.map(project => <div key={project.id} className="projects-hidden-row">{projectLogo(project)}{projectLabel(project)}<button type="button" disabled={preferenceBusy} onClick={() => void savePreference({ ...uiState, hiddenProjectIds: uiState.hiddenProjectIds.filter(id => id !== project.id), selectedProjectId: uiState.selectedProjectId ?? (uiState.agentFilter === 'all' || uiState.agentFilter === project.agentId ? project.id : null) })}>{t('projects.unhide')}</button></div>)}</div><button type="button" className="projects-hidden-collapse" aria-label={t('projects.collapseHidden')} onClick={() => setHiddenOpen(false)}><span aria-hidden="true" className="projects-icon" style={mask(collapseIcon)} /></button></div>
+      </div>
     </aside>
     <div className="projects-placeholders">
-      <section className="projects-session-panel" aria-label={t('projects.sessions')}><PanelHeader title={t('projects.sessions')} actions={<Button className="projects-new-session" disabled={!currentProject?.path || newSessionBusy} onClick={() => void startNewSession()} variant="ghost"><span aria-hidden="true" style={mask(plusIcon)} />{t('projects.newSession')}</Button>} />
+      <section className="projects-session-panel" aria-label={t('projects.sessions')}><PanelHeader title={<>{t('projects.sessions')}{currentProject && <span className="projects-session-count" aria-label={t('projects.sessionCount', { count: currentProject.sessionCount })}>× {currentProject.sessionCount}</span>}</>} actions={<Button className="projects-new-session" disabled={!currentProject?.path || newSessionBusy} onClick={() => void startNewSession()} variant="ghost"><span aria-hidden="true" style={mask(plusIcon)} />{t('projects.newSession')}</Button>} />
         {currentProject && <ProjectSessions key={currentProject.id} cachedResult={sessionCache.get(currentProject.id)} cacheVersion={sessionCacheVersion} onCache={(result) => onSessionCache(currentProject.id, result)} project={currentProject} services={sessions} notify={showToast} onDeleted={refresh} />}
       </section>
       <section aria-label={t('projects.overview')} className="projects-overview-panel"><PanelHeader title={t('projects.overview')} description={t('projects.overviewHint')} actions={<>{currentProject?.path && currentProject.managed && !currentProject.isHomeDirectory && projectLibrary && <Button aria-label={t('projects.clearConfiguration')} className="projects-overview-clear" disabled={clearBusy} onClick={() => void inspectProjectClear(currentProject)} title={t('projects.clearConfiguration')} variant="text"><span aria-hidden="true" style={mask(trashIcon)} /></Button>}{currentProject?.managed && !currentProject.isHomeDirectory && <Button className="agents-content__edit" disabled={!currentProject.path} onClick={() => onEditProject(currentProject)}>{t('projects.edit')}</Button>}</>} />
         {currentProject && <div className="projects-overview-summary">
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
-          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{formatRelativeTime(currentProject.updatedAt, i18n.language)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span></div>
+          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{formatRelativeTime(currentProject.updatedAt, i18n.language)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span><span>{t('projects.createdBy')} {currentProject.createdBy === 'cli' ? 'CLI' : currentProject.createdBy === 'desktop' ? 'Desktop' : '-'}</span></div>
           {projectLibrary && <ProjectOverview
             onCustomConfig={() => onEditProject(currentProject)}
             onNotice={showToast}

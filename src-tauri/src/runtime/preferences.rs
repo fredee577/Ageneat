@@ -4,12 +4,28 @@ use std::{fs, io::Read, path::Path};
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ProjectHighlightStyles {
+    pub highlight1: String,
+    pub highlight2: String,
+}
+impl Default for ProjectHighlightStyles {
+    fn default() -> Self { Self { highlight1: "bold".into(), highlight2: "green".into() } }
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Preferences {
     pub locale: String,
     pub cli_version_frequency: String,
     pub terminal_id: String,
     pub skill_write_mode: String,
+    #[serde(default)]
+    pub project_highlight_styles: ProjectHighlightStyles,
+    #[serde(default = "default_project_time_range")]
+    pub project_time_range: String,
 }
+fn default_project_time_range() -> String { "all".into() }
+
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -17,11 +33,15 @@ impl Default for Preferences {
             cli_version_frequency: "daily".into(),
             terminal_id: "system".into(),
             skill_write_mode: "copy".into(),
+            project_highlight_styles: Default::default(),
+            project_time_range: default_project_time_range(),
         }
     }
 }
 fn validate(value: &Preferences) -> Result<(), AppError> {
-    if !["en-US", "zh-CN"].contains(&value.locale.as_str())
+    if !["all", "oneMonth", "threeMonths", "sixMonths", "oneYear"].contains(&value.project_time_range.as_str())
+        || [&value.project_highlight_styles.highlight1, &value.project_highlight_styles.highlight2].iter().any(|style| !["bold", "green", "red", "rainbow", "shimmer", "gradient", "blink"].contains(&style.as_str()))
+        || !["en-US", "zh-CN"].contains(&value.locale.as_str())
         || !["daily", "weekly", "never"].contains(&value.cli_version_frequency.as_str())
         || value.terminal_id != "system"
         || !["copy", "symlink"].contains(&value.skill_write_mode.as_str())
@@ -128,6 +148,8 @@ mod tests {
             cli_version_frequency: "weekly".into(),
             terminal_id: "system".into(),
             skill_write_mode: "symlink".into(),
+            project_highlight_styles: ProjectHighlightStyles { highlight1: "bold".into(), highlight2: "red".into() },
+            project_time_range: "threeMonths".into(),
         };
         save(&home, &preferences).unwrap();
         assert_eq!(read(&home).unwrap(), preferences);
@@ -159,6 +181,39 @@ mod tests {
             "invalid"
         );
         fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn persists_animated_project_highlight_styles() {
+        let home = std::env::temp_dir().join(format!("highlight-effects-{}", uuid::Uuid::new_v4()));
+        for style in ["rainbow", "shimmer", "gradient", "blink"] {
+            let mut preferences = Preferences::default();
+            preferences.project_highlight_styles.highlight1 = style.into();
+            preferences.project_highlight_styles.highlight2 = style.into();
+            save(&home, &preferences).unwrap();
+            assert_eq!(read(&home).unwrap(), preferences);
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn validates_and_persists_project_time_range() {
+        let home = std::env::temp_dir().join(format!("project-time-range-{}", uuid::Uuid::new_v4()));
+        assert_eq!(read(&home).unwrap().project_time_range, "all");
+        let mut preferences = Preferences::default();
+        for range in ["all", "oneMonth", "threeMonths", "sixMonths", "oneYear"] {
+            preferences.project_time_range = range.into();
+            save(&home, &preferences).unwrap();
+            assert_eq!(read(&home).unwrap().project_time_range, range);
+        }
+        preferences.project_time_range = "invalid".into();
+        assert!(save(&home, &preferences).is_err());
+        assert_eq!(read(&home).unwrap().project_time_range, "oneYear");
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn rejects_unknown_project_highlight_styles() {
+        let mut preferences = Preferences::default();
+        preferences.project_highlight_styles.highlight2 = "unknown".into();
+        assert!(validate(&preferences).is_err());
     }
     #[cfg(unix)]
     #[test]

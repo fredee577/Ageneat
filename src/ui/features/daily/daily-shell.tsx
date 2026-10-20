@@ -40,6 +40,7 @@ export function DailyShell({ checkLaunchCommand, libraryPinSettings, settingsPag
   const [projectUiState, setProjectUiState] = useState<ProjectUiState>(defaultProjectUiState)
   const [projectUiStateReady, setProjectUiStateReady] = useState(false)
   const projectUiStateRef = useRef(projectUiState)
+  const savedProjectUiState = useRef(projectUiState)
 
   useEffect(() => {
     let active = true
@@ -60,6 +61,7 @@ export function DailyShell({ checkLaunchCommand, libraryPinSettings, settingsPag
       .then((state) => {
         if (!active) return
         projectUiStateRef.current = state
+        savedProjectUiState.current = state
         setProjectUiState(state)
       })
       .catch(() => undefined)
@@ -86,10 +88,24 @@ export function DailyShell({ checkLaunchCommand, libraryPinSettings, settingsPag
     }
     return false
   }
-  const setPersistedProjectUiState = (state: ProjectUiState) => {
+  const projectUiSaveQueue = useRef(Promise.resolve(true))
+  const setPersistedProjectUiState = (state: ProjectUiState): Promise<boolean> => {
     projectUiStateRef.current = state
     setProjectUiState(state)
-    void projectUiStateSettings.save(state)
+    // 顺序保存，避免较早请求覆盖最新偏好。 / Serialize saves to preserve the latest preferences.
+    const saved = projectUiSaveQueue.current.then(async () => {
+      const ok = await projectUiStateSettings.save(state)
+      if (ok) savedProjectUiState.current = state
+      return ok
+    }).catch(() => false)
+    projectUiSaveQueue.current = saved
+    return saved.then((ok) => {
+      if (!ok && projectUiStateRef.current === state) {
+        projectUiStateRef.current = savedProjectUiState.current
+        setProjectUiState(savedProjectUiState.current)
+      }
+      return ok
+    })
   }
 
   const pageLabelKey = activeItem === 'setting' ? 'navigation.settings' : `navigation.${activeItem}`
@@ -110,7 +126,7 @@ export function DailyShell({ checkLaunchCommand, libraryPinSettings, settingsPag
     const agentFilter = previous.agentFilter === 'all' || previous.agentFilter === agentId ? previous.agentFilter : agentId
     // 返回列表前刷新发现缓存，避免首个会话已落盘但仍渲染旧列表。 / Refresh discovery before returning so the first session is present in the rendered list.
     const discovered = await projectDiscovery.load(filterSettingsRef.current.states, true)
-    setPersistedProjectUiState({ agentFilter, selectedProjectId: `${agentId}:${path}` })
+    setPersistedProjectUiState({ ...previous, agentFilter, selectedProjectId: `${agentId}:${path}`, hiddenProjectIds: previous.hiddenProjectIds.filter(id => id !== `${agentId}:${path}`) })
     clearProjectSessionCache()
     setProjectCache(discovered)
     closeNewProject()
@@ -121,7 +137,7 @@ export function DailyShell({ checkLaunchCommand, libraryPinSettings, settingsPag
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
     {pendingNavigation && <ActionDialog title="Unsaved changes" onClose={() => setPendingNavigation(null)} footer={<><Button onClick={() => setPendingNavigation(null)}>Keep editing</Button><Button onClick={() => { setLibraryDirty(false); setActiveItem(pendingNavigation); setPendingNavigation(null) }}>Discard</Button></>}><p>Discard unsaved changes?</p></ActionDialog>}
-    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} initialSessions={initialSessions} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage cachedResult={projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'agents' && agentEdit && agentServices ? <NewProjectPage pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} scope="user" initialProject={agentEdit} services={agentServices} initialSessions={initialSessions} onChooseProjectFolder={onChooseProjectFolder} onCancel={() => setAgentEdit(null)} onSaved={() => setAgentEdit(null)} /> : activeItem === 'agents' ? <AgentsPage pluginServices={agentConfiguration} checkLaunchCommand={checkLaunchCommand} loadOverview={loadAgentOverview} initialAgentId={lastEditedAgent} onEdit={(agentId, path) => { setLastEditedAgent(agentId); setAgentEdit({ agentId, path }) }} config={agentConfig} load={loadAgentInstallations} checkLatestVersion={checkLatestVersion} onRevealConfigRoot={onRevealAgentConfigRoot} /> : activeItem === 'library' ? <LibraryPage pinSettings={libraryPinSettings} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} onDirtyChange={setLibraryDirty} saveLibraryTags={saveLibraryTags} onRevealLibraryPath={onRevealLibraryPath} agentConfig={agentConfig} load={loadLibrary} readLibraryTree={readLibraryTree} /> : activeItem === 'setting' ? <SettingsPage {...settingsPageProps} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
+    {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} initialSessions={initialSessions} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage timeRange={settingsPageProps.preferences?.projectTimeRange} highlightStyles={settingsPageProps.preferences?.projectHighlightStyles} cachedResult={projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'agents' && agentEdit && agentServices ? <NewProjectPage pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} scope="user" initialProject={agentEdit} services={agentServices} initialSessions={initialSessions} onChooseProjectFolder={onChooseProjectFolder} onCancel={() => setAgentEdit(null)} onSaved={() => setAgentEdit(null)} /> : activeItem === 'agents' ? <AgentsPage pluginServices={agentConfiguration} checkLaunchCommand={checkLaunchCommand} loadOverview={loadAgentOverview} initialAgentId={lastEditedAgent} onEdit={(agentId, path) => { setLastEditedAgent(agentId); setAgentEdit({ agentId, path }) }} config={agentConfig} load={loadAgentInstallations} checkLatestVersion={checkLatestVersion} onRevealConfigRoot={onRevealAgentConfigRoot} /> : activeItem === 'library' ? <LibraryPage pinSettings={libraryPinSettings} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} onDirtyChange={setLibraryDirty} saveLibraryTags={saveLibraryTags} onRevealLibraryPath={onRevealLibraryPath} agentConfig={agentConfig} load={loadLibrary} readLibraryTree={readLibraryTree} /> : activeItem === 'setting' ? <SettingsPage {...settingsPageProps} /> : <section aria-label={t(pageLabelKey)} className="daily-page">
       <div className="daily-page-content">
         <h1>{t(`daily.${activeItem}.title`)}</h1>
         <p>{t(`daily.${activeItem}.description`)}</p>

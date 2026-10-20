@@ -100,7 +100,6 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
   if (project.managed) return <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
 
   return <div className="projects-overview-unmanaged">
-    <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       <div className="projects-overview-create">
@@ -124,6 +123,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
       </div>
 
     </div>
+    <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
   </div>
 }
 

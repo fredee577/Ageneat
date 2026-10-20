@@ -34,7 +34,7 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       const metaTime = typeof meta.timestamp === 'string' ? Date.parse(meta.timestamp) : NaN
       const createdAt = headTimes.createdAt ?? (Number.isFinite(metaTime) ? metaTime : undefined)
       const updatedAt = file.name.endsWith('.zst') && file.truncated ? file.modifiedAt : tailTimes.updatedAt ?? headTimes.updatedAt ?? (Number.isFinite(metaTime) ? metaTime : undefined) ?? file.modifiedAt
-      const project: DiscoveredProject = { agentId: 'codex', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdAt, updatedAt,
+      const project: DiscoveredProject = { agentId: 'codex', source: `${file.directory}/${file.name}`, path: meta.path, sessionIds: [id], createdBy: meta.origin, createdAt, updatedAt,
         ...(isDesktopScratchPath(meta.path) ? { filterReasons: ['codex.desktopScratchPath'] } : {}),
         sessionFiles: [{ id, path: `${projectHistoryRequest.root}/${file.directory}/${file.name}`, ...(titles.has(id) ? { title: titles.get(id) } : {}) }] }
       const previous = sessions.get(id)

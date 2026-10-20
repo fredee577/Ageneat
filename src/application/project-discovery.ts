@@ -32,7 +32,11 @@ export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (
         const sessionIds = [...new Set([...(existing?.sessionIds ?? []), ...project.sessionIds])]
         const sessionFiles = [...new Map([...(existing?.sessionFiles ?? []), ...(project.sessionFiles ?? [])].map((file) => [file.id, file])).values()]
         const createdAt = [existing?.createdAt, project.createdAt].filter((value): value is number => typeof value === 'number' && value > 0)
-        projects.set(id, { ...project, createdAt: createdAt.length ? Math.min(...createdAt) : undefined, updatedAt: Math.max(existing?.updatedAt ?? 0, project.updatedAt ?? 0), id, name: project.path?.split(/[\\/]/).filter(Boolean).at(-1) ?? project.path ?? '', sessionIds, sessionFiles, sessionCount: sessionIds.length })
+        const previousTime = existing?.createdAt && existing.createdAt > 0 ? existing.createdAt : Infinity
+        const nextTime = project.createdAt && project.createdAt > 0 ? project.createdAt : Infinity
+        const createdBy = nextTime < previousTime ? project.createdBy : previousTime < nextTime ? existing?.createdBy
+          : Number.isFinite(nextTime) && existing?.createdBy === project.createdBy ? project.createdBy : 'unknown'
+        projects.set(id, { ...project, createdBy: createdBy ?? 'unknown', createdAt: createdAt.length ? Math.min(...createdAt) : undefined, updatedAt: Math.max(existing?.updatedAt ?? 0, project.updatedAt ?? 0), id, name: project.path?.split(/[\\/]/).filter(Boolean).at(-1) ?? project.path ?? '', sessionIds, sessionFiles, sessionCount: sessionIds.length })
       }
       const items = [...projects.values()]
       for (let offset = 0; offset < items.length; offset += 8) {

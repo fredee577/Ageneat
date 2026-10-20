@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 pub struct ProjectUiState {
     pub agent_filter: String,
     pub selected_project_id: Option<String>,
+    pub hidden_project_ids: Vec<String>,
+    pub project_highlights: std::collections::BTreeMap<String, String>,
 }
 
 impl Default for ProjectUiState {
@@ -12,6 +14,8 @@ impl Default for ProjectUiState {
         Self {
             agent_filter: "all".into(),
             selected_project_id: None,
+            hidden_project_ids: Vec::new(),
+            project_highlights: Default::default(),
         }
     }
 }

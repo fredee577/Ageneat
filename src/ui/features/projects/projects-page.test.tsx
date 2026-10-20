@@ -30,7 +30,7 @@ describe('项目列表缓存', () => {
     ProjectsPage({
       cachedResult: null,
       filterSettingsReady: true,
-      uiState: { agentFilter: 'all', selectedProjectId: null },
+      uiState: { hiddenProjectIds: [], projectHighlights: {}, agentFilter: 'all', selectedProjectId: null },
       uiStateReady: true,
       onUiStateChange: vi.fn(),
       onCache,
@@ -64,7 +64,7 @@ describe('项目列表缓存', () => {
     const page = ProjectsPage({
       cachedResult,
       filterSettingsReady: true,
-      uiState: { agentFilter: 'all', selectedProjectId: null },
+      uiState: { hiddenProjectIds: [], projectHighlights: {}, agentFilter: 'all', selectedProjectId: null },
       uiStateReady: true,
       onUiStateChange: vi.fn(),
       onCache: vi.fn(),
@@ -96,7 +96,7 @@ describe('项目列表缓存', () => {
     const page = ProjectsPage({
       cachedResult: { projects: [project], incomplete: false },
       filterSettingsReady: true,
-      uiState: { agentFilter: 'all', selectedProjectId: project.id },
+      uiState: { hiddenProjectIds: [], projectHighlights: {}, agentFilter: 'all', selectedProjectId: project.id },
       uiStateReady: true,
       onUiStateChange: vi.fn(), onCache: vi.fn(), onClearSessionCache: vi.fn(), onSessionCache: vi.fn(),
       onEditProject: vi.fn(), onNewProject: vi.fn(), onRevealProjectFolder: vi.fn(async () => true),
@@ -107,4 +107,41 @@ describe('项目列表缓存', () => {
     })
     expect(findByClass(page, 'projects-overview-clear')).toBeDefined()
   })
+})
+
+it('隐藏仅过滤展示，刷新选择跳过隐藏项目并保留偏好', async () => {
+  const hiddenProject = { id: 'codex:/hidden', agentId: 'codex' as const, source: 'test', path: '/hidden', sessionIds: [], name: 'hidden', sessionCount: 2 }
+  const visibleProject = { ...hiddenProject, id: 'codex:/visible', path: '/visible', name: 'visible', sessionCount: 3 }
+  const result = { projects: [hiddenProject, visibleProject], incomplete: false }
+  const onUiStateChange = vi.fn(async () => true)
+  const onCache = vi.fn()
+  const load = vi.fn(async () => result)
+  effects.length = 0
+  const page = ProjectsPage({
+    cachedResult: result, filterSettingsReady: true, uiStateReady: true,
+    uiState: { agentFilter: 'all', selectedProjectId: hiddenProject.id, hiddenProjectIds: [hiddenProject.id], projectHighlights: { [visibleProject.id]: 'highlight1' } },
+    onUiStateChange, onCache, onClearSessionCache: vi.fn(), onSessionCache: vi.fn(), onEditProject: vi.fn(), onNewProject: vi.fn(), onRevealProjectFolder: vi.fn(async () => true),
+    filterStates: {}, onFilterStateChange: vi.fn(async () => true), services: { agentIds: [], filters: [], load },
+    sessionCache: new Map(), sessionCacheVersion: 0, sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
+  })
+  const list = findByClass(page, 'projects-list')!
+  const items = list.props.items as Array<{ id: string; trailing?: unknown; action?: unknown; label: unknown }>
+  expect(items.map(item => item.id)).toEqual([visibleProject.id])
+  expect(items[0].trailing).toBeUndefined()
+  expect(items[0].action).toBeDefined()
+  expect(findByClass(items[0].label, 'project-highlight--bold')).toBeDefined()
+  effects[1]()
+  expect(onUiStateChange).toHaveBeenCalledWith(expect.objectContaining({ selectedProjectId: visibleProject.id, hiddenProjectIds: [hiddenProject.id], projectHighlights: { [visibleProject.id]: 'highlight1' } }))
+  expect(onCache).toHaveBeenCalledWith(result)
+  expect(load).not.toHaveBeenCalled()
+  const action = items[0].action as { props: { onHighlight: (level: 'highlight1' | 'highlight2') => void; onHide: () => void } }
+  action.props.onHighlight('highlight1')
+  await Promise.resolve()
+  expect(onUiStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ projectHighlights: {}, hiddenProjectIds: [hiddenProject.id] }))
+  action.props.onHighlight('highlight2')
+  await Promise.resolve()
+  expect(onUiStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ projectHighlights: { [visibleProject.id]: 'highlight2' } }))
+  action.props.onHide()
+  await Promise.resolve()
+  expect(onUiStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ hiddenProjectIds: [hiddenProject.id, visibleProject.id] }))
 })

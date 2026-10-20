@@ -21,6 +21,8 @@ export interface DiscoveredProject {
   source: string
   path: string | null
   sessionIds: string[]
+  // 最早可识别会话的创建来源，不依赖当前安装状态。 / Origin of the earliest dated session, independent of installed editions.
+  createdBy?: 'cli' | 'desktop' | 'unknown'
   createdAt?: number
   updatedAt?: number
   sessionFiles?: { id: string; path: string; title?: string }[]
