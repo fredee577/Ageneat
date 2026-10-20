@@ -146,7 +146,7 @@ impl Fixture {
         Self { home, root }
     }
     fn input(&self) -> ProjectInput {
-        ProjectInput { plugin_state: None, removed_resources: vec![], instruction: None,
+        ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, removed_resources: vec![], instruction: None,
             skill_modes: Default::default(),
             path: self.root.to_string_lossy().into_owned(),
             agent_id: "claude".into(),
@@ -1085,7 +1085,7 @@ fn recovery_checks_retained_targets_again_before_writing() {
     let mut op = f.interrupted();
     fs::create_dir_all(f.root.join(".claude")).unwrap();
     fs::write(f.root.join(".claude/settings.json"), "{}\n").unwrap();
-    op.retained.push(ProjectFile { target: None,  path: ".claude/settings.json".into(), bytes: None, hash: Some(sha256(b"{}\n")), directory: false });
+    op.retained.push(ProjectFile { content_hash: None, target: None,  path: ".claude/settings.json".into(), bytes: None, hash: Some(sha256(b"{}\n")), directory: false });
     let mut lock: ProjectLock = serde_json::from_slice(op.lock.bytes.as_deref().unwrap()).unwrap();
     lock.outputs.push(ProjectOutput {
         plugin_keys: vec![],
@@ -1985,4 +1985,138 @@ fn user_plugin_batch_only_updates_existing_flags_without_lock_ownership() {
         assert!(pending_agent(&f.home, agent).unwrap().is_none());
         assert!(apply_in(&f.home, &plan, WriteScope::User).is_err());
     }
+}
+
+#[test]
+fn project_existing_plugin_removal_preserves_unrelated_config_without_adoption() {
+    for (agent, path, before, after) in [
+        ("claude", ".claude/settings.json", r#"{"enabledPlugins":{"one":false,"two":true},"other":42}"#, r#"{"enabledPlugins":{"two":true},"other":42}"#),
+        ("codex", ".codex/config.toml", "model='keep'\n[plugins.one]\nenabled=false\n[plugins.two]\nenabled=true\n[mcp_servers.keep]\ncommand='keep'\n", "model='keep'\n[plugins.two]\nenabled=true\n[mcp_servers.keep]\ncommand='keep'\n"),
+    ] {
+        for managed in [false, true] {
+            let f = Fixture::new();
+            if managed {
+                let mut initial = f.plan();
+                initial.snapshot.input.agent_id = agent.into();
+                initial.snapshot = snapshot(&f.home, &initial.snapshot.input).unwrap();
+                if agent == "codex" { initial.writes[0].path = "AGENTS.md".into(); }
+                apply(&f.home, &initial).unwrap();
+            }
+            fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+            fs::write(f.root.join(path), before).unwrap();
+            let mut input = f.input(); input.agent_id = agent.into(); input.resources.clear();
+            input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["one".into()] });
+            let mut plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(after.as_bytes().to_vec()), track_hash: false, owned_keys: vec![], plugin_keys: vec![], entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
+            let mut bad = plan.clone(); bad.writes[0].bytes = Some(after.replace("true", "false").as_bytes().to_vec());
+            assert!(apply(&f.home, &bad).is_err());
+            bad = plan.clone(); bad.writes[0].bytes = Some(after.replace("42", "0").replace("model='keep'", "model='changed'").as_bytes().to_vec());
+            assert!(apply(&f.home, &bad).is_err());
+            bad = plan.clone(); bad.snapshot.input.plugin_removal.as_mut().unwrap().expected_hash = "stale".into();
+            assert!(apply(&f.home, &bad).is_err());
+            apply(&f.home, &plan).unwrap();
+            assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), after);
+            let lock = read_lock(&f.root.to_string_lossy(), agent).unwrap().unwrap();
+            assert!(lock.resources.is_empty());
+            assert!(!lock.outputs.iter().any(|output| output.path == path));
+            assert!(pending(&f.home, &f.root.to_string_lossy()).unwrap().is_none());
+            plan.snapshot.input.plugin_removal.as_mut().unwrap().identifiers = vec!["two".into()];
+            assert!(apply(&f.home, &plan).is_err());
+        }
+    }
+}
+
+#[test]
+fn project_existing_plugin_removal_rejects_readonly_plugin() {
+    let f = Fixture::new();
+    let path = ".codex/config.toml";
+    let before = "[plugins.\"browser@openai-bundled\"]\nenabled = true\n";
+    fs::create_dir_all(f.root.join(".codex")).unwrap();
+    fs::write(f.root.join(path), before).unwrap();
+    let mut input = f.input();
+    input.agent_id = "codex".into();
+    input.resources.clear();
+    input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["browser@openai-bundled".into()] });
+    let plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(Vec::new()), track_hash: false, owned_keys: vec![], plugin_keys: vec![], entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
+    assert!(apply(&f.home, &plan).is_err());
+    assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), before);
+}
+
+#[test]
+fn existing_mcp_imports_only_on_apply_and_keeps_native_configuration() {
+    for (agent, path, key, text) in [("claude", ".mcp.json", "mcpServers", "{\"mcpServers\":{\"demo\":{\"command\":\"demo\"}},\"other\":true}"), ("codex", ".codex/config.toml", "mcp_servers", "model='keep'\n[mcp_servers.demo]\ncommand='demo'\n")] {
+        let f = Fixture::new();
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap(); fs::write(f.root.join(path), text).unwrap();
+        let mut input = f.input(); input.agent_id = agent.into(); input.resources = vec![PresetResourceReference { resource_id: "mcp/demo".into(), order: None, version: None }];
+        input.existing_resources = vec![ExistingResourceDraft { kind: "mcp".into(), name: "demo".into(), path: path.into(), expected_hash: sha256(text.as_bytes()), content_hash: None, resource_id: "mcp/demo".into(), action: "retain".into() }];
+        let snapshot = snapshot(&f.home, &input).unwrap();
+        assert!(!f.home.join(".ageneat/library/mcp/demo").exists());
+        let plan = ProjectPlan { snapshot, resources: input.resources.clone(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(text.as_bytes().to_vec()), track_hash: false, owned_keys: vec!["demo".into()], plugin_keys: vec![], entries: vec![ConfigurationEntryBaseline { resource_id: "mcp/demo".into(), key_path: vec![key.into(), "demo".into()], value: serde_json::json!({"command":"demo"}) }] }], skills: vec![], conflicts: vec![], retained_paths: vec![] };
+        apply(&f.home, &plan).unwrap();
+        assert!(read_library_at_home(&f.home).unwrap().resources.iter().any(|r| r.id == "mcp/demo"));
+        assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), text);
+        assert!(read_lock(&f.root.to_string_lossy(), agent).unwrap().unwrap().resources.iter().any(|r| r.resource_id == "mcp/demo"));
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn existing_external_skill_is_imported_and_linked_without_touching_source() {
+    let f = Fixture::new();
+    let external = f.home.join("external/demo"); fs::create_dir_all(&external).unwrap(); fs::write(external.join("SKILL.md"), "# Demo\ncontent\n").unwrap();
+    fs::create_dir_all(f.root.join(".claude/skills")).unwrap();
+    std::os::unix::fs::symlink(&external, f.root.join(".claude/skills/demo")).unwrap();
+    let inspection = inspect_existing(&f.home, &f.root.to_string_lossy(), "claude").unwrap();
+    assert!(!f.home.join(".ageneat/projects").exists());
+    let metrics = &inspection.skill_metrics[".claude/skills/demo"];
+    assert_eq!(metrics.skill_total_bytes, 15);
+    assert_eq!(metrics.preload_bytes, 4);
+    let file = inspection.files.iter().find(|f| f.path == ".claude/skills/demo").unwrap();
+    let mut input = f.input(); input.resources = vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }];
+    input.skill_modes.insert("skill/demo".into(), SkillWriteMode::Symlink);
+    input.existing_resources = vec![ExistingResourceDraft { kind: "skill".into(), name: "demo".into(), path: file.path.clone(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), resource_id: "skill/demo".into(), action: "retain".into() }];
+    let snapshot = snapshot(&f.home, &input).unwrap();
+    assert!(!f.home.join(".ageneat/library/skills/demo").exists());
+    let plan = ProjectPlan { snapshot, resources: input.resources.clone(), writes: vec![], skills: vec![ProjectSkillWrite { resource_id: Some("skill/demo".into()), path: file.path.clone(), replace: true, mode: SkillWriteMode::Symlink, keep_existing: false }], conflicts: vec![], retained_paths: vec![] };
+    fs::write(external.join("SKILL.md"), "changed after preview").unwrap();
+    assert!(apply(&f.home, &plan).is_err());
+    assert!(!f.home.join(".ageneat/library/skills/demo").exists());
+    assert_eq!(fs::canonicalize(f.root.join(".claude/skills/demo")).unwrap(), external);
+    fs::write(external.join("SKILL.md"), "# Demo\ncontent\n").unwrap();
+    let result = apply(&f.home, &plan).unwrap();
+    assert!(result.skipped_skills.is_empty());
+    assert_eq!(fs::canonicalize(f.root.join(".claude/skills/demo")).unwrap(), f.home.join(".ageneat/library/skills/demo"));
+    assert_eq!(fs::read_to_string(external.join("SKILL.md")).unwrap(), "# Demo\ncontent\n");
+}
+
+#[test]
+fn existing_mcp_removal_has_no_ownership_and_preserves_siblings() {
+    for (agent, path, before, after) in [("claude", ".mcp.json", "{\"mcpServers\":{\"demo\":{\"command\":\"demo\"},\"keep\":{\"command\":\"keep\"}},\"other\":true}", "{\"mcpServers\":{\"keep\":{\"command\":\"keep\"}},\"other\":true}"), ("codex", ".codex/config.toml", "model='keep'\n[mcp_servers.demo]\ncommand='demo'\n[mcp_servers.keep]\ncommand='keep'\n[plugins.demo]\nenabled=false\n", "model='keep'\n[mcp_servers.keep]\ncommand='keep'\n[plugins.demo]\nenabled=false\n")] {
+        let f = Fixture::new(); fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap(); fs::write(f.root.join(path), before).unwrap();
+        let mut input = f.input(); input.agent_id = agent.into(); input.resources.clear();
+        input.existing_resources = vec![ExistingResourceDraft { kind: "mcp".into(), name: "demo".into(), path: path.into(), expected_hash: sha256(before.as_bytes()), content_hash: None, resource_id: "mcp/demo".into(), action: "remove".into() }];
+        let snapshot = snapshot(&f.home, &input).unwrap();
+        let plan = ProjectPlan { snapshot, resources: vec![], writes: vec![ProjectWrite { path: path.into(), bytes: Some(after.as_bytes().to_vec()), track_hash: false, owned_keys: vec![], plugin_keys: vec![], entries: vec![] }], skills: vec![], conflicts: vec![], retained_paths: vec![] };
+        let mut bad = plan.clone(); bad.writes[0].bytes = Some(after.replace("keep", "changed").into_bytes());
+        assert!(apply(&f.home, &bad).is_err());
+        apply(&f.home, &plan).unwrap();
+        assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), after);
+        assert!(read_lock(&f.root.to_string_lossy(), agent).unwrap().unwrap().outputs.is_empty());
+    }
+}
+
+#[test]
+fn existing_skill_metrics_use_native_content_before_library_import() {
+    let f = Fixture::new();
+    let skill = f.root.join(".claude/skills/local-demo");
+    fs::create_dir_all(&skill).unwrap();
+    let content = "---\nname: Native demo\ndescription: Local description\n---\nBody\n";
+    fs::write(skill.join("SKILL.md"), content).unwrap();
+    fs::write(skill.join("extra.txt"), "extra").unwrap();
+    let inspection = inspect_existing(&f.home, &f.root.to_string_lossy(), "claude").unwrap();
+    let metrics = &inspection.skill_metrics[".claude/skills/local-demo"];
+    assert_eq!(metrics.skill_total_bytes, content.len() as u64 + 5);
+    assert_eq!(metrics.full_load_bytes, content.len() as u64);
+    assert_eq!(metrics.preload_bytes, "Native demo\nLocal description".len() as u64);
+    assert_eq!(metrics.extra_file_count, 1);
+    assert!(!f.home.join(".ageneat/library/skills/local-demo").exists());
 }

@@ -1,3 +1,4 @@
+import { createExistingProjectServices } from '../application/project-existing'
 import { loadResourceUsage } from '../application/resource-usage'
 import { createUserPluginServices } from '../application/user-plugin'
 import { createProjectPluginServices } from '../application/project-plugin'
@@ -196,7 +197,8 @@ export function AppShell() {
   }, [nativeGateway, adapterRegistry])
   const projectLibrary = useMemo(() => ({
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
-    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies),
+    ...createExistingProjectServices(adapterRegistry, (path, agent) => nativeGateway.inspectProjectResources(path, agent), resourcePolicies),
+    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies, (path, agent) => nativeGateway.readProjectLock(path, agent)),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),

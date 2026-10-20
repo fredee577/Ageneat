@@ -1,3 +1,7 @@
+#[path = "project_existing.rs"]
+mod existing;
+
+pub(crate) fn inspect_existing(home: &std::path::Path, path: &str, agent: &str) -> Result<crate::models::project::ProjectResourceInspection, crate::errors::AppError> { existing::inspect(home, path, agent) }
 use super::{
     filesystem::{replace_file_atomically_with_mode, sha256},
     skill_checksum::{add_file_record as add_skill_file_record, finish as finish_skill_checksum},
@@ -133,7 +137,7 @@ pub(crate) fn clear_all_project_ageneat(
 pub(super) fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = guard(root, relative)?;
     match fs::metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile { content_hash: None,
             target: None,
             path: relative.into(),
             bytes: None,
@@ -154,7 +158,7 @@ pub(super) fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppE
             if bytes.len() > MAX_BYTES {
                 return Err(failure("tooLarge", relative));
             }
-            Ok(ProjectFile {
+            Ok(ProjectFile { content_hash: None,
                 target: None,
                 path: relative.into(),
                 hash: Some(sha256(&bytes)),
@@ -362,7 +366,7 @@ pub(crate) fn user_snapshot(
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     snapshot_in(
         home,
-        &ProjectInput { plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
+        &ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
             skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
@@ -376,7 +380,7 @@ pub(crate) fn user_snapshot(
 // 初始化登记与配置应用分离：读取快照不会清理文件，提交仅创建 Lock。 / Adoption reads without cleanup and only creates a lock.
 pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
-    configuration_snapshot(home, &ProjectInput { plugin_state: None, removed_resources: vec![], instruction: None,
+    configuration_snapshot(home, &ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, removed_resources: vec![], instruction: None,
         skill_modes: Default::default(),
         path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
         resources: input.resources.clone(), git_ignore_mode: None,
@@ -672,7 +676,7 @@ pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope:
                     if instructions.contains(path) || has_entries || plugin_path == Some(path) {
                         file
                     } else {
-                        ProjectFile {
+                        ProjectFile { content_hash: None,
                             bytes: None,
                             ..file
                         }
@@ -1037,7 +1041,7 @@ fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, A
     if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
         if !library_skill_target(home, target)?.is_dir() { return Err(failure("missingResource", relative)); }
     }
-    Ok(ProjectFile { path: relative.into(), bytes: None, hash: skill_node_hash(root, relative)?, directory: true, target })
+    Ok(ProjectFile { content_hash: None, path: relative.into(), bytes: None, hash: skill_node_hash(root, relative)?, directory: true, target })
 }
 fn library_skill_target(home: &Path, target: &str) -> Result<PathBuf, AppError> {
     let relative = target.strip_prefix(".ageneat/library/skills/").ok_or_else(AppError::path_out_of_bounds)?;
@@ -1113,7 +1117,10 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
         return Err(AppError::unsupported());
     }
     let root = write_scope.root(home, &input.path)?;
-    let info = write_scope.identity(home, &root, &input.agent_id, true)?.unwrap();
+    // 发现使用临时身份，不因打开编辑页写入项目登记。 / Discovery uses a transient identity without registering the project.
+    let info = write_scope.identity(home, &root, &input.agent_id, !read_only)?.unwrap_or_else(|| ProjectInfo {
+        project_id: uuid::Uuid::new_v4().to_string(), name: root.file_name().unwrap_or_default().to_string_lossy().into_owned(), path: root.to_string_lossy().into_owned(),
+    });
     if read_file(home, &write_scope.operation_path(&info.project_id)?)?
         .bytes
         .is_some()
@@ -1137,6 +1144,8 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             return Err(failure("identityConflict", &input.path));
         }
     }
+    if write_scope == WriteScope::User && !input.existing_resources.is_empty() { return Err(AppError::invalid_request()); }
+    existing::validate(home, &root, &input, lock.as_ref())?;
     if input.resources.len() > MAX_FILES {
         return Err(AppError::invalid_request());
     }
@@ -1147,6 +1156,12 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
     let mut orders = BTreeSet::new();
     let mut budget = MAX_BYTES;
     for reference in &mut input.resources {
+        if !catalog.resources.iter().any(|r| r.id == reference.resource_id) {
+            let draft = input.existing_resources.iter().find(|d| d.resource_id == reference.resource_id).ok_or_else(|| failure("missingResource", &reference.resource_id))?;
+            if !ids.insert(reference.resource_id.clone()) || reference.order.is_some() || reference.version.is_some() { return Err(AppError::invalid_request()); }
+            resources.push(existing::virtual_resource(home, &root, &input.agent_id, draft)?);
+            continue;
+        }
         let resource = catalog
             .resources
             .iter()
@@ -1198,7 +1213,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             {
                 return Err(failure("missingResource", &resource.id));
             }
-            files.push(ProjectFile {
+            files.push(ProjectFile { content_hash: None,
                 target: None,
                 path: format!(".ageneat/library/{relative}"),
                 bytes: None,
@@ -1273,6 +1288,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             .ok_or_else(|| failure("tooLarge", &path))?;
         files.push(file);
     }
+    skill_directories.extend(input.existing_resources.iter().filter(|d| d.kind == "skill").map(|d| d.path.clone()));
     for directory in skill_directories {
         files.push(skill_file(home, &root, &directory)?);
     }
@@ -1462,7 +1478,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
         }
     }
     if op.files.iter().any(|file| {
-        let covered = instruction_paths.contains(&file.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&file.path)) || output_paths.contains(&file.path)
+        let covered = instruction_paths.contains(&file.path) || ((boundary.plugin_config_path.as_deref() == Some(&file.path) || boundary.mcp_config_paths.contains(&file.path))) || output_paths.contains(&file.path)
             || write_scope.skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
         !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path)) && file.bytes.is_some() && !covered
@@ -1854,6 +1870,50 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
     Ok(())
 }
 
+// 原生条目移除独立验证文件基准、策略和未涉及字段。 / Validate native removals against baselines, policy and unrelated fields.
+fn validate_project_plugin_removal(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> Result<(), AppError> {
+    let Some(draft) = &snapshot.input.plugin_removal else { return Ok(()); };
+    let boundary = boundaries().get(&snapshot.input.agent_id).ok_or_else(AppError::unsupported)?;
+    if boundary.plugin_config_path.as_deref() != Some(&draft.path) || draft.identifiers.is_empty() || draft.identifiers.len() > 4096 { return Err(AppError::invalid_request()); }
+    let key = boundary.plugin_config_key.as_deref().ok_or_else(AppError::unsupported)?;
+    let file = snapshot.files.iter().find(|file| file.path == draft.path).ok_or_else(AppError::invalid_request)?;
+    if file.hash.as_deref() != Some(&draft.expected_hash) { return Err(failure("previewExpired", &draft.path)); }
+    let write = plan.writes.iter().find(|write| write.path == draft.path).ok_or_else(AppError::invalid_request)?;
+    if write.bytes.is_none() { return Err(AppError::invalid_request()); }
+    let before = entry_document(&draft.path, file.bytes.as_deref())?;
+    let after = entry_document(&draft.path, write.bytes.as_deref())?;
+    let owned = snapshot.lock.as_ref().and_then(|lock| lock.outputs.iter().find(|output| output.path == draft.path));
+    let shared = boundary.mcp_config_paths.contains(&draft.path);
+    let previous_keys = owned.map(|output| if shared { &output.plugin_keys } else { &output.owned_keys });
+    let next_keys = if shared { &write.plugin_keys } else { &write.owned_keys };
+    let mut seen = BTreeSet::new();
+    for id in &draft.identifiers {
+        super::resource_policy::ensure_managed(&snapshot.input.agent_id, "plugin", id)?;
+        if id.is_empty() || id.len() > 2048 || !seen.insert(id) || previous_keys.is_some_and(|keys| keys.contains(id)) || next_keys.contains(id)
+            || before.get(key).and_then(|plugins| plugins.get(id)).is_none() || after.get(key).and_then(|plugins| plugins.get(id)).is_some() { return Err(AppError::invalid_request()); }
+    }
+    // 未选中的原生条目必须完整保留，不能借删除修改其字段。 / Preserve every unrelated native entry.
+    let mut before_plugins = before.get(key).and_then(|value| value.as_object()).cloned().ok_or_else(AppError::invalid_request)?;
+    let mut after_plugins = after.get(key).and_then(|value| value.as_object()).cloned().unwrap_or_default();
+    for id in draft.identifiers.iter().chain(previous_keys.into_iter().flatten()).chain(next_keys.iter()) { before_plugins.remove(id); after_plugins.remove(id); }
+    if before_plugins != after_plugins { return Err(AppError::invalid_request()); }
+    let mut before_rest = before;
+    let mut after_rest = after;
+    before_rest.as_object_mut().ok_or_else(AppError::invalid_request)?.remove(key);
+    after_rest.as_object_mut().ok_or_else(AppError::invalid_request)?.remove(key);
+    for entry in owned.into_iter().flat_map(|output| &output.entries).chain(write.entries.iter()) {
+        if entry.key_path.len() != 2 { return Err(AppError::invalid_request()); }
+        remove_entry(&mut before_rest, &entry.key_path);
+        remove_entry(&mut after_rest, &entry.key_path);
+    }
+    for removal in snapshot.input.existing_resources.iter().filter(|d| d.kind == "mcp" && d.action == "remove" && d.path == draft.path) {
+        if let Some(key) = &boundary.mcp_config_key { remove_entry(&mut before_rest, &[key.clone(), removal.name.clone()]); }
+    }
+    if let Some(key) = &boundary.mcp_config_key { for doc in [&mut before_rest, &mut after_rest] { if doc.get(key).and_then(|v| v.as_object()).is_some_and(|v| v.is_empty()) { doc.as_object_mut().unwrap().remove(key); } } }
+    if before_rest != after_rest { return Err(AppError::invalid_request()); }
+    Ok(())
+}
+
 // 用户级只允许明确草稿中的布尔开关变化，MCP 仍走原有独立校验。 / User drafts may only change existing booleans; MCP retains its separate checks.
 fn validate_user_plugin_changes(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> Result<(), AppError> {
     let boundary = super::path_guard::boundary(&snapshot.input.agent_id)?;
@@ -1900,8 +1960,13 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     let root = write_scope.root(home, &fresh.input.path)?;
     if write_scope == WriteScope::User {
         if fresh.input.resources.iter().chain(plan.resources.iter()).any(|item| item.resource_id.starts_with("plugin/")) { return Err(AppError::invalid_request()); }
+        if fresh.input.plugin_removal.is_some() { return Err(AppError::invalid_request()); }
         validate_user_plugin_changes(&fresh, plan)?;
-    } else if fresh.input.plugin_state.is_some() { return Err(AppError::invalid_request()); }
+    } else {
+        if fresh.input.plugin_state.is_some() { return Err(AppError::invalid_request()); }
+        validate_project_plugin_removal(&fresh, plan)?;
+        existing::validate_plan(&fresh, plan)?;
+    }
 
     for id in &fresh.input.removed_resources {
         if fresh.input.resources.iter().any(|reference| &reference.resource_id == id)
@@ -1925,7 +1990,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
             || plan.skills.iter().any(|skill| &skill.path == path)
         { return Err(AppError::invalid_request()); }
         let file = fresh.files.iter().find(|file| &file.path == path && file.hash.is_some()).ok_or_else(AppError::invalid_request)?;
-        retained.push(ProjectFile { bytes: None, ..file.clone() });
+        retained.push(ProjectFile { content_hash: None, bytes: None, ..file.clone() });
     }
     if plan.writes.is_empty() && plan.skills.is_empty() {
         let previous_resources = fresh.lock.as_ref().map(|lock| lock.resources.as_slice()).unwrap_or(&[]);
@@ -2012,7 +2077,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
             if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path)
-                && !(write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) {
+                && !((write_scope == WriteScope::User || fresh.input.plugin_removal.is_some()) && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() && write.plugin_keys.is_empty()) {
                 outputs.insert(
                     write.path.clone(),
                     ProjectOutput {
@@ -2044,10 +2109,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         }
         if old.hash == after_hash && after_hash.is_some() {
             if instruction_paths.contains(&write.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) { outputs.remove(&write.path); continue; }
-            retained.push(ProjectFile { bytes: None, ..old.clone() });
+            retained.push(ProjectFile { content_hash: None, bytes: None, ..old.clone() });
             continue;
         }
-        if write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() { outputs.remove(&write.path); }
+        if (write_scope == WriteScope::User || fresh.input.plugin_removal.is_some()) && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() && write.plugin_keys.is_empty() { outputs.remove(&write.path); }
         files.push(OperationFile {
             path: write.path.clone(),
             before_hash: old.hash.clone(),
@@ -2063,6 +2128,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     }) {
         return Err(AppError::invalid_request());
     }
+    for draft in fresh.input.existing_resources.iter().filter(|d| d.kind == "mcp" && d.action == "remove") {
+        if outputs.get(&draft.path).is_some_and(|o| o.owned_keys.is_empty() && o.plugin_keys.is_empty() && o.entries.is_empty()) { outputs.remove(&draft.path); }
+    }
+    existing::publish(home, &root, &fresh, &plan.resources)?;
     let mut skills = Vec::new();
     let mut skipped_skills = Vec::new();
     let mut staged = StagedSkillDirectories::default();
@@ -2149,11 +2218,10 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                         entries: vec![],
                     },
                 );
-                retained.push(ProjectFile {
+                retained.push(ProjectFile { content_hash: None,
                     bytes: None,
                     ..current.clone()
                 });
-                retained.push(ProjectFile { bytes: None, ..current.clone() });
                 continue;
             }
             let requested_mode = fresh
@@ -2182,7 +2250,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                         entries: vec![],
                     },
                 );
-                retained.push(ProjectFile {
+                retained.push(ProjectFile { content_hash: None,
                     bytes: None,
                     ..current.clone()
                 });
@@ -2206,7 +2274,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
                         owned_keys: vec![],
                     },
                 );
-                retained.push(ProjectFile {
+                retained.push(ProjectFile { content_hash: None,
                     bytes: None,
                     ..current.clone()
                 });

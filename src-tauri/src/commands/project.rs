@@ -184,3 +184,11 @@ pub async fn dismiss_user_plugin_prompt(agent_id: String) -> Result<(), AppError
         crate::runtime::with_write_lock(|| crate::runtime::ui_state::dismiss_plugin_prompt(&crate::platform::current_user_home()?, &agent_id))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn inspect_project_resources(path: String, agent_id: String) -> Result<ProjectResourceInspection, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::inspect_existing(&home, &path, &agent_id))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

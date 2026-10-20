@@ -6,13 +6,13 @@ import { Checkbox } from '../../components/form-controls'
 import { Switch } from '../../components/switch'
 import type { ConfigurationLibraryServices } from '../../../application/project-library'
 import type { UserPluginOverview } from '../../../application/user-plugin'
-const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, effects: [] as Array<() => void | (() => void)> }))
+const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, deferred: false, updates: [] as Array<() => void>, effects: [] as Array<() => void | (() => void)> }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useState: (initial: unknown) => {
     const index = hooks.cursor++
     if (!(index in hooks.values)) hooks.values[index] = typeof initial === 'function' ? initial() : initial
-    return [hooks.values[index], (value: unknown) => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }]
+    return [hooks.values[index], (value: unknown) => { const apply = () => { hooks.values[index] = typeof value === 'function' ? value(hooks.values[index]) : value }; if (hooks.deferred) hooks.updates.push(apply); else apply() }]
   },
   useRef: (initial: unknown) => {
     const index = hooks.cursor++
@@ -23,7 +23,7 @@ vi.mock('react', async original => ({
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void | (() => void)) => { hooks.effects.push(effect) },
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 vi.mock('../../components/operation-error-modal', () => ({ OperationErrorModal: () => null }))
 vi.mock('../../components/status-toast', () => ({ StatusToast: () => null, useStatusToast: () => ({ notification: null, showToast: vi.fn(), dismissToast: vi.fn() }) }))
 
@@ -99,4 +99,54 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
   expect(find(added, ProjectWriteControls)!.props.resources).toHaveLength(2)
   ;(find(added, ResourceList)!.props.onToggleItem as (id: string) => void)('skill/new')
   expect(find(render(), ProjectWriteControls)!.props.resources).toEqual([{ resourceId: 'skill/existing' }])
+})
+
+
+it('Existing Skill 勾选后延迟更新仍可切换 copy/symlink，点击不写文件', async () => {
+  hooks.values = []; hooks.cursor = 0; hooks.deferred = false; hooks.updates = []
+  const applyProject = vi.fn()
+  const services = {
+    instructionTarget: () => '.claude/CLAUDE.md',
+    loadResources: async () => ({ ok: true, value: { resources: [], unavailableCount: 0 } }),
+    prepareFolder: async () => ({ ok: true, value: null }),
+    loadExistingProjectResources: async () => ({ ok: true, value: [{ kind: 'skill', name: 'demo', resourceId: 'skill/demo', path: '.claude/skills/demo', expectedHash: 'hash', contentHash: 'content', skillMetrics: { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }, status: 'existing', managed: false, symlink: false, action: 'retain' }] }),
+    applyProject,
+  } as unknown as ConfigurationLibraryServices
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ defaultSkillWriteMode: 'symlink', pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+  render(); hooks.effects.forEach(effect => effect());
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+  const checkbox = (node: ReactNode): ReactElement<Record<string, unknown>> | undefined => {
+    if (Array.isArray(node)) return node.map(checkbox).find(Boolean)
+    if (!node || typeof node !== 'object' || !('props' in node)) return undefined
+    const el = node as ReactElement<Record<string, unknown>>
+    return el.type === Checkbox && el.props['aria-label'] === 'Symlink: demo' ? el : checkbox(el.props.children as ReactNode)
+  }
+  const textByClass = (node: ReactNode, className: string): unknown => {
+    if (Array.isArray(node)) return node.map(child => textByClass(child, className)).find(value => value !== undefined)
+    if (!node || typeof node !== 'object' || !('props' in node)) return undefined
+    const el = node as ReactElement<Record<string, unknown>>
+    return el.props.className === className ? el.props.children : textByClass(el.props.children as ReactNode, className)
+  }
+  expect(textByClass(render(), 'project-preview-resource__size')).toBe('2.0 KB')
+  expect(textByClass(render(), 'project-preview-resource__preload')).toBe('≈ 100 tokens')
+  expect((find(render(), ProjectWriteControls)!.props.existingResources as object[])[0]).not.toHaveProperty('skillMetrics')
+  expect(checkbox(render())!.props.checked).toBe(false)
+  expect(find(render(), ProjectWriteControls)!.props.skillModes).toEqual({ 'skill/demo': 'copy' })
+  try {
+    for (const checked of [true, false, true]) {
+      const tree = render()
+      hooks.deferred = true
+      const event = { currentTarget: { checked } as { checked: boolean } | null }
+      ;(checkbox(tree)!.props.onChange as (event: unknown) => void)(event)
+      event.currentTarget = null
+      hooks.updates.splice(0).forEach(apply => apply())
+      hooks.deferred = false
+      const next = render()
+      expect(checkbox(next)!.props.checked).toBe(checked)
+      expect(textByClass(next, 'project-preview-resource__size')).toBe(checked ? '-' : '2.0 KB')
+      expect(textByClass(next, 'project-preview-resource__preload')).toBe('≈ 100 tokens')
+      expect(find(next, ProjectWriteControls)!.props.skillModes).toEqual({ 'skill/demo': checked ? 'symlink' : 'copy' })
+      expect(applyProject).not.toHaveBeenCalled()
+    }
+  } finally { hooks.deferred = false; hooks.updates = [] }
 })

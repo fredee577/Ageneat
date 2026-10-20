@@ -1,0 +1,161 @@
+use super::*;
+
+// 原生资源只在 Apply 时入库；预览使用受校验的虚拟资源快照。 / Import on Apply only; previews use validated virtual snapshots.
+fn source(home: &Path, root: &Path, agent: &str, draft: &ExistingResourceDraft) -> Result<(ProjectFile, Option<serde_json::Value>), AppError> {
+    super::super::resource_policy::ensure_managed(agent, &draft.kind, &draft.name)?;
+    if !["retain", "remove", "library"].contains(&draft.action.as_str()) || draft.resource_id != if draft.kind == "mcp" { super::super::resource::mcp_resource_id(&draft.name, "") } else { format!("skill/{}", draft.name) } || !is_safe_relative_path(&draft.name) || draft.name.contains('/') { return Err(AppError::invalid_request()); }
+    let boundary = boundary(agent)?;
+    let (file, value) = if draft.kind == "skill" {
+        if draft.path != format!("{}/{}", WriteScope::Project.skill_prefix(agent)?, draft.name) { return Err(AppError::path_out_of_bounds()); }
+        (inspected_skill(home, root, &draft.path)?, None)
+    } else if draft.kind == "mcp" && boundary.mcp_config_paths.contains(&draft.path) && boundary.project_files.contains(&draft.path) {
+        let file = read_file(root, &draft.path)?;
+        let doc = entry_document(&draft.path, file.bytes.as_deref())?;
+        let value = doc.get(boundary.mcp_config_key.as_deref().ok_or_else(AppError::unsupported)?).and_then(|v| v.get(&draft.name)).cloned().ok_or_else(AppError::precondition_failed)?;
+        if !value.is_object() { return Err(AppError::invalid_request()); }
+        (file, Some(value))
+    } else { return Err(AppError::invalid_request()); };
+    if file.hash.as_deref() != Some(&draft.expected_hash) || file.content_hash != draft.content_hash { return Err(failure("previewExpired", &draft.path)); }
+    Ok((file, value))
+}
+
+fn entity(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
+    let leaf = skill_leaf(root, relative)?;
+    let resolved = fs::canonicalize(&leaf).map_err(|_| failure("readFailed", relative))?;
+    if !resolved.is_dir() || !resolved.join("SKILL.md").is_file() { return Err(failure("invalidFile", relative)); }
+    Ok(resolved)
+}
+fn inspected_skill(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
+    let mut file = skill_file(home, root, relative)?;
+    let entity = entity(root, relative)?;
+    let parent = entity.parent().ok_or_else(AppError::path_out_of_bounds)?;
+    let name = entity.file_name().and_then(|n| n.to_str()).ok_or_else(AppError::invalid_request)?;
+    file.content_hash = skill_source_hash(parent, name)?;
+    Ok(file)
+}
+
+pub(super) fn inspect(home: &Path, path: &str, agent: &str) -> Result<ProjectResourceInspection, AppError> {
+    let root = WriteScope::Project.root(home, path)?;
+    let prefix = WriteScope::Project.skill_prefix(agent)?;
+    let directory = guard(&root, prefix)?;
+    let mut skill_names = BTreeSet::new();
+    if directory.exists() {
+        for entry in fs::read_dir(&directory).map_err(|_| failure("readFailed", prefix))? {
+            let entry = entry.map_err(|_| failure("readFailed", prefix))?;
+            let name = entry.file_name().to_str().ok_or_else(AppError::invalid_request)?.to_owned();
+            if !name.starts_with('.') && (entry.path().is_dir() || fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_type().is_symlink())) { skill_names.insert(name); }
+            if skill_names.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+        }
+    }
+    let catalog = read_library_at_home(home)?;
+    let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
+        resources: catalog.resources.iter().filter(|r| (r.kind == "mcp" || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
+    let snapshot = configuration_snapshot(home, &input, WriteScope::Project, true)?;
+    let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();
+    let mut skill_metrics = BTreeMap::new();
+    for name in skill_names {
+        let path = format!("{prefix}/{name}");
+        if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
+        files.insert(path.clone(), inspected_skill(home, &root, &path)?);
+        // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.
+        let resolved = entity(&root, &path)?;
+        let (title, description) = super::super::skill::read_skill_frontmatter(&resolved.join("SKILL.md")).unwrap_or((name.clone(), String::new()));
+        skill_metrics.insert(path.clone(), super::super::skill::skill_package_metrics(&resolved, &title, &description)?);
+        if files.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    }
+    Ok(ProjectResourceInspection { skill_metrics, files: files.into_values().collect(), resources: snapshot.resources, lock: snapshot.lock })
+}
+
+pub(super) fn validate(home: &Path, root: &Path, input: &ProjectInput, lock: Option<&ProjectLock>) -> Result<(), AppError> {
+    let mut seen = BTreeSet::new();
+    for draft in &input.existing_resources {
+        if !seen.insert(&draft.resource_id) || lock.is_some_and(|lock| lock.resources.iter().any(|r| r.resource_id == draft.resource_id)) { return Err(AppError::invalid_request()); }
+        source(home, root, &input.agent_id, draft)?;
+        if draft.action == "remove" && input.resources.iter().any(|r| r.resource_id == draft.resource_id) { return Err(AppError::invalid_request()); }
+    }
+    Ok(())
+}
+
+pub(super) fn virtual_resource(home: &Path, root: &Path, agent: &str, draft: &ExistingResourceDraft) -> Result<ProjectResource, AppError> {
+    if draft.action != "retain" { return Err(AppError::invalid_request()); }
+    let (file, value) = source(home, root, agent, draft)?;
+    let files = if let Some(value) = value {
+        let metadata = serde_json::json!({"schemaVersion":"1.0", "resourceId":draft.resource_id,"type":"mcp","name":draft.name,"description":"","importOrigin":"projectExisting", "source":{"observedPath":root.join(&draft.path).to_string_lossy(),"discoveredBy":agent},"spec":{"definitionChecksum":super::super::resource::json_checksum(&value)?,"connection":value}});
+        let bytes = encode(&metadata)?;
+        vec![ProjectFile { content_hash: None, target: None, path: "resource-meta.json".into(), hash: Some(sha256(&bytes)), bytes: Some(bytes), directory: false }]
+    } else {
+        vec![ProjectFile { content_hash: None, target: None, path: format!(".ageneat/library/skills/{}", draft.name), hash: file.content_hash, bytes: None, directory: true }]
+    };
+    Ok(ProjectResource { resource_id: draft.resource_id.clone(), kind: draft.kind.clone(), files })
+}
+
+pub(super) fn publish(home: &Path, root: &Path, snapshot: &ProjectSnapshot, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
+    let catalog = read_library_at_home(home)?;
+    for draft in &snapshot.input.existing_resources {
+        if draft.action != "retain" || !resources.iter().any(|r| r.resource_id == draft.resource_id) || catalog.resources.iter().any(|r| r.id == draft.resource_id) { continue; }
+        source(home, root, &snapshot.input.agent_id, draft)?;
+        let relative = if draft.kind == "skill" { format!("skills/{}", draft.name) } else { super::super::resource::mcp_library_path(&draft.resource_id) };
+        let target = guarded_library_path(home, &relative)?;
+        if fs::symlink_metadata(&target).is_ok() { return Err(failure("resourceConflict", &draft.resource_id)); }
+        let stage = guarded_library_path(home, &format!(".project-import-{}", uuid::Uuid::new_v4()))?;
+        let result = (|| {
+            fs::create_dir_all(&stage).map_err(|_| AppError::operation_failed())?;
+            if draft.kind == "skill" {
+                let entity = entity(root, &draft.path)?;
+                copy_skill_tree(&entity, &stage, "")?;
+                let hash = skill_source_hash(stage.parent().unwrap(), stage.file_name().unwrap().to_str().unwrap())?;
+                if hash != draft.content_hash { return Err(failure("previewExpired", &draft.path)); }
+                let checksum = super::super::skill::skill_package_checksum(&stage)?;
+                let metrics = super::super::skill::skill_package_metrics(&stage, &draft.name, "")?;
+                let metadata = serde_json::json!({"schemaVersion":"1.0","resourceId":draft.resource_id,"type":"skill","name":draft.name,"description":"","importOrigin":"projectExisting","source":{"observedPath":root.join(&draft.path).to_string_lossy(),"discoveredBy":snapshot.input.agent_id},"spec":{"resourceTotalChecksum":checksum},"metrics":metrics});
+                fs::write(stage.join("resource-meta.json"), encode(&metadata)?).map_err(|_| AppError::operation_failed())?;
+            } else {
+                let resource = virtual_resource(home, root, &snapshot.input.agent_id, draft)?;
+                fs::write(stage.join("resource-meta.json"), resource.files[0].bytes.as_ref().unwrap()).map_err(|_| AppError::operation_failed())?;
+                fs::write(stage.join("catalog.json"), b"{\"tools\":[],\"prompts\":[],\"resources\":[]}").map_err(|_| AppError::operation_failed())?;
+            }
+            source(home, root, &snapshot.input.agent_id, draft)?;
+            fs::create_dir_all(target.parent().unwrap()).map_err(|_| AppError::operation_failed())?;
+            fs::rename(&stage, &target).map_err(|_| AppError::operation_failed())?;
+            Ok(())
+        })();
+        let _ = fs::remove_dir_all(&stage);
+        result?;
+    }
+    Ok(())
+}
+
+pub(super) fn validate_plan(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> Result<(), AppError> {
+    let boundary = boundary(&snapshot.input.agent_id)?;
+    for draft in &snapshot.input.existing_resources {
+        if draft.kind != "mcp" { continue; }
+        let key = boundary.mcp_config_key.as_deref().ok_or_else(AppError::unsupported)?;
+        let original = snapshot.files.iter().find(|f| f.path == draft.path).ok_or_else(AppError::invalid_request)?;
+        let Some(write) = plan.writes.iter().find(|w| w.path == draft.path) else { if draft.action == "remove" { return Err(AppError::invalid_request()); } continue; };
+        let mut before = entry_document(&draft.path, original.bytes.as_deref())?;
+        let mut after = entry_document(&draft.path, write.bytes.as_deref())?;
+        if write.bytes.is_none() || draft.action == "remove" && after.get(key).and_then(|v| v.get(&draft.name)).is_some() { return Err(AppError::invalid_request()); }
+        for removal in snapshot.input.existing_resources.iter().filter(|d| d.kind == "mcp" && d.action == "remove" && d.path == draft.path) {
+            remove_entry(&mut before, &[key.into(), removal.name.clone()]);
+        }
+        let old = snapshot.lock.as_ref().and_then(|l| l.outputs.iter().find(|o| o.path == draft.path));
+        for entry in old.into_iter().flat_map(|o| &o.entries).chain(write.entries.iter()) {
+            if entry.key_path.len() != 2 { return Err(AppError::invalid_request()); }
+            remove_entry(&mut before, &entry.key_path); remove_entry(&mut after, &entry.key_path);
+        }
+        if boundary.plugin_config_path.as_deref() == Some(&draft.path) {
+            if let Some(key) = &boundary.plugin_config_key {
+                for name in old.into_iter().flat_map(|o| &o.plugin_keys).chain(write.plugin_keys.iter()) {
+                    remove_entry(&mut before, &[key.clone(), name.clone()]); remove_entry(&mut after, &[key.clone(), name.clone()]);
+                }
+                if let Some(removal) = &snapshot.input.plugin_removal { for name in &removal.identifiers { remove_entry(&mut before, &[key.clone(), name.clone()]); } }
+            }
+        }
+        for doc in [&mut before, &mut after] { if doc.get(key).and_then(|v| v.as_object()).is_some_and(|v| v.is_empty()) { doc.as_object_mut().unwrap().remove(key); } }
+        if before != after { return Err(AppError::invalid_request()); }
+    }
+    for draft in snapshot.input.existing_resources.iter().filter(|d| d.kind == "skill" && d.action == "remove") {
+        if !plan.skills.iter().any(|s| s.path == draft.path && s.resource_id.is_none()) { return Err(AppError::invalid_request()); }
+    }
+    Ok(())
+}

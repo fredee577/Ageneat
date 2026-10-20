@@ -22,3 +22,17 @@ export function toggleProjectPlugin(file: ProjectFile, identifier: string, enabl
   plugins[identifier] = enabled
   return { ...file, bytes: [...new TextEncoder().encode(JSON.stringify(data, null, 2) + '\n')] }
 }
+
+export function managedProjectPluginIdentifiers(lock: import('../../contracts/project-write').ProjectLock | null): string[] {
+  return lock?.outputs.find(output => output.path === path)?.ownedKeys ?? []
+}
+
+export function removeProjectPlugins(file: ProjectFile, identifiers: string[]): ProjectFile {
+  const data = document(file)
+  const plugins = data.enabledPlugins as Record<string, unknown>
+  for (const identifier of identifiers) {
+    if (!plugins || !Object.hasOwn(plugins, identifier)) throw Error('Plugin missing')
+    delete plugins[identifier]
+  }
+  return { ...file, bytes: [...new TextEncoder().encode(JSON.stringify(data, null, 2) + '\n')] }
+}

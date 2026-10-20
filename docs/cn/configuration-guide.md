@@ -238,3 +238,24 @@ New Project 点击 Create 后先生成计划并展示确认弹窗，确认前不
 Library 读取时按原始 Agent、类型和完整标识计算权限，不信任调用方传入的权限标记。Rust 独立拦截受保护资源的开关和写入；共享配置文件仅允许其他条目变化，不能通过删除整个文件移除保护条目。现有 PluginValidationResult 规则不变。不迁移旧入库数据或旧 Lock，请重新初始化生成。
 
 仅入库准备通过 `purpose: libraryOnly` 与原生整理区分：Codex 可从现有配置读取宿主或插件来源的 MCP（包括 `node_repl`），但不生成原生写入；普通整理仍只接收用户 MCP。入库继续校验最新来源快照与有效连接配置，不凭名称补建原生条目。
+
+## 项目 Existing Plugin
+
+项目编辑页读取当前项目原生 Plugin 配置，按完整标识排除 Lock 已管理的条目，其余显示为 `Existing`。无 Lock 与已有 Lock 的项目采用同一规则；不加载用户级继承条目，也不要求通过安装可用性验证。只读策略仍生效，配置或 Lock 读取失败不得当作空列表继续写入。
+
+- Existing 默认保留，并提供可撤销删除；只有 Apply 后才删除项目配置条目，不卸载插件实体。
+- Library 中同完整标识资源与 Existing 合并展示；选择器恢复的是该原生条目，不额外写入或自动纳管。没有 Library 资源的条目也可以保留、移除，但 Apply 后不能从选择器找回。
+- Existing 不进入 Library、Preset 引用或 Lock 归属。新增的 Library Plugin 继续走现有配置写入与 Lock 管理。
+- 本次删除通过 `ProjectInput.pluginRemoval` 传递文件路径、读取时哈希和完整标识列表；Adapter 生成原生写入，Rust 独立校验范围、只读策略、文件基准及未涉及字段，沿用项目备份与恢复流程。
+- Codex 的 MCP 与 Plugin 同处 `config.toml`，合并成一次文件写入，保留未涉及的 MCP、Plugin 及其他配置。
+
+## 项目已有 Skill 与 MCP
+
+- 项目编辑页读取原生 Skill、MCP，无 Lock 或已有 Lock 的项目使用同一发现流程。未纳管条目默认保留；移除支持撤销，Apply 后才执行。
+- 状态与 Lock 归属分离：`Existing` 表示与 Library 内容相同，`Modified` 表示内容不同，`Not in Library` 显式表示未收录，`New` 表示尚未写入项目。Plugin 仅按完整标识匹配；Instruction 保留原文与新增片段规则。
+- Skill 比较实际包内容（不含 Ageneat 元信息），软链接同时固定链接本身与目标内容基准。MCP 比较解析后的配置，忽略字段顺序和排版。读取失败中止预检，不归类为 Modified。
+- 预览不入库。Apply 时，保留且未收录的 Skill/MCP 先追加到 Library，再按正常项目写入流程登记 Lock；同名已有 Library 内容不覆盖。
+- 外部 Skill 软链接成功入库或匹配 Library 后重定向至 Library，外部源目录不删除。普通 Skill 使用当前写入方式设置。
+- Modified 默认保留项目版本且不自动覆盖 Library；选择 Use Library version 明确使用 Library 内容。该操作可在 Apply 前改回使用项目版本。
+- 入库采用临时目录校验后发布；项目写入继续使用现有备份与恢复流程。若入库成功但随后项目写入失败，已发布的 Library 副本保留，原项目按执行日志恢复或重试，不删除外部源。
+- Protected 不进入项目编辑操作，执行层再次校验。用户级配置及安装卸载流程不变。不增加旧数据兼容。

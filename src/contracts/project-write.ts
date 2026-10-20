@@ -6,11 +6,15 @@ export type ProjectGitIgnoreMode = 'gitignore' | 'gitInfoExclude'
 // 草稿固定读取时的文件基准，删除父项与清空子项分别表达。 / Pin the read baseline and distinguish deleting the parent from emptying its children.
 export interface InstructionDraft { path: string; expectedHash: string | null; keepExisting: boolean; removed: boolean }
 export interface PluginStateDraft { path: string; expectedHash: string; changes: { identifier: string; enabled: boolean }[] }
-export interface ProjectInput { pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
+// 仅用于本次移除原生条目，不建立 Lock 归属。 / Remove native entries without creating lock ownership.
+export interface PluginRemovalDraft { path: string; expectedHash: string; identifiers: string[] }
+export interface ProjectInput { existingResources?: import('./project-existing').ExistingResourceDraft[]; pluginRemoval?: PluginRemovalDraft; pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
 // 资源快照仅跟踪内容，不采集或比较执行权限。 / Resource snapshots track content, not execution permissions.
 export interface ProjectFile {
   path: string; bytes: number[] | null; hash: string | null
   // Skill 目录以整体哈希参与校验，不包含可预览的文件字节。 / Skill directories are verified by one hash and have no previewable bytes.
+  // Skill 目标内容与链接本身分别校验。 / Verify Skill content separately from the link itself.
+  contentHash?: string
   target?: string
   directory?: boolean
 }

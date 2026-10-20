@@ -131,7 +131,7 @@ mod tests {
         let original = "[plugins.\"browser@openai-bundled\"]\nenabled = true\n";
         fs::write(home.join(".codex/config.toml"), original).unwrap();
         let request = ProjectPluginWrite { path: String::new(), agent_id: "codex".into(), identifier: "browser@openai-bundled".into(), enabled: false,
-            expected_hash: sha256(original.as_bytes()), file: ProjectFile { path: ".codex/config.toml".into(), bytes: Some(original.replace("true", "false").into_bytes()), hash: None, target: None, directory: false } };
+            expected_hash: sha256(original.as_bytes()), file: ProjectFile { content_hash: None, path: ".codex/config.toml".into(), bytes: Some(original.replace("true", "false").into_bytes()), hash: None, target: None, directory: false } };
         assert!(write_user(&home, &request).is_err());
         assert_eq!(fs::read_to_string(home.join(".codex/config.toml")).unwrap(), original);
         fs::remove_dir_all(home).unwrap();
@@ -145,7 +145,7 @@ mod tests {
         let original = r#"{"enabledPlugins":{"keep@market":true},"mcpServers":{"keep":{}}}"#;
         fs::write(home.join(path), original).unwrap();
         let next = r#"{"enabledPlugins":{"keep@market":true,"demo@market":false},"mcpServers":{"keep":{}}}"#;
-        let mut request = AddMissingUserPlugins { agent_id: "claude".into(), identifiers: vec!["demo@market".into()], expected_hash: Some(sha256(original.as_bytes())), file: ProjectFile { path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+        let mut request = AddMissingUserPlugins { agent_id: "claude".into(), identifiers: vec!["demo@market".into()], expected_hash: Some(sha256(original.as_bytes())), file: ProjectFile { content_hash: None, path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
         for bad in [r#"{"enabledPlugins":{"keep@market":false,"demo@market":false},"mcpServers":{"keep":{}}}"#, r#"{"enabledPlugins":{"keep@market":true,"demo@market":true},"mcpServers":{"keep":{}}}"#, r#"{"enabledPlugins":{"keep@market":true,"demo@market":false}}"#] {
             request.file.bytes = Some(bad.as_bytes().to_vec());
             assert!(add_missing_user(&home, &request).is_err());
@@ -182,7 +182,7 @@ mod tests {
             fs::write(home.join(path), original).unwrap();
             let snapshot = read_user(&home, agent).unwrap();
             assert_eq!(snapshot.file.hash.as_deref(), Some(sha256(original.as_bytes()).as_str()));
-            let mut request = ProjectPluginWrite { path: String::new(), agent_id: agent.into(), identifier: "demo".into(), enabled: true, expected_hash: sha256(original.as_bytes()), file: ProjectFile { path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { path: String::new(), agent_id: agent.into(), identifier: "demo".into(), enabled: true, expected_hash: sha256(original.as_bytes()), file: ProjectFile { content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
             assert!(write_user(&home, &request).is_err());
             request.file.bytes = Some(next.as_bytes().to_vec());
             write_user(&home, &request).unwrap();
@@ -206,7 +206,7 @@ mod tests {
             let root = home.join("project");
             fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
             fs::write(root.join(path), original).unwrap();
-            let mut request = ProjectPluginWrite { path: root.to_string_lossy().into_owned(), agent_id: agent.into(), identifier: "demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { path: root.to_string_lossy().into_owned(), agent_id: agent.into(), identifier: "demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
             assert!(write(&home, &request).is_err());
             assert_eq!(fs::read_to_string(root.join(path)).unwrap(), original);
             request.file.bytes = Some(next.as_bytes().to_vec());

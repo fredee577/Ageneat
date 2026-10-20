@@ -1,6 +1,8 @@
+import { parse as parseExistingToml } from 'smol-toml'
+import { existingProjectResources } from '../project-existing'
 import { pluginManifestPaths, readPluginManifest } from './plugin-manifest'
 import { validatePluginAvailability } from './plugin-validation'
-import { projectPlugins, toggleProjectPlugin } from './project-plugin'
+import { projectPlugins, toggleProjectPlugin, managedProjectPluginIdentifiers } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { parse } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
@@ -31,6 +33,8 @@ export class CodexAdapter implements AgentAdapter {
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   validatePluginAvailability = validatePluginAvailability
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, '.agents/skills', '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin
   createProjectPlan = createProjectPlan

@@ -1,6 +1,7 @@
+import { existingProjectResources } from '../project-existing'
 import { missingUserPlugins, addMissingUserPlugins } from './missing-user-plugins'
 import { validatePluginAvailability } from './plugin-validation'
-import { projectPlugins, toggleProjectPlugin } from './project-plugin'
+import { projectPlugins, toggleProjectPlugin, managedProjectPluginIdentifiers } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
 import { configurationModifiedResources, configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
 import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
@@ -43,6 +44,8 @@ export class ClaudeAdapter implements AgentAdapter {
   missingUserPlugins = missingUserPlugins
   addMissingUserPlugins = addMissingUserPlugins
   validatePluginAvailability = validatePluginAvailability
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, '.claude/skills', '.mcp.json', 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin
   createProjectPlan = createProjectPlan

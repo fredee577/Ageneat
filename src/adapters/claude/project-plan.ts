@@ -1,5 +1,7 @@
+import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
-import { toggleProjectPlugin } from './project-plugin'
+import { planProjectPluginRemoval } from '../project-plugin-removal'
+import { toggleProjectPlugin, removeProjectPlugins } from './project-plugin'
 import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import type { ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
@@ -90,7 +92,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       const value = kind === 'plugin' ? (scope === 'project' && typeof priorEntries[name] === 'boolean' ? priorEntries[name] : true) : object(spec.connection, resource.resourceId)
       if (kind === 'mcp' && typeof (value as Record<string, unknown>).command !== 'string' && typeof (value as Record<string, unknown>).url !== 'string') fail('invalidFile', resource.resourceId)
       // Plugin 按完整标识直接应用启用状态，只有 MCP 进入内容冲突处理。 / Apply plugin state by full identifier; only MCP needs content conflict resolution.
-      if (kind === 'mcp' && Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {
+      if (kind === 'mcp' && !snapshot.input.existingResources?.some(d => d.kind === 'mcp' && d.name === name && d.action === 'library') && Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {
         const resolution = state.decide({ id: `${kind}:${name}`, kind, path: `${path}: ${name}`, resourceId: resource.resourceId })
         if (resolution === 'keep' && mcp) { mcp.record(resource.resourceId, name, value); continue }
         if (!resolution || resolution === 'keep') { selectedKeys.delete(name); state.exclude(resource.resourceId); continue }
@@ -109,5 +111,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  return scope === 'user' ? planUserPluginChanges(plan, '.claude/settings.json', toggleProjectPlugin) : plan
+  if (scope === 'project') planExistingResources(plan, '.mcp.json', 'mcpServers', file => parse(file.bytes, file.path), value => [...encoder.encode(JSON.stringify(value, null, 2) + '\n')])
+  return scope === 'user' ? planUserPluginChanges(plan, '.claude/settings.json', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.claude/settings.json', removeProjectPlugins)
 }

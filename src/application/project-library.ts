@@ -5,9 +5,11 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  loadExistingProjectResources?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ExistingProjectResource[]>>
   loadUserPlugins?: import('./user-plugin').UserPluginServices['loadUserPlugins']
   pluginConfigurationPath?(agentId: AgentId): string | undefined
 
+  loadExistingProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
   loadProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
   setProjectPluginEnabled?(path: string, agent: AgentId, plugin: import('../contracts/project-plugin').ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>>
   loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>

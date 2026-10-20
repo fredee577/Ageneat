@@ -77,3 +77,18 @@ it.each([['absent', true], ['absent', false], ['existing', true], ['failed', tru
   expect(onSaved).toHaveBeenCalledWith({ skippedSkills: [], startInitialSession: history === 'absent' && autoStart })
   expect(initialSessions.start).not.toHaveBeenCalled()
 })
+
+it.each([['copy', 'symlink'], ['symlink', 'copy']] as const)('已有 Skill 仅切换 %s 到 %s 也进入确认并提交', async (before, after) => {
+  hooks.values = []; hooks.cursor = 0
+  vi.stubGlobal('document', { body: {} })
+  const refs = [{ resourceId: 'skill/demo' }]
+  const plan = { snapshot: { input: { path: '/project', skillModes: { 'skill/demo': after } }, lock: { resources: refs, outputs: [{ path: '.claude/skills/demo', mode: before }] }, files: [] }, resources: refs, writes: [], skills: [{ resourceId: 'skill/demo', path: '.claude/skills/demo', replace: true, mode: after }], conflicts: [] } as unknown as ProjectPlan
+  const services = { prepareProject: vi.fn(async () => ({ ok: true, value: plan })), applyProject: vi.fn(async () => ({ ok: true, value: { skippedSkills: [] } })), pendingProject: vi.fn(async () => ({ ok: true, value: null })) } as unknown as ConfigurationWriteServices
+  const render = () => { hooks.cursor = 0; return ProjectWriteControls({ path: '/project', agentId: 'claude', resources: refs, skillModes: { 'skill/demo': after }, gitIgnoreMode: null, disabled: false, changeConfig: true, services, onBusyChange: vi.fn(), onSaved: vi.fn() }) }
+  const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
+  ;(button(render(), 'projectWrite.apply')!.props.onClick as () => void)(); await settle()
+  expect(button(render(), 'projectWrite.confirm')).toBeDefined()
+  expect(services.applyProject).not.toHaveBeenCalled()
+  ;(button(render(), 'projectWrite.confirm')!.props.onClick as () => void)(); await settle()
+  expect(services.applyProject).toHaveBeenCalledExactlyOnceWith(plan)
+})

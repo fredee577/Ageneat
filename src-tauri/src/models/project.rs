@@ -31,7 +31,26 @@ pub struct PluginStateDraft { pub path: String, pub expected_hash: String, pub c
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginRemovalDraft { pub path: String, pub expected_hash: String, pub identifiers: Vec<String> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+// 仅本次项目操作使用，来源与内容由执行层重新核对。 / Revalidate native sources for this project operation only.
+pub struct ExistingResourceDraft {
+    pub kind: String, pub name: String, pub path: String, pub expected_hash: String,
+    pub content_hash: Option<String>, pub resource_id: String, pub action: String,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectResourceInspection { pub skill_metrics: std::collections::BTreeMap<String, crate::models::library::SkillMetrics>, pub files: Vec<ProjectFile>, pub resources: Vec<ProjectResource>, pub lock: Option<ProjectLock> }
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub existing_resources: Vec<ExistingResourceDraft>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin_removal: Option<PluginRemovalDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -49,6 +68,8 @@ pub struct ProjectInput {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub path: String,

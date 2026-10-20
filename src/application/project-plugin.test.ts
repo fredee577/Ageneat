@@ -43,3 +43,18 @@ it('Plugin 简称仅用于展示，完整市场标识保持独立用于写入', 
     expect(plugins.map(plugin => plugin.identifier)).toEqual(['demo@market-one', 'demo@market-two'])
   }
 })
+
+it('Existing 发现按完整标识排除 Lock 归属，无 Lock 时保留全部原生项', async () => {
+  for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
+    const claude = adapter.agentId === 'claude'
+    const path = claude ? '.claude/settings.json' : '.codex/config.toml'
+    const file = { path, hash: 'hash', bytes: [...new TextEncoder().encode(claude ? '{"enabledPlugins":{"demo@one":false,"demo@two":true,"unknown":null}}' : '[plugins."demo@one"]\nenabled=false\n[plugins."demo@two"]\nenabled=true\n[plugins.unknown]\nother=1\n')] }
+    const lock: import('../contracts/project-write').ProjectLock = { schemaVersion: '1', projectId: 'p', agentId: adapter.agentId, updatedAt: '', resources: [], outputs: [{ path, ownedKeys: claude ? ['demo@one'] : ['demo@two'], ...(claude ? {} : { pluginKeys: ['demo@one'] }) }] }
+    const read = vi.fn(async () => ({ ok: true as const, value: lock as typeof lock | null }))
+    const services = createProjectPluginServices({ get: () => adapter, has: () => true }, async () => ({ ok: true, value: [file] }), vi.fn(), undefined, read)
+    expect(await services.loadExistingProjectPlugins('/p', adapter.agentId)).toMatchObject({ ok: true, value: [{ identifier: 'demo@two' }, { identifier: 'unknown', enabled: null }] })
+    read.mockResolvedValue({ ok: true, value: null })
+    const result = await services.loadExistingProjectPlugins('/p', adapter.agentId)
+    expect(result.ok && result.value.length).toBe(3)
+  }
+})

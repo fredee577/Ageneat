@@ -26,20 +26,26 @@ function preview(bytes: number[] | null): string {
 function configurationChanges(plan: ProjectPlan) {
   const previousIds = new Set(plan.snapshot.lock?.resources.map((resource) => resource.resourceId))
   const nextIds = new Set(plan.resources.map((resource) => resource.resourceId))
+  const nativeIds = new Set(plan.snapshot.input.existingResources?.map(resource => resource.resourceId))
   return ['instruction', 'skill', 'mcp', 'plugin'].map((kind) => ({
     kind,
-    added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id)).length,
-    removed: [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length,
+    added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id) && !nativeIds.has(id)).length,
+    adopted: [...nextIds].filter(id => id.startsWith(`${kind}/`) && !previousIds.has(id) && nativeIds.has(id)).length,
+    removed: (plan.snapshot.input.existingResources?.filter(r => r.kind === kind && r.action === 'remove').length ?? 0) + [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length + (kind === 'plugin' ? plan.snapshot.input.pluginRemoval?.identifiers.length ?? 0 : 0),
     retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
-  })).filter((change) => change.added || change.removed || change.retained)
+  })).filter((change) => change.added || change.adopted || change.removed || change.retained)
 }
 
 function isReapplyOnly(plan: ProjectPlan): boolean {
-  return !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.removed)
+  // 资源引用未变时，Copy/Symlink 切换仍是需要提交的实际变更。 / Mode changes require Apply even when resource references are unchanged.
+  const skillModeChanged = plan.skills.some(skill => skill.resourceId && !skill.keepExisting && skill.mode !== (plan.snapshot.lock?.outputs.find(output => output.path === skill.path)?.mode ?? 'copy'))
+  return !skillModeChanged && !plan.snapshot.input.existingResources?.some(r => r.action !== 'retain' || plan.resources.some(ref => ref.resourceId === r.resourceId)) && !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.removed)
 }
 
-export function ProjectWriteControls({ initialSessions, pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+export function ProjectWriteControls({ initialSessions, existingResources, pluginRemoval, pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig, checkPendingOnMount = true }: {
+  existingResources?: import('../../../contracts/project-existing').ExistingResourceDraft[]
   initialSessions?: InitialSessionServices
+  pluginRemoval?: import('../../../contracts/project-write').PluginRemovalDraft
   pluginState?: import('../../../contracts/project-write').PluginStateDraft
   removedResources?: string[]
   instruction?: import('../../../contracts/project-write').InstructionDraft
@@ -84,7 +90,7 @@ export function ProjectWriteControls({ initialSessions, pluginState, removedReso
     if (pending) { setRecovering(true); return }
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, instruction, removedResources, resources, gitIgnoreMode, ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
+      const result = await services.prepareProject({ path, agentId, existingResources, instruction, removedResources, resources, gitIgnoreMode, ...(pluginRemoval ? { pluginRemoval } : {}), ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
         let offerInitialSession = false
         if (initialSessions) {
@@ -159,6 +165,7 @@ export function ProjectWriteControls({ initialSessions, pluginState, removedReso
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[
           change.added ? t('projectWrite.addCount', { count: change.added }) : '',
+          change.adopted ? `manage ${change.adopted}` : '',
           change.removed ? t('projectWrite.removeCount', { count: change.removed }) : '',
           change.retained ? t('projectWrite.reapplyCount', { count: change.retained }) : '',
         ].filter(Boolean).join(', ')}

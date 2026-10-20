@@ -1,5 +1,7 @@
+import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
-import { toggleProjectPlugin } from './project-plugin'
+import { planProjectPluginRemoval } from '../project-plugin-removal'
+import { toggleProjectPlugin, removeProjectPlugins } from './project-plugin'
 import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEntryState, modifiedConfigurationResources } from '../configuration-conflicts'
 import { parse, stringify } from 'smol-toml'
 import type { ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
@@ -51,7 +53,7 @@ function tableBlocks(content: string): { header: string | null, text: string }[]
   flush()
   return blocks
 }
-function removeTable(content: string, root: string, tableName: string): string {
+export function removeTable(content: string, root: string, tableName: string): string {
   const escaped = tableName.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
   const header = new RegExp(`^\\s*\\[${root.replace('.', '\\.')}(?:\\.${escaped}|\\.["']${escaped}["'])(?:\\.|\\])`, 'u')
   return tableBlocks(content).flatMap((block) => block.header && header.test(block.header) ? [] : [block.text]).join('')
@@ -150,7 +152,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       names.add(server.name)
       if (mcp.kept.has(server.name)) continue
       mcp.record(server.resourceId, server.name, server.connection)
-      if (Object.hasOwn(servers, server.name) && !ownedMcpNames.includes(server.name) && !sameContent(servers[server.name], server.connection)) {
+      if (!snapshot.input.existingResources?.some(d => d.kind === 'mcp' && d.name === server.name && d.action === 'library') && Object.hasOwn(servers, server.name) && !ownedMcpNames.includes(server.name) && !sameContent(servers[server.name], server.connection)) {
         const id = `mcp:${server.name}`
         const resolution = state.decide({ id, kind: 'mcp', path: `${configPath}: ${server.name}`, resourceId: server.resourceId })
         if (resolution === 'keep') keepNames.add(server.name)
@@ -204,5 +206,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcp?.preserveReferences(plan.resources)
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  return scope === 'user' ? planUserPluginChanges(plan, '.codex/config.toml', toggleProjectPlugin) : plan
+  if (scope === 'project') planExistingResources(plan, '.codex/config.toml', 'mcp_servers', file => parseToml(file.bytes, file.path), (value, original, name) => { const patched = removeTable(decoder.decode(new Uint8Array(original.bytes ?? [])), 'mcp_servers', name); try { if (sameContent(parse(patched), value)) return [...encoder.encode(patched)] } catch { /* 非标准布局回退序列化。 / Serialize nonstandard layouts. */ } return [...encoder.encode(stringify(value as Parameters<typeof stringify>[0]))] })
+  return scope === 'user' ? planUserPluginChanges(plan, '.codex/config.toml', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.codex/config.toml', removeProjectPlugins)
 }

@@ -1,0 +1,25 @@
+import type { SkillMetrics } from './library'
+import type { ProjectFile, ProjectLock, ProjectSnapshot } from './project-write'
+export type ProjectResourceStatus = 'existing' | 'modified' | 'notInLibrary' | 'new'
+export interface ExistingResourceDraft {
+  kind: 'skill' | 'mcp'
+  name: string
+  path: string
+  expectedHash: string
+  contentHash?: string
+  resourceId: string
+  action: 'retain' | 'remove' | 'library'
+}
+export interface ExistingProjectResource extends ExistingResourceDraft {
+  status: Exclude<ProjectResourceStatus, 'new'>
+  skillMetrics?: SkillMetrics
+  symlink: boolean
+  managed: boolean
+}
+export interface ProjectResourceInspection {
+  skillMetrics?: Record<string, SkillMetrics>
+  files: ProjectFile[]
+  resources: ProjectSnapshot['resources']
+  lock: ProjectLock | null
+}
+export const resourceStatusLabels: Record<ProjectResourceStatus, string> = { existing: 'Existing', modified: 'Modified', notInLibrary: 'Not in Library', new: 'New' }

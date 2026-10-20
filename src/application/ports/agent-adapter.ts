@@ -10,10 +10,12 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection): import('../../contracts/project-existing').ExistingProjectResource[]
   readonly pluginConfigurationPath?: string
   missingUserPlugins?(result: import('../../contracts/plugin-validation').PluginValidationResult): import('../../contracts/missing-user-plugins').MissingUserPlugin[]
   addMissingUserPlugins?(file: import('../../contracts/project-write').ProjectFile, identifiers: readonly string[]): import('../../contracts/project-write').ProjectFile
   validatePluginAvailability?(input: import('../../contracts/plugin-validation').PluginValidationInput): import('../../contracts/plugin-validation').PluginValidationResult
+  managedProjectPluginIdentifiers?(lock: import('../../contracts/project-write').ProjectLock | null): string[]
   projectPlugins?(files: import('../../contracts/project-write').ProjectFile[]): import('../../contracts/project-plugin').ProjectPlugin[]
   toggleProjectPlugin?(file: import('../../contracts/project-write').ProjectFile, identifier: string, enabled: boolean): import('../../contracts/project-write').ProjectFile
   parseDiscoveryVersion?(edition: import('../../contracts/agent-discovery').Edition, output: string): string | null

@@ -5,8 +5,21 @@ import type { ProjectPlugin, ProjectPluginWrite } from '../contracts/project-plu
 import type { ProjectFile } from '../contracts/project-write'
 import type { GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry } from './ports/adapter-registry'
-export function createProjectPluginServices(adapters: AdapterRegistry, inspect: (path: string, agent: AgentId) => Promise<GatewayResult<ProjectFile[]>>, write: (request: ProjectPluginWrite) => Promise<GatewayResult<void>>, policies: ResourcePolicies = emptyResourcePolicies) {
+export function createProjectPluginServices(adapters: AdapterRegistry, inspect: (path: string, agent: AgentId) => Promise<GatewayResult<ProjectFile[]>>, write: (request: ProjectPluginWrite) => Promise<GatewayResult<void>>, policies: ResourcePolicies = emptyResourcePolicies, readLock?: (path: string, agent: AgentId) => Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>>) {
   return {
+    async loadExistingProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {
+      if (!readLock) return { ok: false, error: { code: 'unsupported', params: {} } }
+      try {
+        const adapter = adapters.get(agent)
+        if (!adapter?.projectPlugins) return { ok: true, value: [] }
+        const lock = await readLock(path, agent)
+        if (!lock.ok) return lock
+        const files = await inspect(path, agent)
+        if (!files.ok) return files
+        const managed = new Set(adapter.managedProjectPluginIdentifiers?.(lock.value) ?? [])
+        return { ok: true, value: adapter.projectPlugins(files.value).filter(plugin => !managed.has(plugin.identifier) && !isReadOnlyNativeResource(agent, 'plugin', plugin.identifier, policies)) }
+      } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+    },
     async loadProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {
       try {
         const adapter = adapters.get(agent)

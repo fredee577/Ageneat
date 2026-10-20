@@ -70,6 +70,7 @@ pub fn run() {
             commands::project::read_project_lock,
             commands::project::validate_project_folder,
             commands::project::inspect_configuration,
+            commands::project::inspect_project_resources,
             commands::project::write_project_plugin,
             commands::project::read_user_plugin_configuration,
             commands::project::write_user_plugin,

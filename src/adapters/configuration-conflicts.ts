@@ -75,7 +75,7 @@ export function planSkills(snapshot: ProjectSnapshot, rootPath: string, state: R
     if (state.blocked(path)) continue
     const target = snapshot.files.find(file => file.path === path)!
     const owned = previous.find(output => output.path === path)
-    if (target.hash !== null && !owned && target.hash !== resource.files[0]?.hash && !(target.target && target.target === resource.files[0]?.path)) {
+    if (target.hash !== null && !owned && !snapshot.input.existingResources?.some(d => d.path === path && (d.action === 'library' || d.action === 'retain' && d.contentHash === resource.files[0]?.hash)) && target.hash !== resource.files[0]?.hash && !(target.target && target.target === resource.files[0]?.path)) {
       const resolution = state.decide({ id: `skill:${path}`, kind: 'skill', path, resourceId: resource.resourceId })
       if (!resolution) continue
       if (resolution === 'keep') { skills.push({ resourceId: resource.resourceId, path, replace: false, keepExisting: true }); continue }
