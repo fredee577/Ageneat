@@ -1,3 +1,4 @@
+import { Switch } from '../../components/switch'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -47,6 +48,7 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
         </section>
         <section id="settings-project" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.project')} />
+          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoImportResources')}</span><p>{t('settingsPage.autoImportResourcesHint')}</p></div><Switch label={t('settingsPage.autoImportResources')} checked={preferences.autoImportProjectResources} disabled={saving} onCheckedChange={value => void update({ autoImportProjectResources: value })} /></div>
           <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.projectTimeRange')}</span><p>{t('settingsPage.projectTimeRangeHint')}</p></div><Select label={t('settingsPage.projectTimeRange')} value={preferences.projectTimeRange} disabled={saving} onChange={value => void update({ projectTimeRange: value as Preferences['projectTimeRange'] })} options={(['all', 'oneMonth', 'threeMonths', 'sixMonths', 'oneYear'] as const).map(value => ({ value, label: t(`settingsPage.projectTimeRanges.${value}`) }))} /></div>
           <div className="settings-row settings-highlight-group">
           <span className="settings-row__label">{t('settingsPage.highlightTitle')}</span>

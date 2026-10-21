@@ -6,7 +6,7 @@ fn source(home: &Path, root: &Path, agent: &str, draft: &ExistingResourceDraft) 
     if !["retain", "remove", "library"].contains(&draft.action.as_str()) || draft.resource_id != if draft.kind == "mcp" { super::super::resource::mcp_resource_id(&draft.name, "") } else { format!("skill/{}", draft.name) } || !is_safe_relative_path(&draft.name) || draft.name.contains('/') { return Err(AppError::invalid_request()); }
     let boundary = boundary(agent)?;
     let (file, value) = if draft.kind == "skill" {
-        if draft.path != format!("{}/{}", WriteScope::Project.skill_prefix(agent)?, draft.name) { return Err(AppError::path_out_of_bounds()); }
+        if !WriteScope::Project.discovery_skill_roots(agent)?.iter().any(|root| draft.path == format!("{root}/{}", draft.name)) { return Err(AppError::path_out_of_bounds()); }
         (inspected_skill(home, root, &draft.path)?, None)
     } else if draft.kind == "mcp" && boundary.mcp_config_paths.contains(&draft.path) && boundary.project_files.contains(&draft.path) {
         let file = read_file(root, &draft.path)?;
@@ -36,26 +36,26 @@ fn inspected_skill(home: &Path, root: &Path, relative: &str) -> Result<ProjectFi
 
 pub(super) fn inspect(home: &Path, path: &str, agent: &str) -> Result<ProjectResourceInspection, AppError> {
     let root = WriteScope::Project.root(home, path)?;
-    let prefix = WriteScope::Project.skill_prefix(agent)?;
-    let directory = guard(&root, prefix)?;
-    let mut skill_names = BTreeSet::new();
-    if directory.exists() {
-        for entry in fs::read_dir(&directory).map_err(|_| failure("readFailed", prefix))? {
-            let entry = entry.map_err(|_| failure("readFailed", prefix))?;
-            let name = entry.file_name().to_str().ok_or_else(AppError::invalid_request)?.to_owned();
-            if !name.starts_with('.') && (entry.path().is_dir() || fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_type().is_symlink())) { skill_names.insert(name); }
-            if skill_names.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    let mut skill_names = BTreeMap::new();
+    for prefix in WriteScope::Project.discovery_skill_roots(agent)? {
+        let directory = guard(&root, prefix)?;
+        if directory.exists() {
+            for entry in fs::read_dir(&directory).map_err(|_| failure("readFailed", prefix))? {
+                let entry = entry.map_err(|_| failure("readFailed", prefix))?;
+                let name = entry.file_name().to_str().ok_or_else(AppError::invalid_request)?.to_owned();
+                if !name.starts_with('.') && (entry.path().is_dir() || fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_type().is_symlink())) { skill_names.entry(name.clone()).or_insert_with(|| format!("{prefix}/{name}")); }
+                if skill_names.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+            }
         }
     }
     let catalog = read_library_at_home(home)?;
     let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
-        resources: catalog.resources.iter().filter(|r| (r.kind == "mcp" || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
+        resources: catalog.resources.iter().filter(|r| (r.kind == "mcp" || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
     let snapshot = configuration_snapshot(home, &input, WriteScope::Project, true)?;
     let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();
     let mut skill_metrics = BTreeMap::new();
     let mut library_linked_skills = Vec::new();
-    for name in skill_names {
-        let path = format!("{prefix}/{name}");
+    for (name, path) in skill_names {
         if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
         files.insert(path.clone(), inspected_skill(home, &root, &path)?);
         // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.

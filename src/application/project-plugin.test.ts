@@ -53,8 +53,12 @@ it('原生 Plugin 按完整标识标记 Lock 归属，纳管后仍可编辑', as
     const read = vi.fn(async () => ({ ok: true as const, value: lock as typeof lock | null }))
     const services = createProjectPluginServices({ get: () => adapter, has: () => true }, async () => ({ ok: true, value: [file] }), vi.fn(), undefined, read)
     expect(await services.loadExistingProjectPlugins('/p', adapter.agentId)).toMatchObject({ ok: true, value: [{ identifier: 'demo@one', managed: true }, { identifier: 'demo@two', managed: false }, { identifier: 'unknown', enabled: null, managed: false }] })
+    expect(await services.loadProjectPlugins('/p', adapter.agentId)).toMatchObject({ ok: true, value: [{ managed: true }, { managed: false }, { managed: false }] })
     read.mockResolvedValue({ ok: true, value: null })
     const result = await services.loadExistingProjectPlugins('/p', adapter.agentId)
     expect(result.ok && result.value.length).toBe(3)
+    expect(await services.loadProjectPlugins('/p', adapter.agentId)).toMatchObject({ ok: true, value: [{ managed: false }, { managed: false }, { managed: false }] })
+    read.mockResolvedValueOnce({ ok: false, error: { code: 'operationFailed', params: {} } } as never)
+    expect((await services.loadProjectPlugins('/p', adapter.agentId)).ok).toBe(false)
   }
 })

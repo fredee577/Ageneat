@@ -1,0 +1,90 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createAdapterRegistry } from '../app/adapter-registry'
+import { createProjectAutoImport, type ProjectAutoImportGateway } from './project-auto-import'
+import { emptyResourcePolicies } from './resource-policy'
+import type { AutoImportView } from '../contracts/project-auto-import'
+const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
+function setup() {
+  const gateway: ProjectAutoImportGateway = {
+    scan: vi.fn(async () => ({ ok: true as const, value: { skills: [{ name: 'demo', path: '.claude/skills/demo' }], files: [], issues: [] } })),
+    readLibrary: vi.fn(async () => ({ ok: true as const, value: { resources: [], unavailableCount: 0 } })),
+    importResource: vi.fn(async () => ({ ok: true as const, value: true })),
+  }
+  const service = createProjectAutoImport(createAdapterRegistry(), gateway, emptyResourcePolicies)
+  return { service, gateway }
+}
+describe('项目自动入库', () => {
+  it('默认关闭；开启后同轮只发现一次，重开清除成功标签，刷新重新发现', async () => {
+    const { service, gateway } = setup()
+    service.open('/p', 'claude', () => {})
+    await flush(); expect(gateway.scan).not.toHaveBeenCalled()
+    service.setEnabled(true)
+    const statuses: unknown[] = []
+    const close = service.open('/p', 'claude', view => statuses.push(view.rows[0]?.status))
+    await flush(); expect(statuses).toContain('notInLibrary'); expect(statuses).toContain('importing'); expect(statuses.at(-1)).toBe('added')
+    close()
+    let view: AutoImportView | undefined
+    service.open('/p', 'claude', value => { view = value }); await flush()
+    expect(view?.rows[0].status).toBeUndefined(); expect(gateway.scan).toHaveBeenCalledTimes(1)
+    service.invalidate(); service.open('/p', 'claude', () => {}); await flush()
+    expect(gateway.scan).toHaveBeenCalledTimes(2)
+  })
+  it('跨项目共享正在执行的入库；关闭后不启动剩余项目条目', async () => {
+    const { service, gateway } = setup()
+    let complete!: (result: { ok: true; value: boolean }) => void
+    vi.mocked(gateway.importResource).mockImplementation(() => new Promise(resolve => { complete = resolve }))
+    service.setEnabled(true)
+    service.open('/one', 'claude', () => {}); service.open('/two', 'claude', () => {})
+    await flush(); expect(gateway.importResource).toHaveBeenCalledTimes(1)
+    service.setEnabled(false); complete({ ok: true, value: true }); await flush()
+    service.open('/three', 'claude', () => {}); await flush(); expect(gateway.scan).toHaveBeenCalledTimes(2)
+  })
+  it('单项失败不重试，刷新前保留原因；其他条目继续', async () => {
+    const { service, gateway } = setup()
+    vi.mocked(gateway.scan).mockResolvedValue({ ok: true, value: { skills: ['bad', 'good'].map(name => ({ name, path: `.claude/skills/${name}` })), files: [], issues: [] } })
+    vi.mocked(gateway.importResource).mockResolvedValueOnce({ ok: false, error: { code: 'preconditionFailed', params: { reason: 'resourceConflict' } } }).mockResolvedValue({ ok: true, value: true })
+    let view: AutoImportView | undefined
+    service.setEnabled(true); service.open('/p', 'claude', result => { view = result }); await flush()
+    expect(view?.rows.map(row => row.status)).toEqual(['failed', 'added']); expect(view?.rows[0].error).toBe('resourceConflict')
+    service.open('/p', 'claude', () => {}); await flush(); expect(gateway.importResource).toHaveBeenCalledTimes(2)
+  })
+  it('Library 读取失败不标记未入库；空结果不提示；已有项不导入', async () => {
+    const { service, gateway } = setup()
+    service.setEnabled(true)
+    vi.mocked(gateway.readLibrary).mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: { reason: 'readFailed' } } })
+    let view: AutoImportView | undefined
+    service.open('/bad', 'claude', result => { view = result }); await flush()
+    expect(view?.issues[0].kind).toBe('library'); expect(view?.rows).toEqual([]); expect(gateway.importResource).not.toHaveBeenCalled()
+    vi.mocked(gateway.readLibrary).mockResolvedValue({ ok: true, value: { resources: [], unavailableCount: 0 } })
+    vi.mocked(gateway.scan).mockResolvedValue({ ok: true, value: { skills: [], files: [], issues: [] } })
+    service.open('/empty', 'claude', result => { view = result }); await flush(); expect(view).toEqual({ rows: [], issues: [] })
+  })
+  it('刷新作废旧发现结果，不启动旧轮次写入', async () => {
+    const { service, gateway } = setup()
+    let complete!: (result: Awaited<ReturnType<ProjectAutoImportGateway['scan']>>) => void
+    vi.mocked(gateway.scan).mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+    service.setEnabled(true); service.open('/p', 'claude', () => {}); service.invalidate()
+    complete({ ok: true, value: { skills: [{ name: 'stale', path: '.claude/skills/stale' }], files: [], issues: [] } }); await flush()
+    expect(gateway.importResource).not.toHaveBeenCalled()
+  })
+})
+
+it('已入库资源不比较内容、不再次写入；Protected 不进入自动收录', async () => {
+  const { service, gateway } = setup()
+  vi.mocked(gateway.readLibrary).mockResolvedValue({ ok: true, value: { resources: [{ id: 'skill/demo', kind: 'skill', name: 'demo', description: '', path: '/library/demo', tags: [], estimatedTokens: 0 }], unavailableCount: 0 } })
+  let view: AutoImportView | undefined
+  service.setEnabled(true); service.open('/p', 'claude', result => { view = result }); await flush()
+  expect(view?.rows[0].status).toBeUndefined(); expect(gateway.importResource).not.toHaveBeenCalled()
+  const protectedService = createProjectAutoImport(createAdapterRegistry(), gateway, { ...emptyResourcePolicies, builtIn: { ...emptyResourcePolicies.builtIn, topRules: [{ agentId: 'claude', kind: 'skill', resourceId: 'skill:demo', scan: true, import: true, access: 'readOnly' }] } })
+  protectedService.setEnabled(true); protectedService.open('/p', 'claude', result => { view = result }); await flush()
+  expect(view?.rows).toEqual([])
+})
+
+it('设置页开启后立即发现最近打开项目，无需等待 Overview 再次挂载', async () => {
+  const { service, gateway } = setup()
+  const close = service.open('/selected', 'claude', () => {})
+  close(); await flush(); expect(gateway.scan).not.toHaveBeenCalled()
+  service.setEnabled(true); await flush()
+  expect(gateway.scan).toHaveBeenCalledWith(expect.objectContaining({ path: '/selected', agentId: 'claude' }))
+  expect(gateway.importResource).toHaveBeenCalledTimes(1)
+})

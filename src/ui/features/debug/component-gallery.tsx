@@ -1,3 +1,4 @@
+import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import { orderPinnedResources } from '../../../application/library-browser'
 import { BookmarkButton } from '../../components/bookmark-button'
 import { ReversibleRemove } from '../../components/reversible-remove'
@@ -204,6 +205,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="ProjectManagementIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
           activeId={null} label="Project management indicator" onSelect={() => undefined}
           items={[{ id: 'unmanaged', label: <span className="projects-project-label"><span>Ageneat</span><ProjectManagementIndicator managed={false} /></span> }, { id: 'managed', label: <span className="projects-project-label"><span>redbook</span><ProjectManagementIndicator managed /></span> }]}
+        /></div></ComponentRow>
+        <ComponentRow name="ResourceLockIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
+          activeId="selected" label="Resource lock indicator" onSelect={() => undefined}
+          items={[{ id: 'locked', label: <span className="projects-project-label"><span>In Lock</span><ResourceLockIndicator locked hasProjectLock /></span> }, { id: 'unlocked', label: <span className="projects-project-label"><span>New configuration</span><ResourceLockIndicator locked={false} hasProjectLock={false} /></span> }, { id: 'selected', label: <span className="projects-project-label"><span>Edit configuration</span><ResourceLockIndicator locked={false} hasProjectLock /></span> }]}
         /></div></ComponentRow>
         <ComponentRow name="SessionCard"><div style={{ width: '100%', maxWidth: 560 }}>
           <Button variant="secondary" onClick={() => setSessionBusy((value) => !value)}>{sessionBusy ? '显示可用状态' : '显示禁用状态'}</Button>

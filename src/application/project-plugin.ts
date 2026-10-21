@@ -24,8 +24,13 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
       try {
         const adapter = adapters.get(agent)
         if (!adapter?.projectPlugins) return { ok: true, value: [] }
+        const lock = readLock ? await readLock(path, agent) : undefined
+        if (lock && !lock.ok) return lock
         const result = await inspect(path, agent)
-        return result.ok ? { ok: true, value: adapter.projectPlugins(result.value).filter(plugin => !isReadOnlyNativeResource(agent, 'plugin', plugin.identifier, policies)) } : result
+        if (!result.ok) return result
+        // Overview 与 Edit 使用同一完整标识判断 Lock 归属。 / Overview and Edit resolve lock ownership with the same full identity.
+        const managed = lock?.ok ? new Set(adapter.managedProjectPluginIdentifiers?.(lock.value) ?? []) : undefined
+        return { ok: true, value: adapter.projectPlugins(result.value).filter(plugin => !isReadOnlyNativeResource(agent, 'plugin', plugin.identifier, policies)).map(plugin => ({ ...plugin, ...(managed ? { managed: managed.has(plugin.identifier) } : {}) })) }
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async setProjectPluginEnabled(path: string, agent: AgentId, plugin: ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>> {

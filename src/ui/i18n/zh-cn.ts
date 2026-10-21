@@ -29,12 +29,15 @@ export const zhCn = {
       "installationUnconfirmed": "安装未确认"
     }
   },
-  projects: { pluginEnabled: 'Plugin：{{name}} 已开启', pluginDisabled: 'Plugin：{{name}} 已关闭' },
+  projects: {
+    resourceNotLockedEdit: '尚未由 Ageneat 管理。\n点击 Edit，再点击 Apply。',
+    resourceNotLockedCreate: '尚未由 Ageneat 管理。\n点击 + New Custom，再点击 Apply。', pluginEnabled: 'Plugin：{{name}} 已开启', pluginDisabled: 'Plugin：{{name}} 已关闭', notManagedYet: '尚未由 Ageneat 管理' },
   agentWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
   projectWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
   initialization: { cliLaunch: { fallback: '{{agent}} 备用启动命令（有可能生效）' } },
   agentsPage: { repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
+    autoImportResources: '自动收录项目新资源', autoImportResourcesHint: '打开项目时，将尚未收录的 Skill 和 MCP 配置导入 Library。',
     highlightTitle: '项目名称高亮样式',
     projectTimeRange: '项目列表显示时间范围', projectTimeRangeHint: '以项目子会话的最新活跃时间为准。', projectTimeRanges: { all: '全部', oneMonth: '近 1 个月', threeMonths: '近 3 个月', sixMonths: '近 6 个月', oneYear: '近 1 年' },
     project: '项目', highlightHint: '项目名称在列表中的显示样式。', projectPreview: '项目名称',

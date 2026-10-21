@@ -52,7 +52,7 @@ export function defaultResourcePickerCategory(resources: readonly Pick<LibraryRe
   return resources.some(resource => resource.kind === 'skill') ? 'skill' : availableCategories.find(kind => resources.some(resource => resource.kind === kind)) ?? null
 }
 
-export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'copy', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t, i18n } = useTranslation()
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)

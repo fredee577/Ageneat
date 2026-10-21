@@ -192,3 +192,12 @@ pub async fn inspect_project_resources(path: String, agent_id: String) -> Result
         crate::runtime::with_write_lock(|| crate::runtime::project::inspect_existing(&home, &path, &agent_id))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn scan_project_imports(request: crate::runtime::project::auto_import::AutoImportRequest) -> Result<crate::runtime::project::auto_import::AutoImportScan, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::project::auto_import::scan(&crate::platform::current_user_home()?, &request)).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn import_project_resource(path: String, agent_id: String, candidate: crate::runtime::project::auto_import::AutoImportCandidate) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::project::auto_import::import_resource(&crate::platform::current_user_home()?, &path, &agent_id, &candidate))).await.map_err(|_| AppError::operation_failed())?
+}

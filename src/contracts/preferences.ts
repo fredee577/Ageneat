@@ -6,8 +6,9 @@ export interface Preferences {
   cliVersionFrequency: 'daily' | 'weekly' | 'never'
   terminalId: 'system'
   skillWriteMode: 'copy' | 'symlink'
+  autoImportProjectResources: boolean
   projectTimeRange: ProjectTimeRange
   // 两档共用的列表文字样式预设。 / Shared list text presets for both highlight levels.
   projectHighlightStyles: { highlight1: ProjectHighlightStyle; highlight2: ProjectHighlightStyle }
 }
-export const defaultPreferences: Preferences = { locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'copy', projectTimeRange: 'all', projectHighlightStyles: { highlight1: 'bold', highlight2: 'green' } }
+export const defaultPreferences: Preferences = { locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'symlink', projectTimeRange: 'all', autoImportProjectResources: true, projectHighlightStyles: { highlight1: 'rainbow', highlight2: 'shimmer' } }

@@ -1,3 +1,5 @@
+import boundaries from '../agent-boundaries.json'
+import { discoverProjectImports } from '../project-auto-import'
 import { parse as parseExistingToml } from 'smol-toml'
 import { existingProjectResources } from '../project-existing'
 import { pluginManifestPaths, readPluginManifest } from './plugin-manifest'
@@ -33,7 +35,9 @@ export class CodexAdapter implements AgentAdapter {
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   validatePluginAvailability = validatePluginAvailability
-  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, '.agents/skills', '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  readonly projectImportPaths = { skillRoot: '.codex/skills', mcpPaths: ['.codex/config.toml'] }
+  discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, [boundaries.codex.projectSkillRoot, ...boundaries.codex.projectCompatibleSkillRoots], '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin

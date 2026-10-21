@@ -2,11 +2,12 @@ import type { ExistingProjectResource, ProjectResourceInspection } from '../cont
 import type { ProjectFile, ProjectPlan } from '../contracts/project-write'
 import { sameContent } from './configuration-conflicts'
 
-export function existingProjectResources(inspection: ProjectResourceInspection, skillRoot: string, mcpPath: string, mcpKey: string, decode: (file: ProjectFile) => Record<string, unknown>): ExistingProjectResource[] {
+export function existingProjectResources(inspection: ProjectResourceInspection, skillRoots: string[], mcpPath: string, mcpKey: string, decode: (file: ProjectFile) => Record<string, unknown>): ExistingProjectResource[] {
   const result: ExistingProjectResource[] = []
   const owned = new Set(inspection.lock?.resources.map(r => r.resourceId))
-  for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
+  for (const skillRoot of skillRoots) for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
     const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
+    if (result.some(row => row.resourceId === resourceId)) continue
     const library = inspection.resources.find(r => r.resourceId === resourceId)
     result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
   }

@@ -118,6 +118,7 @@ it('隐藏仅过滤展示，刷新选择跳过隐藏项目并保留偏好', asyn
   const load = vi.fn(async () => result)
   effects.length = 0
   const page = ProjectsPage({
+    highlightStyles: { highlight1: 'bold', highlight2: 'green' },
     cachedResult: result, filterSettingsReady: true, uiStateReady: true,
     uiState: { agentFilter: 'all', selectedProjectId: hiddenProject.id, hiddenProjectIds: [hiddenProject.id], projectHighlights: { [visibleProject.id]: 'highlight1' } },
     onUiStateChange, onCache, onClearSessionCache: vi.fn(), onSessionCache: vi.fn(), onEditProject: vi.fn(), onNewProject: vi.fn(), onRevealProjectFolder: vi.fn(async () => true),
@@ -144,4 +145,21 @@ it('隐藏仅过滤展示，刷新选择跳过隐藏项目并保留偏好', asyn
   action.props.onHide()
   await Promise.resolve()
   expect(onUiStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ hiddenProjectIds: [hiddenProject.id, visibleProject.id] }))
+})
+
+it('项目列表刷新完成后作废自动发现轮次', async () => {
+  const invalidate = vi.fn()
+  const load = vi.fn(async () => ({ projects: [], incomplete: false }))
+  const page = ProjectsPage({
+    autoImportEnabled: true, cachedResult: { projects: [], incomplete: false }, filterSettingsReady: true, uiStateReady: true,
+    uiState: { agentFilter: 'all', selectedProjectId: null, hiddenProjectIds: [], projectHighlights: {} },
+    onUiStateChange: vi.fn(async () => true), onCache: vi.fn(), onClearSessionCache: vi.fn(), onSessionCache: vi.fn(), onEditProject: vi.fn(), onNewProject: vi.fn(), onRevealProjectFolder: vi.fn(async () => true),
+    filterStates: {}, onFilterStateChange: vi.fn(async () => true), services: { agentIds: [], filters: [], load },
+    projectLibrary: { autoImport: { invalidate } } as unknown as import('../../../application/project-library').ProjectLibraryServices,
+    sessionCache: new Map(), sessionCacheVersion: 0, sessions: { load: vi.fn(), remove: vi.fn(), resume: vi.fn(), startNew: vi.fn() },
+  })
+  const button = findByClass(page, 'projects-refresh')!
+  ;(button.props.onClick as () => void)()
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  expect(load).toHaveBeenCalledOnce(); expect(invalidate).toHaveBeenCalledOnce()
 })

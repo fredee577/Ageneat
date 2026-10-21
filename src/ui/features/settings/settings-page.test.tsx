@@ -15,3 +15,11 @@ it('两档高亮分别在深浅背景中预览同一预设', () => {
   expect(html.match(/settingsPage.highlightTitle/g)).toHaveLength(1)
   expect(html.match(/class="settings-highlight-control"/g)).toHaveLength(2)
 })
+
+it('项目自动入库使用 Switch，默认开启', () => {
+  const html = renderToStaticMarkup(<SettingsPage preferences={defaultPreferences} error={false} onRetry={() => {}} onSave={vi.fn()} />)
+  expect(defaultPreferences.autoImportProjectResources).toBe(true)
+  expect(html).toContain('settingsPage.autoImportResources')
+  expect(html).toContain('role="switch"')
+  expect(html).toContain('aria-checked="true"')
+})

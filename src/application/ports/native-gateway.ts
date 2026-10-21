@@ -21,6 +21,9 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  scanProjectImports?(request: import('../../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../../contracts/project-auto-import').AutoImportScan>>
+  importProjectResource?(path: string, agentId: import('../../domain/agent').AgentId, candidate: import('../../contracts/project-auto-import').AutoImportCandidate): Promise<GatewayResult<boolean>>
+
   readPreferences?(): Promise<GatewayResult<import('../../contracts/preferences').Preferences>>
   savePreferences?(preferences: import('../../contracts/preferences').Preferences): Promise<GatewayResult<import('../../contracts/preferences').Preferences>>
   readAgentLock?(agentId: import('../../domain/agent').AgentId): Promise<GatewayResult<import('../../contracts/project-write').AgentLock | null>>

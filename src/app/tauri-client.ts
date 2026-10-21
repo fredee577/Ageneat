@@ -80,6 +80,13 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('read_agent_lock', { agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
+  async scanProjectImports(request: import('../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
+    try { return { ok: true, value: await invoke('scan_project_imports', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async importProjectResource(path: string, agentId: import('../domain/agent').AgentId, candidate: import('../contracts/project-auto-import').AutoImportCandidate): Promise<GatewayResult<boolean>> {
+    const { kind, name, resourceId, path: sourcePath } = candidate
+    try { return { ok: true, value: await invoke('import_project_resource', { path, agentId, candidate: { kind, name, resourceId, path: sourcePath } }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async inspectProjectResources(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>> {
     try { return { ok: true, value: await invoke('inspect_project_resources', { path, agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

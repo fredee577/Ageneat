@@ -1,0 +1,79 @@
+import type { AdapterRegistry } from './ports/adapter-registry'
+import type { GatewayResult } from './ports/native-gateway'
+import type { LibraryCatalog } from '../contracts/library'
+import type { AgentId } from '../domain/agent'
+import type { AutoImportCandidate, AutoImportRequest, AutoImportScan, AutoImportView } from '../contracts/project-auto-import'
+import type { ResourcePolicies } from '../contracts/resource-policy'
+import { resolveResourcePolicy } from './resource-policy'
+
+export interface ProjectAutoImportGateway {
+  scan(request: AutoImportRequest): Promise<GatewayResult<AutoImportScan>>
+  readLibrary(): Promise<GatewayResult<LibraryCatalog>>
+  importResource(path: string, agentId: AgentId, candidate: AutoImportCandidate): Promise<GatewayResult<boolean>>
+}
+export type ProjectAutoImportServices = ReturnType<typeof createProjectAutoImport>
+export function createProjectAutoImport(adapters: AdapterRegistry, gateway: ProjectAutoImportGateway, policies: ResourcePolicies) {
+  let enabled = false, epoch = 0
+  let lastProject: { path: string; agent: AgentId } | undefined
+  const cache = new Map<string, AutoImportView>()
+  const running = new Set<string>()
+  const imports = new Map<string, Promise<GatewayResult<boolean>>>()
+  const listeners = new Map<string, Set<(view: AutoImportView) => void>>()
+  const key = (path: string, agent: AgentId) => JSON.stringify([agent, path])
+  const emit = (id: string, view: AutoImportView) => { cache.set(id, view); listeners.get(id)?.forEach(listener => listener({ rows: [...view.rows], issues: [...view.issues] })) }
+  const reason = (error: import('../contracts/app-error').AppError) => String(error.params.reason ?? error.code)
+  async function discover(path: string, agent: AgentId) {
+    const id = key(path, agent), generation = epoch, task = `${generation}:${id}`
+    if (!enabled || cache.has(id) || running.has(task)) return
+    const adapter = adapters.get(agent)
+    if (!adapter?.projectImportPaths || !adapter.discoverProjectImports) return
+    running.add(task)
+    const current = () => enabled && epoch === generation
+    try {
+      const scan = await gateway.scan({ path, agentId: agent, ...adapter.projectImportPaths })
+      if (!current()) return
+      if (!scan.ok) { emit(id, { rows: [], issues: [{ kind: 'project', path, reason: reason(scan.error) }] }); return }
+      const parsed = adapter.discoverProjectImports(scan.value)
+      const catalog = await gateway.readLibrary()
+      if (!current()) return
+      if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
+      const known = new Set(catalog.value.resources.map(resource => resource.id))
+      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
+      emit(id, view)
+      for (const row of view.rows) {
+        if (!current()) return
+        if (row.status !== 'notInLibrary') continue
+        row.status = 'importing'; emit(id, view)
+        // 跨项目共享入库任务；后端仍独立检查目标并禁止覆盖。 / Share imports across projects; backend independently rejects overwrites.
+        let operation = imports.get(row.resourceId)
+        if (!operation) {
+          operation = gateway.importResource(path, agent, row).catch(() => ({ ok: false as const, error: { code: 'operationFailed' as const, params: { reason: 'writeFailed' } } }))
+          imports.set(row.resourceId, operation)
+          void operation.finally(() => { if (imports.get(row.resourceId) === operation) imports.delete(row.resourceId) })
+        }
+        const result = await operation
+        if (!current()) return
+        row.status = result.ok ? result.value ? 'added' : undefined : 'failed'
+        if (!result.ok) row.error = reason(result.error)
+        emit(id, view)
+      }
+    } catch { if (current()) emit(id, { rows: [], issues: [{ kind: 'project', path, reason: 'readFailed' }] }) }
+    finally { running.delete(task) }
+  }
+  return {
+    setEnabled(value: boolean) { if (enabled !== value) { enabled = value; epoch++; cache.clear(); if (enabled && lastProject) void discover(lastProject.path, lastProject.agent) } },
+    invalidate() { epoch++; cache.clear() },
+    clearCurrent() { lastProject = undefined },
+    open(path: string, agent: AgentId, listener: (view: AutoImportView) => void) {
+      lastProject = { path, agent }
+      const id = key(path, agent)
+      if (!listeners.has(id)) listeners.set(id, new Set())
+      listeners.get(id)!.add(listener)
+      const cached = cache.get(id)
+      if (cached) { cached.rows = cached.rows.map(row => row.status === 'added' ? { ...row, status: undefined } : row); listener(cached) }
+      else listener({ rows: [], issues: [] })
+      void discover(path, agent)
+      return () => { listeners.get(id)?.delete(listener) }
+    },
+  }
+}

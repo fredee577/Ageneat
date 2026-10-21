@@ -30,6 +30,7 @@ export const enUs = {
     }
   },
   settingsPage: {
+    autoImportResources: 'Automatically import new project resources', autoImportResourcesHint: 'Import new Skills and MCP configurations into Library when you open a project.',
     highlightTitle: 'Project name highlight style',
     projectTimeRange: 'Project list time range', projectTimeRangeHint: 'Based on the latest activity across each project’s sessions.', projectTimeRanges: { all: 'All time', oneMonth: 'Last month', threeMonths: 'Last 3 months', sixMonths: 'Last 6 months', oneYear: 'Last year' },
     project: 'Project', highlightHint: 'Project name highlight style in the list.', projectPreview: 'Project name',
@@ -71,6 +72,8 @@ export const enUs = {
     deleteFailed: 'Could not delete the session. It may have changed; the list will refresh.', newFailed: 'Could not open a new session. Check the project folder and terminal permissions.',
   },
   projects: {
+    resourceNotLockedEdit: 'Not managed by Ageneat.\nClick Edit, then Apply.',
+    resourceNotLockedCreate: 'Not managed by Ageneat.\nClick + New Custom, then Apply.',
     highlight1: 'Highlight -1', highlight2: 'Highlight -2', projectMenu: 'Project actions: {{name}}', hide: 'Hide from list',
     hidden: 'Hidden projects', collapseHidden: 'Collapse hidden projects', unhide: 'Unhide', preferenceSaveFailed: 'Could not save project preferences.',
     pluginEnabled: 'Plugin enabled: {{name}}', pluginDisabled: 'Plugin disabled: {{name}}',
@@ -79,7 +82,7 @@ export const enUs = {
     title: 'Projects', filter: 'Filter projects by Agent', sessions: 'Project Sessions', overview: 'Project Overview', overviewHint: 'Applies to this project session only.', edit: 'Edit', new: 'New',
     hideMissing: 'Hide missing projects',
     pathErrors: { missing: 'Project folder not found. It may have been deleted, moved, or renamed.', invalid: 'This path is not a valid project folder. Root directories such as / cannot be used as projects.', unreadable: 'Could not access the project folder. Check permissions or drive availability, then refresh.' },
-    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', createdBy: 'From:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom', newSession: 'New',
+    loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', createdBy: 'From:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom', notManagedYet: 'Not managed by Ageneat yet', newSession: 'New',
     incomplete: 'Some project records could not be read.', failed: 'Could not load projects.', revealFailed: 'Could not open the project folder.', ruleFilters: 'Project list filters', filterSaveFailed: 'Could not save project list filters.',
     clearConfiguration: 'Clear project configuration', clearWarning: 'Warning', clearDescription: 'Remove all Ageneat-managed files from this project.', clearIrreversible: 'This action cannot be undone.', clearCancel: 'Cancel', clearDelete: 'Delete', keepAndDelete: 'Keep & Delete', deleteAll: 'Delete All', modifiedFiles: 'Modified files', modifiedFilesHint: 'These files have been modified and can be kept:', clearFailed: 'Failed to delete', clearFailedHint: 'Check file access, remove it manually.', clearGenericFailed: 'Could not delete the project configuration. Check file access, then try again.', clearInspectFailed: 'Could not inspect the project configuration.', cleared: 'Project configuration cleared.',
   },

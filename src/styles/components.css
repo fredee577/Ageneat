@@ -237,9 +237,9 @@
 .resource-preview-section__content:not(:empty) { padding: 12px 0 0 16px; }
 .resource-list__item-icon { flex: 0 0 18px; height: 14px; object-fit: contain; width: 14px; }
 
-.project-management-indicator { background: var(--danger); border-radius: 50%; display: inline-block; flex: 0 0 6px; height: 6px; width: 6px; margin-left: 4px; }
+.project-management-indicator, .resource-lock-indicator { background: var(--danger); border-radius: 50%; display: inline-block; flex: 0 0 6px; height: 6px; width: 6px; margin-left: 4px; }
 .project-management-indicator.is-managed { background: var(--accent); }
-.session-card { padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.session-card { padding: 10px 0; border-bottom: 1px solid var(--border-soft); min-width: 0; }
 .session-card:last-child { border-bottom: 0; }
 .session-card__header { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; }
 .session-card__header h3 { flex: 1 1 150px; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; }
@@ -429,3 +429,5 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .collapsible-stage__toggle > .ui-symbol { width: 15px; height: 15px; }
 
 .status-toast__icon--ban { mask-image: url('/asset/ban.svg'); -webkit-mask-image: url('/asset/ban.svg'); }
+
+.resource-lock-indicator__hint { white-space: pre-line; }

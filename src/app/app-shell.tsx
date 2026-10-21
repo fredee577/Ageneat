@@ -1,3 +1,4 @@
+import { createProjectAutoImport } from '../application/project-auto-import'
 import { createExistingProjectServices } from '../application/project-existing'
 import { loadResourceUsage } from '../application/resource-usage'
 import { createUserPluginServices } from '../application/user-plugin'
@@ -195,7 +196,14 @@ export function AppShell() {
     if (!library.ok) return library
     return { ok: true as const, value: { ...library.value, usage: usage.ok ? usage.value : { byResourceId: {}, incomplete: true, issues: [{ path: '', reason: 'readFailed' as const }] } } }
   }, [nativeGateway, adapterRegistry])
+  const projectAutoImport = useMemo(() => createProjectAutoImport(adapterRegistry, {
+    scan: request => nativeGateway.scanProjectImports!(request),
+    readLibrary: () => nativeGateway.readLibrary(),
+    importResource: (path, agent, candidate) => nativeGateway.importProjectResource!(path, agent, candidate),
+  }, resourcePolicies), [adapterRegistry, nativeGateway, resourcePolicies])
+  useEffect(() => { projectAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => projectAutoImport.setEnabled(false) }, [projectAutoImport, preferences?.autoImportProjectResources])
   const projectLibrary = useMemo(() => ({
+    autoImport: projectAutoImport,
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createExistingProjectServices(adapterRegistry, (path, agent) => nativeGateway.inspectProjectResources(path, agent), resourcePolicies),
     ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies, (path, agent) => nativeGateway.readProjectLock(path, agent)),
@@ -212,7 +220,7 @@ export function AppShell() {
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
     pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),
     loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary(), (id, path) => nativeGateway.readPluginSource!(id, path)),
-  }), [adapterRegistry, nativeGateway, resourcePolicies])
+  }), [adapterRegistry, nativeGateway, resourcePolicies, projectAutoImport])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 
   useEffect(() => {

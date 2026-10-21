@@ -8,3 +8,8 @@ it('保存失败保持错误，不用默认值覆盖已有偏好', async () => {
   expect(await service.save(defaultPreferences)).toMatchObject({ ok: false })
   expect(save).toHaveBeenCalledWith(defaultPreferences)
 })
+
+it('默认开启自动发现并使用软链接写入 Skill', () => {
+  expect(defaultPreferences.autoImportProjectResources).toBe(true)
+  expect(defaultPreferences.skillWriteMode).toBe('symlink')
+})

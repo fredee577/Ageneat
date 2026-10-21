@@ -6,7 +6,7 @@ import type { ProjectSnapshot } from '../contracts/project-write'
 const bytes = (s: string) => [...new TextEncoder().encode(s)]
 for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
   const claude = adapter.agentId === 'claude'
-  const root = claude ? '.claude/skills' : '.agents/skills'
+  const root = claude ? '.claude/skills' : '.codex/skills'
   const path = claude ? '.mcp.json' : '.codex/config.toml'
   const content = claude ? '{"mcpServers":{"same":{"command":"same"},"changed":{"command":"local"},"missing":{"command":"new"}}}' : '[mcp_servers.same]\ncommand="same"\n[mcp_servers.changed]\ncommand="local"\n[mcp_servers.missing]\ncommand="new"\n'
   const inspection: ProjectResourceInspection = { lock: null, libraryLinkedSkills: [`${root}/same`], skillMetrics: Object.fromEntries(['same', 'changed', 'missing'].map(name => [`${root}/${name}`, { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }])), files: [
@@ -24,6 +24,14 @@ for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
     expect(rows.slice(0, 3).map(row => row.skillMetrics?.skillTotalBytes)).toEqual([2048, 2048, 2048])
     const lock = { schemaVersion: '1.0', projectId: 'p', agentId: adapter.agentId, updatedAt: '', resources: [{ resourceId: 'skill/same' }, { resourceId: 'mcp/same' }], outputs: [{ path, ownedKeys: ['same'], entries: [{ resourceId: 'mcp/same', keyPath: [claude ? 'mcpServers' : 'mcp_servers', 'same'], value: { command: 'same' } }] }] }
     expect(adapter.existingProjectResources({ ...inspection, lock }).filter(r => !r.managed).map(r => r.name)).toEqual(['changed', 'missing', 'changed', 'missing'])
+  })
+  it(`${adapter.agentId}: 同时发现兼容路径，同名原生优先，新增写入仅原生路径`, () => {
+    const compatible = { path: '.agents/skills/compatible', hash: 'local', contentHash: 'local', directory: true, bytes: null }
+    const rows = adapter.existingProjectResources({ ...inspection, files: [compatible, { ...compatible, path: '.agents/skills/same' }, ...inspection.files] })
+    expect(rows.filter(row => row.resourceId === 'skill/same').map(row => row.path)).toEqual([`${root}/same`])
+    expect(rows.find(row => row.name === 'compatible')?.path).toBe(claude ? undefined : compatible.path)
+    const snapshot: ProjectSnapshot = { input: { path: '/project', agentId: adapter.agentId, resources: [{ resourceId: 'skill/compatible' }] }, projectId: 'p', lock: null, lockHash: null, files: [{ path, hash: null, bytes: null }, { path: `${root}/compatible`, hash: null, bytes: null }], resources: [{ kind: 'skill', resourceId: 'skill/compatible', files: [{ path: '.ageneat/library/skills/compatible', hash: 'local', directory: true, bytes: null }] }] }
+    expect(adapter.createProjectPlan(snapshot).skills.map(skill => skill.path)).toEqual([`${root}/compatible`])
   })
   it(`${adapter.agentId}: 删除未纳管 MCP 保留其他条目且不建立归属`, () => {
     const snapshot: ProjectSnapshot = { input: { path: '/project', agentId: adapter.agentId, resources: [], existingResources: [{ kind: 'mcp', name: 'missing', path, expectedHash: 'config', resourceId: 'mcp/missing', action: 'remove' }] }, projectId: 'p', lock: null, lockHash: null, files: inspection.files, resources: [] }

@@ -6,6 +6,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  autoImport?: import('./project-auto-import').ProjectAutoImportServices
   loadExistingProjectResources?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ExistingProjectResource[]>>
   loadUserPlugins?: import('./user-plugin').UserPluginServices['loadUserPlugins']
   pluginConfigurationPath?(agentId: AgentId): string | undefined

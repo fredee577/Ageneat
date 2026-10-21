@@ -263,3 +263,23 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 - Plugin 配置匹配统一使用原生完整标识（包含市场），不使用显示名称或 Library 资源 ID 推导。用户级、项目级及 Preset 加载均从 Library 元数据读取并补齐该标识；读取失败或 Agent 不一致时返回错误，不视为未匹配。
 
 - 编辑页的 `Existing` 仅标识项目中原本存在、尚未纳入 Lock 的资源。已纳入 Lock 且正常的资源不显示状态标签；偏离 Lock 基线时仍显示 `Modified`。
+
+### 项目 Overview 自动收录
+
+- Settings → Project 的自动收录开关默认开启，仅影响 Overview 中未收录 Skill/MCP 的发现与入库；Edit 的完整校对和原有 Modified 判断保持不变。
+- 开启后，按 Agent 与项目路径记录本轮发现。首次打开项目执行一次，同轮切换不重复；刷新项目列表后，当前项目重新发现，其他项目下次打开时发现；重启应用后重新开始。
+- 发现仅列出 Skill 和解析 MCP 配置，按资源 ID 查询 Library，不比较已有资源内容。成功发现的已有资源不显示新增状态；未收录资源显示 `Not in Library` → `Importing…` → `Added to Library`，成功标签保留到下次打开或刷新。
+- Skill 软链接只复制目标内容入库，不改原链接或源目录。自动入库不创建或修改 Lock，不修改项目原生配置或启用状态。复制时仍执行路径、内部链接及内容一致性安全校验，不与 Library 版本校对。
+- 普通缺失目录、配置文件、空 MCP 集合按零资源处理，不报错。目录被文件占用、读取失败、配置格式错误分别报错；单项异常不阻断其他条目。无 SKILL.md 的目录不识别为 Skill。
+- 失败显示 `Import failed`，Hover 展示原因，不提供 Retry，也不立即重试；下一轮发现重新检查。禁止覆盖已占用目标；正在导入的同一资源跨项目去重。关闭开关后不启动新任务，已开始的单次写入安全完成。
+- Protected 资源不进入此 Overview 自动收录流程；既有扫描与整理的保护策略不变。
+- 执行层通过独立的轻量读取和单资源入库命令提供能力，Adapter 解析原生条目，application 管理发现轮次、去重和状态，React 仅订阅并展示结果。
+
+### 项目 Skill 路径
+
+- 每个 Agent 必须声明 `projectSkillRoot`（原生路径）及 `projectCompatibleSkillRoots`（兼容路径列表）；无兼容路径时显式填 `[]`。
+- Claude 原生路径为 `.claude/skills`，兼容列表为空；Codex 原生路径为 `.codex/skills`，兼容列表为 `[".agents/skills"]`。
+- Overview 自动发现和 Edit 校对均检查该 Agent 声明的路径；同名 Skill 优先采用原生路径，不重复入库。
+- 新增配置只写入对应 Agent 的原生路径。发现及自动入库不会迁移或修改兼容路径中的源文件。
+
+- 新建配置中 Skill 默认写入方式为 Symlink；已保存的偏好和已有资源写入方式不因默认值改变而重置。

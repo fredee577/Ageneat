@@ -96,3 +96,33 @@ it('项目 Plugin 使用组件库 Switch 回显原生启用状态，Preset 保�
   expect(html).toContain('toggle-switch__thumb')
   expect(renderToStaticMarkup(<ManagedResources resources={[]} />)).not.toContain('role="switch"')
 })
+
+it('自动发现按资源显示状态，不提供 Retry，不重复已有 Lock 行', async () => {
+  const { ManagedResources } = await import('./project-overview')
+  const html = renderToStaticMarkup(<ManagedResources hideEmpty resources={[]} autoImports={{ issues: [{ kind: 'mcp', path: '.mcp.json', reason: 'invalidConfig' }], rows: [
+    { kind: 'skill', name: 'new-skill', path: 'skill/new', resourceId: 'skill/new', status: 'notInLibrary' },
+    { kind: 'skill', name: 'busy-skill', path: 'skill/busy', resourceId: 'skill/busy', status: 'importing' },
+    { kind: 'mcp', name: 'added-mcp', path: '.mcp.json', resourceId: 'mcp/added', status: 'added' },
+    { kind: 'mcp', name: 'failed-mcp', path: '.mcp.json', resourceId: 'mcp/failed', status: 'failed', error: 'writeFailed' },
+  ] }} />)
+  expect(html).toContain('Not in Library'); expect(html).toContain('Importing…'); expect(html).toContain('Added to Library'); expect(html).toContain('Import failed')
+  expect(html).not.toContain('Retry'); expect(html).toContain('hover-info')
+  const empty = renderToStaticMarkup(<ManagedResources hideEmpty resources={[]} autoImports={{ rows: [], issues: [] }} />)
+  expect(empty).not.toContain('Import failed'); expect(empty).not.toContain('SKILL'); expect(empty).not.toContain('MCP')
+})
+
+it('项目 Overview 按 Lock 标识未纳管资源，入库成功不代表纳管，Preset 不显示标识', async () => {
+  const { ManagedResources } = await import('./project-overview')
+  const props = {
+    resources: [],
+    autoImports: { issues: [], rows: [{ kind: 'skill' as const, name: 'demo', path: '.codex/skills/demo', resourceId: 'skill/demo', status: 'added' as const }] },
+    pluginControls: { busy: false, onToggle: vi.fn(), plugins: [
+      { identifier: 'one@test', name: 'one', enabled: true, filePath: '', hash: '', managed: true },
+      { identifier: 'two@test', name: 'two', enabled: false, filePath: '', hash: '', managed: false },
+    ] },
+  }
+  const html = renderToStaticMarkup(<ManagedResources {...props} showLockIndicators />)
+  expect(html.match(/class="resource-lock-indicator"/g)).toHaveLength(2)
+  expect(html).toContain('Added to Library')
+  expect(renderToStaticMarkup(<ManagedResources {...props} />)).not.toContain('resource-lock-indicator')
+})

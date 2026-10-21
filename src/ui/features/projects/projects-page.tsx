@@ -49,8 +49,9 @@ function selectedVisibleProjectId(projects: readonly ProjectListItem[], filter: 
   return visible.some((project) => project.id === selectedProjectId) ? selectedProjectId : visible[0]?.id ?? null
 }
 
-export function ProjectsPage({ timeRange = 'all', highlightStyles = defaultPreferences.projectHighlightStyles, cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { timeRange?: Preferences['projectTimeRange']; highlightStyles?: Preferences['projectHighlightStyles']; cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => Promise<boolean>; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
+export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', highlightStyles = defaultPreferences.projectHighlightStyles, cachedResult, filterSettingsReady, uiState, uiStateReady, onUiStateChange, onCache, onClearSessionCache, onSessionCache, services, projectLibrary, sessionCache, sessionCacheVersion, sessions, filterStates, onFilterStateChange, onEditProject, onNewProject, onRevealProjectFolder }: { autoImportEnabled?: boolean; timeRange?: Preferences['projectTimeRange']; highlightStyles?: Preferences['projectHighlightStyles']; cachedResult: ProjectDiscoveryResult | null; filterSettingsReady: boolean; uiState: ProjectUiState; uiStateReady: boolean; onUiStateChange: (state: ProjectUiState) => Promise<boolean>; onCache: (result: ProjectDiscoveryResult) => void; onClearSessionCache: () => void; onSessionCache: (projectId: string, result: ProjectSessionResult) => void; services: ProjectDiscoveryServices; projectLibrary?: ProjectLibraryServices; sessionCache: ReadonlyMap<string, ProjectSessionResult>; sessionCacheVersion: number; sessions: ProjectSessionServices; filterStates: Readonly<Record<string, boolean>>; onFilterStateChange: (id: string, enabled: boolean) => Promise<boolean>; onEditProject: (project: ProjectListItem) => void; onNewProject: () => void; onRevealProjectFolder: (path: string) => Promise<boolean> }) {
   const { t, i18n } = useTranslation()
+  const [importRound, setImportRound] = useState(0)
   const [projects, setProjects] = useState<ProjectListItem[]>(cachedResult?.projects ?? [])
   const [loading, setLoading] = useState(!cachedResult || !filterSettingsReady || !uiStateReady)
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
@@ -89,13 +90,13 @@ export function ProjectsPage({ timeRange = 'all', highlightStyles = defaultPrefe
     const currentRequest = ++requestVersion.current
     setLoading(true)
     void services.load(filterStates, clearSessionCache).then((result) => {
-      if (mounted.current && currentRequest === requestVersion.current) applyResult(result)
+      if (mounted.current && currentRequest === requestVersion.current) { projectLibrary?.autoImport?.invalidate(); setImportRound(value => value + 1); applyResult(result) }
     }).catch(() => {
       if (mounted.current && currentRequest === requestVersion.current) showToast(t('projects.failed'))
     }).finally(() => {
       if (mounted.current && currentRequest === requestVersion.current) setLoading(false)
     })
-  }, [applyResult, filterStates, onClearSessionCache, services, showToast, t])
+  }, [applyResult, filterStates, onClearSessionCache, services, showToast, t, projectLibrary])
   useEffect(() => {
     if (loaded.current || !filterSettingsReady || !uiStateReady) return
     loaded.current = true
@@ -148,6 +149,7 @@ export function ProjectsPage({ timeRange = 'all', highlightStyles = defaultPrefe
     if (!loading && uiStateReady && nextSelection !== uiState.selectedProjectId) void onUiStateChange({ ...uiState, selectedProjectId: nextSelection })
   }, [loading, uiStateReady, nextSelection, uiState, onUiStateChange])
   const currentProject = visible.find((project) => project.id === uiState.selectedProjectId)
+  useEffect(() => { if (!currentProject) projectLibrary?.autoImport?.clearCurrent() }, [currentProject, projectLibrary?.autoImport])
   const changeAgentFilter = (agentFilter: ProjectUiState['agentFilter']) => {
     const selectedProjectId = selectedVisibleProjectId(timeFiltered, agentFilter, uiState.selectedProjectId, uiState.hiddenProjectIds)
     onUiStateChange({ ...uiState, agentFilter, selectedProjectId })
@@ -246,6 +248,8 @@ export function ProjectsPage({ timeRange = 'all', highlightStyles = defaultPrefe
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
           <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{formatRelativeTime(currentProject.updatedAt, i18n.language)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span><span>{t('projects.createdBy')} {currentProject.createdBy === 'cli' ? 'CLI' : currentProject.createdBy === 'desktop' ? 'Desktop' : '-'}</span></div>
           {projectLibrary && <ProjectOverview
+            autoImportEnabled={autoImportEnabled}
+            importRound={importRound}
             onCustomConfig={() => onEditProject(currentProject)}
             onNotice={showToast}
             onSaved={() => refresh(true)}

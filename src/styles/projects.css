@@ -70,11 +70,14 @@
 .projects-overview-inherit__icon { flex: 0 0 18px; width: 18px; height: 18px; background: currentColor; -webkit-mask: url('../../asset/circle-alert.svg') center / contain no-repeat; mask: url('../../asset/circle-alert.svg') center / contain no-repeat; }
 .projects-overview-unmanaged__sections { display: grid; flex: 1 0 350px; grid-template-rows: minmax(350px, 1fr); min-height: 350px; }
 .projects-overview-create { align-items: center; display: flex; flex-direction: column; gap: 28px; justify-content: center; min-height: 350px; }
+.projects-overview-custom-group { align-items: center; display: flex; flex-direction: column; gap: 10px; }
+.projects-overview-custom-group p { color: var(--danger); font-size: 12px; margin: 0; }
 .projects-overview-custom { gap: 6px; }
 .projects-overview-custom img { filter: invert(1); height: 14px; width: 14px; }
 .projects-overview-fast-preset { align-items: center; display: grid; gap: 8px; grid-template-columns: max-content minmax(150px, 1fr) max-content; width: min(100%, 350px); }
 .projects-overview-fast-preset > span { font-size: 12px; }
 .projects-overview-fast-preset .form-select { font-size: 12px; min-width: 0; }
+.projects-overview-fast-preset .form-select.is-placeholder .agent-picker__value { color: var(--foreground-placeholder); }
 .projects-overview-fast-preset .project-write-controls { display: block; }
 .projects-overview-fast-preset .project-write-controls .button { font-size: 14px; height: 29px; line-height: 1; max-height: 29px; min-height: 29px; min-width: 0; padding: 4px 10px; }
 .projects-overview-fast-preset .project-write-controls .button > img { display: none; }
@@ -297,3 +300,9 @@
 }
 
 .projects-hidden-row > button:hover:not(:disabled), .projects-hidden-row > button:focus-visible:not(:disabled) { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.project-import-status { font-size: 10px; font-weight: 300; white-space: nowrap; }
+.project-import-status.is-notInLibrary, .project-import-status.is-failed { color: var(--danger); }
+.project-import-status.is-added { color: var(--accent); }
+.project-import-status.is-importing { color: var(--foreground-placeholder); }
+.project-import-failure { font-size: 10px; overflow-wrap: anywhere; }

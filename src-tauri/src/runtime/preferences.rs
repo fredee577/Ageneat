@@ -9,7 +9,7 @@ pub(crate) struct ProjectHighlightStyles {
     pub highlight2: String,
 }
 impl Default for ProjectHighlightStyles {
-    fn default() -> Self { Self { highlight1: "bold".into(), highlight2: "green".into() } }
+    fn default() -> Self { Self { highlight1: "rainbow".into(), highlight2: "shimmer".into() } }
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -23,7 +23,10 @@ pub(crate) struct Preferences {
     pub project_highlight_styles: ProjectHighlightStyles,
     #[serde(default = "default_project_time_range")]
     pub project_time_range: String,
+    #[serde(default = "default_auto_import_project_resources")]
+    pub auto_import_project_resources: bool,
 }
+fn default_auto_import_project_resources() -> bool { true }
 fn default_project_time_range() -> String { "all".into() }
 
 impl Default for Preferences {
@@ -32,9 +35,10 @@ impl Default for Preferences {
             locale: "en-US".into(),
             cli_version_frequency: "daily".into(),
             terminal_id: "system".into(),
-            skill_write_mode: "copy".into(),
+            skill_write_mode: "symlink".into(),
             project_highlight_styles: Default::default(),
             project_time_range: default_project_time_range(),
+            auto_import_project_resources: true,
         }
     }
 }
@@ -150,6 +154,7 @@ mod tests {
             skill_write_mode: "symlink".into(),
             project_highlight_styles: ProjectHighlightStyles { highlight1: "bold".into(), highlight2: "red".into() },
             project_time_range: "threeMonths".into(),
+            auto_import_project_resources: true,
         };
         save(&home, &preferences).unwrap();
         assert_eq!(read(&home).unwrap(), preferences);

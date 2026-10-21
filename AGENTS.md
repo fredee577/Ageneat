@@ -4,7 +4,24 @@
 
 - Git 提交信息、版本更新说明、变更日志和发布说明统一使用中英双语，英文在前、中文在后。
 - 中英文内容应表达相同信息，不得省略关键变更、影响范围或兼容性说明。
-- 提交信息示例：`feat: Add Agent discovery / 增加 Agent 发现功能`。
+- 提交标题简洁概括主题，格式示例：`feat: Add Agent discovery / 增加 Agent 发现功能`。
+- 提交正文先列全部英文条目，再列全部中文条目，两组之间空一行，不逐条交替中英文。每行一条关键变更，使用简短列表，不写长段落。
+- 正文在保证信息准确完整的前提下，以最简单精炼的表达总结本次关键修改、影响范围及验证结果；有兼容性变化时明确说明，不仅重复标题。
+- 每条只表达一个要点，直接写修改结果，不罗列实现过程；验证结果须与实际执行一致。
+
+简短示例：
+
+```text
+fix: Align plugin identities and resource hints / 统一插件标识与资源提示
+
+- Fix Plugin identity matching in Library and Presets.
+- Move import notes to status tooltips; exclude New.
+- Pass type checks and related tests.
+
+- 修复 Library 和 Preset 的 Plugin 标识匹配。
+- 入库说明改为状态提示，New 不加提示。
+- 通过类型检查及相关测试。
+```
 
 ## 命名总览
 

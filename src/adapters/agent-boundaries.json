@@ -39,6 +39,7 @@
       ".mcp.json"
     ],
     "projectSkillRoot": ".claude/skills",
+    "projectCompatibleSkillRoots": [],
     "userFiles": [
       ".claude/CLAUDE.md",
       ".claude/settings.json",
@@ -121,6 +122,7 @@
       ".codex/config.toml"
     ],
     "projectSkillRoot": ".codex/skills",
+    "projectCompatibleSkillRoots": [".agents/skills"],
     "userFiles": [
       ".codex/AGENTS.md",
       ".codex/AGENTS.override.md",

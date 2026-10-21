@@ -1,3 +1,5 @@
+#[path = "project_auto_import.rs"]
+pub(crate) mod auto_import;
 #[path = "project_existing.rs"]
 mod existing;
 
@@ -260,10 +262,17 @@ impl WriteScope {
                 .ok_or_else(AppError::unsupported)
         }
     }
+    // 发现包含兼容目录，新增写入仍由 skill_prefix 限定原生目录。 / Discover compatible roots; skill_prefix still limits new writes to the native root.
+    fn discovery_skill_roots(self, agent: &str) -> Result<Vec<&'static str>, AppError> {
+        let mut roots = vec![self.skill_prefix(agent)?];
+        if self == Self::Project { roots.extend(boundary(agent)?.project_compatible_skill_roots.iter().map(String::as_str)); }
+        Ok(roots)
+    }
     fn skill_root(self, agent: &str, path: &str) -> Option<String> {
-        let root = self.skill_prefix(agent).ok()?;
-        let name = path.strip_prefix(&format!("{root}/"))?.split('/').next()?;
-        (!name.is_empty()).then(|| format!("{root}/{name}"))
+        self.discovery_skill_roots(agent).ok()?.into_iter().find_map(|root| {
+            let name = path.strip_prefix(&format!("{root}/"))?.split('/').next()?;
+            (!name.is_empty()).then(|| format!("{root}/{name}"))
+        })
     }
     fn is_skill(self, agent: &str, path: &str) -> bool {
         self.skill_root(agent, path).as_deref() == Some(path)
@@ -275,6 +284,10 @@ impl WriteScope {
                 .files(agent)
                 .is_ok_and(|files| files.iter().any(|file| file == path))
                 || self.skill_root(agent, path).is_some())
+    }
+    fn writable(self, agent: &str, path: &str) -> bool {
+        self.allowed(agent, path) && (self.skill_root(agent, path).is_none()
+            || self.skill_prefix(agent).is_ok_and(|root| path.starts_with(&format!("{root}/"))))
     }
     fn lock_path(self, agent: &str) -> Result<String, AppError> {
         if self == Self::Project {
@@ -1393,7 +1406,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         if file.path != op.lock.path
             && !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path))
-            && !write_scope.allowed(&op.agent_id, &file.path)
+            && !write_scope.writable(&op.agent_id, &file.path)
         {
             return Err(AppError::path_out_of_bounds());
         }
@@ -2028,7 +2041,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(AppError::invalid_request());
     }
     for write in &plan.writes {
-        if !write_scope.allowed(&fresh.input.agent_id, &write.path) || !seen.insert(&write.path) {
+        if !write_scope.writable(&fresh.input.agent_id, &write.path) || !seen.insert(&write.path) {
             return Err(AppError::path_out_of_bounds());
         }
         let old = fresh

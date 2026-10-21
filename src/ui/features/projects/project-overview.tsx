@@ -1,3 +1,5 @@
+import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
+import type { AutoImportView } from '../../../contracts/project-auto-import'
 import type { StatusToastIcon, StatusToastVariant } from '../../components/status-toast'
 import { Switch } from '../../components/switch'
 import type { ProjectPlugin } from '../../../contracts/project-plugin'
@@ -26,7 +28,9 @@ const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
 
-export function ProjectOverview({ project, services, onCustomConfig, onSaved, onNotice }: {
+export function ProjectOverview({ autoImportEnabled = false, importRound = 0, project, services, onCustomConfig, onSaved, onNotice }: {
+  autoImportEnabled?: boolean
+  importRound?: number
   project: ProjectListItem
   services: ProjectLibraryServices
   onCustomConfig: () => void
@@ -35,6 +39,17 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
 }) {
   const { t } = useTranslation()
   const [state, setState] = useState<OverviewState>({ status: 'loading' })
+  const [imports, setImports] = useState<{ key: string; view: AutoImportView } | null>(null)
+  const importKey = JSON.stringify([project.agentId, project.path, importRound])
+  const importView = autoImportEnabled && imports?.key === importKey ? imports.view : undefined
+  useEffect(() => {
+    const service = services.autoImport
+    if (!service) return
+    service.setEnabled(autoImportEnabled)
+    if (!project.path || project.isHomeDirectory || project.pathStatus && project.pathStatus !== 'available') { service.clearCurrent(); return }
+    return service.open(project.path, project.agentId, view => setImports({ key: importKey, view }))
+  }, [autoImportEnabled, importKey, project.isHomeDirectory, project.pathStatus, services.autoImport])
+
   const [pluginBusy, setPluginBusy] = useState(false)
   const pluginSaving = useRef(false)
   const generation = useRef(0)
@@ -96,8 +111,8 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
     </div>
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
-  if (state.status === 'error') return <p className="projects-overview-message">{t('projects.failed')}</p>
-  if (project.managed) return <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
+  if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
+  if (project.managed) return <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
 
   return <div className="projects-overview-unmanaged">
     <DottedDivider className="projects-overview-divider" />
@@ -105,7 +120,7 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
       <div className="projects-overview-create">
         <div className="projects-overview-fast-preset">
           <span>{t('projects.fastPreset')}</span>
-          <Select label={t('projects.fastPreset')} disabled={!presets.length || fastPresetBusy} onChange={(value) => void chooseFastPreset(value)} options={[{ value: '', label: t('projects.choosePreset') }, ...presets.map((preset) => ({ value: preset.id, label: preset.name }))]} value={fastPreset?.resource.id ?? ''} />
+          <Select className={!fastPreset ? 'is-placeholder' : undefined} label={t('projects.fastPreset')} disabled={!presets.length || fastPresetBusy} onChange={(value) => void chooseFastPreset(value)} options={[{ value: '', label: t('projects.choosePreset') }, ...presets.map((preset) => ({ value: preset.id, label: preset.name }))]} value={fastPreset?.resource.id ?? ''} />
           <ProjectWriteControls
             agentId={project.agentId}
             checkPendingOnMount={false}
@@ -119,41 +134,53 @@ export function ProjectOverview({ project, services, onCustomConfig, onSaved, on
             services={services}
           />
         </div>
-        <Button className="projects-overview-custom" onClick={onCustomConfig}><img alt="" src={plusIcon} />{t('projects.newCustomConfig')}</Button>
+        <div className="projects-overview-custom-group">
+          <Button className="projects-overview-custom" onClick={onCustomConfig}><img alt="" src={plusIcon} />{t('projects.newCustomConfig')}</Button>
+          <p>{t('projects.notManagedYet')}</p>
+        </div>
       </div>
 
     </div>
-    <ManagedResources pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
+    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
   </div>
 }
 
 
-export function ManagedResources({ pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+export function ManagedResources({ hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
   const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
   const skills = resources.filter((resource) => resource.kind === 'skill')
   const plugins = resources.filter((resource) => resource.kind === 'plugin')
   const mcps = resources.filter((resource) => resource.kind === 'mcp')
+  const discovered = (kind: 'skill' | 'mcp') => autoImports?.rows.filter(row => row.kind === kind && !resources.some(resource => resource.id === row.resourceId)) ?? []
+  const issues = (kind: string) => autoImports?.issues.filter(issue => issue.kind === kind) ?? []
+  const extra = (kind: 'skill' | 'mcp') => <>
+    {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
+    {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name">{row.name}{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? 'Added to Library' : row.status === 'importing' ? 'Importing…' : 'Not in Library'}</span>}</div>)}
+  </>
   return <div className="projects-overview-resources">
+    {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
     </ResourcePreviewSection>}
-    {(!hideEmpty || skills.length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
+    {(!hideEmpty || skills.length > 0 || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
         <span /><span className="project-preview-resource__symlink"><SkillModeHint /></span>
         <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
         <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
       </div>}
       {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+      {extra('skill')}
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
-        <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}</span>
+        <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
         <Switch label={`Enable ${plugin.name}`} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
       </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />))}
     </ResourcePreviewSection>}
-    {(!hideEmpty || mcps.length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
+    {(!hideEmpty || mcps.length > 0 || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
       {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+      {extra('mcp')}
     </ResourcePreviewSection>}
   </div>
 }
@@ -167,4 +194,21 @@ function ReadonlyResource({ resource }: { resource: LibraryResource }) {
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
     {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}
   </div>
+}
+
+const importReasons: Record<string, string> = {
+  invalidRequest: 'The resource identifier or metadata is invalid.', tooLarge: 'The configuration file exceeds the supported size limit.',
+  invalidFolder: 'The project path is outside the supported project directory scope.', missingFolder: 'Project folder not found.',
+  sourceChanged: 'The source changed during import. No resource was published.',
+  sourceMissing: 'Source not found.', permissionDenied: 'Permission denied when reading the source.',
+  readFailed: 'Failed to read the source.', notDirectory: 'The expected directory is a file or another non-directory entry.',
+  invalidSkill: 'SKILL.md is not a readable file.', invalidConfig: 'The configuration file is not valid JSON or TOML.',
+  invalidConfigFile: 'The configuration path is not a regular file.',
+  invalidEntries: 'The MCP configuration field must be an object.', invalidEntry: 'The MCP entry must be an object.',
+  resourceConflict: 'Library destination is already occupied.', writeFailed: 'Failed to write the resource to Library.',
+  unsafePath: 'The path or symlink structure is not supported.', pathOutOfBounds: 'The path or symlink structure is not supported.',
+  tooManyResources: 'The resource count exceeds the supported limit.', invalidFile: 'The source contains an unsupported file or symlink.',
+}
+function ImportFailure({ name, reason }: { name?: string; reason: string }) {
+  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={importReasons[reason] ?? `Import failed: ${reason}`}><span className="project-import-status is-failed">Import failed</span></HoverInfo></span>
 }

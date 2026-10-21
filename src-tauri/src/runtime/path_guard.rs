@@ -67,6 +67,8 @@ pub(crate) struct AgentBoundary {
     pub mcp_config_key: Option<String>,
     #[serde(default)]
     pub project_skill_root: Option<String>,
+    #[serde(default)]
+    pub project_compatible_skill_roots: Vec<String>,
     pub native_agent: bool,
     pub directory: String,
     pub label: String,
