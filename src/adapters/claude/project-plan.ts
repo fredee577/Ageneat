@@ -65,21 +65,22 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       if (owned) write(path, current(path).bytes, owned.ownedKeys, owned.entries)
       continue
     }
+    const retainedPlugins = kind === 'plugin' && scope === 'project' ? snapshot.input.pluginRemoval?.retainedIdentifiers ?? [] : []
     const selected = snapshot.resources.filter((r) => r.kind === kind)
     const ownedKeys = previous.find((o) => o.path === path)?.ownedKeys ?? []
-    if (!selected.length && !previous.some((o) => o.path === path)) continue
+    if (!selected.length && !retainedPlugins.length && !previous.some((o) => o.path === path)) continue
     const document = parse(current(path).bytes, path)
     const entries = document[field] === undefined ? {} : object(document[field], path)
     const priorEntries = { ...entries }
     const mcp = kind === 'mcp' ? mcpEntryState(snapshot, path, field, entries) : null
     if (mcp) mcpStates.push(mcp)
     for (const owned of ownedKeys) {
-      if (mcp?.kept.has(owned)) continue
+      if (mcp?.kept.has(owned) || kind === 'plugin' && snapshot.input.pluginRemoval && [...retainedPlugins, ...snapshot.input.pluginRemoval.identifiers].includes(owned)) continue
       key(owned, path)
       if (kind === 'plugin' && scope === 'user') entries[owned] = false
       else delete entries[owned]
     }
-    const selectedKeys = new Set<string>(mcp?.kept)
+    const selectedKeys = new Set<string>(mcp?.kept ?? retainedPlugins)
     const seenKeys = new Set<string>()
     for (const resource of selected) {
       const meta = parse(resource.files.find((f) => f.path === 'resource-meta.json')?.bytes ?? null, resource.resourceId)
@@ -89,7 +90,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       seenKeys.add(name)
       selectedKeys.add(name)
       if (mcp?.kept.has(name)) continue
-      const value = kind === 'plugin' ? (scope === 'project' && typeof priorEntries[name] === 'boolean' ? priorEntries[name] : true) : object(spec.connection, resource.resourceId)
+      const value = kind === 'plugin' ? (retainedPlugins.includes(name) || scope === 'project' && typeof priorEntries[name] === 'boolean' ? priorEntries[name] : true) : object(spec.connection, resource.resourceId)
       if (kind === 'mcp' && typeof (value as Record<string, unknown>).command !== 'string' && typeof (value as Record<string, unknown>).url !== 'string') fail('invalidFile', resource.resourceId)
       // Plugin 按完整标识直接应用启用状态，只有 MCP 进入内容冲突处理。 / Apply plugin state by full identifier; only MCP needs content conflict resolution.
       if (kind === 'mcp' && !snapshot.input.existingResources?.some(d => d.kind === 'mcp' && d.name === name && d.action === 'library') && Object.hasOwn(entries, name) && !ownedKeys.includes(name) && !sameContent(entries[name], value)) {

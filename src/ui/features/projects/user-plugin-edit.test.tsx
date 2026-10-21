@@ -81,6 +81,7 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
   }
   const initial = render()
   expect(row(initial)!.props.reversible).toBe(true)
+  expect(row(initial)!.props.status).toBeUndefined()
   ;(row(initial)!.props.onRemove as () => void)()
   const removed = render()
   expect(row(removed)!.props.removed).toBe(true)
@@ -93,6 +94,7 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
   ;(row(removed)!.props.onRemove as () => void)()
   const restored = render()
   expect(row(restored)!.props.removed).toBe(false)
+  expect(row(restored)!.props.status).toBeUndefined()
   expect(find(restored, ProjectWriteControls)!.props.resources).toEqual([{ resourceId: 'skill/existing' }])
   ;(find(restored, ResourceList)!.props.onToggleItem as (id: string) => void)('skill/new')
   const added = render()
@@ -102,14 +104,14 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
 })
 
 
-it('Existing Skill 勾选后延迟更新仍可切换 copy/symlink，点击不写文件', async () => {
+it.each(['existing', 'notInLibrary'] as const)('%s Skill 与 MCP 无额外选择时仍提交引用，延迟切换 symlink 不写文件', async status => {
   hooks.values = []; hooks.cursor = 0; hooks.deferred = false; hooks.updates = []
   const applyProject = vi.fn()
   const services = {
     instructionTarget: () => '.claude/CLAUDE.md',
     loadResources: async () => ({ ok: true, value: { resources: [], unavailableCount: 0 } }),
     prepareFolder: async () => ({ ok: true, value: null }),
-    loadExistingProjectResources: async () => ({ ok: true, value: [{ kind: 'skill', name: 'demo', resourceId: 'skill/demo', path: '.claude/skills/demo', expectedHash: 'hash', contentHash: 'content', skillMetrics: { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }, status: 'existing', managed: false, symlink: false, action: 'retain' }] }),
+    loadExistingProjectResources: async () => ({ ok: true, value: [{ kind: 'skill', name: 'demo', resourceId: 'skill/demo', path: '.claude/skills/demo', expectedHash: 'hash', contentHash: 'content', skillMetrics: { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }, status, managed: false, symlink: false, action: 'retain' }, { kind: 'mcp', name: 'native', resourceId: 'mcp/native', path: '.mcp.json', expectedHash: 'mcp-hash', status, managed: false, symlink: false, action: 'retain' }] }),
     applyProject,
   } as unknown as ConfigurationLibraryServices
   const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ defaultSkillWriteMode: 'symlink', pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
@@ -130,6 +132,7 @@ it('Existing Skill 勾选后延迟更新仍可切换 copy/symlink，点击不写
   expect(textByClass(render(), 'project-preview-resource__size')).toBe('2.0 KB')
   expect(textByClass(render(), 'project-preview-resource__preload')).toBe('≈ 100 tokens')
   expect((find(render(), ProjectWriteControls)!.props.existingResources as object[])[0]).not.toHaveProperty('skillMetrics')
+  expect(find(render(), ProjectWriteControls)!.props.resources).toEqual([{ resourceId: 'skill/demo' }, { resourceId: 'mcp/native' }])
   expect(checkbox(render())!.props.checked).toBe(false)
   expect(find(render(), ProjectWriteControls)!.props.skillModes).toEqual({ 'skill/demo': 'copy' })
   try {
@@ -149,4 +152,33 @@ it('Existing Skill 勾选后延迟更新仍可切换 copy/symlink，点击不写
       expect(applyProject).not.toHaveBeenCalled()
     }
   } finally { hooks.deferred = false; hooks.updates = [] }
+})
+
+it.each([[false, false], [true, false], [false, true], [true, true]])('Plugin managed=%s library=%s 仅已收录时纳管，删除可撤销', async (managed, inLibrary) => {
+  hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false; hooks.updates = []
+  const services = {
+    instructionTarget: () => '.claude/CLAUDE.md',
+    loadResources: async () => ({ ok: true, value: { resources: inLibrary ? [{ id: 'plugin/claude/demo', kind: 'plugin', name: 'demo', pluginIdentifier: 'demo@market', tags: [] }] : [], unavailableCount: 0 } }),
+    prepareFolder: async () => ({ ok: true, value: null }),
+    loadExistingProjectPlugins: async () => ({ ok: true, value: [{ identifier: 'demo@market', name: 'demo', enabled: false, filePath: '.claude/settings.json', hash: 'hash', managed }] }),
+  } as unknown as ConfigurationLibraryServices
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+  render(); hooks.effects.forEach(effect => effect());
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+  const { ReversibleRemove } = await import('../../components/reversible-remove')
+  const initial = render()
+  const row = find(initial, ReversibleRemove)!
+  const hasExisting = (node: ReactNode): boolean => {
+    if (Array.isArray(node)) return node.some(hasExisting)
+    if (!node || typeof node !== 'object' || !('props' in node)) return false
+    const el = node as ReactElement<Record<string, unknown>>
+    return el.props.status === 'Existing' || hasExisting(el.props.children as ReactNode)
+  }
+  expect(hasExisting(row)).toBe(!managed)
+  expect(find(initial, ProjectWriteControls)!.props.pluginRemoval).toEqual(inLibrary ? { path: '.claude/settings.json', expectedHash: 'hash', identifiers: [], retainedIdentifiers: ['demo@market'] } : undefined)
+  expect(find(initial, ProjectWriteControls)!.props.resources).toEqual(inLibrary ? [{ resourceId: 'plugin/claude/demo' }] : [])
+  ;(row.props.onToggle as () => void)()
+  expect(find(render(), ProjectWriteControls)!.props.pluginRemoval).toMatchObject({ identifiers: ['demo@market'], retainedIdentifiers: [] })
+  ;(find(render(), ReversibleRemove)!.props.onToggle as () => void)()
+  expect(find(render(), ProjectWriteControls)!.props.pluginRemoval).toEqual(inLibrary ? { path: '.claude/settings.json', expectedHash: 'hash', identifiers: [], retainedIdentifiers: ['demo@market'] } : undefined)
 })

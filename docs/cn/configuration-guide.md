@@ -241,12 +241,12 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 
 ## 项目 Existing Plugin
 
-项目编辑页读取当前项目原生 Plugin 配置，按完整标识排除 Lock 已管理的条目，其余显示为 `Existing`。无 Lock 与已有 Lock 的项目采用同一规则；不加载用户级继承条目，也不要求通过安装可用性验证。只读策略仍生效，配置或 Lock 读取失败不得当作空列表继续写入。
+项目编辑页读取当前项目原生 Plugin 配置，按完整标识判断 Lock 归属；未纳管条目显示 `Existing`，已纳管条目正常显示但不标状态。无 Lock 与已有 Lock 的项目采用同一规则；不加载用户级继承条目，也不要求通过安装可用性验证。只读策略仍生效，配置或 Lock 读取失败不得当作空列表继续写入。
 
-- Existing 默认保留，并提供可撤销删除；只有 Apply 后才删除项目配置条目，不卸载插件实体。
-- Library 中同完整标识资源与 Existing 合并展示；选择器恢复的是该原生条目，不额外写入或自动纳管。没有 Library 资源的条目也可以保留、移除，但 Apply 后不能从选择器找回。
-- Existing 不进入 Library、Preset 引用或 Lock 归属。新增的 Library Plugin 继续走现有配置写入与 Lock 管理。
-- 本次删除通过 `ProjectInput.pluginRemoval` 传递文件路径、读取时哈希和完整标识列表；Adapter 生成原生写入，Rust 独立校验范围、只读策略、文件基准及未涉及字段，沿用项目备份与恢复流程。
+- Existing 默认保留，并提供可撤销删除；Apply 后仅匹配 Library 的保留项纳入 Lock，删除项移除项目配置条目，不卸载插件实体。
+- Library 中同完整标识资源与 Existing 合并展示；选择器恢复的是该原生条目，保留并 Apply 后纳管，不重写原生配置值。没有 Library 资源的条目也可以保留、移除，但 Apply 后不能从选择器找回。
+- 原生 Plugin 不自动进入 Library 或生成虚构资源引用；按完整标识登记 Lock 的条目归属（Claude 使用 `ownedKeys`，Codex 使用 `pluginKeys`）。Library 无对应资源时不接管、不入库、不登记 Lock；匹配 Library 的保留项同时登记真实资源引用与条目归属。
+- 本次操作通过 `ProjectInput.pluginRemoval` 传递文件路径、读取时哈希、移除标识及 `retainedIdentifiers` 保留标识；保留项必须维持原生值，启用、禁用和其他属性均不改变；Adapter 生成原生写入，Rust 独立校验范围、只读策略、文件基准及未涉及字段，沿用项目备份与恢复流程。
 - Codex 的 MCP 与 Plugin 同处 `config.toml`，合并成一次文件写入，保留未涉及的 MCP、Plugin 及其他配置。
 
 ## 项目已有 Skill 与 MCP
@@ -261,3 +261,5 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 - Protected 不进入项目编辑操作，执行层再次校验。用户级配置及安装卸载流程不变。不增加旧数据兼容。
 
 - Plugin 配置匹配统一使用原生完整标识（包含市场），不使用显示名称或 Library 资源 ID 推导。用户级、项目级及 Preset 加载均从 Library 元数据读取并补齐该标识；读取失败或 Agent 不一致时返回错误，不视为未匹配。
+
+- 编辑页的 `Existing` 仅标识项目中原本存在、尚未纳入 Lock 的资源。已纳入 Lock 且正常的资源不显示状态标签；偏离 Lock 基线时仍显示 `Modified`。

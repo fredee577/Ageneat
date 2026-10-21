@@ -2005,7 +2005,7 @@ fn project_existing_plugin_removal_preserves_unrelated_config_without_adoption()
             fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
             fs::write(f.root.join(path), before).unwrap();
             let mut input = f.input(); input.agent_id = agent.into(); input.resources.clear();
-            input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["one".into()] });
+            input.plugin_removal = Some(PluginRemovalDraft { retained_identifiers: vec![], path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["one".into()] });
             let mut plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(after.as_bytes().to_vec()), track_hash: false, owned_keys: vec![], plugin_keys: vec![], entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
             let mut bad = plan.clone(); bad.writes[0].bytes = Some(after.replace("true", "false").as_bytes().to_vec());
             assert!(apply(&f.home, &bad).is_err());
@@ -2035,7 +2035,7 @@ fn project_existing_plugin_removal_rejects_readonly_plugin() {
     let mut input = f.input();
     input.agent_id = "codex".into();
     input.resources.clear();
-    input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["browser@openai-bundled".into()] });
+    input.plugin_removal = Some(PluginRemovalDraft { retained_identifiers: vec![], path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec!["browser@openai-bundled".into()] });
     let plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(Vec::new()), track_hash: false, owned_keys: vec![], plugin_keys: vec![], entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
     assert!(apply(&f.home, &plan).is_err());
     assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), before);
@@ -2129,4 +2129,40 @@ fn existing_skill_metrics_use_native_content_before_library_import() {
     assert_eq!(metrics.preload_bytes, "Native demo\nLocal description".len() as u64);
     assert_eq!(metrics.extra_file_count, 1);
     assert!(!f.home.join(".ageneat/library/skills/local-demo").exists());
+}
+
+#[test]
+fn existing_plugin_adoption_rejects_missing_library_reference() {
+    for (agent, path, before, _after) in [
+        ("claude", ".claude/settings.json", r#"{"enabledPlugins":{"demo@market":false,"other":true},"extra":42}"#, r#"{"enabledPlugins":{"other":true},"extra":42}"#),
+        ("codex", ".codex/config.toml", "# comment\n[plugins.\"demo@market\"]\nenabled=false\ncustom=42\n[plugins.other]\nenabled=true\n[mcp_servers.keep]\ncommand='keep'\n", "# comment\n[plugins.other]\nenabled=true\n[mcp_servers.keep]\ncommand='keep'\n"),
+    ] {
+        let f = Fixture::new();
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+        fs::write(f.root.join(path), before).unwrap();
+        let mut input = f.input(); input.agent_id = agent.into(); input.resources.clear();
+        input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(before.as_bytes()), identifiers: vec![], retained_identifiers: vec!["demo@market".into()] });
+        let plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(before.as_bytes().to_vec()), track_hash: false, owned_keys: if agent == "claude" { vec!["demo@market".into()] } else { vec![] }, plugin_keys: if agent == "codex" { vec!["demo@market".into()] } else { vec![] }, entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
+        let mut bad = plan.clone(); bad.writes[0].bytes = Some(before.replace("false", "true").into_bytes());
+        assert!(apply(&f.home, &bad).is_err());
+        bad = plan.clone(); bad.writes[0].owned_keys.clear(); bad.writes[0].plugin_keys.clear();
+        assert!(apply(&f.home, &bad).is_err());
+        assert!(apply(&f.home, &plan).is_err());
+        assert!(read_lock(&f.root.to_string_lossy(), agent).unwrap().is_none());
+        assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), before);
+    }
+}
+
+#[test]
+fn existing_plugin_adoption_rejects_readonly_resource() {
+    let f = Fixture::new();
+    let path = ".codex/config.toml";
+    let content = "[plugins.\"browser@openai-bundled\"]\nenabled=true\n";
+    fs::create_dir_all(f.root.join(".codex")).unwrap();
+    fs::write(f.root.join(path), content).unwrap();
+    let mut input = f.input(); input.agent_id = "codex".into(); input.resources.clear();
+    input.plugin_removal = Some(PluginRemovalDraft { path: path.into(), expected_hash: sha256(content.as_bytes()), identifiers: vec![], retained_identifiers: vec!["browser@openai-bundled".into()] });
+    let plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), writes: vec![ProjectWrite { path: path.into(), bytes: Some(content.as_bytes().to_vec()), track_hash: false, owned_keys: vec![], plugin_keys: vec!["browser@openai-bundled".into()], entries: vec![] }], skills: vec![], resources: vec![], retained_paths: vec![], conflicts: vec![] };
+    assert!(apply(&f.home, &plan).is_err());
+    assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), content);
 }

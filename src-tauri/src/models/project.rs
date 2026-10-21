@@ -31,7 +31,7 @@ pub struct PluginStateDraft { pub path: String, pub expected_hash: String, pub c
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct PluginRemovalDraft { pub path: String, pub expected_hash: String, pub identifiers: Vec<String> }
+pub struct PluginRemovalDraft { pub path: String, pub expected_hash: String, pub identifiers: Vec<String>, #[serde(default, skip_serializing_if = "Vec::is_empty")] pub retained_identifiers: Vec<String> }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -1870,11 +1870,11 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
     Ok(())
 }
 
-// 原生条目移除独立验证文件基准、策略和未涉及字段。 / Validate native removals against baselines, policy and unrelated fields.
+// 原生条目保留与移除均验证基准；纳管不得改变原有配置值。 / Validate retained and removed entries; adoption must preserve native values.
 fn validate_project_plugin_removal(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> Result<(), AppError> {
     let Some(draft) = &snapshot.input.plugin_removal else { return Ok(()); };
     let boundary = boundaries().get(&snapshot.input.agent_id).ok_or_else(AppError::unsupported)?;
-    if boundary.plugin_config_path.as_deref() != Some(&draft.path) || draft.identifiers.is_empty() || draft.identifiers.len() > 4096 { return Err(AppError::invalid_request()); }
+    if boundary.plugin_config_path.as_deref() != Some(&draft.path) || (draft.identifiers.is_empty() && draft.retained_identifiers.is_empty()) || draft.identifiers.len() + draft.retained_identifiers.len() > 4096 { return Err(AppError::invalid_request()); }
     let key = boundary.plugin_config_key.as_deref().ok_or_else(AppError::unsupported)?;
     let file = snapshot.files.iter().find(|file| file.path == draft.path).ok_or_else(AppError::invalid_request)?;
     if file.hash.as_deref() != Some(&draft.expected_hash) { return Err(failure("previewExpired", &draft.path)); }
@@ -1889,8 +1889,19 @@ fn validate_project_plugin_removal(snapshot: &ProjectSnapshot, plan: &ProjectPla
     let mut seen = BTreeSet::new();
     for id in &draft.identifiers {
         super::resource_policy::ensure_managed(&snapshot.input.agent_id, "plugin", id)?;
-        if id.is_empty() || id.len() > 2048 || !seen.insert(id) || previous_keys.is_some_and(|keys| keys.contains(id)) || next_keys.contains(id)
+        if id.is_empty() || id.len() > 2048 || !seen.insert(id) || next_keys.contains(id)
             || before.get(key).and_then(|plugins| plugins.get(id)).is_none() || after.get(key).and_then(|plugins| plugins.get(id)).is_some() { return Err(AppError::invalid_request()); }
+    }
+    // 纳管必须引用真实 Library 资源，不能只登记原生标识。 / Ownership requires a real Library reference.
+    let library_plugins: BTreeSet<String> = snapshot.resources.iter().filter(|resource| resource.kind == "plugin" && plan.resources.iter().any(|reference| reference.resource_id == resource.resource_id))
+        .filter_map(|resource| resource.files.iter().find(|file| file.path == "resource-meta.json"))
+        .filter_map(|file| serde_json::from_slice::<serde_json::Value>(file.bytes.as_deref()?).ok())
+        .filter_map(|meta| meta.get("spec")?.get("identifier")?.as_str().map(str::to_owned)).collect();
+    for id in &draft.retained_identifiers {
+        super::resource_policy::ensure_managed(&snapshot.input.agent_id, "plugin", id)?;
+        let value = before.get(key).and_then(|plugins| plugins.get(id));
+        if !library_plugins.contains(id) || id.is_empty() || id.len() > 2048 || !seen.insert(id) || !next_keys.contains(id)
+            || value.is_none() || value != after.get(key).and_then(|plugins| plugins.get(id)) { return Err(AppError::invalid_request()); }
     }
     // 未选中的原生条目必须完整保留，不能借删除修改其字段。 / Preserve every unrelated native entry.
     let mut before_plugins = before.get(key).and_then(|value| value.as_object()).cloned().ok_or_else(AppError::invalid_request)?;

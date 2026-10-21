@@ -92,3 +92,17 @@ it.each([['copy', 'symlink'], ['symlink', 'copy']] as const)('已有 Skill 仅�
   ;(button(render(), 'projectWrite.confirm')!.props.onClick as () => void)(); await settle()
   expect(services.applyProject).toHaveBeenCalledExactlyOnceWith(plan)
 })
+
+it.each(['claude', 'codex'] as const)('%s 已有 Lock 仅纳管原生 Plugin 也进入确认', async agent => {
+  hooks.values = []; hooks.cursor = 0
+  vi.stubGlobal('document', { body: {} })
+  const path = agent === 'claude' ? '.claude/settings.json' : '.codex/config.toml'
+  const pluginRemoval = { path, expectedHash: 'hash', identifiers: [], retainedIdentifiers: ['demo@market'] }
+  const plan = { snapshot: { input: { path: '/project', pluginRemoval }, lock: { resources: [], outputs: [] }, files: [] }, resources: [], writes: [{ path, bytes: [], ownedKeys: agent === 'claude' ? ['demo@market'] : [], ...(agent === 'codex' ? { pluginKeys: ['demo@market'] } : {}) }], skills: [], conflicts: [] } as unknown as ProjectPlan
+  const services = { prepareProject: vi.fn(async () => ({ ok: true, value: plan })), applyProject: vi.fn(async () => ({ ok: true, value: { skippedSkills: [] } })), pendingProject: vi.fn(async () => ({ ok: true, value: null })) } as unknown as ConfigurationWriteServices
+  const render = () => { hooks.cursor = 0; return ProjectWriteControls({ path: '/project', agentId: agent, resources: [], pluginRemoval, gitIgnoreMode: null, disabled: false, changeConfig: true, services, onBusyChange: vi.fn(), onSaved: vi.fn() }) }
+  ;(button(render(), 'projectWrite.apply')!.props.onClick as () => void)()
+  for (let i = 0; i < 8; i++) await Promise.resolve()
+  expect(button(render(), 'projectWrite.confirm')).toBeDefined()
+  expect(services.applyProject).not.toHaveBeenCalled()
+})

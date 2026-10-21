@@ -17,7 +17,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
         const files = await inspect(path, agent)
         if (!files.ok) return files
         const managed = new Set(adapter.managedProjectPluginIdentifiers?.(lock.value) ?? [])
-        return { ok: true, value: adapter.projectPlugins(files.value).filter(plugin => !managed.has(plugin.identifier) && !isReadOnlyNativeResource(agent, 'plugin', plugin.identifier, policies)) }
+        return { ok: true, value: adapter.projectPlugins(files.value).filter(plugin => !isReadOnlyNativeResource(agent, 'plugin', plugin.identifier, policies)).map(plugin => ({ ...plugin, managed: managed.has(plugin.identifier) })) }
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async loadProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {

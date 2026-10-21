@@ -7,7 +7,8 @@ export type ProjectGitIgnoreMode = 'gitignore' | 'gitInfoExclude'
 export interface InstructionDraft { path: string; expectedHash: string | null; keepExisting: boolean; removed: boolean }
 export interface PluginStateDraft { path: string; expectedHash: string; changes: { identifier: string; enabled: boolean }[] }
 // 仅用于本次移除原生条目，不建立 Lock 归属。 / Remove native entries without creating lock ownership.
-export interface PluginRemovalDraft { path: string; expectedHash: string; identifiers: string[] }
+// 保留条目登记 Lock，移除条目删除原生配置。 / Retained entries join Lock; removed entries leave native configuration.
+export interface PluginRemovalDraft { path: string; expectedHash: string; identifiers: string[]; retainedIdentifiers?: string[] }
 export interface ProjectInput { existingResources?: import('./project-existing').ExistingResourceDraft[]; pluginRemoval?: PluginRemovalDraft; pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; path: string; agentId: AgentId; resources: PresetResourceReference[]; gitIgnoreMode?: ProjectGitIgnoreMode | null; skillModes?: Record<string, SkillWriteMode> }
 // 资源快照仅跟踪内容，不采集或比较执行权限。 / Resource snapshots track content, not execution permissions.
 export interface ProjectFile {

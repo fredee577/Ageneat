@@ -159,6 +159,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       }
     }
     const plugins = configValue.plugins === undefined ? {} : object(configValue.plugins, configPath)
+    const retainedPlugins = scope === 'project' ? snapshot.input.pluginRemoval?.retainedIdentifiers ?? [] : []
     const selectedPlugins = snapshot.resources.filter((resource) => scope !== 'user' && resource.kind === 'plugin' && !protectedKinds.includes('plugin')).map((resource) => {
       const spec = object(metadata(snapshot, resource.resourceId).spec, resource.resourceId)
       const identifier = name(spec.identifier, resource.resourceId)
@@ -176,7 +177,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
       }
       const ownedPlugins = previousConfig?.pluginKeys ?? []
       if (scope === 'project' && !protectedKinds.includes('plugin')) {
-        for (const identifier of ownedPlugins.filter(id => !selectedPlugins.includes(id))) {
+        for (const identifier of ownedPlugins.filter(id => !selectedPlugins.includes(id) && !retainedPlugins.includes(id) && !snapshot.input.pluginRemoval?.identifiers.includes(id))) {
           const expected = parse(nextConfig)
           const tables = expected.plugins as Record<string, unknown> | undefined
           if (tables) delete tables[identifier]
@@ -185,11 +186,11 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
           catch { nextConfig = stringify(expected) }
         }
       }
-      for (const identifier of selectedPlugins) if (identifier) {
+      for (const identifier of selectedPlugins) if (identifier && !retainedPlugins.includes(identifier)) {
         const existing = plugins[identifier] as Record<string, unknown> | undefined
         nextConfig = setPluginEnabled(nextConfig, identifier, scope === 'project' && typeof existing?.enabled === 'boolean' ? existing.enabled : true)
       }
-      if (nextConfig !== configContent || previousConfig || names.size > 0 || selectedPlugins.some(Boolean)) write(configPath, [...encoder.encode(nextConfig)], protectedKinds.includes('mcp') ? ownedMcpNames : [...names], protectedKinds.includes('mcp') ? previousConfig?.entries : mcp.entries)
+      if (nextConfig !== configContent || previousConfig || names.size > 0 || selectedPlugins.some(Boolean) || retainedPlugins.length) write(configPath, [...encoder.encode(nextConfig)], protectedKinds.includes('mcp') ? ownedMcpNames : [...names], protectedKinds.includes('mcp') ? previousConfig?.entries : mcp.entries)
     }
   }
   const skills = planSkills(snapshot, skillRootPath, state, protectedKinds.includes('skill'))
@@ -200,7 +201,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   const configWrite = writes.get(configPath)
   if (configWrite) {
     configWrite.trackHash = false
-    if (scope === 'project') configWrite.pluginKeys = protectedKinds.includes('plugin') ? previous.find(output => output.path === configPath)?.pluginKeys : snapshot.resources.filter(resource => resource.kind === 'plugin').map(resource => name(object(metadata(snapshot, resource.resourceId).spec, resource.resourceId).identifier, resource.resourceId))
+    if (scope === 'project') configWrite.pluginKeys = protectedKinds.includes('plugin') ? previous.find(output => output.path === configPath)?.pluginKeys : [...new Set([...snapshot.resources.filter(resource => resource.kind === 'plugin').map(resource => name(object(metadata(snapshot, resource.resourceId).spec, resource.resourceId).identifier, resource.resourceId)), ...(snapshot.input.pluginRemoval?.retainedIdentifiers ?? [])])]
   }
   const plan = state.finish([...writes.values()], skills)
   mcp?.preserveReferences(plan.resources)
