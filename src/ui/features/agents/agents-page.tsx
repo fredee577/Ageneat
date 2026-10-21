@@ -1,3 +1,4 @@
+import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import { AgentCard } from './agent-card'
 import { UserPluginOverview } from './user-plugin-overview'
 import { CliLaunchModal } from '../agent-discovery/cli-launch-modal'
@@ -34,6 +35,15 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
   const plugins = useMemo(() => pluginServices?.(selected), [pluginServices, selected])
+  // 卡片与详情共享本次页面生命周期的读取，重新进入页面时重新加载。 / Cards and details share reads until the page is remounted.
+  const loadCachedOverview = useMemo(() => {
+    const requests = new Map<string, Promise<GatewayResult<LibraryResource[]>>>()
+    return loadOverview ? (id: import('../../../domain/agent').ExecutableAgentId) => {
+      let request = requests.get(id)
+      if (!request) { request = loadOverview(id); requests.set(id, request) }
+      return request
+    } : undefined
+  }, [loadOverview])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
   const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
@@ -43,8 +53,8 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   const [repairOpen, setRepairOpen] = useState(false)
   const [launchRefresh, setLaunchRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [installationsReady, setInstallationsReady] = useState(false)
-  const [cardPlugins, setCardPlugins] = useState<{ agentId: string; data: import('../../../application/user-plugin').UserPluginOverview } | null>(null)
-  const onPluginsChange = useCallback((data: import('../../../application/user-plugin').UserPluginOverview) => setCardPlugins({ agentId: selected, data }), [selected])
+  const [cardPlugins, setCardPlugins] = useState<Record<string, import('../../../application/user-plugin').UserPluginOverview>>({})
+  const onPluginsChange = useCallback((data: import('../../../application/user-plugin').UserPluginOverview) => setCardPlugins(current => ({ ...current, [selected]: data })), [selected])
   const currentCliVersion = installations[selected]?.editions.cli?.version ?? null
   const refreshLaunchCommand = () => setLaunchRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
   useEffect(() => {
@@ -59,15 +69,14 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   }, [load])
   useEffect(() => {
     let active = true
-    setOverview(null)
-    if (!selected || !loadOverview) return
-    void loadOverview(selected).then(result => {
+    if (!selected || !loadCachedOverview) return
+    void loadCachedOverview(selected).then(result => {
       if (!active) return
       if (result.ok) setOverview({ agentId: selected, resources: result.value })
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
-  }, [selected, loadOverview])
+  }, [selected, loadCachedOverview])
   useEffect(() => {
     let active = true
     setLaunchCheck(null)
@@ -96,7 +105,7 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins?.agentId === id ? cardPlugins.data : undefined} loadOverview={loadOverview} pluginServices={pluginServices} onSelect={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
+        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
     </nav>
     <section aria-label={t('agentsPage.details')} className="agents-details">
@@ -109,16 +118,16 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
           <span className="agents-details__launch-label">{t('agentsPage.launchCommand')}</span>
           <span title={launch?.commandPath ?? undefined}>{launch?.command ?? installation?.editions.cli?.launch?.command ?? selected}</span>
           {launch && launch.status !== 'available' && launch.status !== 'unsupported' && <button type="button" className="agents-details__repair" onClick={() => setRepairOpen(true)}>{t('agentsPage.repairCommand')}</button>}
-          <button type="button" title={t('agentsPage.recheckCommand')} disabled={!launch || launch.status === 'unsupported'} onClick={refreshLaunchCommand} className={`agents-details__launch-status${launch?.status === 'available' ? ' is-working' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</button>
+          <button type="button" aria-label={`${t('agentsPage.recheckCommand')}: ${t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}`} title={t('agentsPage.recheckCommand')} disabled={!launch || launch.status === 'unsupported'} onClick={refreshLaunchCommand} className={`agents-details__launch-status${launch?.status === 'available' ? ' is-available' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{launch?.status === 'available' ? <span aria-hidden="true" className="agents-details__launch-check" /> : t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</button>
         </div>}
         <DottedDivider />
       </>}
     </section>
-    <section aria-label={t('agentsPage.configuration')} className="agents-content">
+    <section aria-label={t('agentsPage.configuration')} className="agents-content"><ResourcePreviewScopeContext.Provider value={{ agentId: selected, scope: 'user', projectPath: '' }}>
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
       {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
-    </section>
+    </ResourcePreviewScopeContext.Provider></section>
     {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

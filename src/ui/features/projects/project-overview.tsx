@@ -1,3 +1,5 @@
+import { ResourcePreview, ResourcePreviewScopeContext } from '../../components/resource-preview-card'
+import { libraryPreview, nativePluginPreview } from '../../../application/resource-preview'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import type { AutoImportView } from '../../../contracts/project-auto-import'
 import type { StatusToastIcon, StatusToastVariant } from '../../components/status-toast'
@@ -28,7 +30,11 @@ const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
 
-export function ProjectOverview({ autoImportEnabled = false, importRound = 0, project, services, onCustomConfig, onSaved, onNotice }: {
+export function ProjectOverview(props: Parameters<typeof ProjectOverviewContent>[0]) {
+  return <ResourcePreviewScopeContext.Provider value={{ agentId: props.project.agentId, scope: 'project', projectPath: props.project.path ?? '', revision: String(props.importRound ?? 0) }}><ProjectOverviewContent {...props} /></ResourcePreviewScopeContext.Provider>
+}
+
+function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, project, services, onCustomConfig, onSaved, onNotice }: {
   autoImportEnabled?: boolean
   importRound?: number
   project: ProjectListItem
@@ -112,7 +118,7 @@ export function ProjectOverview({ autoImportEnabled = false, importRound = 0, pr
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
-  if (project.managed) return <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
+  if (project.managed) return <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
 
   return <div className="projects-overview-unmanaged">
     <DottedDivider className="projects-overview-divider" />
@@ -141,12 +147,12 @@ export function ProjectOverview({ autoImportEnabled = false, importRound = 0, pr
       </div>
 
     </div>
-    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
+    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
   </div>
 }
 
 
-export function ManagedResources({ hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+export function ManagedResources({ catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
   const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
   const skills = resources.filter((resource) => resource.kind === 'skill')
@@ -156,12 +162,12 @@ export function ManagedResources({ hasProjectLock = false, showLockIndicators = 
   const issues = (kind: string) => autoImports?.issues.filter(issue => issue.kind === kind) ?? []
   const extra = (kind: 'skill' | 'mcp') => <>
     {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
-    {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name">{row.name}{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? 'Added to Library' : row.status === 'importing' ? 'Importing…' : 'Not in Library'}</span>}</div>)}
+    {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><ResourcePreview showStatus item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [['Current status', row.status ? ({ notInLibrary: 'Not in Library', importing: 'Importing…', added: 'Added to Library', failed: 'Import failed' })[row.status] : undefined], ['Management', 'Not managed by Ageneat'], ['Configuration path', row.path], ['Reason', row.error]] }} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? 'Added to Library' : row.status === 'importing' ? 'Importing…' : 'Not in Library'}</span>}</div>)}
   </>
   return <div className="projects-overview-resources">
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
-      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0 || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
@@ -169,27 +175,27 @@ export function ManagedResources({ hasProjectLock = false, showLockIndicators = 
         <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
         <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
       </div>}
-      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
       {extra('skill')}
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
-        <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
+        <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [['Management', plugin.managed === undefined ? undefined : plugin.managed ? 'Managed by Ageneat' : 'Not managed by Ageneat'], ['Configuration path', plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
         <Switch label={`Enable ${plugin.name}`} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
-      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />))}
+      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
-      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} />)}
+      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
       {extra('mcp')}
     </ResourcePreviewSection>}
   </div>
 }
 
-function ReadonlyResource({ resource }: { resource: LibraryResource }) {
+function ReadonlyResource({ resource, showStatus }: { resource: LibraryResource; showStatus: boolean }) {
   const { i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name" title={resource.instructionFile ? resource.path : resource.description || resource.name}>{resource.name}{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
+    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), ['Management', resource.kind === 'instruction' ? undefined : 'Managed by Ageneat']] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} tokens`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
     {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}

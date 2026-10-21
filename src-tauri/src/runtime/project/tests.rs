@@ -2266,3 +2266,43 @@ fn project_skill_discovery_includes_compatible_roots() {
         assert!(auto_import::import_resource(&f.home, &request.path, agent, &invalid).is_err());
     }
 }
+
+#[test]
+fn resource_preview_reads_native_content_without_writes_and_rejects_other_paths() {
+    let f = Fixture::new();
+    for agent in ["claude", "codex"] {
+        let path = format!("{}/preview", WriteScope::Project.skill_prefix(agent).unwrap());
+        fs::create_dir_all(f.root.join(&path)).unwrap();
+        fs::write(f.root.join(&path).join("SKILL.md"), "# Actual content").unwrap();
+        let mut request = preview::PreviewRequest { scope: "project".into(), agent_id: agent.into(), project_path: f.root.to_string_lossy().into_owned(), path, kind: "skill".into(), resource_id: "skill/preview".into(), name: "preview".into() };
+        let result = serde_json::to_value(preview::read(&f.home, &request).unwrap()).unwrap();
+        assert_eq!(result["text"], "# Actual content");
+        assert!(!f.home.join(".ageneat/library/skills/preview").exists());
+        request.path = "../../outside".into();
+        assert!(preview::read(&f.home, &request).is_err());
+        request.scope = "user".into();
+        request.path = format!("{}/preview", WriteScope::User.skill_prefix(agent).unwrap());
+        fs::create_dir_all(f.home.join(&request.path)).unwrap();
+        fs::write(f.home.join(&request.path).join("SKILL.md"), "# User content").unwrap();
+        assert_eq!(serde_json::to_value(preview::read(&f.home, &request).unwrap()).unwrap()["text"], "# User content");
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn resource_preview_reads_skill_link_target_but_rejects_escaping_document() {
+    let f = Fixture::new();
+    let target = f.root.join("external-skill");
+    fs::create_dir_all(&target).unwrap();
+    fs::write(target.join("SKILL.md"), "# Linked content").unwrap();
+    fs::create_dir_all(f.root.join(".codex/skills")).unwrap();
+    std::os::unix::fs::symlink(&target, f.root.join(".codex/skills/demo")).unwrap();
+    let request = preview::PreviewRequest { scope: "project".into(), agent_id: "codex".into(), project_path: f.root.to_string_lossy().into_owned(), path: ".codex/skills/demo".into(), kind: "skill".into(), resource_id: "skill/demo".into(), name: "demo".into() };
+    let value = serde_json::to_value(preview::read(&f.home, &request).unwrap()).unwrap();
+    assert_eq!(value["text"], "# Linked content");
+    assert_eq!(value["target"], fs::canonicalize(&target).unwrap().to_string_lossy().as_ref());
+    fs::remove_file(target.join("SKILL.md")).unwrap();
+    fs::write(f.root.join("outside.md"), "outside").unwrap();
+    std::os::unix::fs::symlink(f.root.join("outside.md"), target.join("SKILL.md")).unwrap();
+    assert!(preview::read(&f.home, &request).is_err());
+}

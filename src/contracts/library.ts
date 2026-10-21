@@ -10,6 +10,9 @@ export interface SkillMetrics {
 }
 
 export interface LibraryResource {
+  // 当前配置的实际路径，仅供预览，不持久化。 / Actual configuration paths for previews only; never persisted.
+  previewPath?: string
+  previewTarget?: string
   access?: 'managed' | 'readOnly'
   // 配置编辑与 Preset 共用的原生完整标识，不持久化。 / Native full identity shared by configuration editing and presets, never persisted.
   pluginIdentifier?: string

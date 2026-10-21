@@ -20,3 +20,20 @@ it('未加载的统计不伪装成零', () => {
   expect(html.match(/—/g)).toHaveLength(3)
   expect(html).not.toContain('× 0')
 })
+
+it('未选中卡片仍使用最近的 Plugin 状态，切卡不回退到未加载', () => {
+  const plugins = { plugins: [{ enabled: true }, { enabled: false }], issues: [], incomplete: false } as unknown as UserPluginOverview
+  const selected = renderToStaticMarkup(<AgentCard {...props} plugins={plugins} />)
+  const unselected = renderToStaticMarkup(<AgentCard {...props} active={false} plugins={plugins} />)
+  expect(selected).toContain('agents-card__enabled">1</span> / 2')
+  expect(unselected).toContain('agents-card__enabled">1</span> / 2')
+})
+
+it('Instruction 和 Skill 统计不随卡片选中状态清空', () => {
+  const resources = [{ id: 'instruction/demo', kind: 'instruction' as const, name: 'Demo', path: '', description: '', tags: [], estimatedTokens: 123 }, { id: 'skill/demo', kind: 'skill' as const, name: 'Demo', path: '', description: '', tags: [], estimatedTokens: 0 }]
+  for (const active of [true, false]) {
+    const html = renderToStaticMarkup(<AgentCard {...props} active={active} resources={resources} />)
+    expect(html).toContain('123 tokens')
+    expect(html).toContain('× 1')
+  }
+})

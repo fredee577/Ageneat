@@ -22,7 +22,7 @@ it('状态无法确认不渲染关闭开关，安装异常展示原因并禁用�
   expect(invalid).toContain('disabled')
   expect(invalid).toContain('aria-checked="true"')
   const disabled = render(plugin('disabled'))
-  expect(disabled).toContain('title="demo@market"')
+  expect(disabled).not.toContain('title="demo@market"')
   expect(disabled).toContain('aria-checked="false"')
   expect(disabled).not.toContain('disabled=""')
 })

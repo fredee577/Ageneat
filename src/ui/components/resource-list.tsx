@@ -1,3 +1,4 @@
+import { ResourcePreview } from './resource-preview-card'
 import { BookmarkButton } from './bookmark-button'
 import { Tag } from './tag'
 import { useId, type ReactNode } from 'react'
@@ -9,7 +10,7 @@ const checkIcon = new URL('../../../asset/check.svg', import.meta.url).href
 const plusIcon = new URL('../../../asset/plus.svg', import.meta.url).href
 
 export interface ResourceListCategory { id: string; label: string }
-export interface ResourceListItem { id: string; label: string; description?: string; icon?: string; disabled?: boolean }
+export interface ResourceListItem { preview?: import('../../contracts/resource-preview').ResourcePreviewItem; id: string; label: string; description?: string; icon?: string; disabled?: boolean }
 
 interface ResourceListProps {
   pinnedIds?: ReadonlySet<string>
@@ -50,9 +51,9 @@ export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, titl
           <div className="resource-list__items">
             {status}
             {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}><button type="button" disabled={item.disabled}
-              aria-pressed={selectedIds.has(item.id)} title={item.description || item.label}
+              aria-pressed={selectedIds.has(item.id)} title={item.preview ? undefined : item.description || item.label}
               className={`resource-list__item${selectedIds.has(item.id) ? ' is-selected' : ''}`} onClick={() => onToggleItem(item.id)}>
-              {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
+              {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.preview ? <ResourcePreview item={item.preview}>{item.label}</ResourcePreview> : item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
             </button>{onTogglePin && <span className="resource-list__bookmark"><BookmarkButton name={item.label} pinned={pinnedIds?.has(item.id) ?? false} disabled={pinDisabled} onClick={() => onTogglePin(item.id)} /></span>}</div>)}
             {!loading && !status && items.length === 0 && <p className="resource-list__message" role="status">{emptyMessage}</p>}
           </div>

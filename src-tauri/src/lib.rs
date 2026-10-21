@@ -71,6 +71,7 @@ pub fn run() {
             commands::project::validate_project_folder,
             commands::project::inspect_configuration,
             commands::project::inspect_project_resources,
+            commands::project::read_resource_preview,
             commands::project::scan_project_imports,
             commands::project::import_project_resource,
             commands::project::write_project_plugin,

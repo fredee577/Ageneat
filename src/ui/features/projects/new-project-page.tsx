@@ -1,3 +1,5 @@
+import { ResourcePreview, ResourcePreviewScopeContext } from '../../components/resource-preview-card'
+import { libraryPreview, nativePluginPreview } from '../../../application/resource-preview'
 import { resourceStatusLabels, type ExistingProjectResource } from '../../../contracts/project-existing'
 import { Switch } from '../../components/switch'
 import { applyPresetPluginStates, userPluginDraft } from '../../../application/user-plugin-draft'
@@ -425,7 +427,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     if (mounted.current) setInitialSessionState(outcome)
   }
 
-  return <>{initialSessionState && <InitialSessionCard state={initialSessionState} onClose={finishInitialSession} />}<StatusToast notification={notification} onDismiss={dismissToast} /><div className={`new-project-layout${scope === 'user' ? ' new-project-layout--user' : ''}`}>
+  return <ResourcePreviewScopeContext.Provider value={{ agentId: agentId ?? 'codex', scope, projectPath: path, revision: String(reload) }}>{initialSessionState && <InitialSessionCard state={initialSessionState} onClose={finishInitialSession} />}<StatusToast notification={notification} onDismiss={dismissToast} /><div className={`new-project-layout${scope === 'user' ? ' new-project-layout--user' : ''}`}>
     {!agentId && <div aria-hidden="true" className="project-agent-step__backdrop" />}
     {!agentId ? <section className="project-agent-step is-highlighted highlight-pulse highlight-pulse--double" aria-labelledby="choose-project-agent">
       <div className="project-agent-step__content"><p>{t('newProject.stepOne')}</p><h2 id="choose-project-agent">{t('newProject.chooseAgent')}</h2>
@@ -440,7 +442,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
       tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !nativeIds.has(id) && !removedIds.has(id) && !existingPluginIdentifiers.has(resources.find(resource => resource.id === id)?.pluginIdentifier ?? '')).concat(adoptedNative.map(resource => resource.resourceId)).concat(resources.filter(resource => resource.kind === 'plugin' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '') && !removedExistingPlugins.has(resource.pluginIdentifier!)).map(resource => resource.id)))}
       onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
-      items={visible.map((resource) => ({ id: resource.id, label: resource.name, description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
+      items={visible.map((resource) => ({ id: resource.id, label: resource.name, preview: libraryPreview(resource), description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
       loading={state.status === 'loading'} emptyMessage={emptyMessage}
       status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
         : state.status === 'error' && scope === 'project' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
@@ -462,11 +464,11 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
           <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
           {(instructions.length > 0 || instructionSource?.hash !== null && instructionSource !== null) && instructionFile && <div className="project-instruction-tree">
             <div className="project-preview-resource project-instruction-tree__main">
-              <ReversibleRemove removed={instructionRemoved} disabled={interactionBusy} name={instructionFile} onToggle={() => setInstructionRemoved(!instructionRemoved)}><span title={instructionPath}>{instructionFile}</span></ReversibleRemove>
+              <ReversibleRemove removed={instructionRemoved} disabled={interactionBusy} name={instructionFile} onToggle={() => setInstructionRemoved(!instructionRemoved)}><ResourcePreview item={{ name: instructionFile, kind: 'instruction', path: instructionPath, body: instructionSource?.bytes ? new TextDecoder().decode(new Uint8Array(instructionSource.bytes)).slice(0, 8000) : undefined }} /></ReversibleRemove>
             </div>
             <ul className="project-instruction-tree__modules">
-              {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name="Original prompt" onToggle={() => setOriginalRemoved(!originalRemoved)}>Original prompt <span className="instruction-origin">(existing)</span></ReversibleRemove></li>}
-              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={false} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => setSelectedIds(current => { const next = new Set(current); next.delete(resource.id); return next })}>{resource.name} <span className="instruction-origin">(New)</span></ReversibleRemove></li>)}
+              {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name="Original prompt" onToggle={() => setOriginalRemoved(!originalRemoved)}><ResourcePreview item={{ name: 'Original prompt', kind: 'instruction', path: instructionPath, body: instructionSource?.bytes ? new TextDecoder().decode(new Uint8Array(instructionSource.bytes)).slice(0, 8000) : undefined }} /> <span className="instruction-origin">(existing)</span></ReversibleRemove></li>}
+              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={false} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => setSelectedIds(current => { const next = new Set(current); next.delete(resource.id); return next })}><ResourcePreview item={libraryPreview(resource)} /> <span className="instruction-origin">(New)</span></ReversibleRemove></li>)}
             </ul>
           </div>}
           </ResourcePreviewSection>
@@ -478,13 +480,13 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
             {pluginIssues.map(issue => <p className="user-plugin-reason" role="status" key={issue.identifier}>{issue.identifier}: {t(`userPlugins.reasons.${issue.reason}`)}</p>)}
             {userPlugins?.incomplete && <p className="user-plugin-reason">{t('userPlugins.incomplete')}</p>}
             {userPlugins?.plugins.map(plugin => <div className="project-preview-resource projects-overview-plugin" key={plugin.identifier}>
-              <span className="project-preview-resource__name" title={plugin.identifier}>{plugin.name}{!plugin.validation.passed && <span className="user-plugin-reason">{t(`userPlugins.reasons.${plugin.validation.configuration.reason ?? plugin.validation.installationCheck.reason ?? 'installationUnconfirmed'}`)}</span>}</span>
+              <span className="project-preview-resource__name"><ResourcePreview item={nativePluginPreview(plugin, resources)} />{!plugin.validation.passed && <span className="user-plugin-reason">{t(`userPlugins.reasons.${plugin.validation.configuration.reason ?? plugin.validation.installationCheck.reason ?? 'installationUnconfirmed'}`)}</span>}</span>
               {plugin.enabled === null ? <span className="user-plugin-reason">{t('userPlugins.unknown')}</span> : <Switch label={`Enable ${plugin.name}`} checked={pluginStates[plugin.identifier] ?? plugin.enabled} disabled={interactionBusy || !plugin.validation.passed} onCheckedChange={enabled => setPluginStates(current => ({ ...current, [plugin.identifier]: enabled }))} />}
             </div>)}
           </> : <>
-          {kind === 'plugin' && scope === 'project' && existingPlugins?.map(plugin => <div className="project-preview-resource" key={`existing:${plugin.identifier}`}><ReversibleRemove name={plugin.name} removed={removedExistingPlugins.has(plugin.identifier)} disabled={interactionBusy} onToggle={() => toggleExistingPlugin(plugin.identifier)}><span title={plugin.identifier}>{plugin.name} {!plugin.managed && <ResourceStatus status="Existing" kind="plugin" />}</span></ReversibleRemove></div>)}
+          {kind === 'plugin' && scope === 'project' && existingPlugins?.map(plugin => <div className="project-preview-resource" key={`existing:${plugin.identifier}`}><ReversibleRemove name={plugin.name} removed={removedExistingPlugins.has(plugin.identifier)} disabled={interactionBusy} onToggle={() => toggleExistingPlugin(plugin.identifier)}><span><ResourcePreview item={nativePluginPreview(plugin, resources)} /> {!plugin.managed && <ResourceStatus status="Existing" kind="plugin" />}</span></ReversibleRemove></div>)}
           {scope === 'project' && nativeDrafts.filter(resource => resource.kind === kind).map(resource => <div className={`project-preview-resource${resource.action === 'remove' ? ' is-removed' : ''}`} key={`native:${resource.resourceId}`}>
-            <ReversibleRemove name={resource.name} removed={resource.action === 'remove'} disabled={interactionBusy} onToggle={() => toggleNativeRemoval(resource.resourceId)}>{resource.name} <ResourceStatus status={resourceStatusLabels[resource.status]} kind={resource.kind} /></ReversibleRemove>
+            <ReversibleRemove name={resource.name} removed={resource.action === 'remove'} disabled={interactionBusy} onToggle={() => toggleNativeRemoval(resource.resourceId)}><ResourcePreview item={{ name: resource.name, kind: resource.kind, path: resource.path, metrics: resource.skillMetrics, revision: resource.expectedHash, source: { path: resource.path, resourceId: resource.resourceId, native: true } }} /> <ResourceStatus status={resourceStatusLabels[resource.status]} kind={resource.kind} /></ReversibleRemove>
             {resource.action !== 'remove' && resource.status !== 'modified' && resource.symlink && !resource.linkedToLibrary && <span className="project-plugin-target">Link to Library on Apply</span>}
             {resource.kind === 'skill' && <><span className="project-preview-resource__symlink"><SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`Symlink: ${resource.name}`} checked={resource.symlink || (skillModes[resource.resourceId] ?? 'copy') === 'symlink'} disabled={interactionBusy || resource.action === 'remove' || resource.symlink || resource.status === 'modified' && resource.action !== 'library'} onChange={event => { const mode: SkillWriteMode = event.currentTarget.checked ? 'symlink' : 'copy'; setSkillModes(current => ({ ...current, [resource.resourceId]: mode })) }} /></SkillModeHint></span><span className="project-preview-resource__size">{resource.skillMetrics && !resource.symlink && (skillModes[resource.resourceId] ?? 'copy') !== 'symlink' ? formatFileSize(resource.skillMetrics.skillTotalBytes) : '-'}</span><span className="project-preview-resource__preload">{resource.skillMetrics ? `≈ ${formatNumber(estimateTokensFromBytes(resource.skillMetrics.preloadBytes), i18n.language)} tokens` : '-'}</span></>}
           </div>)}
@@ -532,7 +534,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
       footer={<Button onClick={closePresetError}>{t('operationError.close')}</Button>}><p>{presetErrorMessage}</p></ActionDialog>}
     {unavailableResourcesVisible && <ActionDialog title={t('newProject.unavailableResourcesTitle')} onClose={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}
       footer={<Button onClick={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}>{t('operationError.close')}</Button>}><p>{t('newProject.unavailableResources', { count: state.status === 'ready' ? state.catalog.unavailableCount : 0 })}</p></ActionDialog>}
-  </>
+  </ResourcePreviewScopeContext.Provider>
 }
 
 function ResourceStatus({ status, kind }: { status: string; kind: LibraryResource['kind'] }) {
@@ -547,8 +549,8 @@ function PreviewResource({ status, operationHint, removed = false, reversible = 
   const { t, i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className={`project-preview-resource${removed ? ' is-removed' : ''}`}>
-    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}>{resource.name}{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</ReversibleRemove> : <><button disabled={disabled} className="reversible-remove__button" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}></button>
-    <span className="project-preview-resource__name" title={resource.description || resource.name}>{resource.name}{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</span></>}
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}><ResourcePreview item={libraryPreview(resource)} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</ReversibleRemove> : <><button disabled={disabled} className="reversible-remove__button" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}></button>
+    <span className="project-preview-resource__name" ><ResourcePreview item={libraryPreview(resource)} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</span></>}
     {operationHint && <span className="project-plugin-target">{operationHint}</span>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} tokens</span>}

@@ -53,7 +53,7 @@ it('原生 Instruction 显示空状态和 Token，编辑按钮禁用且缺失时
   const html = renderToStaticMarkup(<ManagedResources resources={resources} nativeInstructions />)
   expect(html).toContain('≈ 300 tokens')
   expect(html).toContain('empty</span>')
-  expect(html).toContain('title="/project/CLAUDE.md"')
+  expect(html).not.toContain('title="/project/CLAUDE.md"')
   expect(html.match(/disabled=""/g)).toHaveLength(2)
   expect(html).not.toContain('<a ')
   expect(renderToStaticMarkup(<ManagedResources resources={[]} nativeInstructions />)).toContain('INSTRUCTION')

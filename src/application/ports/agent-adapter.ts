@@ -10,6 +10,7 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  previewMcp?(text: string, name: string): unknown
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }
   discoverProjectImports?(scan: import('../../contracts/project-auto-import').AutoImportScan): { candidates: import('../../contracts/project-auto-import').AutoImportCandidate[]; issues: import('../../contracts/project-auto-import').AutoImportIssue[] }
   existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection): import('../../contracts/project-existing').ExistingProjectResource[]

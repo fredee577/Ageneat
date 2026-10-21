@@ -201,3 +201,8 @@ pub async fn scan_project_imports(request: crate::runtime::project::auto_import:
 pub async fn import_project_resource(path: String, agent_id: String, candidate: crate::runtime::project::auto_import::AutoImportCandidate) -> Result<bool, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::project::auto_import::import_resource(&crate::platform::current_user_home()?, &path, &agent_id, &candidate))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_resource_preview(request: crate::runtime::project::preview::PreviewRequest) -> Result<crate::runtime::project::preview::PreviewDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::project::preview::read(&crate::platform::current_user_home()?, &request)).await.map_err(|_| AppError::operation_failed())?
+}

@@ -14,19 +14,19 @@ export function AgentCard({ id, name, logo, active, installation, resources, plu
   const [cachedResources, setCachedResources] = useState<LibraryResource[] | null>(null)
   const [cachedPlugins, setCachedPlugins] = useState<UserPluginOverview | null>(null)
   useEffect(() => {
-    if (active) return
     let alive = true
-    const refresh = () => {
-      if (loadOverview) void loadOverview(id).then(result => { if (alive) setCachedResources(result.ok ? result.value : null) }).catch(() => { if (alive) setCachedResources(null) })
-      const service = pluginServices?.(id)
-      if (service?.loadUserPlugins) void service.loadUserPlugins().then(result => { if (alive) setCachedPlugins(result.ok ? result.value : null) }).catch(() => { if (alive) setCachedPlugins(null) })
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => { alive = false; window.removeEventListener('focus', refresh) }
-  }, [id, active, loadOverview, pluginServices])
-  const entries = active ? resources : cachedResources
-  const pluginData = active ? plugins : cachedPlugins
+    if (loadOverview) void loadOverview(id).then(result => { if (alive && result.ok) setCachedResources(result.value) }).catch(() => {})
+    return () => { alive = false }
+  }, [id, loadOverview])
+  // Plugin 统计独立于选中状态，切卡不清空或重新读取。 / Plugin counts persist across card selection changes.
+  useEffect(() => {
+    let alive = true
+    const service = pluginServices?.(id)
+    if (service?.loadUserPlugins) void service.loadUserPlugins().then(result => { if (alive && result.ok) setCachedPlugins(result.value) }).catch(() => {})
+    return () => { alive = false }
+  }, [id, pluginServices])
+  const entries = resources ?? cachedResources
+  const pluginData = plugins ?? cachedPlugins
   const tokens = entries?.filter(resource => resource.kind === 'instruction').reduce((sum, resource) => sum + resource.estimatedTokens, 0)
   const skills = entries?.filter(resource => resource.kind === 'skill').length
   const total = pluginData?.plugins.length

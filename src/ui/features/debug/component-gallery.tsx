@@ -1,3 +1,4 @@
+import { ResourcePreview, ResourcePreviewCard } from '../../components/resource-preview-card'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import { orderPinnedResources } from '../../../application/library-browser'
 import { BookmarkButton } from '../../components/bookmark-button'
@@ -206,6 +207,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           activeId={null} label="Project management indicator" onSelect={() => undefined}
           items={[{ id: 'unmanaged', label: <span className="projects-project-label"><span>Ageneat</span><ProjectManagementIndicator managed={false} /></span> }, { id: 'managed', label: <span className="projects-project-label"><span>redbook</span><ProjectManagementIndicator managed /></span> }]}
         /></div></ComponentRow>
+        <ComponentRow name="ResourcePreviewCard"><div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+          <ResourcePreview item={{ name: 'example-skill', kind: 'skill', description: 'Choose Resource / Edit: basic information only.', body: '# Example\nRead-only preview.' }}>Hover or focus for basic preview</ResourcePreview>
+          <ResourcePreview showStatus item={{ name: 'example-mcp', kind: 'mcp', description: 'Overview: status and basic information.', body: '{"command":"node","env":{"TOKEN":"demo-value"}}', status: [['Current status', 'Modified'], ['Configuration path', '.mcp.json']] }}>Hover or focus for Overview preview</ResourcePreview>
+          <div className="resource-preview-card" style={{ position: 'relative', width: 360, zIndex: 'auto' }}><ResourcePreviewCard showStatus item={{ name: 'example-skill', kind: 'skill', status: [['Write mode', 'Symlink'], ['Link target', '/library/skills/example']], description: 'Static visual reference; hover examples above use the same component.' }} /></div>
+        </div></ComponentRow>
         <ComponentRow name="ResourceLockIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
           activeId="selected" label="Resource lock indicator" onSelect={() => undefined}
           items={[{ id: 'locked', label: <span className="projects-project-label"><span>In Lock</span><ResourceLockIndicator locked hasProjectLock /></span> }, { id: 'unlocked', label: <span className="projects-project-label"><span>New configuration</span><ResourceLockIndicator locked={false} hasProjectLock={false} /></span> }, { id: 'selected', label: <span className="projects-project-label"><span>Edit configuration</span><ResourceLockIndicator locked={false} hasProjectLock /></span> }]}
@@ -227,7 +233,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           title="Choose Resource" subtitle="Ageneat Library"
           categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
           activeCategory={resourceCategory} onCategoryChange={setResourceCategory}
-          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery)), [...resourcePins])}
+          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery)).map(item => ({ ...item, preview: { name: item.label, kind: resourceCategory === 'plugin' ? 'plugin' as const : 'skill' as const, description: 'Read-only resource preview.' } })), [...resourcePins])}
           selectedIds={resourceSelection} onToggleItem={(id) => setResourceSelection((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
           query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"

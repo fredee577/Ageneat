@@ -1,3 +1,5 @@
+#[path = "project_preview.rs"]
+pub(crate) mod preview;
 #[path = "project_auto_import.rs"]
 pub(crate) mod auto_import;
 #[path = "project_existing.rs"]
