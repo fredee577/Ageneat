@@ -24,7 +24,6 @@ const linkIcon = new URL('../../../../asset/link.svg', import.meta.url).href
 const linkMask = { maskImage: `url(${JSON.stringify(linkIcon)})`, WebkitMaskImage: `url(${JSON.stringify(linkIcon)})` }
 const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
-const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit or uninstall in the native app.</>
 const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
 
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
@@ -515,12 +514,15 @@ function ScanDescription({ text }: { text: string }) {
 }
 
 function ResourceName({ resource, readOnly, symlink }: { resource: ScanResource; readOnly: boolean; symlink: boolean }) {
-  return <>{resource.kind !== 'instruction' && <UnavailableSymlinkTag resource={resource} />}<NewResourceTag resource={resource} /><span className="scan-resource-name"><span>{resource.name}</span>{symlink && <HoverInfo content="symlink"><span className="scan-resource-symlink" style={linkMask} role="img" aria-label="symlink" tabIndex={0} /></HoverInfo>}{readOnly && <HoverInfo content={protectedHint}><span className="scan-resource-protected" style={shieldMask} role="img" aria-label="Protected" tabIndex={0} /></HoverInfo>}</span></>
+  const { t } = useTranslation()
+  const protectedHint = <>{t('scanReport.protectedTitle')}<br />{t('scanReport.protectedRecommendation')}</>
+  return <>{resource.kind !== 'instruction' && <UnavailableSymlinkTag resource={resource} />}<NewResourceTag resource={resource} /><span className="scan-resource-name"><span>{resource.name}</span>{symlink && <HoverInfo content={t('scanReport.symlink')}><span className="scan-resource-symlink" style={linkMask} role="img" aria-label={t('scanReport.symlink')} tabIndex={0} /></HoverInfo>}{readOnly && <HoverInfo content={protectedHint}><span className="scan-resource-protected" style={shieldMask} role="img" aria-label={t('scanReport.protected')} tabIndex={0} /></HoverInfo>}</span></>
 }
 
 function UnavailableSymlinkTag({ resource }: { resource: Exclude<ScanResource, { kind: 'instruction' }> }) {
+  const { t } = useTranslation()
   return resource.kind === 'skill' && resource.linkStatus === 'unavailable'
-    ? <small className="scan-resource-new scan-resource-unavailable" title="Unavailable symlink">🚫</small>
+    ? <small className="scan-resource-new scan-resource-unavailable" title={t('scanReport.unavailableSymlink')}>🚫</small>
     : null
 }
 

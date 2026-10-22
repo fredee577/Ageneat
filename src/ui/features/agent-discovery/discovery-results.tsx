@@ -17,7 +17,7 @@ export function DiscoveryResults({ agents, config, finding, saving, canStart, re
     <header className="discovery-results__heading">
       {finding ? <h1><span aria-hidden="true" className="discovery-results__spinner" />{t('initialization.discovery.finding')}</h1> : <><h1>{t('initialization.discovery.title')}</h1><p>{t('initialization.discovery.hint')}</p></>}
     </header>
-    <table className="discovery-results__table"><thead><tr><th>{t('initialization.discovery.agent')}</th><th>CLI</th><th>Desktop</th><th>{t('initialization.discovery.configRoot')}<span className="discovery-results__note">{t('initialization.discovery.defaultPathsHint')}</span></th></tr></thead>
+    <table className="discovery-results__table"><thead><tr><th>{t('initialization.discovery.agent')}</th><th>{t('technicalLabels.cli')}</th><th>{t('technicalLabels.desktop')}</th><th>{t('initialization.discovery.configRoot')}<span className="discovery-results__note">{t('initialization.discovery.defaultPathsHint')}</span></th></tr></thead>
       <tbody>{agents.map((agent, index) => {
         const rootPending = finding || index * 3 + 2 >= revealedCount
         const info = config.agents[agent.agentId]?.info

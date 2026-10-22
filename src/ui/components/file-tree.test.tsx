@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import '../i18n'
 import { FileTree, prepareFileTree, type FileTreeNode } from './file-tree'
 
 const nodes: FileTreeNode[] = [

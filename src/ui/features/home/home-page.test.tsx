@@ -1,0 +1,23 @@
+import { expect, it } from 'vitest'
+import { createInstance } from 'i18next'
+import { I18nextProvider } from 'react-i18next'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { HomePage } from './home-page'
+import { enUs } from '../../i18n/en-us'
+import { zhCn } from '../../i18n/zh-cn'
+
+it.each(['en-US', 'zh-CN'])('首页及富文本示例使用 %s 翻译', async language => {
+  const i18n = createInstance()
+  await i18n.init({ lng: language, fallbackLng: 'en-US', resources: { 'en-US': { translation: enUs }, 'zh-CN': { translation: zhCn } }, interpolation: { escapeValue: false } })
+  const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><HomePage agentConfig={{ schemaVersion: 1, agents: {} }} onNewProject={() => {}} onLibrary={() => {}} onAgents={() => {}} /></I18nextProvider>)
+  expect(html).not.toContain('homePage.')
+  if (language === 'en-US') {
+    expect(html).toContain(enUs.homePage.ageneatGuide)
+    expect(html).toContain('<strong>bold text</strong> for emphasis')
+    expect(html).not.toMatch(/[\u4e00-\u9fff]/)
+  } else {
+    expect(html).toContain('Ageneat 指南')
+    expect(html).toContain('<strong>加粗文字</strong>突出重点')
+  }
+  expect(Object.keys(enUs.homePage).sort()).toEqual(Object.keys(zhCn.homePage).sort())
+})

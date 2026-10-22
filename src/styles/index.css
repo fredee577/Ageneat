@@ -4,6 +4,7 @@
 @import './library.css';
 @import './agents.css';
 @import './settings.css';
+@import './home.css';
 
 @font-face {
   font-family: 'Inter';
@@ -22,6 +23,7 @@
 }
 
 :root {
+  --font-weight-small: 300;
   --focus-ring: #c2ffeb;
   --background: #ffffff;
   --foreground: #202020;

@@ -526,7 +526,7 @@ function skillSourceName(agentId: AgentId): string {
 
 function StageIndicator({ isEmpty = false, status }: { isEmpty?: boolean, status: OrganizeStageStatus }) {
   const { t } = useTranslation()
-  if (isEmpty && status !== 'failed') return <span aria-label="No content" className="organize-stage-empty">—</span>
+  if (isEmpty && status !== 'failed') return <span aria-label={t('organizeStages.execution.noContent')} className="organize-stage-empty">—</span>
   if (status === 'running') return <span aria-label={t('organizeStages.status.running')} className="backup-spinner" />
   if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete"><span aria-hidden="true" className="ui-symbol ui-symbol--check" /></span>
   if (status === 'skipped') return <span className="organize-stage-pending">{t('organizeStages.execution.skipped')}</span>

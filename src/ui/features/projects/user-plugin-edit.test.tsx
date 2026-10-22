@@ -23,7 +23,13 @@ vi.mock('react', async original => ({
   useCallback: (callback: unknown) => callback,
   useEffect: (effect: () => void | (() => void)) => { hooks.effects.push(effect) },
 }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
+vi.mock('react-i18next', async () => {
+  const { createInstance } = await import('i18next')
+  const { enUs } = await import('../../i18n/en-us')
+  const i18n = createInstance()
+  await i18n.init({ lng: 'en-US', resources: { 'en-US': { translation: enUs } }, interpolation: { escapeValue: false } })
+  return { useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }) }
+})
 vi.mock('../../components/operation-error-modal', () => ({ OperationErrorModal: () => null }))
 vi.mock('../../components/status-toast', () => ({ StatusToast: () => null, useStatusToast: () => ({ notification: null, showToast: vi.fn(), dismissToast: vi.fn() }) }))
 
@@ -172,7 +178,7 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('Plugin ma
     if (Array.isArray(node)) return node.some(hasExisting)
     if (!node || typeof node !== 'object' || !('props' in node)) return false
     const el = node as ReactElement<Record<string, unknown>>
-    return el.props.status === 'Existing' || hasExisting(el.props.children as ReactNode)
+    return el.props.status === 'existing' || hasExisting(el.props.children as ReactNode)
   }
   expect(hasExisting(row)).toBe(!managed)
   expect(find(initial, ProjectWriteControls)!.props.pluginRemoval).toEqual(inLibrary ? { path: '.claude/settings.json', expectedHash: 'hash', identifiers: [], retainedIdentifiers: ['demo@market'] } : undefined)

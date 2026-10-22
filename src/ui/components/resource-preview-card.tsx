@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import type { ResourcePreviewDocument, ResourcePreviewItem, ResourcePreviewRequest } from '../../contracts/resource-preview'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 import { formatFileSize } from '../formatters/file-size'
@@ -8,20 +9,30 @@ type Reader = (request: ResourcePreviewRequest) => Promise<ResourcePreviewDocume
 export const ResourcePreviewReaderContext = createContext<Reader | undefined>(undefined)
 export const ResourcePreviewScopeContext = createContext<{ agentId: ResourcePreviewRequest['agentId']; scope: 'project' | 'user'; projectPath: string; revision?: string }>({ agentId: 'codex', scope: 'project', projectPath: '' })
 export function ResourcePreviewCard({ item, showStatus = false, document, loading = false, error }: { item: ResourcePreviewItem; showStatus?: boolean; document?: ResourcePreviewDocument; loading?: boolean; error?: string }) {
+  const { t } = useTranslation()
   const status = [...(item.status ?? [])]
-  if (document?.target) { const index = status.findIndex(([key]) => key === 'Link target'); if (index >= 0) status.splice(index, 1); status.push(['Link target', document.target]) }
-  if (showStatus && item.kind === 'skill' && document && !status.some(([key, value]) => key === 'Write mode' && value)) status.push(['Write mode', document.target ? 'Symlink' : 'Copy'])
-  const fields: Array<[string, string | undefined]> = [['Identifier', item.identifier], ['Version', item.version], ['Source', item.path], ['Size', item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], ['Preload', item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} tokens` : undefined], ['Tokens', item.tokens?.toLocaleString()]]
+  const linkTarget = t('resourcePreview.linkTarget')
+  const writeMode = t('resourcePreview.writeMode')
+  if (document?.target) { const index = status.findIndex(([key]) => key === 'Link target' || key === linkTarget); if (index >= 0) status.splice(index, 1); status.push([linkTarget, document.target]) }
+  if (showStatus && item.kind === 'skill' && document && !status.some(([key, value]) => (key === 'Write mode' || key === writeMode) && value)) status.push([writeMode, document.target ? t('resourcePreview.symlink') : t('resourcePreview.copy')])
+  const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), item.identifier], [t('resourcePreview.version'), item.version], [t('resourcePreview.source'), item.path], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
+  const displayStatus = status.map(([key, value]) => [previewText(key, t), previewText(value ?? '', t)] as [string, string | undefined])
   return <>
     <header><span className="resource-preview-card__type">{item.kind}</span><strong>{item.name}</strong></header>
-    {showStatus && <section><h4>Status</h4><dl>{status.filter(([, value]) => value !== undefined).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value || '—'}</dd></div>)}</dl>{!status.some(([, value]) => value !== undefined) && <p>—</p>}</section>}
-    <section><h4>Basic information</h4>{item.description && <p>{item.description}</p>}<dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
-      {loading && <p role="status">Loading…</p>}{error && <p className="resource-preview-card__error">Could not load preview: {error}</p>}
+    {showStatus && <section><h4>{t('resourcePreview.status')}</h4><dl>{displayStatus.filter(([, value]) => value !== undefined).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value || '—'}</dd></div>)}</dl>{!displayStatus.some(([, value]) => value !== undefined) && <p>—</p>}</section>}
+    <section><h4>{t('resourcePreview.basicInformation')}</h4>{item.description && <p>{item.description}</p>}<dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+      {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
       {(document?.text ?? item.body) && <pre>{document?.text ?? item.body}{document?.truncated ? '\n…' : ''}</pre>}
     </section>
   </>
 }
+
+function previewText(value: string, t: (key: string) => string): string {
+  const keys: Record<string, string> = { Access: 'access', 'Current status': 'currentStatus', 'Configuration path': 'configurationPath', 'Write mode': 'writeMode', 'Link target': 'linkTarget', Management: 'management', Reason: 'reason', Validation: 'validation', Passed: 'passed', Failed: 'failed', 'Protected · Read-only': 'protectedReadOnly', Modified: 'modified' }
+  return keys[value] ? t(`resourcePreview.${keys[value]}`) : value
+}
 export function ResourcePreview({ item, showStatus = false, children }: { item: ResourcePreviewItem; showStatus?: boolean; children?: ReactNode }) {
+  const { t } = useTranslation()
   const reader = useContext(ResourcePreviewReaderContext), scope = useContext(ResourcePreviewScopeContext)
   const id = useId(), anchor = useRef<HTMLSpanElement>(null), card = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false), [position, setPosition] = useState<CSSProperties>({})
@@ -60,12 +71,12 @@ export function ResourcePreview({ item, showStatus = false, children }: { item: 
     let active = true
     const request: ResourcePreviewRequest = { agentId: scope.agentId, projectPath: scope.projectPath, scope: item.source.native ? scope.scope : 'library', path: item.source.path, kind: item.kind, resourceId: item.source.resourceId, name: item.name }
     if (pending.current?.key !== key) pending.current = { key, promise: reader(request) }
-    void pending.current.promise.then(document => { if (active) setContent({ key, document }) }).catch(error => { if (active) setContent({ key, error: error instanceof Error ? error.message : 'Read failed' }) })
+    void pending.current.promise.then(document => { if (active) setContent({ key, document }) }).catch(error => { if (active) setContent({ key, error: error instanceof Error ? error.message : t('resourcePreview.readFailed') }) })
     return () => { active = false }
   }, [open, key, reader])
   const blur = (event: React.FocusEvent) => { if (!card.current?.contains(event.relatedTarget as Node) && !anchor.current?.contains(event.relatedTarget as Node)) scheduleClose() }
   return <><span className="resource-preview-trigger" title="" ref={anchor} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={scheduleClose} onFocus={show} onBlur={blur}>{children ?? item.name}</span>
-    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={`${item.name} preview`} tabIndex={0} className="resource-preview-card" style={position} onClick={event => event.stopPropagation()} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
+    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={t('resourcePreview.dialogLabel', { name: item.name })} tabIndex={0} className="resource-preview-card" style={position} onClick={event => event.stopPropagation()} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
       <ResourcePreviewCard item={item} showStatus={showStatus} document={content?.key === key ? content.document : undefined} error={content?.key === key ? content.error : undefined} loading={Boolean(reader && item.source && content?.key !== key)} />
     </div>, document.body)}
   </>

@@ -26,11 +26,12 @@
 .library-browser__list { flex: 1; min-height: 0; overflow-y: auto; margin-right: -10px; padding-right: 10px; }
 
 .library-detail { padding: 16px; overflow-y: auto; }
+.library-detail-label { color: var(--foreground); font-size: 12px; font-weight: 500; line-height: 1.2; }
 .library-detail-protected { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground-muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
 .library-detail-protected-icon { display: inline-block; width: 14px; height: 14px; flex-shrink: 0; background: currentColor; mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
 
 .library-category-list { padding: 6px 10px; }
-.library-resource-list { padding: 0px; font-size: 9px;}
+.library-resource-list { padding: 0px; font-size: 9px; font-weight: var(--font-weight-small);}
 .library-category-list .list-container__item, .library-resource-list .list-container__item { color: var(--foreground); font-size: 14px; gap: 3px; margin: 4px 0; min-height: 30px; }
 .library-category-list .list-container__content, .library-resource-list .list-container__content { border-radius: 4px; gap: 8px; padding: 7px 5px; }
 .library-category-list .list-container__label, .library-resource-list .list-container__label { padding-left: 5px; }
@@ -45,7 +46,7 @@
 .library-skill-metrics > div { display: flex; flex-direction: column; align-items: center;  }
 .library-skill-metrics span { font-size: 14px; }
 .library-skill-metrics strong { font-size: clamp(22px, 3vw, 40px); font-weight: 200; line-height: 1.2; margin-top: 14px; overflow-wrap: anywhere; }
-.library-skill-metrics small { color: var(--foreground-placeholder); font-size: 10px;font-weight: 300; }
+.library-skill-metrics small { color: var(--foreground-placeholder); font-size: 10px;font-weight: var(--font-weight-small); }
 .library-skill-info { padding: 28px 20px; font-size: 14px; }
 .library-skill-path { overflow-wrap: anywhere; color: var(--foreground-secondary); margin: 0 0 28px; }
 .library-skill-info dl { font-size: 12px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px 16px; margin: 0 0 32px; }
@@ -68,7 +69,7 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-instruction-detail > .library-skill-path { font-size: 14px; flex-shrink: 0; }
 .library-instruction-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; margin-bottom: 24px; flex-shrink: 0; }
 .library-instruction-summary > span { min-width: 0; padding-right: 20px; overflow-wrap: anywhere; }
-.library-instruction-summary b, .library-instruction-tags > b { font-weight: 500; margin-right: 10px; }
+.library-instruction-summary b, .library-instruction-tags > b { margin-right: 10px; }
 .library-instruction-tags { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .library-instruction-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: #1b1b1b; color: white; padding: 10px; }
 .library-instruction-editor .code-editor { flex: 1; min-height: 0; overflow: hidden; }
@@ -89,6 +90,7 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-instruction-editor .cm-scroller::-webkit-scrollbar-thumb:hover { background-color: #606060; }
 
 .library-mcp-detail .library-instruction-editor { flex: none; }
+.library-mcp-configuration-title { margin: 0 0 10px; }
 .library-mcp-detail .code-editor { flex: none; }
 .library-mcp-detail .cm-editor { height: auto; min-height: 0; }
 
@@ -97,7 +99,7 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-categories h1 > img { width: 18px; height: 18px; flex: 0 0 18px; filter: brightness(0); }
 
 .library-plugin-components { margin-bottom: 32px; font-size: 12px; }
-.library-plugin-components-title { font-weight: 500; margin-bottom: 20px; }
+.library-plugin-components-title { margin-bottom: 20px; }
 .library-plugin-components-list { display: flex; flex-wrap: wrap; gap: 12px 36px; padding-left: 16px; }
 
 

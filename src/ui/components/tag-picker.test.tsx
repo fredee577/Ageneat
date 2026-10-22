@@ -15,6 +15,13 @@ vi.mock('react', async original => ({
     return [state[index], (next: unknown) => { state[index] = typeof next === 'function' ? next(state[index]) : next }]
   },
 }))
+vi.mock('react-i18next', async () => {
+  const { createInstance } = await import('i18next')
+  const { enUs } = await import('../i18n/en-us')
+  const i18n = createInstance()
+  await i18n.init({ lng: 'en-US', resources: { 'en-US': { translation: enUs } }, interpolation: { escapeValue: false } })
+  return { useTranslation: () => ({ t: i18n.t.bind(i18n), i18n }) }
+})
 vi.mock('react-dom', () => ({ createPortal: (node: unknown) => node }))
 
 type Node = { type: unknown; props: Record<string, any> }

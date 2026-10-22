@@ -162,7 +162,7 @@ export function ManagedResources({ catalogResources = [], hasProjectLock = false
   const issues = (kind: string) => autoImports?.issues.filter(issue => issue.kind === kind) ?? []
   const extra = (kind: 'skill' | 'mcp') => <>
     {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
-    {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><ResourcePreview showStatus item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [['Current status', row.status ? ({ notInLibrary: 'Not in Library', importing: 'Importing…', added: 'Added to Library', failed: 'Import failed' })[row.status] : undefined], ['Management', 'Not managed by Ageneat'], ['Configuration path', row.path], ['Reason', row.error]] }} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? 'Added to Library' : row.status === 'importing' ? 'Importing…' : 'Not in Library'}</span>}</div>)}
+    {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><ResourcePreview showStatus item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [[t('projects.currentStatus'), row.status ? ({ notInLibrary: t('newProject.notInLibrary'), importing: t('projects.importing'), added: t('projects.addedToLibrary'), failed: t('projects.importFailed') })[row.status] : undefined], [t('projects.management'), t('projects.unmanaged')], [t('projects.configurationPath'), row.path], [t('projects.reason'), row.error]] }} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')}</span>}</div>)}
   </>
   return <div className="projects-overview-resources">
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
@@ -180,8 +180,8 @@ export function ManagedResources({ catalogResources = [], hasProjectLock = false
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
-        <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [['Management', plugin.managed === undefined ? undefined : plugin.managed ? 'Managed by Ageneat' : 'Not managed by Ageneat'], ['Configuration path', plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
-        <Switch label={`Enable ${plugin.name}`} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
+        <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [[t('projects.management'), plugin.managed === undefined ? undefined : plugin.managed ? t('projects.managed') : t('projects.unmanaged')], [t('projects.configurationPath'), plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
+        <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
       </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
@@ -192,29 +192,17 @@ export function ManagedResources({ catalogResources = [], hasProjectLock = false
 }
 
 function ReadonlyResource({ resource, showStatus }: { resource: LibraryResource; showStatus: boolean }) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), ['Management', resource.kind === 'instruction' ? undefined : 'Managed by Ageneat']] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={`Edit ${resource.name}`} />}{resource.modified && <span className="configuration-modified"> (Modified)</span>}</span>
-    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? 'empty' : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} tokens`}</span>}
-    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`Symlink: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} tokens</span></>}
+    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t('projects.managed')]] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={t('projects.editResource', { name: resource.name })} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
+    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? t('projects.emptyInstruction') : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} ${t('newProject.tokens')}`}</span>}
+    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`${t('newProject.symlink')}: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
+    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} {t('newProject.tokens')}</span></>}
   </div>
 }
 
-const importReasons: Record<string, string> = {
-  invalidRequest: 'The resource identifier or metadata is invalid.', tooLarge: 'The configuration file exceeds the supported size limit.',
-  invalidFolder: 'The project path is outside the supported project directory scope.', missingFolder: 'Project folder not found.',
-  sourceChanged: 'The source changed during import. No resource was published.',
-  sourceMissing: 'Source not found.', permissionDenied: 'Permission denied when reading the source.',
-  readFailed: 'Failed to read the source.', notDirectory: 'The expected directory is a file or another non-directory entry.',
-  invalidSkill: 'SKILL.md is not a readable file.', invalidConfig: 'The configuration file is not valid JSON or TOML.',
-  invalidConfigFile: 'The configuration path is not a regular file.',
-  invalidEntries: 'The MCP configuration field must be an object.', invalidEntry: 'The MCP entry must be an object.',
-  resourceConflict: 'Library destination is already occupied.', writeFailed: 'Failed to write the resource to Library.',
-  unsafePath: 'The path or symlink structure is not supported.', pathOutOfBounds: 'The path or symlink structure is not supported.',
-  tooManyResources: 'The resource count exceeds the supported limit.', invalidFile: 'The source contains an unsupported file or symlink.',
-}
 function ImportFailure({ name, reason }: { name?: string; reason: string }) {
-  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={importReasons[reason] ?? `Import failed: ${reason}`}><span className="project-import-status is-failed">Import failed</span></HoverInfo></span>
+  const { t } = useTranslation()
+  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={t(`projectImport.${reason}`, { defaultValue: t('projectImport.failedWithReason', { reason }) })}><span className="project-import-status is-failed">{t('projectImport.failed')}</span></HoverInfo></span>
 }

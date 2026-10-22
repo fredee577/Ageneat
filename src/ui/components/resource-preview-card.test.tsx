@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import '../i18n'
 import { ResourcePreviewCard } from './resource-preview-card'
 it('基础预览隐藏状态，Overview 展示状态和原始 MCP 配置', () => {
   const item = { name: 'demo', kind: 'mcp' as const, body: '{"TOKEN":"raw"}', status: [['Current status', 'Modified']] as Array<[string, string]> }

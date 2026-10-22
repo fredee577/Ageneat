@@ -6,8 +6,10 @@ import type { AppError } from '../../../contracts/app-error'
 import { Button } from '../../components/button'
 import { Input } from '../../components/form-controls'
 import { Modal } from '../../components/modal'
+import { useTranslation } from 'react-i18next'
 
 export function ApiKeyLibraryPage({ onCreateManualApiKey }: { onCreateManualApiKey: (request: CreateManualApiKeyRequest) => Promise<GatewayResult<ApiKeyRegistryEntry>> }) {
+  const { t } = useTranslation()
   const [isAdding, setAdding] = useState(false)
   const [providerId, setProviderId] = useState('')
   const [value, setValue] = useState('')
@@ -36,29 +38,29 @@ export function ApiKeyLibraryPage({ onCreateManualApiKey }: { onCreateManualApiK
     setProviderId('')
   }
 
-  return <section aria-label="Library" className="daily-page api-key-library-page">
+  return <section aria-label={t('apiKeyLibrary.library')} className="daily-page api-key-library-page">
     <div className="daily-page-content">
-      <h1>Library</h1>
-      <p>Your organized resources will appear here.</p>
-      <section className="api-key-library-entry" aria-label="API keys">
+      <h1>{t('apiKeyLibrary.library')}</h1>
+      <p>{t('apiKeyLibrary.description')}</p>
+      <section className="api-key-library-entry" aria-label={t('apiKeyLibrary.apiKeys')}>
         <div>
-          <h2>API keys</h2>
-          <p>Store an API key in your local Ageneat registry.</p>
+          <h2>{t('apiKeyLibrary.apiKeys')}</h2>
+          <p>{t('apiKeyLibrary.entryDescription')}</p>
         </div>
-        <Button onClick={() => { setSaved(null); setAdding(true) }}>Add API key</Button>
+        <Button onClick={() => { setSaved(null); setAdding(true) }}>{t('apiKeyLibrary.add')}</Button>
       </section>
-      {saved && <p className="api-key-library-page__saved">Saved {saved.displayName} · {saved.maskedValue}</p>}
+      {saved && <p className="api-key-library-page__saved">{t('apiKeyLibrary.saved', { name: saved.displayName, value: saved.maskedValue })}</p>}
     </div>
     {isAdding && <Modal
       className="api-key-entry-dialog"
-      title="Add API key"
+      title={t('apiKeyLibrary.add')}
       titleId="add-api-key-title"
-      footer={<><Button disabled={busy} onClick={close} variant="secondary">Cancel</Button><Button disabled={busy || !providerId.trim() || !value.trim()} form="add-api-key-form" type="submit">{busy ? 'Saving…' : 'Save key'}</Button></>}
+      footer={<><Button disabled={busy} onClick={close} variant="secondary">{t('apiKeyLibrary.cancel')}</Button><Button disabled={busy || !providerId.trim() || !value.trim()} form="add-api-key-form" type="submit">{busy ? t('apiKeyLibrary.saving') : t('apiKeyLibrary.save')}</Button></>}
     >
       <form id="add-api-key-form" onSubmit={submit}>
-        <label>Provider<Input autoComplete="off" autoFocus onChange={(event) => setProviderId(event.target.value)} placeholder="DeepSeek" value={providerId} /></label>
-        <label>API key<Input autoComplete="new-password" onChange={(event) => setValue(event.target.value)} type="password" value={value} /></label>
-        <FieldError message={error ? "Could not save this API key. Check the input and local file access." : undefined} />
+        <label>{t('apiKeyLibrary.provider')}<Input autoComplete="off" autoFocus onChange={(event) => setProviderId(event.target.value)} placeholder="DeepSeek" value={providerId} /></label>
+        <label>{t('apiKeyLibrary.apiKey')}<Input autoComplete="new-password" onChange={(event) => setValue(event.target.value)} type="password" value={value} /></label>
+        <FieldError message={error ? t('apiKeyLibrary.saveFailed') : undefined} />
       </form>
     </Modal>}
   </section>

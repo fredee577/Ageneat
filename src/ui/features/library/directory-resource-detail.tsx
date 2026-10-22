@@ -20,7 +20,7 @@ import { formatNumber } from '../../formatters/locale'
 export type ReadLibraryTree = (id: string, path: string) => Promise<GatewayResult<LibraryTree>>
 
 export function DirectoryResourceDetail({ resource, onResourceRead, usage, agentConfig, readPluginFiles, readTree, onReveal, availableTags, onSaveTags }: { resource: LibraryBrowserItem; onResourceRead: (resource: LibraryResource) => void; usage?: ResourceUsage; agentConfig: AgentConfig; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [savingTags, setSavingTags] = useState(false)
   const saveTags = async (tags: string[]) => {
@@ -62,23 +62,23 @@ export function DirectoryResourceDetail({ resource, onResourceRead, usage, agent
   const [sizeValue, sizeUnit] = metrics ? formatFileSize(metrics.skillTotalBytes).split(' ') : ['—', '']
   return <div className="library-skill-detail">
     {resource.kind === 'skill' && <><div className="library-skill-metrics">
-      <div><span>Preload</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language) : '—'}</strong><small>Est. tokens</small></div>
-      <div><span>SKILL.md</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.fullLoadBytes), i18n.language) : '—'}</strong><small>Est. tokens</small></div>
-      <div><span>Skill size</span><strong>{sizeValue}</strong><small>{sizeUnit || '\u00a0'}</small></div>
+      <div><span>{t('libraryDetail.preload')}</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language) : '—'}</strong><small>{t('libraryDetail.estimatedTokens')}</small></div>
+      <div><span>SKILL.md</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.fullLoadBytes), i18n.language) : '—'}</strong><small>{t('libraryDetail.estimatedTokens')}</small></div>
+      <div><span>{t('libraryDetail.skillSize')}</span><strong>{sizeValue}</strong><small>{sizeUnit || '\u00a0'}</small></div>
     </div>
     <DottedDivider /></>}
     <div className="library-skill-info">
-      <button type="button" className="library-skill-path" title="Reveal in Finder" disabled={!displayPath} onClick={() => {
+      <button type="button" className="library-skill-path" title={t('libraryDetail.revealInFinder')} disabled={!displayPath} onClick={() => {
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
-      }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? 'Plugin directory unavailable' : 'Locating plugin…')}</span></button>
-      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{(isPlugin ? resource.description : freshResource?.description) || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
+      }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? t('libraryDetail.pluginDirectoryUnavailable') : t('libraryDetail.locatingPlugin'))}</span></button>
+      <dl><dt className="library-detail-label">{t('libraryDetail.name')}</dt><dd>{resource.name}</dd><dt className="library-detail-label">{t('libraryDetail.description')}</dt><dd>{(isPlugin ? resource.description : freshResource?.description) || '—'}</dd><dt className="library-detail-label">{t('libraryDetail.tags')}</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
       <ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} />
-      {isPlugin && <section className="library-plugin-components" aria-label="Plugin components">
-        <div className="library-plugin-components-title">Component :</div>
-        <div className="library-plugin-components-list">{components === null ? <span>{unavailable ? 'Unavailable' : 'Loading…'}</span> : components.length ? components.map(component => <span key={component.label}>{component.label} × {formatNumber(component.count, i18n.language)}</span>) : <span>—</span>}</div>
+      {isPlugin && <section className="library-plugin-components" aria-label={t('libraryDetail.pluginComponents')}>
+        <div className="library-detail-label library-plugin-components-title">{t('libraryDetail.component')} :</div>
+        <div className="library-plugin-components-list">{components === null ? <span>{unavailable ? t('libraryDetail.unavailable') : t('libraryDetail.loading')}</span> : components.length ? components.map(component => <span key={component.label}>{component.label} × {formatNumber(component.count, i18n.language)}</span>) : <span>—</span>}</div>
       </section>}
-      <section aria-label="Resource files">
-        {unavailable ? <p role="status">Plugin directory unavailable. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : nodes ? <FileTree rootName={displayPath?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>Unable to load files. <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>Retry</button></p> : <p role="status">Loading files…</p>}
+      <section aria-label={t('libraryDetail.resourceFiles')}>
+        {unavailable ? <p role="status">{t('libraryDetail.pluginDirectoryUnavailable')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : nodes ? <FileTree rootName={displayPath?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>{t('libraryDetail.unableToLoadFiles')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : <p role="status">{t('libraryDetail.loadingFiles')}</p>}
       </section>
     </div>
     {pickerOpen && <TagPicker availableTags={availableTags} selectedTags={resource.tags} onApply={tags => void saveTags(tags)} onClose={() => setPickerOpen(false)} />}

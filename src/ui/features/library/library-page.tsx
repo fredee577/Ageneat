@@ -24,15 +24,10 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 export interface LibraryPageProps { copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
-const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit or uninstall in the native app.</>
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
-const categories = [
-  { id: 'preset', label: 'Preset' }, { id: 'instruction', label: 'Instruction' },
-  { id: 'skill', label: 'Skill' }, { id: 'plugin', label: 'Plugin' },
-  { id: 'mcp', label: 'MCP' }, { id: 'apiKey', label: 'API Key' },
-]
+const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 
 export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
@@ -124,36 +119,37 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setDeleteBusy(false) }
   }
-  return <section className="library-layout" aria-label="Ageneat Library">
+  const protectedHint = <>{t('libraryPage.protectedTitle')}<br />{t('libraryPage.protectedRecommendation')}</>
+  return <section className="library-layout" aria-label={t('libraryPage.title')}>
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
-        <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />Ageneat Library</h1>
-        <ListContainer className="library-category-list" label="Resource categories" activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(item => ({ ...item, trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === item.id).length}</span> }))} />
+        <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />{t('libraryPage.title')}</h1>
+        <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.addApiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === id).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">
-        <h2>Maintenance</h2><p>Last scan: —</p><Button disabled>Maintenance Scan</Button>
+        <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
-        <h2>Import</h2><Button disabled>Add API Key</Button><Button disabled>Import Skill</Button>
+        <h2>{t('libraryPage.import')}</h2><Button disabled>{t('libraryPage.addApiKey')}</Button><Button disabled>{t('libraryPage.importSkill')}</Button>
       </section>
     </aside>
-    <section className="library-panel library-browser" aria-label="Resources" aria-busy={loading}>
-      <div className="resource-list__tags" aria-label="Tags">{['', ...tags].map(value => <Tag key={value} size="small" selected={tag === value} onClick={() => guard(() => changeFilter(value, query))} label={value || 'All tags'} />)}</div>
-      <SearchInput aria-label="Search resources" placeholder="Search resources" value={query} onChange={event => { const value = event.target.value; guard(() => changeFilter(tag, value)) }} />
+    <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>
+      <div className="resource-list__tags" aria-label={t('libraryPage.tags')}>{['', ...tags].map(value => <Tag key={value} size="small" selected={tag === value} onClick={() => guard(() => changeFilter(value, query))} label={value || t('libraryPage.allTags')} />)}</div>
+      <SearchInput aria-label={t('libraryPage.search')} placeholder={t('libraryPage.search')} value={query} onChange={event => { const value = event.target.value; guard(() => changeFilter(tag, value)) }} />
       <div className="library-browser__list">
-        {loading ? <p className="resource-list__message">Loading…</p> : <>
+        {loading ? <p className="resource-list__message">{t('libraryPage.loading')}</p> : <>
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
-          <ListContainer className="library-resource-list" label="Resource list" activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
+          <ListContainer className="library-resource-list" label={t('libraryPage.resourceList')} activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
             const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
             return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
           })} />
-          {items.length === 0 && <p className="resource-list__message">No resources found.</p>}
+          {items.length === 0 && <p className="resource-list__message">{t('libraryPage.noResources')}</p>}
         </>}
       </div>
     </section>
-    <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label="Resource details">
+    <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label={t('libraryPage.resourceDetails')}>
       {selected && <PanelHeader title={selected.name} actions={selected.access === 'readOnly' ?
-        <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />Readonly</span></HoverInfo> :
-        <>{selected.kind === 'skill' && <HoverInfo content="Create new copy"><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label="Create new copy" disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton className="icon-button--borderless" disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
+        <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />{t('libraryPage.readOnly')}</span></HoverInfo> :
+        <>{selected.kind === 'skill' && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}{selected.kind === 'instruction' ? <Button aria-label={t('libraryPage.deleteInstruction')} title={t('libraryPage.deleteInstruction')} className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton className="icon-button--borderless" disabled iconSrc={trashIcon} label={t('libraryPage.deleteResource')} />}</>} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
@@ -169,8 +165,8 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
       setCopyTarget(null); setTag(''); setQuery(''); setSelectedId(result.resourceId)
       void load().then(refreshed => { if (refreshed.ok) setData(refreshed.value); else setError(refreshed.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
-    {pending && <ActionDialog title="Unsaved changes" onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>Keep editing</Button><Button onClick={() => { pending(); setPending(null) }}>Discard</Button></>}><p>Discard unsaved changes?</p></ActionDialog>}
-    {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">Delete instruction?</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>Delete</Button></>}>{deleteTarget.presets.length ? <><p>“{deleteTarget.resource.name}” is used by the following {deleteTarget.presets.length === 1 ? 'preset' : 'presets'}:</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>Delete “{deleteTarget.resource.name}” from Library?</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>Its references will also be removed from these presets.</li>}<li>Previously written instruction files will not be affected.</li><li>This action cannot be undone.</li></ul></ActionDialog>}
+    {pending && <ActionDialog title={t('navigationPrompt.title')} onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={() => { pending(); setPending(null) }}>{t('navigationPrompt.discard')}</Button></>}><p>{t('navigationPrompt.description')}</p></ActionDialog>}
+    {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length, kind: deleteTarget.presets.length === 1 ? 'preset' : 'presets' })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t('libraryPage.writtenFilesUnaffected')}</li><li>{t('libraryPage.irreversible')}</li></ul></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

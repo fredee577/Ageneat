@@ -1,0 +1,61 @@
+import { useTranslation } from 'react-i18next'
+import { GuideStyleReference } from './guide-style-reference'
+import { DottedDivider } from '../../components/dotted-divider'
+import { HoverInfo } from '../../components/hover-info'
+import { useRef, useState } from 'react'
+import type { AgentConfig } from '../../../contracts/agent-config'
+import appConfig from '../../../../src-tauri/tauri.conf.json'
+
+const sections = [
+  { id: 'scope', title: 'homePage.scopeDifference' },
+  { id: 'management', title: 'homePage.managedResources' },
+  { id: 'start', title: 'homePage.yourFirstProject' },
+  { id: 'styles', title: 'homePage.styleReference' },
+]
+
+export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents }: { agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
+  const { t } = useTranslation()
+  const [active, setActive] = useState('scope')
+  const content = useRef<HTMLDivElement>(null)
+  const jump = (id: string) => {
+    setActive(id)
+    const target = content.current?.querySelector<HTMLElement>(`#guide-${id}`)
+    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  }
+  return <section className="home-layout" aria-label={t('homePage.home')}>
+    <aside className="home-sidebar">
+      <section className="home-version" aria-label={t('homePage.ageneatVersion')}>
+        <h1>{t('homePage.ageneat')}</h1><DottedDivider />
+        <dl><div><dt>{t('homePage.currentVersion')}</dt><dd>{appConfig.version}</dd></div><div><dt>{t('homePage.latestVersion')}</dt><dd title={t('homePage.updateCheckingIsNotAvailableYet')}>—</dd></div></dl>
+        <div className="home-version__supported"><h2>{t('homePage.supportedAgents')}</h2>
+        <ul>{Object.entries(agentConfig.agents).map(([id, entry]) => entry && <li key={id}><HoverInfo content={<>{entry.info.name}<br />{entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}</>}><span className="home-version__agent" tabIndex={0} aria-label={`${entry.info.name}: ${entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}`}><img src={entry.info.logo} alt="" /></span></HoverInfo></li>)}</ul></div>
+      </section>
+      <section className="home-quick" aria-label={t('homePage.quickAccess')}><h2>{t('homePage.quickAccess')}</h2><div className="home-quick__links">
+        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.maintenanceScan')}</button>
+        <button type="button" onClick={onNewProject}>{t('homePage.newProject')}</button>
+        <button type="button" onClick={onLibrary}>{t('homePage.resourceLibrary')}</button>
+        <button type="button" onClick={onAgents}>{t('homePage.agentSettings')}</button>
+        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.importSkill')}</button>
+        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.addAPI')}</button>
+      </div></section>
+    </aside>
+    <section className="home-guide" aria-label={t('homePage.ageneatGuide')}>
+      <nav className="home-guide__nav" aria-label={t('homePage.guideContents')}><h2><img src={new URL('../../../../asset/notepad-text.svg', import.meta.url).href} alt="" />{t('homePage.ageneatGuide')}</h2>{sections.map(section => <button type="button" key={section.id} aria-current={active === section.id ? 'location' : undefined} onClick={() => jump(section.id)}>{t(section.title)}</button>)}</nav>
+      <div ref={content} className="home-guide__content" onScroll={() => {
+        const root = content.current
+        if (!root) return
+        const top = root.getBoundingClientRect().top
+        const current = sections.filter(section => (root.querySelector(`#guide-${section.id}`)?.getBoundingClientRect().top ?? Infinity) <= top + 90).at(-1)
+        if (current) setActive(current.id)
+      }}>
+        <section id="guide-scope" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.scopeDifference')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.keepSharedResourcesInUserScopeConfigureProject')}</p>
+          <table><thead><tr><th>{t('homePage.scope')}</th><th>{t('homePage.appliesTo')}</th><th>{t('homePage.recommendation')}</th></tr></thead><tbody><tr><th>{t('homePage.userScope')}</th><td>{t('homePage.yourAgentSSharedConfiguration')}</td><td>{t('homePage.keepItMinimalAndReusable')}</td></tr><tr className="home-guide__table-divider" aria-hidden="true"><td colSpan={3}><DottedDivider /></td></tr><tr><th>{t('homePage.projectScope')}</th><td>{t('homePage.theSelectedProject')}</td><td>{t('homePage.addResourcesForTheTask')}</td></tr></tbody></table>
+          <p>{t('homePage.availableResourcesAndConfigurationRulesDependOnThe')}</p>
+        </div></section>
+        <section id="guide-management" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.managedResources')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.libraryIsTheCentralPlaceForReusableResources')}</p><h3>{t('homePage.libraryAndProjectConfiguration')}</h3><p>{t('homePage.addingAResourceToLibraryDoesNotAutomatically')}</p><h3>{t('homePage.protectedResources')}</h3><p>{t('homePage.protectedResourcesAreReadOnlyInAgeneatEdit')}</p></div></section>
+        <section id="guide-start" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.yourFirstProject')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.startWithAProjectFolderAndAnAgent')}</p><ol><li>{t('homePage.openNewProjectAndChooseTheProjectFolder')}</li><li>{t('homePage.selectTheAgentAndReviewTheExistingResources')}</li><li>{t('homePage.chooseTheResourcesYouNeedThenApply')}</li></ol><p>{t('homePage.returnToOverviewToReviewTheProjectConfiguration')}</p></div></section>
+        <GuideStyleReference />
+      </div>
+    </section>
+  </section>
+}

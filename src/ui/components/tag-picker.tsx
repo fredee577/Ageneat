@@ -1,6 +1,7 @@
 import { textInputBehavior } from './form-controls'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 import { Tag } from './tag'
 
@@ -20,6 +21,7 @@ export function normalizeTags(tags: readonly string[]): string[] {
 
 // 每次打开重新建立草稿；关闭不提交，文件保存交给调用方。 / Mount a fresh draft on open; closing discards it and callers own persistence.
 export function TagPicker({ availableTags, selectedTags, onApply, onClose }: TagPickerProps) {
+  const { t } = useTranslation()
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [newTag, setNewTag] = useState('')
@@ -42,21 +44,21 @@ export function TagPicker({ availableTags, selectedTags, onApply, onClose }: Tag
     setNewTag('')
     input.current?.focus()
   }
-  return createPortal(<dialog ref={dialog} tabIndex={-1} autoFocus className="tag-picker" aria-label="Choose tags" onCancel={event => { event.preventDefault(); onClose() }} onClick={event => {
+  return createPortal(<dialog ref={dialog} tabIndex={-1} autoFocus className="tag-picker" aria-label={t('tagPicker.chooseTags')} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => {
     if (event.target !== event.currentTarget) return
     const bounds = event.currentTarget.getBoundingClientRect()
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose()
   }}>
     <div className="tag-picker__content">
       <form className="tag-picker__create" onSubmit={event => { event.preventDefault(); add() }}>
-        <input {...textInputBehavior} ref={input} className="form-control form-input" aria-label="New tag name" value={newTag} onChange={event => setNewTag(event.target.value)} />
-        <button className="tag-picker__add" type="submit" aria-label="Create tag" disabled={!canCreate}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
+        <input {...textInputBehavior} ref={input} className="form-control form-input" aria-label={t('tagPicker.newTagName')} value={newTag} onChange={event => setNewTag(event.target.value)} />
+        <button className="tag-picker__add" type="submit" aria-label={t('tagPicker.createTag')} disabled={!canCreate}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
       </form>
-      <div className="tag-picker__tags" aria-label="Available tags">
+      <div className="tag-picker__tags" aria-label={t('tagPicker.availableTags')}>
         {tags.map(tag => <Tag key={tag} label={tag} selected={selected.includes(tag)} onClick={() => setSelected(current => current.includes(tag) ? current.filter(value => value !== tag) : [...current, tag])} />)}
-        {!tags.length && <p className="tag-picker__empty">Create your first tag.</p>}
+        {!tags.length && <p className="tag-picker__empty">{t('tagPicker.empty')}</p>}
       </div>
-      <footer className="tag-picker__footer"><Button onClick={() => { onApply(selected); onClose() }}>Apply</Button></footer>
+      <footer className="tag-picker__footer"><Button onClick={() => { onApply(selected); onClose() }}>{t('tagPicker.apply')}</Button></footer>
     </div>
   </dialog>, document.body)
 }

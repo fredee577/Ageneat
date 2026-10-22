@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 export interface FileTreeNode {
   name: string
@@ -20,6 +21,7 @@ export function prepareFileTree(nodes: readonly FileTreeNode[]): { nodes: FileTr
 }
 
 export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonly FileTreeNode[] }) {
+  const { t } = useTranslation()
   const tree = useMemo(() => prepareFileTree(nodes), [nodes])
   const root: FileTreeNode = { name: rootName, kind: 'directory', children: tree.nodes }
   const directoryIds: string[] = []
@@ -41,12 +43,12 @@ export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonl
       <button type="button" className={`file-tree__directory${id === 'root' ? ' file-tree__directory--root' : ''}`} aria-expanded={expanded.has(id)} onClick={() => toggle(id)}>
         <svg className={expanded.has(id) ? 'is-open' : ''} viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg><img className="file-tree__folder-icon" src="/asset/folder-open.svg" alt="" /><span>{node.name}/</span>
       </button>
-      {expanded.has(id) && (node.children.length ? <ul>{node.children.map(child => renderNode(child, `${id}/${child.name}`))}</ul> : <p className="file-tree__empty">Empty folder</p>)}
-    </> : <span className="file-tree__file">{node.name}{node.kind === 'symlink' && <small>Symlink</small>}</span>}
+      {expanded.has(id) && (node.children.length ? <ul>{node.children.map(child => renderNode(child, `${id}/${child.name}`))}</ul> : <p className="file-tree__empty">{t('fileTree.emptyFolder')}</p>)}
+    </> : <span className="file-tree__file">{node.name}{node.kind === 'symlink' && <small>{t('fileTree.symlink')}</small>}</span>}
   </li>
-  return <section className="file-tree" aria-label="Files">
+  return <section className="file-tree" aria-label={t('fileTree.files')}>
     <header className="file-tree__header">
-      <h3>Files</h3><span className="file-tree__count">({tree.count})</span><button type="button" className="file-tree__toggle" aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'} title={allExpanded ? 'Collapse all folders' : 'Expand all folders'} onClick={() => setExpanded(allExpanded ? new Set() : new Set(directoryIds))}>
+      <h3 className="library-detail-label">{t('fileTree.files')}</h3><span className="file-tree__count">({tree.count})</span><button type="button" className="file-tree__toggle" aria-label={t(allExpanded ? 'fileTree.collapseAll' : 'fileTree.expandAll')} title={t(allExpanded ? 'fileTree.collapseAll' : 'fileTree.expandAll')} onClick={() => setExpanded(allExpanded ? new Set() : new Set(directoryIds))}>
         <img src={allExpanded ? '/asset/list-chevrons-down-up.svg' : '/asset/list-chevrons-up-down.svg'} alt="" />
       </button>
     </header>

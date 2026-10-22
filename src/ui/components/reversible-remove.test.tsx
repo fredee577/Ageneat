@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, values: { name: string }) => key === 'reversibleRemove.restore' ? `Restore ${values.name}` : `Remove ${values.name}` }) }))
 import { ReversibleRemove } from './reversible-remove'
 
 it('删除后仍保留标签并提供可用的恢复按钮，禁用仅由调用方决定', () => {

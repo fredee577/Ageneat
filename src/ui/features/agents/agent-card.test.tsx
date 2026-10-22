@@ -1,3 +1,4 @@
+import '../../i18n'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { AgentCard } from './agent-card'

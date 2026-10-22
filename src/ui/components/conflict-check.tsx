@@ -1,5 +1,6 @@
 import { textInputBehavior } from './form-controls'
 import { Button } from './button'
+import { useTranslation } from 'react-i18next'
 import type { LocalFileReference } from '../../contracts/local-file-action'
 
 export type ConflictResolution = 'new' | 'remove' | 'replace'
@@ -32,10 +33,11 @@ export function ConflictCheck({
   onReveal?: (reference: LocalFileReference) => void
   onResolutionChange: (id: string, resolution: ConflictResolution) => void
 }) {
+  const { t } = useTranslation()
   const groups = groupConflictItems(items)
   return <div className="conflict-check">
     {groups.map(([kind, group]) => <section className="conflict-check__group" key={kind}>
-      <h3><span aria-hidden="true" className="conflict-check__marker">·</span>{kind.toUpperCase()} CONFLICT <span className="conflict-check__count">x {group.length}</span></h3>
+      <h3><span aria-hidden="true" className="conflict-check__marker">·</span>{t('conflictCheck.conflict', { kind: kind.toUpperCase() })} <span className="conflict-check__count">x {group.length}</span></h3>
       <div className="conflict-check__cards">
         {group.map((item) => <ConflictCard
           item={item}
@@ -60,14 +62,15 @@ function ConflictCard({
   onReveal?: (reference: LocalFileReference) => void
   onResolutionChange: (id: string, resolution: ConflictResolution) => void
 }) {
-  const resourceLabel = item.kind === 'mcp' ? 'MCP' : 'skill'
+  const { t } = useTranslation()
+  const resourceLabel = item.kind === 'mcp' ? 'MCP' : t('newProject.categories.skill')
   return <article className="conflict-card">
-    <p className="conflict-card__reason"><strong>CONFLICT REASON:</strong><span>{item.reason}</span></p>
+    <p className="conflict-card__reason"><strong>{t('conflictCheck.reason')}</strong><span>{item.reason}</span></p>
     <ConflictParticipantRow label={`${resourceLabel} A`} onReveal={onReveal} participant={item.reference} />
     <ConflictParticipantRow label={`${resourceLabel} B`} onReveal={onReveal} participant={item.candidate} />
     <div className="conflict-card__actions">
       <input {...textInputBehavior}
-        aria-label={`New ${item.kind} name`}
+        aria-label={t('conflictCheck.newName', { kind: resourceLabel })}
         disabled={item.resolution !== 'new'}
         onChange={(event) => onNewNameChange(item.id, event.target.value)}
         value={item.resolution === 'new' ? item.newName : ''}
@@ -83,12 +86,13 @@ function ConflictCard({
 }
 
 function ConflictParticipantRow({ label, onReveal, participant }: { label: string, onReveal?: (reference: LocalFileReference) => void, participant: ConflictParticipant }) {
+  const { t } = useTranslation()
   return <div className="conflict-card__participant">
     <strong>{label}:</strong>
     <span title={participant.name}>{participant.name}</span>
-    <strong>from:</strong>
+    <strong>{t('conflictCheck.from')}</strong>
     <span title={participant.source}>{participant.source}</span>
-    <strong>path:</strong>
+    <strong>{t('conflictCheck.path')}</strong>
     {participant.revealReference && onReveal
       ? <Button className="conflict-card__path" onClick={() => onReveal(participant.revealReference!)} title={participant.path} variant="text"><img alt="" src="/asset/folder-open.svg" /><span>{participant.path}</span></Button>
       : <span title={participant.path}>{participant.path}</span>}
