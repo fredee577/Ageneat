@@ -10,6 +10,9 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  readonly userSettingsPath?: string
+  readAgentSettings?(file: import('../../contracts/project-write').ProjectFile): import('../../contracts/agent-settings').AgentSetting[]
+  changeAgentSetting?(file: import('../../contracts/project-write').ProjectFile, id: string, value: boolean | string): import('../../contracts/agent-settings').AgentSettingChange[]
   previewMcp?(text: string, name: string): unknown
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }
   discoverProjectImports?(scan: import('../../contracts/project-auto-import').AutoImportScan): { candidates: import('../../contracts/project-auto-import').AutoImportCandidate[]; issues: import('../../contracts/project-auto-import').AutoImportIssue[] }

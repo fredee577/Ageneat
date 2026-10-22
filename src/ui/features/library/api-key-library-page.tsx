@@ -1,3 +1,4 @@
+import { FieldError } from '../../components/field-error'
 import { useState } from 'react'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../../../contracts/api-key-registry'
@@ -57,7 +58,7 @@ export function ApiKeyLibraryPage({ onCreateManualApiKey }: { onCreateManualApiK
       <form id="add-api-key-form" onSubmit={submit}>
         <label>Provider<Input autoComplete="off" autoFocus onChange={(event) => setProviderId(event.target.value)} placeholder="DeepSeek" value={providerId} /></label>
         <label>API key<Input autoComplete="new-password" onChange={(event) => setValue(event.target.value)} type="password" value={value} /></label>
-        {error && <p className="api-key-entry-dialog__error">Could not save this API key. Check the input and local file access.</p>}
+        <FieldError message={error ? "Could not save this API key. Check the input and local file access." : undefined} />
       </form>
     </Modal>}
   </section>

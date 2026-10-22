@@ -115,8 +115,10 @@ pub(super) fn publish(home: &Path, root: &Path, snapshot: &ProjectSnapshot, reso
                 let hash = skill_source_hash(stage.parent().unwrap(), stage.file_name().unwrap().to_str().unwrap())?;
                 if hash != draft.content_hash { return Err(failure("previewExpired", &draft.path)); }
                 let checksum = super::super::skill::skill_package_checksum(&stage)?;
-                let metrics = super::super::skill::skill_package_metrics(&stage, &draft.name, "")?;
-                let metadata = serde_json::json!({"schemaVersion":"1.0","resourceId":draft.resource_id,"type":"skill","name":draft.name,"description":"","importOrigin":"projectExisting","source":{"observedPath":root.join(&draft.path).to_string_lossy(),"discoveredBy":snapshot.input.agent_id},"spec":{"resourceTotalChecksum":checksum},"metrics":metrics});
+                // 从校验后的副本读取展示信息，不改变 draft 身份。 / Read display metadata from the verified copy without changing draft identity.
+                let (name, description) = super::super::skill::read_skill_frontmatter(&stage.join("SKILL.md")).unwrap_or((draft.name.clone(), String::new()));
+                let metrics = super::super::skill::skill_package_metrics(&stage, &name, &description)?;
+                let metadata = serde_json::json!({"schemaVersion":"1.0","resourceId":draft.resource_id,"type":"skill","name":draft.name,"description":description,"importOrigin":"projectExisting","source":{"observedPath":root.join(&draft.path).to_string_lossy(),"discoveredBy":snapshot.input.agent_id},"spec":{"resourceTotalChecksum":checksum},"metrics":metrics});
                 fs::write(stage.join("resource-meta.json"), encode(&metadata)?).map_err(|_| AppError::operation_failed())?;
             } else {
                 let resource = virtual_resource(home, root, &snapshot.input.agent_id, draft)?;

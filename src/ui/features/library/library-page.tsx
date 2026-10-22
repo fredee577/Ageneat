@@ -1,3 +1,4 @@
+import { SkillCopyDialog } from './skill-copy-dialog'
 import shieldSvg from '../../../../asset/shield-ellipsis.svg?raw'
 import { HoverInfo } from '../../components/hover-info'
 import { BookmarkButton } from '../../components/bookmark-button'
@@ -20,10 +21,11 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const protectedHint = <>Protected resource · Read-only.<br />Recommended: Edit or uninstall in the native app.</>
+const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = [
@@ -32,8 +34,9 @@ const categories = [
   { id: 'mcp', label: 'MCP' }, { id: 'apiKey', label: 'API Key' },
 ]
 
-export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
+  const [copyTarget, setCopyTarget] = useState<LibraryBrowserItem | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ resource: LibraryBrowserItem; checksum: string; presets: import('../../../contracts/library-instruction').ReferencingPreset[] } | null>(null)
   const [pins, setPins] = useState<string[]>([])
@@ -44,6 +47,9 @@ export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, i
   const guard = (action: () => void) => { if (deleteBusy) return; if (dirty) setPending(() => action); else action() }
   const { t } = useTranslation()
   const [data, setData] = useState<LibraryBrowserData>({ items: [], unavailableCount: 0 })
+  const updateResource = useCallback((resource: import('../../../contracts/library').LibraryResource) => {
+    setData(current => ({ ...current, items: current.items.map(item => item.id === resource.id ? { ...item, description: resource.description, skillMetrics: resource.skillMetrics } : item) }))
+  }, [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<AppError | null>(null)
   const [category, setCategory] = useState('skill')
@@ -147,18 +153,22 @@ export function LibraryPage({ pinSettings, load, readPluginFiles, mcpServices, i
     <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label="Resource details">
       {selected && <PanelHeader title={selected.name} actions={selected.access === 'readOnly' ?
         <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />Readonly</span></HoverInfo> :
-        <>{selected.kind === 'skill' && <Button disabled>Duplicate</Button>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
+        <>{selected.kind === 'skill' && <HoverInfo content="Create new copy"><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label="Create new copy" disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}{selected.kind === 'instruction' ? <Button aria-label="Delete instruction" title="Delete instruction" className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton className="icon-button--borderless" disabled iconSrc={trashIcon} label="Delete resource" />}</>} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
       </>}
-      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
-      {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
+      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail usage={data.usage} agentConfig={agentConfig} key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
+      {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail onResourceRead={updateResource} usage={data.usage} agentConfig={agentConfig} readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
         const result = await saveLibraryTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))
         return result
       }} readTree={readLibraryTree} onReveal={onRevealLibraryPath} />}
     </section>
+    {copyTarget && copySkill && <SkillCopyDialog resource={copyTarget} items={data.items} copy={copySkill} onClose={() => setCopyTarget(null)} onCreated={result => {
+      setCopyTarget(null); setTag(''); setQuery(''); setSelectedId(result.resourceId)
+      void load().then(refreshed => { if (refreshed.ok) setData(refreshed.value); else setError(refreshed.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
+    }} />}
     {pending && <ActionDialog title="Unsaved changes" onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>Keep editing</Button><Button onClick={() => { pending(); setPending(null) }}>Discard</Button></>}><p>Discard unsaved changes?</p></ActionDialog>}
     {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">Delete instruction?</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>Cancel</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>Delete</Button></>}>{deleteTarget.presets.length ? <><p>“{deleteTarget.resource.name}” is used by the following {deleteTarget.presets.length === 1 ? 'preset' : 'presets'}:</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>Delete “{deleteTarget.resource.name}” from Library?</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>Its references will also be removed from these presets.</li>}<li>Previously written instruction files will not be affected.</li><li>This action cannot be undone.</li></ul></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

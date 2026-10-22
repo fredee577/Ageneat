@@ -206,3 +206,17 @@ pub async fn import_project_resource(path: String, agent_id: String, candidate: 
 pub async fn read_resource_preview(request: crate::runtime::project::preview::PreviewRequest) -> Result<crate::runtime::project::preview::PreviewDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::project::preview::read(&crate::platform::current_user_home()?, &request)).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn write_agent_settings(request: crate::runtime::agent_settings::AgentSettingsWrite) -> Result<ProjectFile, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::with_write_lock(|| crate::runtime::agent_settings::write(&crate::platform::current_user_home()?, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn read_agent_settings(agent_id: String) -> Result<ProjectFile, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::with_write_lock(|| crate::runtime::agent_settings::read(&crate::platform::current_user_home()?, &agent_id))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

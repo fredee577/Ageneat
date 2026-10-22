@@ -76,7 +76,7 @@ pub async fn read_agent_installations() -> Result<std::collections::BTreeMap<Str
 }
 
 #[tauri::command]
-pub async fn read_library_tree(resource_id: String, path: String) -> Result<Vec<crate::runtime::library_tree::LibraryFileNode>, AppError> {
+pub async fn read_library_tree(resource_id: String, path: String) -> Result<crate::runtime::library_tree::LibraryTree, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::read_library_tree(&crate::platform::current_user_home()?, &resource_id, &path))
         .await.map_err(|_| AppError::operation_failed())?
 }
@@ -133,4 +133,9 @@ pub async fn delete_library_instruction(request: crate::runtime::library_instruc
 #[tauri::command]
 pub async fn prepare_delete_library_instruction(resource_id: String, path: String) -> Result<crate::runtime::library_instruction::InstructionDeletePreview, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::prepare_delete(&crate::platform::current_user_home()?, &resource_id, &path))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn copy_library_skill(request: crate::runtime::library_skill_copy::SkillCopyRequest) -> Result<crate::runtime::library_skill_copy::SkillCopyResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_copy::copy(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }

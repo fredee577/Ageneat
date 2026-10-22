@@ -1,6 +1,9 @@
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 import { AgentPicker } from './agent-picker'
 
+// 保留用户原始输入，关闭系统文字改写。 / Preserve typed text by disabling system corrections.
+export const textInputBehavior = { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } as const
+
 const withClassName = (base: string, className?: string) => className ? `${base} ${className}` : base
 
 export function FormField({ children, className, label, ...props }: Omit<ComponentPropsWithoutRef<'label'>, 'children'> & { children: ReactNode; label: ReactNode }) {
@@ -11,11 +14,11 @@ export function FormField({ children, className, label, ...props }: Omit<Compone
 }
 
 export function Input({ className, ...props }: ComponentPropsWithoutRef<'input'>) {
-  return <input className={withClassName('form-control form-input', className)} {...props} />
+  return <input className={withClassName('form-control form-input', className)} {...props} {...textInputBehavior} />
 }
 
 export function SearchInput({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {
-  return <span className="search-input__wrapper"><input className={withClassName('form-control search-input', className)} type="search" {...props} /><span aria-hidden="true" className="search-input__icon" /></span>
+  return <span className="search-input__wrapper"><input className={withClassName('form-control search-input', className)} type="search" {...props} {...textInputBehavior} /><span aria-hidden="true" className="search-input__icon" /></span>
 }
 
 export interface SelectOption {
@@ -29,7 +32,7 @@ export function Select({ className, disabled = false, label, onChange, options, 
 }
 
 export function Textarea({ className, ...props }: ComponentPropsWithoutRef<'textarea'>) {
-  return <textarea className={withClassName('form-control form-textarea', className)} {...props} />
+  return <textarea className={withClassName('form-control form-textarea', className)} {...props} {...textInputBehavior} />
 }
 
 export function Checkbox({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {

@@ -1,3 +1,6 @@
+import { ResourceUsageSection } from '../../components/resource-usage-section'
+import type { ResourceUsage } from '../../../contracts/resource-usage'
+import type { AgentConfig } from '../../../contracts/agent-config'
 import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
@@ -5,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LibraryBrowserItem } from '../../../application/library-browser'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
-import type { LibraryFileNode } from '../../../contracts/library'
+import type { LibraryFileNode, LibraryResource, LibraryTree } from '../../../contracts/library'
 import type { PluginComponent } from '../../../contracts/plugin-files'
 import type { AppError } from '../../../contracts/app-error'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
@@ -14,9 +17,9 @@ import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { formatNumber } from '../../formatters/locale'
 
-export type ReadLibraryTree = (id: string, path: string) => Promise<GatewayResult<LibraryFileNode[]>>
+export type ReadLibraryTree = (id: string, path: string) => Promise<GatewayResult<LibraryTree>>
 
-export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, onReveal, availableTags, onSaveTags }: { resource: LibraryBrowserItem; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
+export function DirectoryResourceDetail({ resource, onResourceRead, usage, agentConfig, readPluginFiles, readTree, onReveal, availableTags, onSaveTags }: { resource: LibraryBrowserItem; onResourceRead: (resource: LibraryResource) => void; usage?: ResourceUsage; agentConfig: AgentConfig; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
   const { i18n } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [savingTags, setSavingTags] = useState(false)
@@ -32,13 +35,14 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
   const [nativePath, setNativePath] = useState<string | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const displayPath = isPlugin ? nativePath : resource.path
+  const [freshResource, setFreshResource] = useState<LibraryResource | null>(null)
   const [nodes, setNodes] = useState<LibraryFileNode[] | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let active = true
-    setNodes(null); setFailed(false); setError(null); setNativePath(null); setUnavailable(false); setComponents(null)
+    setFreshResource(null); setNodes(null); setFailed(false); setError(null); setNativePath(null); setUnavailable(false); setComponents(null)
     if (isPlugin) {
       void readPluginFiles(resource.id, resource.path ?? '').then(result => {
         if (!active) return
@@ -49,12 +53,12 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
     }
     void readTree(resource.id, resource.path ?? '').then(result => {
       if (!active) return
-      if (result.ok) setNodes(result.value)
+      if (result.ok) { setNodes(result.value.nodes); setFreshResource(result.value.resource); onResourceRead(result.value.resource) }
       else { setFailed(true); setError(result.error) }
     }).catch(() => { if (active) { setFailed(true); setError({ code: 'operationFailed', params: {} }) } })
     return () => { active = false }
-  }, [resource.id, resource.path, readTree, readPluginFiles, isPlugin, attempt])
-  const metrics = resource.skillMetrics
+  }, [resource.id, resource.path, readTree, readPluginFiles, isPlugin, attempt, onResourceRead])
+  const metrics = freshResource?.skillMetrics
   const [sizeValue, sizeUnit] = metrics ? formatFileSize(metrics.skillTotalBytes).split(' ') : ['—', '']
   return <div className="library-skill-detail">
     {resource.kind === 'skill' && <><div className="library-skill-metrics">
@@ -67,7 +71,8 @@ export function DirectoryResourceDetail({ resource, readPluginFiles, readTree, o
       <button type="button" className="library-skill-path" title="Reveal in Finder" disabled={!displayPath} onClick={() => {
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
       }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? 'Plugin directory unavailable' : 'Locating plugin…')}</span></button>
-      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{resource.description || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
+      <dl><dt>Name</dt><dd>{resource.name}</dd><dt>Description</dt><dd>{(isPlugin ? resource.description : freshResource?.description) || '—'}</dd><dt>Tags</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={`Remove ${tag}`} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label="Choose tags" disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
+      <ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} />
       {isPlugin && <section className="library-plugin-components" aria-label="Plugin components">
         <div className="library-plugin-components-title">Component :</div>
         <div className="library-plugin-components-list">{components === null ? <span>{unavailable ? 'Unavailable' : 'Loading…'}</span> : components.length ? components.map(component => <span key={component.label}>{component.label} × {formatNumber(component.count, i18n.language)}</span>) : <span>—</span>}</div>

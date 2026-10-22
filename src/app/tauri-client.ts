@@ -39,6 +39,14 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async readAgentSettings(agentId: import('../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+    try { return { ok: true, value: await invoke('read_agent_settings', { agentId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async writeAgentSettings(request: import('../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+    try { return { ok: true, value: await invoke('write_agent_settings', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async listApiKeys(): Promise<GatewayResult<import('../contracts/api-key-registry').ApiKeySummary[]>> {
     try { return { ok: true, value: await invoke('list_api_keys') } }
     catch (error) { return { ok: false, error: toAppError(error) } }
@@ -181,6 +189,10 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('save_library_instruction', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async copyLibrarySkill(request: import('../contracts/skill-copy').SkillCopyRequest): Promise<GatewayResult<import('../contracts/skill-copy').SkillCopyResult>> {
+    try { return { ok: true, value: await invoke('copy_library_skill', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async saveLibraryTags(request: import('../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>> {
     try { return { ok: true, value: await invoke('save_library_tags', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
@@ -195,7 +207,7 @@ export class TauriNativeGateway implements NativeGateway {
   async readInstructionOverview(request: import('../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../contracts/instruction-overview').InstructionOverviewFile[]>> {
     try { return { ok: true, value: await invoke('read_instruction_overview', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async readLibraryTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryFileNode[]>> {
+  async readLibraryTree(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library').LibraryTree>> {
     try { return { ok: true, value: await invoke('read_library_tree', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }

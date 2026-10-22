@@ -53,3 +53,8 @@ export interface SaveLibraryTagsRequest {
   expectedTags: string[]
   tags: string[]
 }
+
+export interface LibraryTree {
+  resource: LibraryResource
+  nodes: LibraryFileNode[]
+}

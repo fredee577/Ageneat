@@ -3,7 +3,7 @@ import type { ProjectSnapshot } from '../contracts/project-write'
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 
-// 一次调用读取一次，返回可复用索引；只统计明确启用的原生 Plugin，不触发安装扫描或写入。 / Count explicitly enabled native plugins without installation scans or writes.
+// 一次调用读取一次，返回可复用索引；统计显式配置的原生 Plugin，不区分启用状态，不触发安装扫描或写入。 / Count explicitly configured native plugins regardless of enablement without installation scans or writes.
 export async function loadResourceUsage(gateway: Pick<NativeGateway, 'readResourceUsage' | 'readLibrary' | 'readPluginSource'>, adapters: AdapterRegistry): Promise<GatewayResult<ResourceUsage>> {
   try {
     const result = await gateway.readResourceUsage!()
@@ -11,7 +11,8 @@ export async function loadResourceUsage(gateway: Pick<NativeGateway, 'readResour
     const usage: ResourceUsage = { byResourceId: Object.create(null), issues: [], incomplete: result.value.incomplete }
     for (const lock of result.value.locks) {
       for (const resourceId of new Set(lock.resourceIds)) {
-        if (resourceId.startsWith('plugin/')) continue
+        // Lock 仅统计 Skill/MCP 纳管位置；Instruction 不可追踪，Plugin 另读原生配置。 / Locks count managed Skill/MCP locations only; Instructions are untracked and Plugins use native configs.
+        if (!resourceId.startsWith('skill/') && !resourceId.startsWith('mcp/')) continue
         const location: ResourceUsageLocation = { scope: lock.scope, agentId: lock.agentId, path: lock.path, projectId: lock.projectId, projectName: lock.projectName }
         if (resourceId.startsWith('skill/')) {
           try {
@@ -51,8 +52,6 @@ export async function loadResourceUsage(gateway: Pick<NativeGateway, 'readResour
       if (!adapter?.projectPlugins) { issue('unsupported'); continue }
       try {
         for (const plugin of adapter.projectPlugins([config.file])) {
-          if (plugin.enabled === null) { issue('unknownState', plugin.identifier); continue }
-          if (!plugin.enabled) continue
           // Library 外的插件没有可展示的资源，但不代表配置读取失败。 / Non-library plugins have no resource entry, not a read failure.
           for (const resourceId of identities.get(`${config.agentId}:${plugin.identifier}`) ?? []) {
             const locations = usage.byResourceId[resourceId] ??= []

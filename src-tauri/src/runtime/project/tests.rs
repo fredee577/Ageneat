@@ -2306,3 +2306,37 @@ fn resource_preview_reads_skill_link_target_but_rejects_escaping_document() {
     std::os::unix::fs::symlink(f.root.join("outside.md"), target.join("SKILL.md")).unwrap();
     assert!(preview::read(&f.home, &request).is_err());
 }
+
+#[test]
+fn existing_skill_publish_preserves_description_metrics_and_draft_identity() {
+    for agent in ["claude", "codex"] {
+        for (content, name, description) in [
+            ("---\nname: manifest-name\ndescription: Compress images without changing the source.\n---\n# Body\n", "manifest-name", "Compress images without changing the source."),
+            ("# No frontmatter\nOriginal content\n", "demo", ""),
+        ] {
+            let f = Fixture::new();
+            let path = format!("{}/demo", WriteScope::Project.skill_prefix(agent).unwrap());
+            let source = f.root.join(&path);
+            fs::create_dir_all(&source).unwrap();
+            fs::write(source.join("SKILL.md"), content).unwrap();
+            let inspection = inspect_existing(&f.home, &f.root.to_string_lossy(), agent).unwrap();
+            let file = inspection.files.iter().find(|file| file.path == path).unwrap();
+            let mut input = f.input(); input.agent_id = agent.into();
+            input.resources = vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }];
+            input.skill_modes.insert("skill/demo".into(), SkillWriteMode::Copy);
+            input.existing_resources = vec![ExistingResourceDraft { kind: "skill".into(), name: "demo".into(), path: path.clone(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), resource_id: "skill/demo".into(), action: "retain".into() }];
+            let plan = ProjectPlan { snapshot: snapshot(&f.home, &input).unwrap(), resources: input.resources.clone(), writes: vec![], skills: vec![ProjectSkillWrite { resource_id: Some("skill/demo".into()), path, replace: true, mode: SkillWriteMode::Copy, keep_existing: false }], conflicts: vec![], retained_paths: vec![] };
+            apply(&f.home, &plan).unwrap();
+            let library = f.home.join(".ageneat/library/skills/demo");
+            let meta: serde_json::Value = serde_json::from_slice(&fs::read(library.join("resource-meta.json")).unwrap()).unwrap();
+            assert_eq!(meta["description"], description);
+            assert_eq!(meta["name"], "demo");
+            assert_eq!(meta["resourceId"], "skill/demo");
+            let preload = if description.is_empty() { name.to_owned() } else { format!("{name}\n{description}") };
+            assert_eq!(meta["metrics"]["preloadBytes"], preload.len());
+            assert_eq!(fs::read_to_string(source.join("SKILL.md")).unwrap(), content);
+            assert_eq!(fs::read_to_string(library.join("SKILL.md")).unwrap(), content);
+            assert!(read_lock(&f.root.to_string_lossy(), agent).unwrap().unwrap().resources.iter().any(|resource| resource.resource_id == "skill/demo"));
+        }
+    }
+}

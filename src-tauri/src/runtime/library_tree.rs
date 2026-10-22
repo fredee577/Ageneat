@@ -13,11 +13,18 @@ pub(crate) struct LibraryFileNode {
     children: Vec<LibraryFileNode>,
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LibraryTree {
+    resource: crate::models::library::LibraryResource,
+    nodes: Vec<LibraryFileNode>,
+}
+
 pub(crate) fn read_library_tree(
     home: &Path,
     resource_id: &str,
     path: &str,
-) -> Result<Vec<LibraryFileNode>, AppError> {
+) -> Result<LibraryTree, AppError> {
     let relative = path
         .strip_prefix("~/.ageneat/library/")
         .ok_or_else(AppError::path_out_of_bounds)?;
@@ -28,14 +35,14 @@ pub(crate) fn read_library_tree(
         .ok_or_else(AppError::invalid_request)?;
     let mut budget = MAX_TEXT_FILE_BYTES * 2;
     // 独立验证资源身份与路径，不信任前端目录。 / Validate identity and path independently of the UI catalog.
-    read_resource(
+    let resource = read_resource(
         home,
         resource_id,
         &serde_json::json!({"type":kind, "path":relative}),
         &mut budget,
     )?;
     let root = guarded_library_path(home, relative)?;
-    walk(&root, 0, &mut 0)
+    Ok(LibraryTree { resource, nodes: walk(&root, 0, &mut 0)? })
 }
 
 #[derive(serde::Serialize)]
@@ -196,7 +203,7 @@ mod tests {
         fs::write(root.join("resource-meta.json"), r#"{"resourceId":"plugin/claude/demo","type":"plugin","name":"Demo","spec":{"plugin":{"version":"1"},"definitionChecksum":"keep"}}"#).unwrap();
         fs::write(root.join("catalog.json"), "{}").unwrap();
         let path = "~/.ageneat/library/plugins/claude/demo";
-        let nodes = read_library_tree(&home, "plugin/claude/demo", path).unwrap();
+        let nodes = read_library_tree(&home, "plugin/claude/demo", path).unwrap().nodes;
         assert!(nodes.iter().any(|node| node.name == "catalog.json"));
         assert!(read_library_tree(&home, "plugin/claude/other", path).is_err());
         assert!(read_library_tree(&home, "mcp/demo", path).is_err());
@@ -231,8 +238,12 @@ mod tests {
         .unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(&home, root.join("outside")).unwrap();
-        let tree =
-            read_library_tree(&home, "skill/demo", "~/.ageneat/library/skills/demo").unwrap();
+        let initial = read_library_tree(&home, "skill/demo", "~/.ageneat/library/skills/demo").unwrap();
+        assert_eq!(initial.resource.description, "");
+        fs::write(root.join("SKILL.md"), "---\nname: demo\ndescription: Edited externally\n---\n# Demo").unwrap();
+        let refreshed = read_library_tree(&home, "skill/demo", "~/.ageneat/library/skills/demo").unwrap();
+        assert_eq!(refreshed.resource.description, "Edited externally");
+        let tree = refreshed.nodes;
         assert_eq!(tree[0].name, "SKILL.md");
         assert_eq!(
             tree.iter().find(|n| n.name == "scripts").unwrap().children[0].name,

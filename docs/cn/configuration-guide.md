@@ -119,13 +119,15 @@ Library 以资源实体为唯一来源，不读写 `library/registry.json`，残
 
 ### 资源引用查询（Resource Usage）
 
-`application/resource-usage.ts` 的 `loadResourceUsage(gateway, adapters)` 返回按 `resourceId` 汇总的 `byResourceId` 索引。Skill、MCP 等继续统计用户级与项目级 Lock 引用，Skill 保留 Copy／Symlink 方式和目标。
+`application/resource-usage.ts` 的 `loadResourceUsage(gateway, adapters)` 返回按 `resourceId` 汇总的 `byResourceId` 索引。仅 Skill、MCP 统计用户级与项目级 Lock 引用，含义是「已纳管位置数」。Skill 的 Copy／Symlink 方式和链接目标来自 Lock 快照，不核对实体是否存在或内容是否变化。自动入库但尚未 Apply 纳管的资源不计入。
 
-Plugin 不读取 Lock 引用，读取各 Adapter 的用户级原生配置，以及已登记项目的项目级原生配置。仅启用值明确为 `true` 的条目计入；禁用不计入，未知状态不猜测。通过 Agent 和完整 Plugin 标识映射 Library，不把用户配置继承关系计作项目显式引用，不代表实际加载或安装验证通过。
+Instruction 在两级 Lock 中都不保存资源引用及输出归属，因此不提供使用数量，不将缺失索引显示为「0」或「未使用」。Preset 等其他类型也不参与该索引。
 
-项目入口来自 `~/.ageneat/projects/<id>/project.json`，不要求项目 Lock 存在，不搜索未登记项目、不读取 Session、不扫描安装实体、不创建或改写 Lock。Rust 按边界受限读取配置字节，Adapter 解释字段；配置缺失正常为空，读取失败、格式错误和未知状态返回具体 `issues` 并设置 `incomplete`，保留其他可用结果。非 Plugin 统计延续原有不完整标记。
+Plugin 统计含义是「显式配置位置数」，不读取 Lock 引用，读取各 Adapter 的用户级原生配置，以及已登记项目的项目级原生配置。原生配置中存在的 Plugin 条目均计入，不区分启用、禁用或未明确的开关值；文件无法解析仍报告读取不完整。通过 Agent 和完整 Plugin 标识映射 Library，不把用户配置继承关系计作项目显式引用，不代表实际加载或安装验证通过。
 
-进入 Library 时统一读取一次并保存在页面数据中，切换资源不重复读取。离开页面释放数据；配置修改位于其他页面，返回 Library 会重新读取，避免跨操作复用过期缓存。不保存磁盘索引，不增加统计展示布局。
+项目入口来自 `~/.ageneat/projects/<id>/project.json`，不要求项目 Lock 存在，不搜索未登记项目、不读取 Session、不扫描安装实体、不创建或改写 Lock。Rust 按边界受限读取配置字节，Adapter 解释字段；配置缺失正常为空，读取失败、格式错误和未知状态返回具体 `issues` 并设置 `incomplete`，保留其他可用结果。Skill/MCP 的 Lock 读取异常或 Skill 写入方式无法映射时标记不完整。同一资源按作用域、Agent、根路径去重。
+
+进入 Library 时统一读取一次并保存在页面数据中，切换资源或分类不重复读取；创建 Skill 副本、删除 Instruction 成功后的 Library 重载也重新统计。离开页面释放数据；配置修改位于其他页面，返回 Library 会重新读取，避免跨操作复用过期缓存。不保存磁盘索引；Skill 和 MCP 详情按 Agent 与 Project 展示使用位置，Skill 标注 Symlink 方式。
 
 ### Preset 的 Plugin 引用
 
@@ -291,3 +293,18 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 - 首次展开时按需读取正文，同一资源及版本复用结果；不触发扫描、内容校对、入库或写入。Modified 仅展示现有校对结果。
 - 原生资源读取实际配置，Library 资源读取已收录内容。MCP 由 Adapter 提取对应条目，原样显示，不脱敏、不做内容安全判断；文件读取仍遵守路径边界。
 - Rust 独立校验读取范围并限制文件大小，application 提取展示内容，React 负责悬浮交互。正文最多展示 8,000 个字符，读取失败在卡片内展示原因。
+
+### Library Skill 副本
+
+- Skill 详情的 `Create new copy` 打开命名弹窗，默认使用原名加 `-02`，目录已收录重名时递增序号；名称使用小写 kebab-case，最多 128 个字符。
+- 复制完整内容，仅替换 `SKILL.md` 顶部元数据中的 `name`；新目录、资源 ID 和入库元数据同步生成，重新计算校验值及大小。正文、脚本、附件和原资源不变，不生成 Lock 或项目分配。
+- 复制在 application 发起，Rust 在写入锁内独立校验资源类型、保护策略、路径和目标冲突。临时目录完成后再发布，失败清理临时内容并在弹窗显示原因。
+- 包内软链接实体化为独立内容，越界链接及循环链接拒绝复制；单次最多 64 MB、10,000 个条目、64 层目录。发布前复核源内容，变化则中止，不覆盖已有目标。
+
+### Skill 原生描述与展示统计
+
+- Library 加载时从 `SKILL.md` 读取描述，并根据原生名称与描述计算 Preload、根据正文计算 SKILL.md 字节统计；缺失描述不回退到 `resource-meta.json` 的旧值。
+- 重新打开 Skill 详情时，复用文件树请求返回最新资源信息并更新当前 Library 页面缓存，不增加全库刷新或文件监听。
+- 资源 ID、显示名称、目录名、Lock 引用和 Tags 维持原有规则；Skill 总大小与附加文件数量保留缓存统计，不因描述读取遍历整个资源包。
+- 创建 Skill 副本时以副本正文生成描述及统计。元数据中的描述仅作为入库快照，读取展示不会回写文件。
+- 当前解析支持单行描述；多行 YAML 标记不直接作为描述显示，本轮不扩展完整 YAML 解析。

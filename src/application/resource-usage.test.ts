@@ -39,7 +39,7 @@ it('复用 Claude 与 Codex Adapter 解析两级 Skill 输出路径', async () =
 })
 
 
-it('两种 Adapter 均只统计两级原生启用条目，忽略 Lock 中的插件记录', async () => {
+it('两种 Adapter 均统计两级显式配置，包含禁用及未知开关值，忽略 Lock 插件记录', async () => {
   const { createAdapterRegistry } = await import('../app/adapter-registry')
   const plugins = ['claude', 'codex'].flatMap(agent => ['on', 'off', 'unknown'].map(name => ({ id: `plugin/${agent}/${name}`, kind: 'plugin' as const, name, path: `/library/${agent}/${name}`, tags: [], description: '', estimatedTokens: 0 })))
   const configs = ['claude', 'codex'].flatMap(agent => (['user', 'project'] as const).map(scope => ({
@@ -55,11 +55,11 @@ it('两种 Adapter 均只统计两级原生启用条目，忽略 Lock 中的插�
   if (!result.ok) return
   for (const agent of ['claude', 'codex']) {
     expect(result.value.byResourceId[`plugin/${agent}/on`]).toHaveLength(2)
-    expect(result.value.byResourceId[`plugin/${agent}/off`]).toBeUndefined()
-    expect(result.value.byResourceId[`plugin/${agent}/unknown`]).toBeUndefined()
+    expect(result.value.byResourceId[`plugin/${agent}/off`]).toHaveLength(2)
+    expect(result.value.byResourceId[`plugin/${agent}/unknown`]).toHaveLength(2)
   }
-  expect(result.value.incomplete).toBe(true)
-  expect(result.value.issues.every(issue => issue.reason === 'unknownState')).toBe(true)
+  expect(result.value.incomplete).toBe(false)
+  expect(result.value.issues).toEqual([])
 })
 
 it('文件缺失正常为空，格式错误及读取失败保留原因，重复调用读取新状态', async () => {
@@ -73,4 +73,15 @@ it('文件缺失正常为空，格式错误及读取失败保留原因，重复�
   config.readFailed = true
   expect(await loadResourceUsage(gateway, adapters)).toMatchObject({ ok: true, value: { incomplete: true, issues: [{ reason: 'readFailed' }] } })
   expect(gateway.readResourceUsage).toHaveBeenCalledTimes(3)
+})
+
+it('两级Lock仅统计Skill和MCP，不为Instruction或其他类型生成使用索引', async () => {
+  const locks = (['user', 'project'] as const).map(scope => ({ ...user, scope, path: scope === 'user' ? '/home/demo' : '/project', resourceIds: ['instruction/demo', 'preset/demo', 'plugin/claude/demo', 'skill/demo', 'mcp/example'], outputs: [{ path: `${scope}/skills/demo`, mode: 'copy' as const, target: null }] }))
+  const result = await loadResourceUsage({ readResourceUsage: async () => ({ ok: true, value: { locks, pluginConfigs: [], incomplete: false } }) }, adapters)
+  expect(result.ok).toBe(true)
+  if (!result.ok) return
+  expect(Object.keys(result.value.byResourceId).sort()).toEqual(['mcp/example', 'skill/demo'])
+  expect(result.value.byResourceId['skill/demo']).toHaveLength(2)
+  expect(result.value.byResourceId['mcp/example']).toHaveLength(2)
+  expect(result.value.incomplete).toBe(false)
 })

@@ -29,12 +29,14 @@ function findButton(node: ReactNode, className: string): (() => void) | undefine
   return props.className === className ? props.onClick : findButton([props.children, props.actions], className)
 }
 
+const backupProps = { backupDirectory: '/home/.ageneat/backups', onOpenBackupDirectory: vi.fn(async () => ({ ok: true as const, value: undefined })) }
+
 beforeEach(() => { hooks.states = []; hooks.cursor = 0; hooks.effects = [] })
 
 it('重试后切换 Agent，不让旧请求覆盖当前版本', async () => {
   const pending: Array<(value: LatestVersionCheck) => void> = []
   const checkLatestVersion = vi.fn(() => new Promise<LatestVersionCheck>(resolve => pending.push(resolve)))
-  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion, onRevealConfigRoot: vi.fn(async () => true) }
+  const props = { ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion, onRevealConfigRoot: vi.fn(async () => true) }
   const render = () => {
     hooks.cursor = 0
     hooks.effects = []
@@ -67,7 +69,7 @@ it('Edit 传递当前 Agent 与已发现的配置目录', () => {
   hooks.states[0] = 'codex'
   hooks.states[1] = { codex: { configRoot: '/home/.codex', editions: {} } }
   const onEdit = vi.fn()
-  const tree = AgentsPage({ config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), onEdit })
+  const tree = AgentsPage({ ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), onEdit })
   findButton(tree, 'agents-content__edit')!()
   expect(onEdit).toHaveBeenCalledWith('codex', '/home/.codex')
 })
@@ -75,7 +77,7 @@ it('Edit 传递当前 Agent 与已发现的配置目录', () => {
 it('切换 Agent 后不让较晚返回的旧概览覆盖当前配置', async () => {
   const pending: Array<(value: { ok: true; value: [] }) => void> = []
   const loadOverview = vi.fn(() => new Promise<{ ok: true; value: [] }>(resolve => pending.push(resolve)))
-  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), loadOverview }
+  const props = { ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), loadOverview }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
   render()
   const stop = hooks.effects[1]()
@@ -91,7 +93,7 @@ it('切换 Agent 后不让较晚返回的旧概览覆盖当前配置', async () 
 })
 
 it('有效空 Lock 的概览展示资源区域，未加载或其他 Agent 的结果不展示', () => {
-  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn() }
+  const props = { ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn() }
   const hasResources = (node: ReactNode): boolean => {
     if (Array.isArray(node)) return node.some(hasResources)
     if (!node || typeof node !== 'object' || !('props' in node)) return false
@@ -114,7 +116,7 @@ it('切换卡片重新检测命令，忽略旧卡片延迟结果', async () => {
   type Check = import('../../../application/check-agent-launch').LaunchCommandCheck
   const pending: Array<(value: Check) => void> = []
   const checkLaunchCommand = vi.fn(() => new Promise<Check>(resolve => pending.push(resolve)))
-  const props = { config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), checkLaunchCommand }
+  const props = { ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), checkLaunchCommand }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
   hooks.states[9] = true
   render()

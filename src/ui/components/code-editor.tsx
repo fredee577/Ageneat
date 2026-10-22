@@ -28,7 +28,7 @@ export default function CodeEditor({ value, onChange, language = 'markdown', dis
         { tag: tags.comment, color: '#a8b1c2', fontStyle: 'italic' },
       ])), EditorView.lineWrapping,
       editable.current.of([EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)]),
-      EditorView.contentAttributes.of({ 'aria-label': 'Resource source editor' }),
+      EditorView.contentAttributes.of({ 'aria-label': 'Resource source editor', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
       EditorView.theme({ '&': { backgroundColor: '#1b1b1b', color: '#fff' }, '.cm-content': { caretColor: '#fff' }, '.cm-gutters': { backgroundColor: '#1b1b1b', color: '#888', border: 'none' }, '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#3b4d75' } }, { dark: true }),
       EditorView.updateListener.of(update => { if (update.docChanged) callback.current(update.state.doc.toString()) }),
     ] }) }); editor.current = view

@@ -258,7 +258,14 @@ export const enUs = {
       errorMessage: 'The file could not be revealed.',
     },
   },
+  agentSettings: {
+    title: 'Agent Setting', loading: 'Loading…', retry: 'Could not load settings · Retry',
+    autoDangerousMode: 'Auto dangerous mode', autoDangerousModeHint: 'Terminal launch: typing claude starts in the mode equivalent to --dangerously-skip-permissions and skips its startup warning. Applies to new sessions.',
+    bypassBlocked: 'Bypass permissions is disabled in the user configuration.',
+    updateChannel: 'Update version', updateChannelHint: 'stable usually trails latest by about one week and skips major regressions. Homebrew installations choose the channel by package name.',
+  },
   agentsPage: {
+    backupFiles: 'Backup files',
     repairCommand: 'Repair', recheckCommand: 'Check again', launchCommand: 'CLI Command:', launchStatus: { checking: 'Checking…', available: 'Available', commandNotFound: 'Missing', executionFailed: 'Failed', timeout: 'Timed out', unsupported: 'Not supported' },
     overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry' },
   initialization: {

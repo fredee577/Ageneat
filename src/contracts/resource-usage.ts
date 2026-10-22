@@ -15,7 +15,7 @@ export interface PluginUsageConfiguration {
   file: import('./project-write').ProjectFile | null; readFailed: boolean
 }
 export interface ResourceUsageSnapshot { locks: ResourceUsageLock[]; pluginConfigs: PluginUsageConfiguration[]; incomplete: boolean }
-export interface ResourceUsageIssue { agentId?: AgentId; scope?: ConfigurationScope; path: string; identifier?: string; reason: 'readFailed' | 'invalidConfiguration' | 'unknownState' | 'resourceMappingFailed' | 'unsupported' }
+export interface ResourceUsageIssue { agentId?: AgentId; scope?: ConfigurationScope; path: string; identifier?: string; reason: 'readFailed' | 'invalidConfiguration' | 'resourceMappingFailed' | 'unsupported' }
 
 export interface ResourceUsageLocation {
   scope: ConfigurationScope
@@ -29,6 +29,7 @@ export interface ResourceUsageLocation {
 }
 export interface ResourceUsage {
   issues: ResourceUsageIssue[]
+  // Skill/MCP 为纳管位置，Plugin 为显式配置位置；Instruction 不支持统计，缺项不可视为零。 / Skill/MCP count managed locations; Plugins count explicit configuration; unsupported Instructions must not be shown as zero.
   byResourceId: Record<string, ResourceUsageLocation[]>
   incomplete: boolean
 }

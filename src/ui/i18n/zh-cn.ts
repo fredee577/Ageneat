@@ -35,7 +35,13 @@ export const zhCn = {
   agentWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
   projectWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },
   initialization: { cliLaunch: { fallback: '{{agent}} 备用启动命令（有可能生效）' } },
-  agentsPage: { repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
+  agentSettings: {
+    title: 'Agent 设置', loading: '正在加载…', retry: '无法加载设置 · 重试',
+    autoDangerousMode: '默认跳过权限确认', autoDangerousModeHint: '终端启动：输入 claude 将默认使用与 --dangerously-skip-permissions 等效的模式，并跳过启用时的风险提示。对新会话生效。',
+    bypassBlocked: '用户配置已禁用跳过权限确认模式。',
+    updateChannel: '更新渠道', updateChannelHint: 'stable 通常比 latest 晚约一周，并跳过有重大回归问题的版本。Homebrew 安装通过包名选择渠道。',
+  },
+  agentsPage: { backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
     autoImportResources: '自动收录项目新资源', autoImportResourcesHint: '打开项目时，将尚未收录的 Skill 和 MCP 配置导入 Library。',
     highlightTitle: '项目名称高亮样式',

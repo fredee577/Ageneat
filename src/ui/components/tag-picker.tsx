@@ -1,3 +1,4 @@
+import { textInputBehavior } from './form-controls'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './button'
@@ -48,7 +49,7 @@ export function TagPicker({ availableTags, selectedTags, onApply, onClose }: Tag
   }}>
     <div className="tag-picker__content">
       <form className="tag-picker__create" onSubmit={event => { event.preventDefault(); add() }}>
-        <input ref={input} className="form-control form-input" aria-label="New tag name" value={newTag} onChange={event => setNewTag(event.target.value)} />
+        <input {...textInputBehavior} ref={input} className="form-control form-input" aria-label="New tag name" value={newTag} onChange={event => setNewTag(event.target.value)} />
         <button className="tag-picker__add" type="submit" aria-label="Create tag" disabled={!canCreate}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg></button>
       </form>
       <div className="tag-picker__tags" aria-label="Available tags">

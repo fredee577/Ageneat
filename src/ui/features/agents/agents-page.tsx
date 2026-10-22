@@ -1,3 +1,4 @@
+import { AgentSettings } from './agent-settings'
 import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import { AgentCard } from './agent-card'
 import { UserPluginOverview } from './user-plugin-overview'
@@ -19,7 +20,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
-  pluginServices?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Partial<import('../../../application/user-plugin').UserPluginServices>
+  pluginServices?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Partial<import('../../../application/user-plugin').UserPluginServices> & { quickSettings?: import('../../../application/agent-settings').AgentSettingsServices }
   checkLaunchCommand?: (agentId: import('../../../domain/agent').ExecutableAgentId, version: string | null, force?: boolean) => Promise<import('../../../application/check-agent-launch').LaunchCommandCheck>
   loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
   initialAgentId?: import('../../../domain/agent').ExecutableAgentId
@@ -28,9 +29,11 @@ export interface AgentsPageProps {
   load: () => Promise<GatewayResult<AgentInstallations>>
   checkLatestVersion: (agentId: import('../../../domain/agent').ExecutableAgentId, force?: boolean) => Promise<LatestVersionCheck>
   onRevealConfigRoot: (path: string) => Promise<boolean>
+  backupDirectory: string | null
+  onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
-export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
@@ -122,6 +125,14 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
         </div>}
         <DottedDivider />
       </>}
+      <div className="agents-details__backups">
+        <span>{t('agentsPage.backupFiles')}</span>
+        <button className="agents-details__backup-path" disabled={!backupDirectory} onClick={() => {
+          if (!backupDirectory) return
+          void onOpenBackupDirectory(backupDirectory).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
+        }} title={backupDirectory ?? undefined} type="button">{backupDirectory ?? '—'}</button>
+      </div>
+      {plugins?.quickSettings && <><DottedDivider /><AgentSettings key={selected} services={plugins.quickSettings} /></>}
     </section>
     <section aria-label={t('agentsPage.configuration')} className="agents-content"><ResourcePreviewScopeContext.Provider value={{ agentId: selected, scope: 'user', projectPath: '' }}>
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />

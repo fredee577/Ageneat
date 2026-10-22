@@ -1,3 +1,6 @@
+import { ResourceUsageSection } from '../../components/resource-usage-section'
+import { FieldError } from '../../components/field-error'
+import { SkillCopyDialog } from '../library/skill-copy-dialog'
 import { ResourcePreview, ResourcePreviewCard } from '../../components/resource-preview-card'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import { orderPinnedResources } from '../../../application/library-browser'
@@ -66,6 +69,8 @@ interface ComponentGalleryProps {
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [fieldErrorVisible, setFieldErrorVisible] = useState(false)
+  const [skillCopyOpen, setSkillCopyOpen] = useState(false)
   const [editorText, setEditorText] = useState('# Instruction\nWrite **clear** answers with `examples`.\n\nSee [reference](https://example.com).')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [pickerTags, setPickerTags] = useState(['larks'])
@@ -173,7 +178,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           </div>
         </ComponentRow>
         <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用指令</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
-        <ComponentRow name="IconButton"><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
+        <ComponentRow name="IconButton"><HoverInfo content="Create new copy"><IconButton className="icon-button--borderless library-copy-button" iconSrc="/asset/copy-plus.svg" label="Create new copy" onClick={() => setSkillCopyOpen(true)} /></HoverInfo><IconButton className="icon-button--borderless" iconSrc="/asset/trash.svg" label="Delete resource" disabled /><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
         <ComponentRow name="HoverInfo" previewClassName="component-gallery__preview--overflow-visible">
           <div className="component-gallery__hover-info-examples">
             <SkillModeHint><span ref={skillHintAnchor}>Symlink</span></SkillModeHint>
@@ -203,10 +208,24 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="业务共享 UI">
+        <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%' }}>
+          <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 1, agents: {
+            claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
+            codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli', 'desktop'] } },
+          } }} usage={{ incomplete: false, issues: [], byResourceId: { 'skill/demo': [
+            { scope: 'user', agentId: 'claude', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'copy' },
+            { scope: 'user', agentId: 'codex', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
+            { scope: 'project', agentId: 'codex', path: '/Projects/example', projectId: 'example', projectName: 'Example', skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
+          ] } }} />
+          <ResourceUsageSection resourceId="mcp/empty" agentConfig={{ schemaVersion: 1, agents: {} }} usage={{ incomplete: false, issues: [], byResourceId: {} }} />
+          <ResourceUsageSection resourceId="skill/unavailable" agentConfig={{ schemaVersion: 1, agents: {} }} />
+        </div></ComponentRow>
         <ComponentRow name="ProjectManagementIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
           activeId={null} label="Project management indicator" onSelect={() => undefined}
           items={[{ id: 'unmanaged', label: <span className="projects-project-label"><span>Ageneat</span><ProjectManagementIndicator managed={false} /></span> }, { id: 'managed', label: <span className="projects-project-label"><span>redbook</span><ProjectManagementIndicator managed /></span> }]}
         /></div></ComponentRow>
+        <ComponentRow name="FieldError"><div style={{ width: 360 }}><FormField label="Example input"><Input aria-invalid={fieldErrorVisible} aria-describedby="gallery-field-error" defaultValue="example" /></FormField><FieldError id="gallery-field-error" message={fieldErrorVisible ? 'Use lowercase letters, numbers, and single hyphens (up to 128 characters).' : undefined} /><Button variant="secondary" onClick={() => setFieldErrorVisible(value => !value)}>{fieldErrorVisible ? 'Clear error' : 'Show error'}</Button></div></ComponentRow>
+        <ComponentRow name="SkillCopyDialog"><Button onClick={() => setSkillCopyOpen(true)}>Create new copy</Button>{skillCopyOpen && <SkillCopyDialog resource={{ id: 'skill/demo', kind: 'skill', name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `skill/${name}`, path: `~/.ageneat/library/skills/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
         <ComponentRow name="ResourcePreviewCard"><div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
           <ResourcePreview item={{ name: 'example-skill', kind: 'skill', description: 'Choose Resource / Edit: basic information only.', body: '# Example\nRead-only preview.' }}>Hover or focus for basic preview</ResourcePreview>
           <ResourcePreview showStatus item={{ name: 'example-mcp', kind: 'mcp', description: 'Overview: status and basic information.', body: '{"command":"node","env":{"TOKEN":"demo-value"}}', status: [['Current status', 'Modified'], ['Configuration path', '.mcp.json']] }}>Hover or focus for Overview preview</ResourcePreview>

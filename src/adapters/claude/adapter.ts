@@ -1,3 +1,4 @@
+import { userSettingsPath, readAgentSettings, changeAgentSetting } from './agent-settings'
 import boundaries from '../agent-boundaries.json'
 import { discoverProjectImports } from '../project-auto-import'
 import { existingProjectResources } from '../project-existing'
@@ -29,6 +30,9 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
 }
 export class ClaudeAdapter implements AgentAdapter {
+  readonly userSettingsPath = userSettingsPath
+  readAgentSettings = readAgentSettings
+  changeAgentSetting = changeAgentSetting
   readonly pluginConfigurationPath = '.claude/settings.json'
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion

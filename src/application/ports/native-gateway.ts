@@ -21,6 +21,9 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  readAgentSettings?(agentId: import('../../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
+  writeAgentSettings?(request: import('../../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
+  copyLibrarySkill?(request: import('../../contracts/skill-copy').SkillCopyRequest): Promise<GatewayResult<import('../../contracts/skill-copy').SkillCopyResult>>
   scanProjectImports?(request: import('../../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../../contracts/project-auto-import').AutoImportScan>>
   importProjectResource?(path: string, agentId: import('../../domain/agent').AgentId, candidate: import('../../contracts/project-auto-import').AutoImportCandidate): Promise<GatewayResult<boolean>>
 
@@ -57,7 +60,7 @@ export interface NativeGateway {
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginSource>>
   readNativePluginTree?(agentId: import('../../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginFiles>>
   readInstructionOverview?(request: import('../../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../../contracts/instruction-overview').InstructionOverviewFile[]>>
-  readLibraryTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryFileNode[]>>
+  readLibraryTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryTree>>
   readResourceUsage?(): Promise<GatewayResult<import('../../contracts/resource-usage').ResourceUsageSnapshot>>
   readLibrary?(): Promise<GatewayResult<import('../../contracts/library').LibraryCatalog>>
   savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>

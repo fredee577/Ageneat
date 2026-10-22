@@ -267,29 +267,28 @@ pub(crate) fn is_skill_path_for_agent(agent_id: &str, original_path: &str) -> bo
 
 pub(crate) fn read_skill_frontmatter(path: &Path) -> Option<(String, String)> {
     let contents = fs::read_to_string(path).ok()?;
-    let mut lines = contents.lines();
-    if lines.next()? != "---" {
-        return None;
-    }
-    let mut name = None;
-    let mut description = None;
-    for line in lines.by_ref() {
-        if line == "---" {
-            break;
-        }
-        if let Some(value) = line.strip_prefix("name:") {
-            name = Some(trim_frontmatter_value(value));
-        }
-        if let Some(value) = line.strip_prefix("description:") {
-            description = Some(trim_frontmatter_value(value));
-        }
-    }
+    let (name, description) = skill_frontmatter_fields(&contents);
     match (name, description) {
-        (Some(name), Some(description)) if !name.is_empty() && !description.is_empty() => {
-            Some((name, description))
-        }
+        (Some(name), Some(description)) if !name.is_empty() && !description.is_empty() => Some((name, description)),
         _ => None,
     }
+}
+
+// 展示字段独立读取，缺失描述不沿用旧缓存。 / Read display fields independently; missing descriptions never reuse stale cache.
+pub(crate) fn skill_frontmatter_fields(contents: &str) -> (Option<String>, Option<String>) {
+    let mut lines = contents.lines();
+    if lines.next() != Some("---") { return (None, None); }
+    let mut name = None;
+    let mut description = None;
+    for line in lines {
+        if line == "---" { break; }
+        if let Some(value) = line.strip_prefix("name:") { name = Some(trim_frontmatter_value(value)); }
+        if let Some(value) = line.strip_prefix("description:") {
+            let value = trim_frontmatter_value(value);
+            if !matches!(value.as_str(), "|" | ">" | "|-" | ">-" | "|+" | ">+") { description = Some(value); }
+        }
+    }
+    (name, description)
 }
 
 pub(crate) fn trim_frontmatter_value(value: &str) -> String {

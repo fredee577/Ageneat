@@ -147,3 +147,15 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 项目发现同时读取默认 `.codex/sessions/YYYY/MM/DD/` 下的 `.jsonl` 和 `.jsonl.zst`，沿用主会话身份检查、归档排除及项目筛选。按会话 ID 去重，两种格式并存时优先未压缩文件。Rust 使用内置 Zstandard 解码器，不依赖终端命令，不生成解压文件。
 
 扫描压缩文件仅解码开头 64 KiB，截断到完整记录；不为读取末尾解压全部内容，截断时使用文件保留的修改时间排序。损坏或无法读取的文件标记扫描不完整，不阻断其他文件。详情读取限制解压后内容为 64 MiB，解码窗口上限 128 MiB，继续执行原生路径及内容哈希校验。
+
+
+## Agent 快捷设置
+
+Agents 中间详情栏在公共备份入口下展示 Adapter 提供的快捷设置；当前仅 Claude 声明这些能力，UI 与 application 不按 Agent 增加业务分支。
+
+- 默认跳过权限确认：写入用户级 `.claude/settings.json` 的 `permissions.defaultMode` 和 `skipDangerousModePermissionPrompt`，开启后新终端会话直接进入跳过权限确认模式，关闭后恢复 `default` 模式及启用提示。
+- 更新渠道：保存 `autoUpdatesChannel`，仅接受 `stable` 和 `latest`，缺失时显示 Claude 默认的 `latest`。Homebrew 安装通过包名选择渠道。
+
+展示反映用户配置文件；外部终端环境、项目配置和组织策略可能覆盖它。页面聚焦时重新读取，修改立即保存，读取或保存失败保留原状态并显示错误。
+
+Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写文件、字段路径和枚举值。Rust 在全局写锁内独立检查声明、当前哈希、待恢复操作及符号链接边界，只合并被允许的字段，复用现有配置原子写入和备份验证。最近一次写入前的原始字节保存在 `~/.ageneat/backups/agent-settings/`；不修改 Lock 和无关配置。

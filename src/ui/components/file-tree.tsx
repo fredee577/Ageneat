@@ -46,9 +46,9 @@ export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonl
   </li>
   return <section className="file-tree" aria-label="Files">
     <header className="file-tree__header">
-      <button type="button" className="file-tree__toggle" aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'} title={allExpanded ? 'Collapse all folders' : 'Expand all folders'} onClick={() => setExpanded(allExpanded ? new Set() : new Set(directoryIds))}>
+      <h3>Files</h3><span className="file-tree__count">({tree.count})</span><button type="button" className="file-tree__toggle" aria-label={allExpanded ? 'Collapse all folders' : 'Expand all folders'} title={allExpanded ? 'Collapse all folders' : 'Expand all folders'} onClick={() => setExpanded(allExpanded ? new Set() : new Set(directoryIds))}>
         <img src={allExpanded ? '/asset/list-chevrons-down-up.svg' : '/asset/list-chevrons-up-down.svg'} alt="" />
-      </button><h3>Files</h3><span className="file-tree__count">({tree.count})</span>
+      </button>
     </header>
     <div className="file-tree__surface"><ul>{renderNode(root, 'root')}</ul></div>
   </section>

@@ -24,7 +24,16 @@ pub(crate) struct SessionPolicy {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct UserSettingField { pub path: Vec<String>, pub values: Vec<serde_json::Value> }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct AgentBoundary {
+    // Adapter 声明可编辑字段与值，Rust 独立限制写入范围。 / Adapters declare editable fields and values; Rust independently bounds writes.
+    #[serde(default)]
+    pub user_settings_path: Option<String>,
+    #[serde(default)]
+    pub user_setting_fields: Vec<UserSettingField>,
     #[serde(default)]
     pub project_history_root: Option<String>,
     #[serde(default)]

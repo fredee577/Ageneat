@@ -1,3 +1,4 @@
+import { textInputBehavior } from './form-controls'
 import { Button } from './button'
 import type { LocalFileReference } from '../../contracts/local-file-action'
 
@@ -65,7 +66,7 @@ function ConflictCard({
     <ConflictParticipantRow label={`${resourceLabel} A`} onReveal={onReveal} participant={item.reference} />
     <ConflictParticipantRow label={`${resourceLabel} B`} onReveal={onReveal} participant={item.candidate} />
     <div className="conflict-card__actions">
-      <input
+      <input {...textInputBehavior}
         aria-label={`New ${item.kind} name`}
         disabled={item.resolution !== 'new'}
         onChange={(event) => onNewNameChange(item.id, event.target.value)}

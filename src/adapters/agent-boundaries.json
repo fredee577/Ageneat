@@ -4,6 +4,37 @@
     "label": "Claude Code",
     "projectInstructionFiles": ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
     "projectInstructionRoots": [".claude/rules"],
+    "userSettingsPath": ".claude/settings.json",
+    "userSettingFields": [
+      {
+        "path": [
+          "permissions",
+          "defaultMode"
+        ],
+        "values": [
+          "default",
+          "bypassPermissions"
+        ]
+      },
+      {
+        "path": [
+          "skipDangerousModePermissionPrompt"
+        ],
+        "values": [
+          true,
+          false
+        ]
+      },
+      {
+        "path": [
+          "autoUpdatesChannel"
+        ],
+        "values": [
+          "stable",
+          "latest"
+        ]
+      }
+    ],
     "pluginConfigPath": ".claude/settings.json",
     "pluginRoots": [".claude/plugins/cache"],
     "pluginConfigKey": "enabledPlugins",

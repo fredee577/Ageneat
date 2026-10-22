@@ -11,7 +11,7 @@ import type { NativeApplyNewInstructionResult, NativePrepareNewInstructionResult
 import type { AppError } from '../../../contracts/app-error'
 import type { NativeGateway } from '../../../application/ports/native-gateway'
 import { Button } from '../../components/button'
-import { Checkbox } from '../../components/form-controls'
+import { Checkbox, textInputBehavior } from '../../components/form-controls'
 import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
@@ -129,7 +129,7 @@ export function NewInstructionStep({
     <div className="new-instruction-layout">
       <section className={`new-instruction-preview${editorMode === 'customEditing' ? ' highlight-pulse' : ''}`}>
         {editorMode === 'customEditing'
-          ? <textarea aria-label={t('newInstruction.customEditor')} onChange={(event) => setCustomContent(event.target.value)} ref={editorRef} value={customContent} />
+          ? <textarea {...textInputBehavior} aria-label={t('newInstruction.customEditor')} onChange={(event) => setCustomContent(event.target.value)} ref={editorRef} value={customContent} />
           : editorMode === 'customAwaitingReset'
             ? <div aria-label={t('newInstruction.preview')} className="new-instruction-preview-content"><p>{customContent}</p></div>
           : <div aria-label={t('newInstruction.preview')} className="new-instruction-preview-content">

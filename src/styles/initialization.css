@@ -405,7 +405,7 @@
 .new-instruction-option.is-single { border: 1.5px solid var(--foreground); border-radius: 7px; padding: 5px 10px; }
 .new-instruction-option.is-single.is-active { background: var(--foreground); color: var(--background); }
 .new-instruction-option.is-single input { height: 1px; margin: -1px; opacity: 0; position: absolute; width: 1px; }
-.new-instruction-option.is-single:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.new-instruction-option.is-single:focus-within { outline: 3px solid var(--focus-ring); outline-offset: 0; }
 .new-instruction-option.is-multiple:hover span { color: var(--accent-dark); }
 .new-instruction-actions { display: flex; gap: 9px; justify-content: flex-end; margin-top: 17px; }
 .new-instruction-apply, .new-instruction-skip { align-items: center; display: inline-flex; font-size: 18px; justify-content: center; min-width: 120px; padding: 8px 10px; }

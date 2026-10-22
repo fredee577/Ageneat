@@ -227,3 +227,27 @@ fn metadata_symlinks_are_not_followed() {
     assert!(inventory.catalog.resources.is_empty());
     assert_eq!(inventory.catalog.unavailable_count, 1);
 }
+
+#[test]
+fn skill_display_reads_native_description_and_text_metrics_without_rewriting_metadata() {
+    let fixture = Fixture::new();
+    let metadata = json!({"resourceId":"skill/demo","type":"skill","name":"demo","description":"stale","metrics":{"skillTotalBytes":999,"preloadBytes":1,"fullLoadBytes":1,"extraFileCount":2}}).to_string();
+    fixture.write("skills/demo/resource-meta.json", &metadata);
+    for (text, description, preload) in [
+        ("---\nname: native-name\ndescription: Updated description\n---\nBody", "Updated description", "native-name\nUpdated description"),
+        ("---\nname: native-name\n---\nBody", "", "native-name"),
+        ("# No frontmatter", "", "demo"),
+        ("---\nname: native-name\ndescription: |\n  multiline\n---\n", "", "native-name"),
+    ] {
+        fixture.write("skills/demo/SKILL.md", text);
+        let resource = read_resource(&fixture.0, "skill/demo", &json!({"type":"skill","path":"skills/demo"}), &mut (MAX_TEXT_FILE_BYTES * 2)).unwrap();
+        assert_eq!(resource.description, description);
+        assert_eq!(resource.name, "demo");
+        let metrics = resource.skill_metrics.unwrap();
+        assert_eq!(metrics.preload_bytes, preload.len() as u64);
+        assert_eq!(metrics.full_load_bytes, text.len() as u64);
+        assert_eq!(metrics.skill_total_bytes, 999);
+        assert_eq!(metrics.extra_file_count, 2);
+        assert_eq!(fs::read_to_string(fixture.0.join(".ageneat/library/skills/demo/resource-meta.json")).unwrap(), metadata);
+    }
+}

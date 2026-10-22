@@ -22,6 +22,7 @@
 }
 
 :root {
+  --focus-ring: #c2ffeb;
   --background: #ffffff;
   --foreground: #202020;
   --foreground-secondary: #505050;
@@ -72,9 +73,9 @@ body {
 
 button, input, select, textarea { font: inherit; }
 
-button:focus-visible, a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
 }
 
 .app-top-bar {

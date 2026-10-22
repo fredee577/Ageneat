@@ -7,7 +7,6 @@
 .api-key-entry-dialog form { display: grid; gap: 16px; margin-top: 20px; }
 .api-key-entry-dialog label { display: grid; font-size: 13px; gap: 7px; }
 .api-key-entry-dialog .modal__footer { gap: 10px; margin-top: 22px; }
-.api-key-entry-dialog__error { color: var(--danger); font-size: 13px; margin: 0; }
 
 
 .library-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
@@ -100,3 +99,9 @@ button.library-skill-path:hover { color: var(--foreground); }
 .library-plugin-components { margin-bottom: 32px; font-size: 12px; }
 .library-plugin-components-title { font-weight: 500; margin-bottom: 20px; }
 .library-plugin-components-list { display: flex; flex-wrap: wrap; gap: 12px 36px; padding-left: 16px; }
+
+
+.skill-copy-name { margin-top: 20px; }
+
+.library-copy-button img { opacity: .4; }
+.library-copy-button:hover:not(:disabled) img { opacity: 1; }

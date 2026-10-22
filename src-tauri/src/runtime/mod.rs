@@ -65,3 +65,7 @@ pub(crate) mod project_plugin;
 pub(crate) mod resource_policy;
 
 pub(crate) mod session_reader;
+
+pub(crate) mod library_skill_copy;
+
+pub(crate) mod agent_settings;

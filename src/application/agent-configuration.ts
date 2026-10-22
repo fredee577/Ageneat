@@ -1,3 +1,4 @@
+import { createAgentSettingsServices, type AgentSettingsServices } from './agent-settings'
 import { resolvePluginLibraryIdentity } from './plugin-library-identity'
 import type { UserPluginServices } from './user-plugin'
 import { loadInstructionDraft } from './project-library'
@@ -15,6 +16,8 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  readAgentSettings?(agentId: ExecutableAgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
+  writeAgentSettings?(request: import('../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginSource>>
   readInstructionOverview?(request: import('../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../contracts/instruction-overview').InstructionOverviewFile[]>>
   inspectConfiguration(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
@@ -29,6 +32,7 @@ export interface AgentConfigurationGateway {
 }
 
 export interface AgentConfigurationServices extends ConfigurationLibraryServices, Partial<UserPluginServices> {
+  quickSettings?: AgentSettingsServices
   loadOverview(): Promise<GatewayResult<LibraryResource[]>>
 }
 
@@ -58,6 +62,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   }, 'user')
   return {
     ...writes,
+    quickSettings: createAgentSettingsServices(agentId, adapters, gateway),
     loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {
       const lock = await gateway.ensureAgentLock(agentId)

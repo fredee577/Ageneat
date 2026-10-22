@@ -1,3 +1,4 @@
+import { copyLibrarySkill } from '../application/skill-copy'
 import { ResourcePreviewReaderContext } from '../ui/components/resource-preview-card'
 import { createResourcePreviewReader } from '../application/resource-preview'
 import { createProjectAutoImport } from '../application/project-auto-import'
@@ -32,10 +33,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LogicalSize } from '@tauri-apps/api/dpi'
+import { homeDir, join } from '@tauri-apps/api/path'
 import { open as openDialog } from '@tauri-apps/plugin-dialog'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { DiscoveredAgent } from '../application/find-installed-agents'
-import { revealLocalFile } from '../application/local-file-actions'
+import { openLocalFile, revealLocalFile } from '../application/local-file-actions'
 import { runDiscoveredAgentScans, planDiscoveredAgentScans, onlyMissingConfigRoots, emptyScanReport, type ScanState } from '../application/scan-workflow'
 import { ActionDialog } from '../ui/components/action-dialog'
 import { discardPreparedBackup } from '../application/discard-prepared-backup'
@@ -132,6 +134,15 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const [backupDirectory, setBackupDirectory] = useState<string | null>(null)
+  useEffect(() => {
+    if (applicationMode !== 'daily') return
+    let active = true
+    void homeDir().then(home => join(home, '.ageneat', 'backups')).then(path => {
+      if (active) setBackupDirectory(path)
+    }).catch(() => { if (active) setBackupDirectory(null) })
+    return () => { active = false }
+  }, [applicationMode])
   const preferenceServices = useMemo(() => createPreferenceServices(nativeGateway), [nativeGateway])
   const [preferences, setPreferences] = useState<Preferences | null>(null)
   const [preferencesError, setPreferencesError] = useState(false)
@@ -509,7 +520,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><DailyShell checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</ResourcePreviewReaderContext.Provider>
+  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><DailyShell backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} />{developmentTools}</ResourcePreviewReaderContext.Provider>
 
   return (
     <div className="initialization-shell">

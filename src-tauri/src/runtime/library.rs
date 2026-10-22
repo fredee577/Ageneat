@@ -358,6 +358,14 @@ pub(crate) fn read_resource(
                 &guarded_library_path(home, &format!("{relative}/SKILL.md"))?,
                 budget,
             )?;
+            let (native_name, native_description) = super::skill::skill_frontmatter_fields(&skill);
+            description = native_description.unwrap_or_default();
+            // 只更新正文派生统计，不遍历 Skill 包；身份及目录统计保留。 / Refresh text-derived metrics only; preserve identity and package statistics.
+            if let Some(metrics) = skill_metrics.as_mut() {
+                let preload_name = native_name.filter(|value| !value.is_empty()).unwrap_or_else(|| name.clone());
+                metrics.preload_bytes = (preload_name.len() + if description.is_empty() { 0 } else { 1 + description.len() }) as u64;
+                metrics.full_load_bytes = skill.len() as u64;
+            }
             // 显式标签覆盖原始标签，允许删除；未编辑时沿用正文元数据。 / Explicit tags override source tags so removals persist; otherwise use frontmatter.
             if !meta["tags"].is_array() {
                 tags.extend(frontmatter_tags(split_frontmatter(&skill).0));
