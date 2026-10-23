@@ -344,7 +344,7 @@
 .backup-complete { color: var(--accent); font-size: 25px; line-height: 1; }
 .backup-spinner { animation: backup-spin 740ms linear infinite; border: 2px solid #d6d6d6; border-radius: 50%; border-top-color: var(--accent); display: inline-block; height: 17px; width: 17px; }
 .backup-path { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; font: inherit; font-size: 10px; font-weight: var(--font-weight-small); min-height: 0; min-width: 0; overflow: hidden; padding: 0; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-overflow: ellipsis; white-space: nowrap; }
-.backup-path:hover { color: var(--accent-dark); text-decoration-color: currentcolor; }
+.backup-path:hover { color: var(--foreground); text-decoration-color: currentcolor; }
 .backup-confirm-button { border-radius: 9px; display: block; font-size: 17px; margin: 15px auto 4px; padding: 7px 18px; }
 .organize-stage-list { margin: 0 auto; padding: 0 30px 34px; width: 100%; }
 .organize-stage-list > .collapsible-stage:last-child { border-bottom: 0; }
@@ -422,7 +422,7 @@
 .initialization-recovery-confirm h2 img { height: 21px; width: 21px; }
 .initialization-recovery-confirm p { font-size: 13px; font-weight: 300; line-height: 1.6; margin: 0 0 12px; }
 .initialization-recovery-path { color: var(--foreground-muted); overflow-wrap: anywhere; text-align: left; text-decoration: underline; text-decoration-color: transparent; }
-.initialization-recovery-path:hover { text-decoration-color: currentcolor; }
+.initialization-recovery-path:hover { color: var(--foreground); text-decoration-color: currentcolor; }
 .initialization-recovery-confirm footer { display: flex; justify-content: flex-end; margin-top: 26px; }
 .initialization-recovery-confirm footer button { border-radius: 8px; min-width: 172px; padding: 9px 16px; }
 .initialization-recovery-confirm footer button:disabled { cursor: wait; opacity: .55; }

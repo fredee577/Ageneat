@@ -159,3 +159,9 @@ Agents 中间详情栏在公共备份入口下展示 Adapter 提供的快捷设�
 展示反映用户配置文件；外部终端环境、项目配置和组织策略可能覆盖它。页面聚焦时重新读取，修改立即保存，读取或保存失败保留原状态并显示错误。
 
 Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写文件、字段路径和枚举值。Rust 在全局写锁内独立检查声明、当前哈希、待恢复操作及符号链接边界，只合并被允许的字段，复用现有配置原子写入和备份验证。最近一次写入前的原始字节保存在 `~/.ageneat/backups/agent-settings/`；不修改 Lock 和无关配置。
+
+## Overview 原生 Instruction 编辑
+
+用户级与项目级 Overview 的 Instruction 可在弹窗中直接编辑，复用 Library 的 `InstructionEditor`。顶部展示目标文件及可定位的完整路径；关闭、Escape 或点击遮罩时，未修改直接退出，存在修改则提示继续编辑、放弃或保存。保存失败保留草稿，保存成功更新当前资源统计。Library 切换资源与离开页面同样支持保存后继续。
+
+`application/native-instruction` 负责调用有限读写接口，UI 不拼装 Agent 原生路径。Rust 根据现有 Instruction 边界重新核实目标，拒绝非 Instruction 文件及符号链接；在全局写锁内校验读取时的哈希、文本大小与待恢复操作。写入前复用已验证备份与原子替换，备份位于 `~/.ageneat/backups/instruction-edit/`。此操作只修改目标文件，不新增 Library 条目或 Lock 引用。

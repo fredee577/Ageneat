@@ -98,7 +98,7 @@
 .local-file-path, .local-file-action-button { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; font: inherit; font-size: 13px; font-weight: 200; line-height: 1.2; min-height: 0; min-width: 0; padding: 0; }
 /* 路径及省略号保持在同一按钮内，统一响应悬停状态。 / Keep the path and ellipsis in one button so they share the hover state. */
 .local-file-path { flex: 1 1 0; justify-content: flex-start; overflow: hidden; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-overflow: ellipsis; white-space: nowrap; }
-.local-file-path:hover { text-decoration-color: currentcolor; }
+.local-file-path:hover { color: var(--foreground); text-decoration-color: currentcolor; }
 .local-file-action-button { align-items: center; color: var(--foreground); display: inline-flex; flex: 0 0 auto; height: 20px; justify-content: center; width: 20px; }
 .local-file-action-button img { display: block; height: 14px; transition: opacity 140ms ease; width: 14px; }
 .local-file-action-button:hover img { opacity: .38; }
@@ -142,6 +142,7 @@
 .conflict-card__participant strong { font-weight: 500; white-space: nowrap; }
 .conflict-card__participant > span { font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conflict-card__path { align-items: center; font-size: 12px; font-weight: 200; gap: 5px; justify-content: flex-start; min-width: 0; overflow: hidden; }
+.conflict-card__path:hover:not(:disabled) { color: var(--foreground); text-decoration: underline; }
 .conflict-card__path img { height: 14px; width: 14px; }
 .conflict-card__path span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conflict-card__actions { align-items: center; display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
@@ -468,3 +469,49 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .resource-usage__link { display: block; width: 12px; height: 12px; background: var(--foreground-muted); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
 .resource-usage__empty, .resource-usage__notice { color: var(--foreground-muted); font-size: 12px; margin: 0; }
 .resource-usage__agent > .hover-info:first-child, .resource-usage__project > .hover-info:first-child { min-width: 0; }
+
+.instruction-editor { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; border-radius: 6px; background: #1b1b1b; color: white; padding: 10px; }
+.instruction-editor .code-editor { flex: 1; min-height: 0; overflow: hidden; }
+.instruction-editor .cm-editor { height: 100%; min-height: 0; }
+.instruction-editor .cm-scroller { max-height: none; min-height: 0; }
+.instruction-editor footer { border-top: 1px solid #303030;flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px; padding: 8px 4px 0px; }
+.instruction-editor footer span { color: #a1a1a1; font-size: 11px; }
+.instruction-editor footer button { border: 0; border-radius: 5px; background: white; color: #1b1b1b; padding: 3px 12px; font: inherit; cursor: pointer; }
+.instruction-editor footer button:disabled { opacity: .4; cursor: default; }
+.instruction-editor footer .instruction-editor__tokens { color: white; margin-right: auto; padding-left: 20px; white-space: nowrap; }
+.instruction-editor__tokens small { font-size: inherit; color: #c7cbd4; }
+.instruction-editor footer .instruction-editor__token-count { font-size: 20px; color: inherit; }
+.code-editor .cm-scroller { color-scheme: dark; scrollbar-color: #606060 transparent; }
+@supports selector(::-webkit-scrollbar) {
+  .code-editor .cm-scroller { scrollbar-color: auto; scrollbar-width: auto; }
+  .code-editor .cm-scroller::-webkit-scrollbar { width: 4px; height: 4px; }
+  .code-editor .cm-scroller::-webkit-scrollbar-track { background: transparent; }
+  .code-editor .cm-scroller::-webkit-scrollbar-thumb { background: #606060; border: 0; border-radius: 999px; }
+  .code-editor .cm-scroller::-webkit-scrollbar-thumb:hover, .code-editor .cm-scroller::-webkit-scrollbar-thumb:active { background: #787878; }
+}
+
+.native-instruction-dialog .modal-backdrop { background: rgb(0 0 0 / 60%); }
+.native-instruction-dialog .modal { width: min(680px, 90vw); max-width: none; height: min(820px, 90vh); max-height: 90vh; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; }
+.native-instruction-dialog .modal__title { margin: 0 0 12px; }
+.native-instruction-dialog .modal__body { margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.native-instruction-dialog .instruction-editor { border-radius: 12px; }
+.native-instruction-dialog__header { display: flex; align-items: center; gap: 20px; min-width: 0; font-size: 16px; font-weight: 300; padding: 0 8px; }
+.native-instruction-dialog__path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--foreground-placeholder); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.native-instruction-dialog__path:hover { color: var(--foreground); text-decoration: underline; }
+.native-instruction-dialog__close { border: 0; background: none; color: var(--foreground-secondary); font: inherit; font-size: 24px; cursor: pointer; }
+
+.code-editor .cm-lineNumbers { user-select: none; -webkit-user-select: none; cursor: pointer; }
+
+.code-editor .editor-heading { color: #5694ff; font-weight: 600; }
+.code-editor .editor-strong { color: #ff70dc; font-weight: 700; }
+.code-editor .editor-emphasis { color: #ff9b45; font-style: italic; }
+.code-editor .editor-code, .code-editor .editor-string { color: #40efb0; }
+.code-editor .editor-link { color: #35cfff; text-decoration: underline; }
+.code-editor .editor-punctuation { color: #ffed32; }
+.code-editor .editor-value { color: #ffad45; }
+.code-editor .editor-property { color: #b18aff; }
+.code-editor .editor-comment { color: #a8b1c2; font-style: italic; }
+
+.code-editor { --editor-selection-background: #496fb5; }
+
+.native-instruction-dialog:focus { outline: none; }

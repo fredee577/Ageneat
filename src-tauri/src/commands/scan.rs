@@ -139,3 +139,12 @@ pub async fn prepare_delete_library_instruction(resource_id: String, path: Strin
 pub async fn copy_library_skill(request: crate::runtime::library_skill_copy::SkillCopyRequest) -> Result<crate::runtime::library_skill_copy::SkillCopyResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_copy::copy(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_native_instruction(request: crate::runtime::instruction_overview::InstructionTarget) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::read_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn save_native_instruction(request: crate::runtime::instruction_overview::InstructionSave) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::save_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

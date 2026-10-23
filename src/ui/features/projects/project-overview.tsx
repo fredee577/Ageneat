@@ -1,3 +1,5 @@
+import { NativeInstructionContext, NativeInstructionDialog } from '../../components/native-instruction-dialog'
+import type { NativeInstructionTarget } from '../../../contracts/instruction-overview'
 import { ResourcePreview, ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import { libraryPreview, nativePluginPreview } from '../../../application/resource-preview'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
@@ -8,7 +10,7 @@ import type { ProjectPlugin } from '../../../contracts/project-plugin'
 import { IconButton } from '../../components/icon-button'
 import { SkillModeHint } from './skill-mode-hint'
 import { DottedDivider } from '../../components/dotted-divider'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { LibraryResource } from '../../../contracts/library'
@@ -152,8 +154,13 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
 }
 
 
-export function ManagedResources({ catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+export function ManagedResources({ onInstructionSaved, catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { onInstructionSaved?: (resource: LibraryResource) => void; catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
+  const editorServices = useContext(NativeInstructionContext)
+  const scope = useContext(ResourcePreviewScopeContext)
+  const [editing, setEditing] = useState<{ target: NativeInstructionTarget; resource: LibraryResource } | null>(null)
+  const [updated, setUpdated] = useState<Record<string, LibraryResource>>({})
+
   const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
   const skills = resources.filter((resource) => resource.kind === 'skill')
   const plugins = resources.filter((resource) => resource.kind === 'plugin')
@@ -165,9 +172,13 @@ export function ManagedResources({ catalogResources = [], hasProjectLock = false
     {discovered(kind).map((row, index) => <div className="project-preview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><ResourcePreview showStatus item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [[t('projects.currentStatus'), row.status ? ({ notInLibrary: t('newProject.notInLibrary'), importing: t('projects.importing'), added: t('projects.addedToLibrary'), failed: t('projects.importFailed') })[row.status] : undefined], [t('projects.management'), t('projects.unmanaged')], [t('projects.configurationPath'), row.path], [t('projects.reason'), row.error]] }} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')}</span>}</div>)}
   </>
   return <div className="projects-overview-resources">
+    {editing && <NativeInstructionDialog target={editing.target} onClose={() => setEditing(null)} onSaved={body => {
+      const resource = { ...editing.resource, body, estimatedTokens: body.trim() ? estimateTokensFromBytes(new TextEncoder().encode(body).length) : 0, instructionFile: { empty: !body.trim() } }
+      setUpdated(current => ({ ...current, [resource.id]: resource })); onInstructionSaved?.(resource)
+    }} />}
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
-      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
+      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0 || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
@@ -175,27 +186,27 @@ export function ManagedResources({ catalogResources = [], hasProjectLock = false
         <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
         <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
       </div>}
-      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
+      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('skill')}
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
         <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [[t('projects.management'), plugin.managed === undefined ? undefined : plugin.managed ? t('projects.managed') : t('projects.unmanaged')], [t('projects.configurationPath'), plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
         <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
-      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />))}
+      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
-      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={resource} showStatus={nativeInstructions} />)}
+      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('mcp')}
     </ResourcePreviewSection>}
   </div>
 }
 
-function ReadonlyResource({ resource, showStatus }: { resource: LibraryResource; showStatus: boolean }) {
+function ReadonlyResource({ resource, showStatus, onEdit }: { resource: LibraryResource; showStatus: boolean; onEdit?: () => void }) {
   const { i18n, t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t('projects.managed')]] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled label={t('projects.editResource', { name: resource.name })} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
+    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t('projects.managed')]] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? t('projects.emptyInstruction') : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} ${t('newProject.tokens')}`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`${t('newProject.symlink')}: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
     {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} {t('newProject.tokens')}</span></>}

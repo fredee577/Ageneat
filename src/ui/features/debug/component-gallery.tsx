@@ -1,3 +1,8 @@
+import { EditorSavedContext } from '../../components/unsaved-changes-dialog'
+import { NativeInstructionContext, NativeInstructionDialog } from '../../components/native-instruction-dialog'
+import type { NativeInstructionServices } from '../../../application/native-instruction'
+import { InstructionEditor } from '../../components/instruction-editor'
+import { UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { ResourceUsageSection } from '../../components/resource-usage-section'
 import { FieldError } from '../../components/field-error'
 import { SkillCopyDialog } from '../library/skill-copy-dialog'
@@ -82,6 +87,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [galleryAgent, setGalleryAgent] = useState('all')
   const [gallerySelect, setGallerySelect] = useState('claude')
   const [galleryMiniAgent, setGalleryMiniAgent] = useState('claude')
+  const [instructionDialogOpen, setInstructionDialogOpen] = useState(false)
+  const instructionDemo = useRef<NativeInstructionServices>({ read: async () => ({ ok: true, value: { body: '# Example instruction\n\nKeep changes focused and review the result.', checksum: 'demo', tags: [] } }), save: async request => ({ ok: true, value: { body: request.body, checksum: 'demo-saved', tags: [] } }), reveal: async () => ({ ok: true, value: undefined }) })
+  const instructionDemoTarget = useRef({ agentId: 'claude' as const, scope: 'user' as const, path: '', filePath: '/Users/demo/.claude/CLAUDE.md' })
+  const [unsavedOpen, setUnsavedOpen] = useState(false)
+  const [editorSaved, setEditorSaved] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [sessionBusy, setSessionBusy] = useState(false)
   const [resourceCategory, setResourceCategory] = useState<string | null>('skill')
@@ -97,6 +107,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   return <main className="component-gallery">
 
     <StatusToast notification={notification} onDismiss={dismissToast} />
+    {instructionDialogOpen && <NativeInstructionContext.Provider value={instructionDemo.current}><EditorSavedContext.Provider value={() => showToast(t('libraryDetail.saved'), 'success')}><NativeInstructionDialog target={instructionDemoTarget.current} onClose={() => setInstructionDialogOpen(false)} onSaved={() => {}} /></EditorSavedContext.Provider></NativeInstructionContext.Provider>}
+    {unsavedOpen && <UnsavedChangesDialog onKeepEditing={() => setUnsavedOpen(false)} onDiscard={() => { setEditorText(editorSaved); setUnsavedOpen(false) }} onSave={() => { setEditorSaved(editorText); setUnsavedOpen(false); showToast(t('libraryDetail.saved'), 'success') }} />}
     {dialogOpen && <ActionDialog title="确认操作示例" onClose={() => setDialogOpen(false)} footer={<>
       <Button variant="secondary" onClick={() => setDialogOpen(false)}>取消</Button>
       <Button onClick={() => { setDialogOpen(false); showToast('演示操作已确认') }}>确认</Button>
@@ -140,7 +152,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <Tag label="Disabled remove" selected disabled removeLabel="Remove disabled tag" onRemove={() => undefined} />
           </div>
         </ComponentRow>
+        <ComponentRow name="NativeInstructionDialog"><Button onClick={() => setInstructionDialogOpen(true)}>打开 Instruction 编辑弹窗</Button></ComponentRow>
+        <ComponentRow name="InstructionEditor"><div style={{ height: 360, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button></ComponentRow>
         <ComponentRow name="CodeEditor">
+          <p>点击行号选中整行，拖动选择多行；不包含末尾换行，行号本身不可选中。语法高亮仅区分文字颜色。</p>
           <Suspense fallback={<span>Loading…</span>}><CodeEditor value={editorText} onChange={setEditorText} /><CodeEditor language="json" value={'{"enabled": true}'} onChange={() => {}} disabled /></Suspense>
         </ComponentRow>
         <ComponentRow name="FileTree">

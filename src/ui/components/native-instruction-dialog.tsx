@@ -1,0 +1,39 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { NativeInstructionServices } from '../../application/native-instruction'
+import type { NativeInstructionTarget } from '../../contracts/instruction-overview'
+import type { InstructionDocument } from '../../contracts/library-instruction'
+import type { AppError } from '../../contracts/app-error'
+import { ActionDialog } from './action-dialog'
+import { InstructionEditor } from './instruction-editor'
+import { EditorSavedContext, UnsavedChangesDialog } from './unsaved-changes-dialog'
+import { Button } from './button'
+export const NativeInstructionContext = createContext<NativeInstructionServices | null>(null)
+export function NativeInstructionDialog({ target, onClose, onSaved }: { target: NativeInstructionTarget; onClose: () => void; onSaved: (body: string) => void }) {
+  const services = useContext(NativeInstructionContext)!
+  const { t } = useTranslation()
+  const notifySaved = useContext(EditorSavedContext)
+  const [document, setDocument] = useState<InstructionDocument | null>(null)
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [error, setError] = useState<AppError | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const dirty = document !== null && body !== document.body
+  useEffect(() => { let active = true; setFailed(false); void services.read(target).then(result => { if (!active) return; if (result.ok) { setDocument(result.value); setBody(result.value.body) } else { setFailed(true); setError(result.error) } }); return () => { active = false } }, [services, target, attempt])
+  const close = () => { if (!busy) { if (dirty) setConfirm(true); else onClose() } }
+  const save = async (closeAfter = false) => {
+    if (!document || busy) return
+    setBusy(true)
+    try {
+      const result = await services.save({ ...target, body, expectedChecksum: document.checksum })
+      if (result.ok) { setDocument(result.value); setBody(result.value.body); setConfirm(false); onSaved(result.value.body); notifySaved(); if (closeAfter) onClose() }
+      else { setConfirm(false); setError(result.error) }
+    } catch { setConfirm(false); setError({ code: 'operationFailed', params: {} }) }
+    finally { setBusy(false) }
+  }
+  return <><ActionDialog className="native-instruction-dialog" initialFocus="container" title={<span className="native-instruction-dialog__header"><span>{target.filePath.split('/').at(-1)}</span><button type="button" className="native-instruction-dialog__path" title={t('libraryDetail.revealInFinder')} onClick={() => void services.reveal(target).then(result => { if (!result.ok) setError(result.error) })}>{target.filePath}</button><button type="button" className="native-instruction-dialog__close" aria-label={t('operationError.close')} disabled={busy} onClick={close}>×</button></span>} footer={null} onClose={close} closeOnBackdrop busy={busy}>
+    {document ? <InstructionEditor autoFocus body={body} onChange={setBody} dirty={dirty} busy={busy} onSave={() => void save()} /> : <p role="status">{failed ? <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
+  </ActionDialog>{confirm && <UnsavedChangesDialog busy={busy} onKeepEditing={() => setConfirm(false)} onDiscard={onClose} onSave={() => void save(true)} />}{error && <ActionDialog title={t('operationError.title')} onClose={() => setError(null)} footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{t(`errors.${error.code}`)}</p>{typeof error.params.path === 'string' && <code>{error.params.path}</code>}</ActionDialog>}</>
+}

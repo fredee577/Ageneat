@@ -198,3 +198,23 @@ it('根目录 Manifest 声明的 MCP 仍识别为插件来源，不当作用户 
   expect(report.resources[0]).toMatchObject({ origin: 'pluginDerived' })
   expect(adapter.createResourceOrganizePreparationRequest(report, ['mcp']).mcps).toEqual([])
 })
+
+it.each(['copy', 'move'] as const)('软链接 %s 整理只在 Move 删除入口并清理对应配置', mode => {
+  const scanned = scan(file('.codex/skills/demo/SKILL.md', '---\nname: demo\n---'))
+  scanned.files[0].resolvedPath = '/home/test/shared/demo/SKILL.md'
+  scanned.symlinkPaths = ['/home/test/.codex/skills/demo']
+  const report = adapter.interpretUserScan('skill', scanned)
+  const candidates = adapter.createSkillOrganizeCandidates(report, mode).candidates
+  expect(candidates).toHaveLength(1)
+  expect(candidates[0]).toMatchObject({ expectedEntryType: 'symlink', sourceMode: 'copy', removeSource: mode === 'move' })
+  const prepared: NativePrepareSkillOrganizeResult = { candidates: candidates.map(candidate => ({ ...candidate, checksum: 'hash', description: '', entityScope: 'externalTarget', importOrigin: 'native', libraryStatus: 'new', resolvedEntityPath: 'shared/demo', resourceId: 'skill/demo', skillName: 'demo' })), conflicts: [] }
+  expect(adapter.skillOrganizeSourceReferences(report, prepared)).toEqual(mode === 'move' ? [{ agentId: 'codex', path: '.codex/config.toml' }] : [])
+  const content = '[[skills.config]]\npath = "/home/test/.codex/skills/demo/SKILL.md"\nenabled = false\n\n[[skills.config]]\npath = "/home/test/.codex/skills/other/SKILL.md"\nenabled = true\n'
+  const writes = adapter.createSkillOrganizeNativeWrites(report, prepared, [{ agentId: 'codex', path: '.codex/config.toml', checksum: 'config-hash', content, textFiles: {}, files: [] }])
+  if (mode === 'copy') expect(writes).toEqual([])
+  else {
+    expect(writes).toHaveLength(1)
+    expect(writes[0].content).not.toContain('skills/demo/SKILL.md')
+    expect(writes[0].content).toContain('skills/other/SKILL.md')
+  }
+})

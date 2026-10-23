@@ -48,10 +48,26 @@ export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents }: { a
         const current = sections.filter(section => (root.querySelector(`#guide-${section.id}`)?.getBoundingClientRect().top ?? Infinity) <= top + 90).at(-1)
         if (current) setActive(current.id)
       }}>
-        <section id="guide-scope" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.scopeDifference')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.keepSharedResourcesInUserScopeConfigureProject')}</p>
-          <table><thead><tr><th>{t('homePage.scope')}</th><th>{t('homePage.appliesTo')}</th><th>{t('homePage.recommendation')}</th></tr></thead><tbody><tr><th>{t('homePage.userScope')}</th><td>{t('homePage.yourAgentSSharedConfiguration')}</td><td>{t('homePage.keepItMinimalAndReusable')}</td></tr><tr className="home-guide__table-divider" aria-hidden="true"><td colSpan={3}><DottedDivider /></td></tr><tr><th>{t('homePage.projectScope')}</th><td>{t('homePage.theSelectedProject')}</td><td>{t('homePage.addResourcesForTheTask')}</td></tr></tbody></table>
-          <p>{t('homePage.availableResourcesAndConfigurationRulesDependOnThe')}</p>
-        </div></section>
+        <section id="guide-scope" className="home-guide__section">
+          <h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.scopeDifference')}</h2>
+          <div className="home-guide__body">
+            <div className="guide-table-scroll" tabIndex={0} role="region" aria-label={t('homePage.scopeDifference')}>
+              <table className="guide-scope-table guide-single-table">
+                <thead><tr>
+                  <th scope="col" aria-label={t('homePage.scope')} />
+                  <th scope="col">{t('homePage.scopeTable.location')}</th>
+                  <th scope="col">{t('homePage.appliesTo')}</th>
+                  <th scope="col">{t('homePage.recommendation')}</th>
+                </tr></thead>
+                <tbody>
+                  <tr><th scope="row">{t('homePage.userScope')}</th><td className="guide-muted">{t('homePage.scopeTable.userPath')}</td><td>{t('homePage.scopeTable.userSessions')}</td><td>{t('homePage.scopeTable.userAdvice')}</td></tr>
+                  <tr className="home-guide__table-divider" aria-hidden="true"><td colSpan={4}><DottedDivider /></td></tr>
+                  <tr><th scope="row">{t('homePage.projectScope')}</th><td className="guide-muted">{t('homePage.scopeTable.projectPath')}</td><td>{t('homePage.scopeTable.projectSessions')}</td><td>{t('homePage.scopeTable.projectAdvice')}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
         <section id="guide-management" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.managedResources')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.libraryIsTheCentralPlaceForReusableResources')}</p><h3>{t('homePage.libraryAndProjectConfiguration')}</h3><p>{t('homePage.addingAResourceToLibraryDoesNotAutomatically')}</p><h3>{t('homePage.protectedResources')}</h3><p>{t('homePage.protectedResourcesAreReadOnlyInAgeneatEdit')}</p></div></section>
         <section id="guide-start" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.yourFirstProject')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.startWithAProjectFolderAndAnAgent')}</p><ol><li>{t('homePage.openNewProjectAndChooseTheProjectFolder')}</li><li>{t('homePage.selectTheAgentAndReviewTheExistingResources')}</li><li>{t('homePage.chooseTheResourcesYouNeedThenApply')}</li></ol><p>{t('homePage.returnToOverviewToReviewTheProjectConfiguration')}</p></div></section>
         <GuideStyleReference />

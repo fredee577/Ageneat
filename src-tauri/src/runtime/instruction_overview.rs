@@ -157,3 +157,88 @@ mod tests {
         fs::remove_dir_all(base).unwrap();
     }
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct InstructionTarget {
+    pub agent_id: String,
+    pub scope: String,
+    pub path: String,
+    pub file_path: String,
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct InstructionSave {
+    #[serde(flatten)]
+    pub target: InstructionTarget,
+    pub body: String,
+    pub expected_checksum: String,
+}
+fn editor_target(home: &Path, target: &InstructionTarget) -> Result<(std::path::PathBuf, String), AppError> {
+    let request = InstructionOverviewRequest { agent_id: target.agent_id.clone(), scope: target.scope.clone(), path: target.path.clone() };
+    // 仅允许已发现的原生 Instruction，路径边界由 Rust 再次校验。 / Revalidate native Instruction membership and paths in Rust.
+    if !read(home, &request)?.iter().any(|file| file.path == target.file_path) { return Err(AppError::invalid_request()); }
+    let root = if target.scope == "user" { home.to_path_buf() } else { project_root(home, &target.path)? };
+    let relative = Path::new(&target.file_path).strip_prefix(&root).map_err(|_| AppError::invalid_request())?.to_str().ok_or_else(AppError::invalid_request)?.to_string();
+    guard(&root, &relative)?;
+    Ok((root, relative))
+}
+pub(crate) fn read_document(home: &Path, target: &InstructionTarget) -> Result<super::library_instruction::InstructionDocument, AppError> {
+    let (root, relative) = editor_target(home, target)?;
+    let mut budget = MAX_TEXT_FILE_BYTES;
+    let body = read_text(&guard(&root, &relative)?, &mut budget)?;
+    Ok(super::library_instruction::InstructionDocument { checksum: super::filesystem::sha256(body.as_bytes()), body, tags: vec![] })
+}
+pub(crate) fn save_document(home: &Path, request: &InstructionSave) -> Result<super::library_instruction::InstructionDocument, AppError> {
+    let target = &request.target;
+    let (root, relative) = editor_target(home, target)?;
+    if request.body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    let pending = if target.scope == "user" { super::project::pending_agent(home, &target.agent_id)? } else { super::project::pending(home, &target.path)? };
+    if pending.is_some() { return Err(AppError::precondition_failed()); }
+    let before = super::project::read_file(&root, &relative)?;
+    if before.hash.as_deref() != Some(request.expected_checksum.as_str()) { return Err(AppError::precondition_failed()); }
+    let mut after = before.clone();
+    after.bytes = Some(request.body.as_bytes().to_vec());
+    super::project_plugin::save_verified(home, &root, &target.agent_id, &before, &after, ".ageneat/backups/instruction-edit")?;
+    read_document(home, target)
+}
+
+#[cfg(test)]
+mod editor_tests {
+    use super::*;
+    #[test]
+    fn edits_user_and_project_files_with_backup_and_checksum() {
+        let base = std::env::temp_dir().join(format!("instruction-editor-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home"); let project = base.join("project");
+        fs::create_dir_all(home.join(".claude")).unwrap(); fs::create_dir_all(&project).unwrap();
+        let project = fs::canonicalize(project).unwrap();
+        for (scope, path) in [("user", home.join(".claude/CLAUDE.md")), ("project", project.join("CLAUDE.md"))] {
+            fs::write(&path, "original\n").unwrap();
+            let target = InstructionTarget { agent_id: "claude".into(), scope: scope.into(), path: project.to_string_lossy().into_owned(), file_path: path.to_string_lossy().into_owned() };
+            let before = read_document(&home, &target).unwrap();
+            let mut request: InstructionSave = serde_json::from_value(serde_json::json!({ "agentId":"claude", "scope":scope, "path":project, "filePath":path, "body":"updated\n", "expectedChecksum":before.checksum })).unwrap();
+            let saved = save_document(&home, &request).unwrap();
+            assert_eq!(saved.body, "updated\n"); assert_eq!(fs::read_to_string(&path).unwrap(), "updated\n");
+            assert!(save_document(&home, &request).is_err());
+            request.expected_checksum = saved.checksum;
+            fs::write(&path, "external change").unwrap();
+            assert!(save_document(&home, &request).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), "external change");
+        }
+        let backups: Vec<_> = fs::read_dir(home.join(".ageneat/backups/instruction-edit")).unwrap().collect();
+        assert_eq!(backups.len(), 2);
+        for backup in backups { let value: serde_json::Value = serde_json::from_slice(&fs::read(backup.unwrap().path()).unwrap()).unwrap(); assert_eq!(value["bytes"], serde_json::json!(b"original\n".to_vec())); }
+        fs::remove_dir_all(base).unwrap();
+    }
+    #[test]
+    fn rejects_non_instruction_and_symlink_targets() {
+        let home = std::env::temp_dir().join(format!("instruction-editor-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        let path = home.join(".claude/settings.json"); fs::write(&path, "{}").unwrap();
+        let mut target = InstructionTarget { agent_id: "claude".into(), scope: "user".into(), path: String::new(), file_path: path.to_string_lossy().into_owned() };
+        assert!(read_document(&home, &target).is_err());
+        #[cfg(unix)] { let link = home.join(".claude/CLAUDE.md"); std::os::unix::fs::symlink(&path, &link).unwrap(); target.file_path = link.to_string_lossy().into_owned(); assert!(read_document(&home, &target).is_err()); }
+        assert_eq!(fs::read_to_string(path).unwrap(), "{}");
+        fs::remove_dir_all(home).unwrap();
+    }
+}

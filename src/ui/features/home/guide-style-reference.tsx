@@ -20,8 +20,6 @@ export function GuideStyleReference() {
       <ul><li>{t('homePage.expressOnePointPerListItem')}</li><li>{t('homePage.confirmWhatYouWantToKeep')}</li></ul>
       <h4>{t('homePage.orderedSteps')}</h4>
       <ol><li><strong>{t('homePage.chooseAProject')}</strong> {t('homePage.confirmTheTargetFolderAndAgent')}</li><li><strong>{t('homePage.reviewResources')}</strong> {t('homePage.confirmWhatYouWantToKeep')}</li><li><strong>{t('homePage.applyTheConfiguration')}</strong> {t('homePage.reviewOverviewWhenFinished')}</li></ol>
-      <h3>{t('homePage.quotations')}</h3>
-      <blockquote><p>{t('homePage.useQuotationsForExcerptsOrStandaloneStatementsRather')}</p><footer>— <cite>{t('homePage.exampleSource')}</cite></footer></blockquote>
 
       <h3>{t('homePage.codeAndFilePaths')}</h3>
       <figure className="guide-code"><figcaption>{t('homePage.jsonConfigurationExample')}</figcaption><pre tabIndex={0} aria-label={t('homePage.jsonExample')}><code>{'{\n  "name": "example-skill",\n  "enabled": true\n}'}</code></pre></figure>

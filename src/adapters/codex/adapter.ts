@@ -180,7 +180,8 @@ export class CodexAdapter implements AgentAdapter {
       const originalPath = codexSkillPath(resource.sourcePath)
       if (!originalPath) return []
       const isSymlink = links.has(normalize(resource.sourcePath))
-      return [{ agentId: this.agentId, originalPath, expectedEntryType: isSymlink ? 'symlink' as const : 'directory' as const, sourceMode: isSymlink ? 'copy' as const : sourceMode, removeSource: isSymlink || sourceMode === 'move' }]
+      // 与其他来源一致：链接目标只复制，入口仅在 Move 时删除。 / Copy link targets; remove entries only in Move mode, matching other sources.
+      return [{ agentId: this.agentId, originalPath, expectedEntryType: isSymlink ? 'symlink' as const : 'directory' as const, sourceMode: isSymlink ? 'copy' as const : sourceMode, removeSource: sourceMode === 'move' }]
     })
     return { candidates: uniqueByPath(candidates) }
   }

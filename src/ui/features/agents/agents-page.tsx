@@ -39,14 +39,16 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
   const plugins = useMemo(() => pluginServices?.(selected), [pluginServices, selected])
   // 卡片与详情共享本次页面生命周期的读取，重新进入页面时重新加载。 / Cards and details share reads until the page is remounted.
+  const overviewRequests = useMemo(() => new Map<string, Promise<GatewayResult<LibraryResource[]>>>(), [])
   const loadCachedOverview = useMemo(() => {
-    const requests = new Map<string, Promise<GatewayResult<LibraryResource[]>>>()
+    const requests = overviewRequests
+    requests.clear()
     return loadOverview ? (id: import('../../../domain/agent').ExecutableAgentId) => {
       let request = requests.get(id)
       if (!request) { request = loadOverview(id); requests.set(id, request) }
       return request
     } : undefined
-  }, [loadOverview])
+  }, [loadOverview, overviewRequests])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
   const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
@@ -137,7 +139,12 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <section aria-label={t('agentsPage.configuration')} className="agents-content"><ResourcePreviewScopeContext.Provider value={{ agentId: selected, scope: 'user', projectPath: '' }}>
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
-      {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
+      {(overview?.agentId === selected || plugins?.loadUserPlugins) && <ManagedResources onInstructionSaved={resource => setOverview(current => {
+        if (!current) return current
+        const resources = current.resources.map(item => item.id === resource.id ? resource : item)
+        overviewRequests.set(selected, Promise.resolve({ ok: true, value: resources }))
+        return { ...current, resources }
+      })} nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
     </ResourcePreviewScopeContext.Provider></section>
     {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

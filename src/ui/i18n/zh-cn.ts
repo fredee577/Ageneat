@@ -1,4 +1,6 @@
 export const zhCn = {
+  libraryDetail: { saved: '已保存' },
+  navigationPrompt: { title: '未保存的修改', keepEditing: '继续编辑', discard: '放弃修改', description: '离开前保存修改？' },
   homePage: {
     "home": "首页",
     "ageneatVersion": "Ageneat 版本",
@@ -55,9 +57,6 @@ export const zhCn = {
     "confirmWhatYouWantToKeep": "确认需要保留的内容。",
     "applyTheConfiguration": "应用配置。",
     "reviewOverviewWhenFinished": "完成后查看 Overview。",
-    "quotations": "引用",
-    "useQuotationsForExcerptsOrStandaloneStatementsRather": "引用用于原文摘录或需要单独呈现的说明，不用于代替普通段落。",
-    "exampleSource": "引用来源示例",
     "codeAndFilePaths": "代码与文件路径",
     "jsonConfigurationExample": "JSON · 配置格式示例",
     "jsonExample": "JSON 示例",

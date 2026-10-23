@@ -1,39 +1,45 @@
+import { selectableLineNumbers } from './line-number-selection'
 import { useEffect, useRef } from 'react'
 import { Compartment, EditorState } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, drawSelection } from '@codemirror/view'
+import { EditorView, keymap, drawSelection } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { syntaxHighlighting, HighlightStyle } from '@codemirror/language'
 import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { json } from '@codemirror/lang-json'
 
-export default function CodeEditor({ value, onChange, language = 'markdown', disabled = false }: { value: string; onChange: (value: string) => void; language?: 'markdown' | 'json'; disabled?: boolean }) {
+export default function CodeEditor({ value, onChange, language = 'markdown', disabled = false, autoFocus = false }: { value: string; onChange: (value: string) => void; language?: 'markdown' | 'json'; disabled?: boolean; autoFocus?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const callback = useRef(onChange); callback.current = onChange
   const editable = useRef(new Compartment())
   useEffect(() => {
     const view = new EditorView({ parent: host.current!, state: EditorState.create({ doc: value, extensions: [
-      lineNumbers(), history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap]),
+      selectableLineNumbers, history(), drawSelection(), keymap.of([...defaultKeymap, ...historyKeymap]),
       language === 'json' ? json() : markdown(), syntaxHighlighting(HighlightStyle.define([
-        { tag: tags.heading, color: '#fff', fontWeight: '600', backgroundColor: '#34416a' },
-        { tag: tags.strong, color: '#fff', fontWeight: '700', backgroundColor: '#54365f' },
-        { tag: tags.emphasis, color: '#fff', fontStyle: 'italic' },
-        { tag: tags.monospace, color: '#fff', backgroundColor: '#254944' },
-        { tag: tags.link, color: '#fff', textDecoration: 'underline', textDecorationColor: '#70baff' },
-        { tag: [tags.processingInstruction, tags.punctuation], color: '#a9bdff' },
-        { tag: tags.string, color: '#a9ebce' },
-        { tag: [tags.number, tags.bool, tags.null], color: '#ffd29a' },
-        { tag: tags.propertyName, color: '#b9cdff' },
-        { tag: tags.comment, color: '#a8b1c2', fontStyle: 'italic' },
+        { tag: tags.heading, class: 'editor-heading' },
+        { tag: tags.strong, class: 'editor-strong' },
+        { tag: tags.emphasis, class: 'editor-emphasis' },
+        { tag: tags.monospace, class: 'editor-code' },
+        { tag: tags.link, class: 'editor-link' },
+        { tag: [tags.processingInstruction, tags.punctuation], class: 'editor-punctuation' },
+        { tag: tags.string, class: 'editor-string' },
+        { tag: [tags.number, tags.bool, tags.null], class: 'editor-value' },
+        { tag: tags.propertyName, class: 'editor-property' },
+        { tag: tags.comment, class: 'editor-comment' },
       ])), EditorView.lineWrapping,
       editable.current.of([EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)]),
       EditorView.contentAttributes.of({ 'aria-label': 'Resource source editor', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
-      EditorView.theme({ '&': { backgroundColor: '#1b1b1b', color: '#fff' }, '.cm-content': { caretColor: '#fff' }, '.cm-gutters': { backgroundColor: '#1b1b1b', color: '#888', border: 'none' }, '&.cm-focused .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: '#3b4d75' } }, { dark: true }),
+      EditorView.theme({ '&': { backgroundColor: '#1b1b1b', color: '#fff' }, '.cm-content': { caretColor: '#fff' }, '.cm-gutters': { backgroundColor: '#1b1b1b', color: '#888', border: 'none' }, '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--editor-selection-background)' } }, { dark: true }),
       EditorView.updateListener.of(update => { if (update.docChanged) callback.current(update.state.doc.toString()) }),
     ] }) }); editor.current = view
-    return () => { view.destroy(); editor.current = null }
-  }, [language])
+    // 异步加载后只接管弹窗初始焦点，不抢走用户已选择的控件。 / Preserve focus if the user already chose another control.
+    const focusFrame = autoFocus ? requestAnimationFrame(() => {
+      const dialog = host.current?.closest('.action-dialog')
+      if (dialog && document.activeElement === dialog) view.focus()
+    }) : null
+    return () => { if (focusFrame !== null) cancelAnimationFrame(focusFrame); view.destroy(); editor.current = null }
+  }, [language, autoFocus])
   useEffect(() => {
     const view = editor.current
     if (view && view.state.doc.toString() !== value) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })

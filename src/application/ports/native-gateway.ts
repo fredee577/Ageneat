@@ -59,6 +59,8 @@ export interface NativeGateway {
   saveLibraryTags?(request: import('../../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginSource>>
   readNativePluginTree?(agentId: import('../../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginFiles>>
+  readNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionTarget): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  saveNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionSave): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   readInstructionOverview?(request: import('../../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../../contracts/instruction-overview').InstructionOverviewFile[]>>
   readLibraryTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryTree>>
   readResourceUsage?(): Promise<GatewayResult<import('../../contracts/resource-usage').ResourceUsageSnapshot>>

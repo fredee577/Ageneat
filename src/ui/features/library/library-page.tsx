@@ -1,3 +1,5 @@
+import { EditorSaveContext, UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
+import { useContext } from 'react'
 import { SkillCopyDialog } from './skill-copy-dialog'
 import shieldSvg from '../../../../asset/shield-ellipsis.svg?raw'
 import { HoverInfo } from '../../components/hover-info'
@@ -38,6 +40,8 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
   const [pinReady, setPinReady] = useState(false)
   const [pinBusy, setPinBusy] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const editorSave = useContext(EditorSaveContext)
+  const [saveBeforeLeaveBusy, setSaveBeforeLeaveBusy] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
   const guard = (action: () => void) => { if (deleteBusy) return; if (dirty) setPending(() => action); else action() }
   const { t } = useTranslation()
@@ -124,7 +128,7 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
         <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />{t('libraryPage.title')}</h1>
-        <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.addApiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === id).length}</span> }))} />
+        <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.apiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === id).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
@@ -165,7 +169,7 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
       setCopyTarget(null); setTag(''); setQuery(''); setSelectedId(result.resourceId)
       void load().then(refreshed => { if (refreshed.ok) setData(refreshed.value); else setError(refreshed.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
-    {pending && <ActionDialog title={t('navigationPrompt.title')} onClose={() => setPending(null)} footer={<><Button onClick={() => setPending(null)}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={() => { pending(); setPending(null) }}>{t('navigationPrompt.discard')}</Button></>}><p>{t('navigationPrompt.description')}</p></ActionDialog>}
+    {pending && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPending(null)} onDiscard={() => { pending(); setPending(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { pending(); setPending(null) } } finally { setPending(null); setSaveBeforeLeaveBusy(false) } }} />}
     {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length, kind: deleteTarget.presets.length === 1 ? 'preset' : 'presets' })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t('libraryPage.writtenFilesUnaffected')}</li><li>{t('libraryPage.irreversible')}</li></ul></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

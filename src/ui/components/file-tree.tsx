@@ -31,7 +31,7 @@ export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonl
     node.children.forEach(child => collect(child, `${id}/${child.name}`))
   }
   collect(root, 'root')
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(directoryIds))
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(['root']))
   const allExpanded = directoryIds.every(id => expanded.has(id))
   const toggle = (id: string) => setExpanded(current => {
     const next = new Set(current)
@@ -41,7 +41,7 @@ export function FileTree({ rootName, nodes }: { rootName: string; nodes: readonl
   const renderNode = (node: FileTreeNode, id: string) => <li key={id}>
     {node.kind === 'directory' ? <>
       <button type="button" className={`file-tree__directory${id === 'root' ? ' file-tree__directory--root' : ''}`} aria-expanded={expanded.has(id)} onClick={() => toggle(id)}>
-        <svg className={expanded.has(id) ? 'is-open' : ''} viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg><img className="file-tree__folder-icon" src="/asset/folder-open.svg" alt="" /><span>{node.name}/</span>
+        <svg className={expanded.has(id) ? 'is-open' : ''} viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg><img className="file-tree__folder-icon" src={expanded.has(id) ? '/asset/folder-open.svg' : '/asset/folder.svg'} alt="" /><span>{node.name}/</span>
       </button>
       {expanded.has(id) && (node.children.length ? <ul>{node.children.map(child => renderNode(child, `${id}/${child.name}`))}</ul> : <p className="file-tree__empty">{t('fileTree.emptyFolder')}</p>)}
     </> : <span className="file-tree__file">{node.name}{node.kind === 'symlink' && <small>{t('fileTree.symlink')}</small>}</span>}

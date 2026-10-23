@@ -22,7 +22,7 @@
 .agents-details__folder-icon { background: currentColor; flex: 0 0 1em; height: 1em; mask: url('/asset/folder-open.svg') center / contain no-repeat; width: 1em; }
 .agents-details__root span, .agents-details__root-path { overflow-wrap: anywhere; min-width: 0; }
 .agents-details__root-path { background: transparent; border: 0; color: var(--foreground-placeholder); cursor: pointer; font: inherit; padding: 0; text-align: left; }
-.agents-details__root-path:hover { text-decoration: underline; }
+.agents-details__root-path:hover { color: var(--foreground); text-decoration: underline; }
 .agents-details__root-path:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
 .agents-details__backups { align-items: baseline; display: flex; font-size: 10px; font-weight: var(--font-weight-small); gap: 14px; justify-content: space-between; padding: 20px 0 18px; }
 .agents-details__backups > span { flex-shrink: 0; font-weight: 400; }

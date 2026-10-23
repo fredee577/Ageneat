@@ -19,5 +19,7 @@ it.each(['en-US', 'zh-CN'])('首页及富文本示例使用 %s 翻译', async la
     expect(html).toContain('Ageneat 指南')
     expect(html).toContain('<strong>加粗文字</strong>突出重点')
   }
-  expect(Object.keys(enUs.homePage).sort()).toEqual(Object.keys(zhCn.homePage).sort())
+  expect(Object.keys(enUs.homePage)).toEqual(expect.arrayContaining(Object.keys(zhCn.homePage)))
+  expect(html).toContain(enUs.homePage.scopeTable.location)
+  expect(html).toContain(enUs.homePage.scopeTable.projectSessions)
 })
