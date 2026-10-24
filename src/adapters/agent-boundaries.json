@@ -79,6 +79,7 @@
   },
   "agentsSharedSkills": {
     "directory": "agents-shared-skills",
+    "sharedLockPath": ".ageneat/agents/sharedskill/shared-skills-lock.json",
     "label": "/.agents",
     "roots": [
       ".agents/skills"

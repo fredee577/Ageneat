@@ -1,14 +1,13 @@
+import { ReadonlyResource, SkillMetricsHeader } from '../../components/configuration-resource-row'
 import { NativeInstructionContext, NativeInstructionDialog } from '../../components/native-instruction-dialog'
 import type { NativeInstructionTarget } from '../../../contracts/instruction-overview'
 import { ResourcePreview, ResourcePreviewScopeContext } from '../../components/resource-preview-card'
-import { libraryPreview, nativePluginPreview } from '../../../application/resource-preview'
+import { nativePluginPreview } from '../../../application/resource-preview'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import type { AutoImportView } from '../../../contracts/project-auto-import'
 import type { StatusToastIcon, StatusToastVariant } from '../../components/status-toast'
 import { Switch } from '../../components/switch'
 import type { ProjectPlugin } from '../../../contracts/project-plugin'
-import { IconButton } from '../../components/icon-button'
-import { SkillModeHint } from './skill-mode-hint'
 import { DottedDivider } from '../../components/dotted-divider'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,12 +21,8 @@ import { ResourcePreviewSection } from '../../components/resource-preview-sectio
 import { Button } from '../../components/button'
 import { Select } from '../../components/form-controls'
 import { HoverInfo } from '../../components/hover-info'
-import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
-import { formatNumber } from '../../formatters/locale'
 
-const editIcon = new URL('../../../../asset/square-pen.svg', import.meta.url).href
-const checkIcon = new URL('../../../../asset/check.svg', import.meta.url).href
 const plusIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 
 type OverviewState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; data: ProjectOverviewData }
@@ -181,11 +176,7 @@ export function ManagedResources({ onInstructionSaved, catalogResources = [], ha
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0 || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
-      {skills.length > 0 && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
-        <span /><span className="project-preview-resource__symlink"><SkillModeHint /></span>
-        <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
-        <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
-      </div>}
+      {skills.length > 0 && <SkillMetricsHeader />}
       {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('skill')}
     </ResourcePreviewSection>}
@@ -199,17 +190,6 @@ export function ManagedResources({ onInstructionSaved, catalogResources = [], ha
       {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('mcp')}
     </ResourcePreviewSection>}
-  </div>
-}
-
-function ReadonlyResource({ resource, showStatus, onEdit }: { resource: LibraryResource; showStatus: boolean; onEdit?: () => void }) {
-  const { i18n, t } = useTranslation()
-  const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
-  return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t('projects.managed')]] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
-    {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? t('projects.emptyInstruction') : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} ${t('newProject.tokens')}`}</span>}
-    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`${t('newProject.symlink')}: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
-    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} {t('newProject.tokens')}</span></>}
   </div>
 }
 

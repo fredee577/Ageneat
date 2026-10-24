@@ -34,10 +34,21 @@ export function setInitializationStage(gateway: NativeGateway, status: Initializ
     : Promise.resolve({ ok: false as const, error: { code: 'unsupported' as const, params: {} } })
 }
 
-export async function completeMissingRootInitialization(states: readonly ScanState[], gateway: Pick<NativeGateway, 'completeInitialization'>): Promise<GatewayResult<void>> {
+export async function completeInitializationWithSharedSkills(gateway: Pick<NativeGateway, 'completeInitialization' | 'initializeSharedSkills'>): Promise<GatewayResult<void>> {
+  if (!gateway.completeInitialization) return { ok: false, error: { code: 'unsupported', params: {} } }
+  try {
+    if (gateway.initializeSharedSkills) {
+      const result = await gateway.initializeSharedSkills()
+      if (!result.ok) return result
+    }
+    return await gateway.completeInitialization()
+  } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+}
+
+export async function completeMissingRootInitialization(states: readonly ScanState[], gateway: Pick<NativeGateway, 'completeInitialization' | 'initializeSharedSkills'>): Promise<GatewayResult<void>> {
   if (!onlyMissingConfigRoots(states)) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
   if (!gateway.completeInitialization) return { ok: false, error: { code: 'unsupported', params: {} } }
-  try { return await gateway.completeInitialization() }
+  try { return await completeInitializationWithSharedSkills(gateway) }
   catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }
 

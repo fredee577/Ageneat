@@ -207,6 +207,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcp?.preserveReferences(plan.resources)
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  if (scope === 'project') planExistingResources(plan, '.codex/config.toml', 'mcp_servers', file => parseToml(file.bytes, file.path), (value, original, name) => { const patched = removeTable(decoder.decode(new Uint8Array(original.bytes ?? [])), 'mcp_servers', name); try { if (sameContent(parse(patched), value)) return [...encoder.encode(patched)] } catch { /* 非标准布局回退序列化。 / Serialize nonstandard layouts. */ } return [...encoder.encode(stringify(value as Parameters<typeof stringify>[0]))] })
+  planExistingResources(plan, '.codex/config.toml', 'mcp_servers', file => parseToml(file.bytes, file.path), (value, original, name) => { const patched = removeTable(decoder.decode(new Uint8Array(original.bytes ?? [])), 'mcp_servers', name); try { if (sameContent(parse(patched), value)) return [...encoder.encode(patched)] } catch { /* 非标准布局回退序列化。 / Serialize nonstandard layouts. */ } return [...encoder.encode(stringify(value as Parameters<typeof stringify>[0]))] })
   return scope === 'user' ? planUserPluginChanges(plan, '.codex/config.toml', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.codex/config.toml', removeProjectPlugins)
 }

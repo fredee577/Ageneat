@@ -85,3 +85,10 @@ it('两级Lock仅统计Skill和MCP，不为Instruction或其他类型生成使�
   expect(result.value.byResourceId['mcp/example']).toHaveLength(2)
   expect(result.value.incomplete).toBe(false)
 })
+
+it('共享引用使用独立归属与输出映射，不展开成 Agent 引用', async () => {
+  const lock: ResourceUsageLock = { scope: 'shared', agentId: 'agentsSharedSkills', path: '/home/.agents/skills', projectId: null, projectName: null, resourceIds: ['skill/demo'], outputs: [{ resourceId: 'skill/demo', path: '.agents/skills/demo', mode: 'symlink', target: '.ageneat/library/skills/demo' }] }
+  const result = await loadResourceUsage({ readResourceUsage: async () => ({ ok: true, value: { locks: [lock], pluginConfigs: [], incomplete: false } }) }, adapters)
+  expect(result.ok && result.value.incomplete).toBe(false)
+  expect(result.ok && result.value.byResourceId['skill/demo']).toEqual([{ scope: 'shared', agentId: 'agentsSharedSkills', path: '/home/.agents/skills', projectId: null, projectName: null, skillMode: 'symlink', target: '.ageneat/library/skills/demo' }])
+})

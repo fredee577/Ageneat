@@ -1,0 +1,20 @@
+.agents-shared-entry { align-items: center; background: none; border: 1px solid var(--border); border-radius: 14px; color: var(--foreground-placeholder); cursor: pointer; display: flex; font: inherit; font-size: 12px; gap: 6px; margin-top: auto; padding: 7px 12px; text-align: left; }
+.agents-shared-entry__icon { background: currentColor; flex: 0 0 14px; height: 14px; width: 14px; mask: url("../../asset/folder-tree.svg") center / contain no-repeat; }
+.agents-shared-entry:not(.is-active) > span:nth-child(2) { font-weight: 500; }
+.agents-shared-entry > span:last-child { margin-left: auto; }
+.agents-shared-entry:not(.is-active) > span:last-child { font-size: 11px; }
+.agents-shared-entry.is-active { background: var(--foreground); border-color: transparent; color: var(--background); }
+.shared-skills-details { display: flex; flex-direction: column; overflow-x: hidden; overflow-wrap: anywhere; }
+.shared-skills-details[hidden], .shared-skills-overview[hidden] { display: none; }
+.agents-layout:has(.shared-skills-edit-layout) > .agents-sidebar { display: none; }
+.shared-skills-edit-layout { grid-column: 1 / -1; height: 100%; padding-top: 0; }
+.shared-skills-details h2 { font-size: 17px; font-weight: 300; line-height: 1.5; margin: 18px 0; }
+.shared-skills-supported { list-style: none; margin: 0; padding: 0; }
+.shared-skills-supported li { border-bottom: 1px solid var(--border); font-size: 14px; padding: 12px 4px; }
+.shared-skills-tip { border-top: 1px solid var(--border); font-size: 11px; line-height: 1.65; margin: auto -16px -16px; padding: 16px; position: relative; }
+.shared-skills-tip > button { background: none; border: 0; color: inherit; cursor: pointer; font-size: 20px; position: absolute; right: 8px; top: 4px; }
+.shared-skills-tip p { margin: 8px 0; }
+.shared-skills-conflict { display: grid; gap: 8px; margin: 14px 0; }
+
+.agents-shared-entry__status { align-items: center; display: flex; gap: 10px; }
+.agents-shared-entry__new { color: var(--danger, #e53935); font-size: 9px;font-weight: 400; }

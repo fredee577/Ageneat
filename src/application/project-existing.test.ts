@@ -12,3 +12,10 @@ it('已有 MCP 发现遵守只读策略，读取失败不视为空列表', async
   inspect.mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: { reason: 'readFailed' } } })
   expect((await service.loadExistingProjectResources('/p', 'codex')).ok).toBe(false)
 })
+
+it('用户级发现使用用户配置路径并沿用只读过滤，不读取项目 MCP', async () => {
+  const bytes = [...new TextEncoder().encode('{"mcpServers":{"demo":{"command":"demo"}}}')]
+  const inspect = vi.fn(async () => ({ ok: true as const, value: { lock: null, resources: [], files: [{ path: '.claude.json', hash: 'user', bytes }, { path: '.mcp.json', hash: 'project', bytes: [...new TextEncoder().encode('{"mcpServers":{"other":{"command":"other"}}}')] }] } }))
+  const service = createExistingProjectServices(createAdapterRegistry(), inspect, emptyResourcePolicies, 'user')
+  expect(await service.loadExistingProjectResources('/home', 'claude')).toMatchObject({ ok: true, value: [{ name: 'demo', path: '.claude.json', status: 'notInLibrary' }] })
+})

@@ -18,3 +18,5 @@ pub mod library_only;
 pub mod agent_configuration;
 
 pub(crate) mod preferences;
+
+pub(crate) mod shared_skills;

@@ -106,3 +106,18 @@ it.each(['claude', 'codex'] as const)('%s 已有 Lock 仅纳管原生 Plugin 也
   expect(button(render(), 'projectWrite.confirm')).toBeDefined()
   expect(services.applyProject).not.toHaveBeenCalled()
 })
+
+it.each([false, true])('独立确认返回 %s，取消不执行 Apply，确认只执行一次', async confirmed => {
+  hooks.values = []; hooks.cursor = 0
+  vi.stubGlobal('document', { body: {} })
+  const plan = { snapshot: { input: { path: '/home' }, lock: null, files: [] }, resources: [], writes: [], skills: [], conflicts: [] } as unknown as ProjectPlan
+  const services = { prepareProject: vi.fn(async () => ({ ok: true, value: plan })), applyProject: vi.fn(async () => ({ ok: true, value: { skippedSkills: [] } })), pendingProject: vi.fn(async () => ({ ok: true, value: null })) } as unknown as ConfigurationWriteServices
+  const beforeApply = vi.fn(async () => confirmed)
+  const render = () => { hooks.cursor = 0; return ProjectWriteControls({ scope: 'user', path: '/home', agentId: 'agentsSharedSkills', resources: [], gitIgnoreMode: null, disabled: false, changeConfig: true, services, beforeApply, onBusyChange: vi.fn(), onSaved: vi.fn() }) }
+  const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+  ;(button(render(), 'projectWrite.apply')!.props.onClick as () => void)(); await settle()
+  ;(button(render(), 'projectWrite.confirm')!.props.onClick as () => void)(); await settle()
+  expect(beforeApply).toHaveBeenCalledExactlyOnceWith(plan)
+  expect(services.applyProject).toHaveBeenCalledTimes(confirmed ? 1 : 0)
+  expect(button(render(), 'projectWrite.confirm')).toBeUndefined()
+})

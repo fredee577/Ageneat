@@ -1,3 +1,4 @@
+import { SharedSkillsPanels } from '../shared-skills/shared-skills-panels'
 import { AgentSettings } from './agent-settings'
 import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import { AgentCard } from './agent-card'
@@ -20,6 +21,8 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  sharedSkills?: import('../../../application/shared-skills').SharedSkillsServices
+  defaultSkillMode?: import('../../../contracts/project-write').SkillWriteMode
   pluginServices?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Partial<import('../../../application/user-plugin').UserPluginServices> & { quickSettings?: import('../../../application/agent-settings').AgentSettingsServices }
   checkLaunchCommand?: (agentId: import('../../../domain/agent').ExecutableAgentId, version: string | null, force?: boolean) => Promise<import('../../../application/check-agent-launch').LaunchCommandCheck>
   loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
@@ -33,7 +36,7 @@ export interface AgentsPageProps {
   onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
-export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
@@ -59,6 +62,9 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
   const [launchRefresh, setLaunchRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [installationsReady, setInstallationsReady] = useState(false)
   const [cardPlugins, setCardPlugins] = useState<Record<string, import('../../../application/user-plugin').UserPluginOverview>>({})
+  const [sharedActive, setSharedActive] = useState(false)
+  const [sharedCount, setSharedCount] = useState<number | null>(null)
+  const [sharedNewNames, setSharedNewNames] = useState<string[]>([])
   const onPluginsChange = useCallback((data: import('../../../application/user-plugin').UserPluginOverview) => setCardPlugins(current => ({ ...current, [selected]: data })), [selected])
   const currentCliVersion = installations[selected]?.editions.cli?.version ?? null
   const refreshLaunchCommand = () => setLaunchRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
@@ -110,9 +116,12 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
+        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
+      {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => setSharedActive(true)}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedNewNames.length > 0 && <span className="agents-shared-entry__new" title={sharedNewNames.join('\n')}>New</span>}<span>{sharedCount === null ? '—' : `× ${sharedCount}`}</span></span></button>}
     </nav>
+    {sharedSkills && <SharedSkillsPanels services={sharedSkills} active={sharedActive} onCount={setSharedCount} onNew={setSharedNewNames} defaultMode={defaultSkillMode} />}
+    {!sharedActive && <>
     <section aria-label={t('agentsPage.details')} className="agents-details">
       {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span>—</span>}</div>
         <dl className="agents-details__versions">
@@ -146,6 +155,7 @@ export function AgentsPage({ pluginServices, checkLaunchCommand, config, load, c
         return { ...current, resources }
       })} nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
     </ResourcePreviewScopeContext.Provider></section>
+    </>}
     {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>

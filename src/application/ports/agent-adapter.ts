@@ -16,7 +16,7 @@ export interface AgentAdapter {
   previewMcp?(text: string, name: string): unknown
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }
   discoverProjectImports?(scan: import('../../contracts/project-auto-import').AutoImportScan): { candidates: import('../../contracts/project-auto-import').AutoImportCandidate[]; issues: import('../../contracts/project-auto-import').AutoImportIssue[] }
-  existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection): import('../../contracts/project-existing').ExistingProjectResource[]
+  existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope?: import('../../contracts/project-write').ConfigurationScope): import('../../contracts/project-existing').ExistingProjectResource[]
   readonly pluginConfigurationPath?: string
   missingUserPlugins?(result: import('../../contracts/plugin-validation').PluginValidationResult): import('../../contracts/missing-user-plugins').MissingUserPlugin[]
   addMissingUserPlugins?(file: import('../../contracts/project-write').ProjectFile, identifiers: readonly string[]): import('../../contracts/project-write').ProjectFile

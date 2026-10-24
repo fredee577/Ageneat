@@ -38,7 +38,7 @@ export class CodexAdapter implements AgentAdapter {
   previewMcp(text: string, name: string) { return (parseExistingToml(text).mcp_servers as Record<string, unknown> | undefined)?.[name] }
   readonly projectImportPaths = { skillRoot: '.codex/skills', mcpPaths: ['.codex/config.toml'] }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
-  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, [boundaries.codex.projectSkillRoot, ...boundaries.codex.projectCompatibleSkillRoots], '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [boundaries.codex.skillRoot] : [boundaries.codex.projectSkillRoot, ...boundaries.codex.projectCompatibleSkillRoots], '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin

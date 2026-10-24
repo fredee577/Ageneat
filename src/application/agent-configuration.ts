@@ -51,10 +51,10 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       const catalog = await read()
       if (!catalog.ok) return catalog
       const resources = input.resources.filter(item => !item.resourceId.startsWith('plugin/'))
-      if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId))) {
+      if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId) && !input.existingResources?.some(item => item.resourceId === resource.resourceId && item.action === 'retain'))) {
         return { ok: false, error: { code: 'invalidRequest', params: {} } }
       }
-      return gateway.prepareAgentConfiguration({ agentId, resources, ...(input.pluginState ? { pluginState: input.pluginState } : {}), instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
+      return gateway.prepareAgentConfiguration({ agentId, resources, existingResources: input.existingResources, ...(input.pluginState ? { pluginState: input.pluginState } : {}), instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
     },
     applyProject: plan => gateway.applyAgentConfiguration(plan),
     pendingProject: () => gateway.pendingAgentConfiguration(agentId),

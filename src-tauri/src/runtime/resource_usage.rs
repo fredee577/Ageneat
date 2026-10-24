@@ -13,6 +13,8 @@ use std::{collections::BTreeSet, fs, io::Read, path::Path};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UsageOutput {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    resource_id: Option<String>,
     path: String,
     mode: Option<SkillWriteMode>,
     target: Option<String>,
@@ -82,6 +84,7 @@ fn outputs(values: Vec<crate::models::project::ProjectOutput>) -> Vec<UsageOutpu
         .into_iter()
         .filter(|output| output.mode.is_some())
         .map(|o| UsageOutput {
+            resource_id: None,
             path: o.path,
             mode: o.mode,
             target: o.target,
@@ -135,6 +138,24 @@ pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot {
                 resource_ids: lock.resources.into_iter().map(|r| r.resource_id).collect(),
                 outputs: outputs(lock.outputs),
             }),
+            Ok(None) => (),
+            _ => result.incomplete = true,
+        }
+    }
+    // 独立读取共享 Lock，不把共享引用复制到各 Agent。 / Read shared ownership once, without duplicating agent references.
+    for (source, boundary) in boundaries().iter().filter(|(_, b)| b.shared_lock_path.is_some()) {
+        match read::<AgentLock>(home, boundary.shared_lock_path.as_ref().unwrap(), &mut budget) {
+            Ok(Some(lock)) if lock.agent_id == *source && lock.schema_version == "1.0" => {
+                let valid = lock.outputs.iter().all(|o| o.path.strip_prefix(&format!("{}/", boundary.skill_root)).is_some_and(|name| !name.is_empty() && !name.contains('/') && name != "." && name != ".."));
+                if !valid { result.incomplete = true; continue; }
+                let resource_ids: Vec<_> = lock.resources.into_iter().map(|r| r.resource_id).collect();
+                let mut mapped = outputs(lock.outputs);
+                for output in &mut mapped {
+                    let id = format!("skill/{}", output.path.rsplit('/').next().unwrap_or_default());
+                    if resource_ids.contains(&id) { output.resource_id = Some(id); }
+                }
+                result.locks.push(UsageLock { scope: "shared", agent_id: source.clone(), path: home.join(&boundary.skill_root).to_string_lossy().into(), project_id: None, project_name: None, resource_ids, outputs: mapped });
+            }
             Ok(None) => (),
             _ => result.incomplete = true,
         }

@@ -89,3 +89,11 @@ pub async fn create_initial_agent_lock(request: InitialAgentLockRequest) -> Resu
         with_write_lock(|| project::create_initial_agent_lock(&home, &request))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn inspect_agent_resources(agent_id: String) -> Result<ProjectResourceInspection, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::inspect_agent_resources(&home, &agent_id)
+    }).await.map_err(|_| AppError::operation_failed())?
+}

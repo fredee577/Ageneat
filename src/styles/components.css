@@ -515,3 +515,5 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .code-editor { --editor-selection-background: #496fb5; }
 
 .native-instruction-dialog:focus { outline: none; }
+
+.instruction-origin.is-not-in-library { color: var(--danger); }

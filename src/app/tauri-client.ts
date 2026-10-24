@@ -80,6 +80,30 @@ export class TauriNativeGateway implements NativeGateway {
     try { await invoke('create_initial_agent_lock', { request }); return { ok: true, value: undefined } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
+  async discoverSharedSkills(): Promise<GatewayResult<import('../contracts/shared-skills').SharedSkillDiscovery>> {
+    try { return { ok: true, value: await invoke('discover_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async inspectSharedSkillLinks(request: import('../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../contracts/shared-skills').SharedSkillLinkedRemoval[]>> {
+    try { return { ok: true, value: await invoke('inspect_shared_skill_links', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async readSharedSkills(): Promise<GatewayResult<import('../contracts/shared-skills').SharedSkillsOverview>> {
+    try { return { ok: true, value: await invoke('read_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async prepareSharedSkills(request: import('../contracts/project-write').ProjectInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {
+    try { return { ok: true, value: await invoke('prepare_shared_skills', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async applySharedSkills(request: import('../contracts/project-write').ProjectPlan, links: import('../contracts/shared-skills').SharedSkillLinkedRemoval[]): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('apply_shared_skills', { request, links }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async initializeSharedSkills(): Promise<GatewayResult<void>> {
+    try { return { ok: true, value: await invoke('initialize_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async pendingSharedSkills(): Promise<GatewayResult<import('../contracts/project-write').PendingProject | null>> {
+    try { return { ok: true, value: await invoke('pending_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async resumeSharedSkills(): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('resume_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async ensureAgentLock(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').AgentLock>> {
     try { return { ok: true, value: await invoke('ensure_agent_lock', { agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -97,6 +121,10 @@ export class TauriNativeGateway implements NativeGateway {
   async importProjectResource(path: string, agentId: import('../domain/agent').AgentId, candidate: import('../contracts/project-auto-import').AutoImportCandidate): Promise<GatewayResult<boolean>> {
     const { kind, name, resourceId, path: sourcePath } = candidate
     try { return { ok: true, value: await invoke('import_project_resource', { path, agentId, candidate: { kind, name, resourceId, path: sourcePath } }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async inspectAgentResources(agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>> {
+    try { return { ok: true, value: await invoke('inspect_agent_resources', { agentId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async inspectProjectResources(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>> {
     try { return { ok: true, value: await invoke('inspect_project_resources', { path, agentId }) } }

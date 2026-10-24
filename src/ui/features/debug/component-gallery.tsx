@@ -1,3 +1,5 @@
+import { LinkedSkillsRemovalDialog } from '../../components/linked-skills-removal-dialog'
+import { ReadonlyResource, PreviewResource, NativeResourceRow, SkillMetricsHeader } from '../../components/configuration-resource-row'
 import { EditorSavedContext } from '../../components/unsaved-changes-dialog'
 import { NativeInstructionContext, NativeInstructionDialog } from '../../components/native-instruction-dialog'
 import type { NativeInstructionServices } from '../../../application/native-instruction'
@@ -223,11 +225,14 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="业务共享 UI">
+        <ComponentRow name="LinkedSkillsRemovalDialog"><LinkedRemovalDemo /></ComponentRow>
+        <ComponentRow name="Configuration resource rows"><ConfigurationRowsDemo /></ComponentRow>
         <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%' }}>
           <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 1, agents: {
             claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
             codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli', 'desktop'] } },
           } }} usage={{ incomplete: false, issues: [], byResourceId: { 'skill/demo': [
+            { scope: 'shared', agentId: 'agentsSharedSkills', path: '/Users/demo/.agents/skills', projectId: null, projectName: null, skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
             { scope: 'user', agentId: 'claude', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'copy' },
             { scope: 'user', agentId: 'codex', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
             { scope: 'project', agentId: 'codex', path: '/Projects/example', projectId: 'example', projectName: 'Example', skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
@@ -300,4 +305,22 @@ function ComponentRow({ children, name, previewClassName = '' }: { children: Rea
     <h3 className="component-gallery__name">{name}</h3>
     <div className={`component-gallery__preview ${previewClassName}`}>{children}</div>
   </section>
+}
+
+function ConfigurationRowsDemo() {
+  const [removed, setRemoved] = useState(false)
+  const [mode, setMode] = useState<'copy' | 'symlink'>('copy')
+  const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', description: 'Preview example', path: '~/.ageneat/library/skills/demo', tags: [], estimatedTokens: 20, skillMode: mode, skillMetrics: { skillTotalBytes: 4096, preloadBytes: 80, fullLoadBytes: 1024, extraFileCount: 1 } }
+  return <div style={{ width: '100%' }}><ResourcePreviewSection title="SKILL"><SkillMetricsHeader />
+    <ReadonlyResource resource={resource} showStatus managed />
+    <ReadonlyResource resource={{ ...resource, skillMode: 'symlink', modified: true }} showStatus managed={false} />
+    <NativeResourceRow resource={{ kind: 'skill', resourceId: resource.id, name: resource.name, path: '.agents/skills/demo', expectedHash: 'demo', action: removed ? 'remove' : 'retain', managed: false, symlink: false, status: 'notInLibrary', skillMetrics: resource.skillMetrics }} mode={mode} disabled={false} onRemove={() => setRemoved(!removed)} onModeChange={setMode} />
+    <NativeResourceRow resource={{ kind: 'skill', resourceId: 'skill/existing', name: 'existing', path: '.agents/skills/existing', expectedHash: 'existing', action: 'retain', managed: false, symlink: true, linkedToLibrary: true, status: 'existing' }} disabled onRemove={() => {}} onModeChange={() => {}} />
+    <PreviewResource resource={{ ...resource, skillMode: 'symlink' }} showPath={false} disabled onRemove={() => {}} />
+  </ResourcePreviewSection></div>
+}
+
+function LinkedRemovalDemo() {
+  const [open, setOpen] = useState(false)
+  return <><Button onClick={() => setOpen(true)}>移除共享 Skill 提示</Button>{open && <LinkedSkillsRemovalDialog groups={[{ name: 'demo', paths: ['~/.claude/skills/demo', '~/.codex/skills/demo'] }]} onCancel={() => setOpen(false)} onConfirm={() => setOpen(false)} />}</>
 }

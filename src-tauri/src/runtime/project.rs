@@ -4,6 +4,8 @@ pub(crate) mod preview;
 pub(crate) mod auto_import;
 #[path = "project_existing.rs"]
 mod existing;
+#[path = "shared_skills.rs"]
+pub(crate) mod shared_skills;
 
 pub(crate) fn inspect_existing(home: &std::path::Path, path: &str, agent: &str) -> Result<crate::models::project::ProjectResourceInspection, crate::errors::AppError> { existing::inspect(home, path, agent) }
 use super::{
@@ -217,6 +219,7 @@ fn lock_path(agent: &str) -> Result<String, AppError> {
 pub(crate) enum WriteScope {
     Project,
     User,
+    Shared,
 }
 impl WriteScope {
     fn root(self, home: &Path, path: &str) -> Result<PathBuf, AppError> {
@@ -239,7 +242,8 @@ impl WriteScope {
         if self == Self::Project {
             return identity(home, root, create);
         }
-        boundary(agent)?;
+        let b = boundary(agent)?;
+        if (self == Self::Shared) != b.shared_lock_path.is_some() { return Err(AppError::unsupported()); }
         Ok(Some(ProjectInfo {
             project_id: agent.into(),
             name: agent.into(),
@@ -248,7 +252,7 @@ impl WriteScope {
     }
     fn files(self, agent: &str) -> Result<&'static [String], AppError> {
         let b = boundary(agent)?;
-        Ok(if self == Self::User {
+        Ok(if self != Self::Project {
             &b.user_files
         } else {
             &b.project_files
@@ -256,7 +260,7 @@ impl WriteScope {
     }
     fn skill_prefix(self, agent: &str) -> Result<&'static str, AppError> {
         let b = boundary(agent)?;
-        if self == Self::User {
+        if self != Self::Project {
             Ok(&b.skill_root)
         } else {
             b.project_skill_root
@@ -295,6 +299,11 @@ impl WriteScope {
         if self == Self::Project {
             return lock_path(agent);
         }
+        if self == Self::Shared {
+            let path = boundary(agent)?.shared_lock_path.as_deref().ok_or_else(AppError::unsupported)?;
+            if !is_safe_relative_path(path) || !path.starts_with(".ageneat/agents/") { return Err(AppError::path_out_of_bounds()); }
+            return Ok(path.into());
+        }
         Ok(format!(
             ".ageneat/agents/{}/agent-lock.json",
             boundary(agent)?.directory
@@ -303,6 +312,9 @@ impl WriteScope {
     fn operation_path(self, id: &str) -> Result<String, AppError> {
         if self == Self::Project {
             return operation_path(id);
+        }
+        if self == Self::Shared {
+            return Ok(format!("{}/operation.json", Path::new(&self.lock_path(id)?).parent().unwrap().to_string_lossy()));
         }
         Ok(format!(
             ".ageneat/agents/{}/operation.json",
@@ -381,7 +393,7 @@ pub(crate) fn user_snapshot(
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     snapshot_in(
         home,
-        &ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
+        &ProjectInput { existing_resources: input.existing_resources.clone(), plugin_removal: None, plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
             skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
@@ -419,7 +431,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             || !plan.conflicts.is_empty() || !plan.retained_paths.is_empty()
             || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
         { return Err(AppError::invalid_request()); }
-        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { plugin_state: None, removed_resources: vec![], instruction: None,
+        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { existing_resources: vec![], plugin_state: None, removed_resources: vec![], instruction: None,
             skill_modes: Default::default(),
             agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
         })?;
@@ -635,7 +647,7 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
 pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<Vec<ProjectFile>, AppError> {
     // 用户级检查固定使用系统 Home，不接受前端指定根目录。 / User inspection uses the system home, never a frontend-supplied root.
     let root = match scope {
-        WriteScope::User => fs::canonicalize(home).map_err(|_| AppError::operation_failed())?,
+        WriteScope::User | WriteScope::Shared => fs::canonicalize(home).map_err(|_| AppError::operation_failed())?,
         WriteScope::Project => scope.root(home, path)?,
     };
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
@@ -1049,8 +1061,9 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
 fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = skill_leaf(root, relative)?;
     let target = if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        let target = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
-        // 只读取链接本身；不访问外部目标。 / Read the link itself without accessing external targets.
+        let raw = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
+        // Library 相对链接统一记录实体位置，避免相同目标被误判为变更。 / Normalize Library links so equivalent relative targets share one identity.
+        let target = fs::canonicalize(&path).ok().filter(|resolved| resolved.starts_with(home.join(".ageneat/library/skills"))).unwrap_or(raw);
         Some(target.strip_prefix(home).map(|value| value.to_string_lossy().into_owned()).unwrap_or_else(|_| target.to_string_lossy().into_owned()))
     } else { None };
     if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
@@ -1127,8 +1140,9 @@ fn snapshot_in(home: &Path, input: &ProjectInput, write_scope: WriteScope) -> Re
 
 fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteScope, read_only: bool) -> Result<ProjectSnapshot, AppError> {
     let scope = boundary(&input.agent_id)?;
+    if write_scope == WriteScope::Shared { shared_skills::validate_input(input)?; }
     if write_scope == WriteScope::User && input.git_ignore_mode.is_some() { return Err(AppError::invalid_request()); }
-    if write_scope.files(&input.agent_id)?.is_empty() {
+    if write_scope.files(&input.agent_id)?.is_empty() && write_scope != WriteScope::Shared {
         return Err(AppError::unsupported());
     }
     let root = write_scope.root(home, &input.path)?;
@@ -1159,8 +1173,8 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
             return Err(failure("identityConflict", &input.path));
         }
     }
-    if write_scope == WriteScope::User && !input.existing_resources.is_empty() { return Err(AppError::invalid_request()); }
-    existing::validate(home, &root, &input, lock.as_ref())?;
+
+    existing::validate(home, &root, &input, lock.as_ref(), write_scope)?;
     if input.resources.len() > MAX_FILES {
         return Err(AppError::invalid_request());
     }
@@ -1174,7 +1188,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
         if !catalog.resources.iter().any(|r| r.id == reference.resource_id) {
             let draft = input.existing_resources.iter().find(|d| d.resource_id == reference.resource_id).ok_or_else(|| failure("missingResource", &reference.resource_id))?;
             if !ids.insert(reference.resource_id.clone()) || reference.order.is_some() || reference.version.is_some() { return Err(AppError::invalid_request()); }
-            resources.push(existing::virtual_resource(home, &root, &input.agent_id, draft)?);
+            resources.push(existing::virtual_resource(home, &root, &input.agent_id, draft, write_scope)?);
             continue;
         }
         let resource = catalog
@@ -1341,6 +1355,8 @@ struct OperationSkill {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Operation {
+    #[serde(default)]
+    linked_removals: Vec<shared_skills::LinkedRemoval>,
     schema_version: String,
     project_id: String,
     agent_id: String,
@@ -1754,6 +1770,8 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
     for file in op.files.iter().chain(std::iter::once(&op.lock)) {
         check(&root, file)?;
     }
+    if write_scope != WriteScope::Shared && !op.linked_removals.is_empty() { return Err(AppError::invalid_request()); }
+    if write_scope == WriteScope::Shared { shared_skills::cleanup_links(home, &op)?; }
     for skill in &op.skills {
         apply_skill(&root, skill)?;
     }
@@ -1973,7 +1991,14 @@ fn validate_user_plugin_changes(snapshot: &ProjectSnapshot, plan: &ProjectPlan) 
 
 pub(crate) fn apply(home: &Path, plan: &ProjectPlan) -> Result<ProjectWriteResult, AppError> { apply_in(home, plan, WriteScope::Project) }
 pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
+    apply_with_links(home, plan, write_scope, &[])
+}
+fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, links: &[shared_skills::LinkedRemoval]) -> Result<ProjectWriteResult, AppError> {
+    if write_scope == WriteScope::Shared {
+        if encode(&shared_skills::inspect_links(home, plan)?)? != encode(&links)? { return Err(failure("previewExpired", "shared links")); }
+    } else if !links.is_empty() { return Err(AppError::invalid_request()); }
     // 前端必须先完成所有冲突决策，Rust 不接受带未决冲突的计划。 / The frontend must resolve every conflict before Rust accepts a plan.
+    if write_scope == WriteScope::Shared && (!plan.writes.is_empty() || plan.resources.iter().any(|r| !r.resource_id.starts_with("skill/"))) { return Err(AppError::invalid_request()); }
     if !plan.conflicts.is_empty() {
         return Err(AppError::invalid_request());
     }
@@ -1991,8 +2016,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     } else {
         if fresh.input.plugin_state.is_some() { return Err(AppError::invalid_request()); }
         validate_project_plugin_removal(&fresh, plan)?;
-        existing::validate_plan(&fresh, plan)?;
     }
+    existing::validate_plan(&fresh, plan)?;
 
     for id in &fresh.input.removed_resources {
         if fresh.input.resources.iter().any(|reference| &reference.resource_id == id)
@@ -2157,7 +2182,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     for draft in fresh.input.existing_resources.iter().filter(|d| d.kind == "mcp" && d.action == "remove") {
         if outputs.get(&draft.path).is_some_and(|o| o.owned_keys.is_empty() && o.plugin_keys.is_empty() && o.entries.is_empty()) { outputs.remove(&draft.path); }
     }
-    existing::publish(home, &root, &fresh, &plan.resources)?;
+    existing::publish(home, &root, &fresh, &plan.resources, write_scope)?;
     let mut skills = Vec::new();
     let mut skipped_skills = Vec::new();
     let mut staged = StagedSkillDirectories::default();
@@ -2449,6 +2474,7 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
         return Err(AppError::invalid_request());
     }
     let op = Operation {
+        linked_removals: links.to_vec(),
         schema_version: "1.0".into(),
         project_id: fresh.project_id,
         agent_id: fresh.input.agent_id,
@@ -2474,3 +2500,8 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn inspect_agent_resources(home: &Path, agent: &str) -> Result<ProjectResourceInspection, AppError> {
+    let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    existing::inspect_in(home, &root.to_string_lossy(), agent, WriteScope::User)
+}

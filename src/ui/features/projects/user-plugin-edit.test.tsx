@@ -1,3 +1,4 @@
+import { NativeResourceRow } from '../../components/configuration-resource-row'
 import { expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import { NewProjectPage } from './new-project-page'
@@ -110,7 +111,7 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
 })
 
 
-it.each(['existing', 'notInLibrary'] as const)('%s Skill 与 MCP 无额外选择时仍提交引用，延迟切换 symlink 不写文件', async status => {
+it.each([{ status: 'existing', scope: 'project' }, { status: 'notInLibrary', scope: 'project' }, { status: 'existing', scope: 'user' }, { status: 'notInLibrary', scope: 'user' }] as const)('$scope / $status Skill 与 MCP 无额外选择时仍提交引用，延迟切换 symlink 不写文件', async ({ status, scope }) => {
   hooks.values = []; hooks.cursor = 0; hooks.deferred = false; hooks.updates = []
   const applyProject = vi.fn()
   const services = {
@@ -120,19 +121,21 @@ it.each(['existing', 'notInLibrary'] as const)('%s Skill 与 MCP 无额外选择
     loadExistingProjectResources: async () => ({ ok: true, value: [{ kind: 'skill', name: 'demo', resourceId: 'skill/demo', path: '.claude/skills/demo', expectedHash: 'hash', contentHash: 'content', skillMetrics: { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }, status, managed: false, symlink: false, action: 'retain' }, { kind: 'mcp', name: 'native', resourceId: 'mcp/native', path: '.mcp.json', expectedHash: 'mcp-hash', status, managed: false, symlink: false, action: 'retain' }] }),
     applyProject,
   } as unknown as ConfigurationLibraryServices
-  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ defaultSkillWriteMode: 'symlink', pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ scope, defaultSkillWriteMode: 'symlink', pinSettings: { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [] } })), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
   render(); hooks.effects.forEach(effect => effect());
   for (let i = 0; i < 8; i++) await Promise.resolve()
   const checkbox = (node: ReactNode): ReactElement<Record<string, unknown>> | undefined => {
     if (Array.isArray(node)) return node.map(checkbox).find(Boolean)
     if (!node || typeof node !== 'object' || !('props' in node)) return undefined
     const el = node as ReactElement<Record<string, unknown>>
+    if (el.type === NativeResourceRow) return checkbox(NativeResourceRow(el.props as Parameters<typeof NativeResourceRow>[0]))
     return el.type === Checkbox && el.props['aria-label'] === 'Symlink: demo' ? el : checkbox(el.props.children as ReactNode)
   }
   const textByClass = (node: ReactNode, className: string): unknown => {
     if (Array.isArray(node)) return node.map(child => textByClass(child, className)).find(value => value !== undefined)
     if (!node || typeof node !== 'object' || !('props' in node)) return undefined
     const el = node as ReactElement<Record<string, unknown>>
+    if (el.type === NativeResourceRow) return textByClass(NativeResourceRow(el.props as Parameters<typeof NativeResourceRow>[0]), className)
     return el.props.className === className ? el.props.children : textByClass(el.props.children as ReactNode, className)
   }
   expect(textByClass(render(), 'project-preview-resource__size')).toBe('2.0 KB')

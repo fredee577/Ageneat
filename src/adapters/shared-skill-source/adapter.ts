@@ -1,3 +1,6 @@
+import { existingSkills, planExistingResources } from '../project-existing'
+import { configurationConflicts, planSkills, modifiedConfigurationResources } from '../configuration-conflicts'
+import type { SharedSkillRules } from '../../contracts/shared-skills'
 import type { ResourceSourceAdapter } from '../../application/ports/resource-source-adapter'
 import type { NativeDanglingLink, NativeScanRequest, NativeScannedFile } from '../../contracts/native-scan'
 import type { SharedSkillScanReport, NativeSharedSkillScanResult } from '../../contracts/shared-skill-source'
@@ -8,7 +11,16 @@ import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
 const textEncoder = new TextEncoder()
 
-export class SharedSkillSourceAdapter implements ResourceSourceAdapter {
+export class SharedSkillAdapter implements ResourceSourceAdapter {
+  readonly rules: SharedSkillRules = {
+    inspect: inspection => existingSkills(inspection, ['.agents/skills']),
+    modified: snapshot => modifiedConfigurationResources(snapshot, id => [`.agents/skills/${id.slice('skill/'.length)}`], () => ({})),
+    plan: (snapshot, decisions) => {
+      const state = configurationConflicts(snapshot, decisions, id => [`.agents/skills/${id.slice('skill/'.length)}`])
+      const skills = planSkills(snapshot, '.agents/skills', state, false)
+      return planExistingResources(state.finish([], skills), '', '', () => ({}), () => [])
+    },
+  }
   readonly sourceId = 'agentsSharedSkills' as const
   readonly agentId = 'agentsSharedSkills' as const
 

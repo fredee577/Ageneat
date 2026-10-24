@@ -53,7 +53,7 @@ export class ClaudeAdapter implements AgentAdapter {
   previewMcp(text: string, name: string) { return (JSON.parse(text).mcpServers as Record<string, unknown> | undefined)?.[name] }
   readonly projectImportPaths = { skillRoot: '.claude/skills', mcpPaths: ['.mcp.json'] }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
-  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection) { return existingProjectResources(inspection, [boundaries.claude.projectSkillRoot, ...boundaries.claude.projectCompatibleSkillRoots], '.mcp.json', 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [boundaries.claude.skillRoot] : [boundaries.claude.projectSkillRoot, ...boundaries.claude.projectCompatibleSkillRoots], scope === 'user' ? '.claude.json' : '.mcp.json', 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin

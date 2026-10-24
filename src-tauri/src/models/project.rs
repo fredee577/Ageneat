@@ -249,6 +249,8 @@ pub struct AgentLock {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentConfigurationInput {
+    #[serde(default)]
+    pub existing_resources: Vec<ExistingResourceDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

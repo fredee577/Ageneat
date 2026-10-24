@@ -85,6 +85,6 @@ export interface ProjectClearResult { failedPaths: string[] }
 export type ConfigurationScope = 'project' | 'user'
 // 用户输出路径相对 Home，持久化时不含项目专属字段。 / User output paths are Home-relative, with no project-only fields persisted.
 export type AgentLock = Omit<ProjectLock, 'projectId' | 'gitIgnoreMode' | 'gitIgnoreEntries'>
-export interface AgentConfigurationInput { pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; agentId: AgentId; resources: PresetResourceReference[]; skillModes?: Record<string, SkillWriteMode> }
+export interface AgentConfigurationInput { existingResources?: import('./project-existing').ExistingResourceDraft[]; pluginState?: PluginStateDraft; instruction?: InstructionDraft; removedResources?: string[]; agentId: AgentId; resources: PresetResourceReference[]; skillModes?: Record<string, SkillWriteMode> }
 
 export interface InitialAgentLockRequest { agentId: AgentId; plans: ProjectPlan[] }

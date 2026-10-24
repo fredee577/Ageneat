@@ -112,6 +112,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  if (scope === 'project') planExistingResources(plan, '.mcp.json', 'mcpServers', file => parse(file.bytes, file.path), value => [...encoder.encode(JSON.stringify(value, null, 2) + '\n')])
+  planExistingResources(plan, scope === 'user' ? '.claude.json' : '.mcp.json', 'mcpServers', file => parse(file.bytes, file.path), value => [...encoder.encode(JSON.stringify(value, null, 2) + '\n')])
   return scope === 'user' ? planUserPluginChanges(plan, '.claude/settings.json', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.claude/settings.json', removeProjectPlugins)
 }

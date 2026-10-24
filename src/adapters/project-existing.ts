@@ -3,20 +3,13 @@ import type { ProjectFile, ProjectPlan } from '../contracts/project-write'
 import { sameContent } from './configuration-conflicts'
 
 export function existingProjectResources(inspection: ProjectResourceInspection, skillRoots: string[], mcpPath: string, mcpKey: string, decode: (file: ProjectFile) => Record<string, unknown>): ExistingProjectResource[] {
-  const result: ExistingProjectResource[] = []
-  const owned = new Set(inspection.lock?.resources.map(r => r.resourceId))
-  for (const skillRoot of skillRoots) for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
-    const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
-    if (result.some(row => row.resourceId === resourceId)) continue
-    const library = inspection.resources.find(r => r.resourceId === resourceId)
-    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
-  }
+  const result = existingSkills(inspection, skillRoots)
+  const ownedNames = new Set(inspection.lock?.outputs.find(o => o.path === mcpPath)?.entries?.map(e => e.keyPath[1]))
   const file = inspection.files.find(f => f.path === mcpPath)
   if (!file?.hash) return result
   const entries = decode(file)[mcpKey]
   if (entries === undefined) return result
   if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw Error('Invalid MCP configuration')
-  const ownedNames = new Set(inspection.lock?.outputs.find(o => o.path === mcpPath)?.entries?.map(e => e.keyPath[1]))
   for (const [name, value] of Object.entries(entries)) {
     const library = inspection.resources.find(r => r.kind === 'mcp' && JSON.parse(new TextDecoder().decode(new Uint8Array(r.files[0].bytes ?? []))).name === name)
     const resourceId = library?.resourceId ?? `mcp/${name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().replace(/^-+|-+$/g, '')}`
@@ -50,4 +43,16 @@ export function planExistingResources(plan: ProjectPlan, mcpPath: string, key: s
     }
   }
   return plan
+}
+
+export function existingSkills(inspection: ProjectResourceInspection, skillRoots: string[]): ExistingProjectResource[] {
+  const result: ExistingProjectResource[] = []
+  const owned = new Set(inspection.lock?.resources.map(r => r.resourceId))
+  for (const skillRoot of skillRoots) for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
+    const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
+    if (result.some(row => row.resourceId === resourceId)) continue
+    const library = inspection.resources.find(r => r.resourceId === resourceId)
+    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
+  }
+  return result
 }

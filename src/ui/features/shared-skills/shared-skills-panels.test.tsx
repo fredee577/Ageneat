@@ -1,0 +1,66 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import type { SharedSkillsServices } from '../../../application/shared-skills'
+import type { SharedSkillsView } from '../../../contracts/shared-skills'
+import { SharedSkillsPanels } from './shared-skills-panels'
+
+const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, editing: false, view: null as SharedSkillsView | null }))
+vi.mock('react', async original => ({
+  ...await original<typeof import('react')>(),
+  useEffect: (effect: () => void | (() => void)) => { state.effects.push(effect) },
+  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : initial, vi.fn()] },
+}))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+const services = {} as SharedSkillsServices
+beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.view = null })
+const render = (active = true) => renderToStaticMarkup(<SharedSkillsPanels active={active} services={services} onCount={() => {}} />)
+
+it('静态说明显示首批支持项，未读取时不伪装为空目录', () => {
+  const html = render()
+  expect(html).toContain('Codex')
+  expect(html).toContain('Pi Agent')
+  expect(html).toContain('libraryDetail.loading')
+  expect(html).not.toContain('sharedSkills.empty')
+})
+
+it('不存在共享目录仍可进入 Edit，并明确提示目录缺失', () => {
+  state.view = { path: '/home/.agents/skills', directoryExists: false, rows: [], library: [], modifiedIds: [], selection: [], inspection: { files: [], resources: [], lock: null } }
+  const html = render()
+  expect(html).toContain('sharedSkills.missing')
+  expect(html).toMatch(/<button[^>]*(?<!disabled="")>projects.edit<\/button>/)
+  expect(html).not.toContain('sharedSkills.empty')
+})
+
+it('切换到 Agent 时保留共享面板且隐藏两个区域', () => {
+  const html = render(false)
+  expect(html).toContain('class="shared-skills-details agents-details" hidden=""')
+  expect(html).toContain('class="shared-skills-overview agents-content" hidden=""')
+})
+
+it('Edit 复用双栏选择与预览，仅提供 Skill 分类', () => {
+  state.editing = true
+  state.view = { path: '/home/.agents/skills', directoryExists: true, rows: [], library: [], modifiedIds: [], selection: [], inspection: { files: [], resources: [], lock: null } }
+  const html = render()
+  expect(html).toContain('new-project-layout new-project-layout--user shared-skills-edit-layout')
+  expect(html).toContain('class="resource-list"')
+  expect(html).toContain('class="project-preview"')
+  expect(html).toContain('newProject.categories.skill')
+  expect(html).not.toContain('newProject.categories.plugin')
+  expect(html).not.toContain('aria-modal="true"')
+})
+
+it('进入 Agents 时即使共享区未选中也只执行轻量发现', async () => {
+  const discover = vi.fn(async () => ({ ok: true as const, value: { names: ['demo', 'known'], newNames: ['demo'] } }))
+  const load = vi.fn()
+  const onCount = vi.fn()
+  const onNew = vi.fn()
+  renderToStaticMarkup(<SharedSkillsPanels active={false} services={{ discover, load } as unknown as SharedSkillsServices} onCount={onCount} onNew={onNew} />)
+  const cleanup = state.effects[0]()
+  state.effects[1]()
+  await Promise.resolve()
+  expect(discover).toHaveBeenCalledTimes(1)
+  expect(load).not.toHaveBeenCalled()
+  expect(onCount).toHaveBeenCalledWith(2)
+  expect(onNew).toHaveBeenCalledWith(['demo'])
+  if (typeof cleanup === 'function') cleanup()
+})

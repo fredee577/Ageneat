@@ -1,4 +1,4 @@
-import { SharedSkillSourceAdapter } from '../adapters/shared-skill-source/adapter'
+import { SharedSkillAdapter } from '../adapters/shared-skill-source/adapter'
 import type { ResourceSourceAdapter } from '../application/ports/resource-source-adapter'
 
 export class ResourceSourceRegistry {
@@ -15,6 +15,6 @@ export class ResourceSourceRegistry {
 
 export function createResourceSourceRegistry(): ResourceSourceRegistry {
   const registry = new ResourceSourceRegistry()
-  registry.register(new SharedSkillSourceAdapter())
+  registry.register(new SharedSkillAdapter())
   return registry
 }

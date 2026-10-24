@@ -29,6 +29,8 @@ pub(crate) struct UserSettingField { pub path: Vec<String>, pub values: Vec<serd
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AgentBoundary {
+    #[serde(default)]
+    pub shared_lock_path: Option<String>,
     // Adapter 声明可编辑字段与值，Rust 独立限制写入范围。 / Adapters declare editable fields and values; Rust independently bounds writes.
     #[serde(default)]
     pub user_settings_path: Option<String>,

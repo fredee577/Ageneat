@@ -1,3 +1,4 @@
+import { configurationLockSelection } from './configuration-resources'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { ProjectLock, ProjectSnapshot, ProjectFile, ConfigurationScope } from '../contracts/project-write'
 import type { AgentId } from '../domain/agent'
@@ -22,18 +23,6 @@ export async function prepareProjectFolder(
     if (!result.ok) return result
     const lock = result.value && inspection?.omitInstructions ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('instruction/')) } : result.value
     if (!lock || lock.agentId !== agentId) return { ok: true, value: null }
-    const selection: LibraryResource[] = []
-    let skippedCount = 0
-    const seen = new Set<string>()
-    const orders = new Set<number>()
-    for (const reference of lock.resources) {
-      const instruction = reference.resourceId.startsWith('instruction/')
-      if (seen.has(reference.resourceId) || (instruction && (!Number.isInteger(reference.order) || reference.order! < 0 || orders.has(reference.order!)))) {
-        return { ok: false, error: { code: 'invalidRequest', params: {} } }
-      }
-      seen.add(reference.resourceId)
-      if (instruction) orders.add(reference.order!)
-    }
     const modifiedIds = new Set<string>()
     if (lock.outputs.length && inspection?.adapter?.configurationModifiedResources) {
       const result = await inspection.files()
@@ -41,16 +30,9 @@ export async function prepareProjectFolder(
       const snapshot: ProjectSnapshot = { input: { path, agentId, resources: lock.resources }, projectId: lock.projectId, lock, lockHash: null, files: result.value, resources: [] }
       inspection.adapter.configurationModifiedResources(snapshot, inspection.scope).forEach(id => modifiedIds.add(id))
     }
-    for (const reference of [...lock.resources].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))) {
-      const resource = catalog.resources.find((entry) => entry.id === reference.resourceId)
-      if (!resource || resource.access === 'readOnly' || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
-        skippedCount += 1
-      } else {
-        const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined
-        const nativePath = resource.kind === 'mcp' ? lock.outputs.find(output => output.entries?.some(entry => entry.resourceId === resource.id))?.path : output?.path
-        selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: output?.target } : {}) })
-      }
-    }
+    const selected = configurationLockSelection(catalog.resources, lock, modifiedIds)
+    if (!selected.ok) return selected
+    const { selection, skippedCount } = selected.value
     return { ok: true, value: { path, selection, skippedCount, gitIgnoreMode: lock.gitIgnoreMode ?? null } }
   } catch {
     return { ok: false, error: { code: 'operationFailed', params: {} } }

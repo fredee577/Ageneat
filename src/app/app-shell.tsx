@@ -1,3 +1,5 @@
+import { createSharedSkillsServices } from '../application/shared-skills'
+import { SharedSkillAdapter } from '../adapters/shared-skill-source/adapter'
 import { NativeInstructionContext } from '../ui/components/native-instruction-dialog'
 import { EditorSaveProvider } from '../ui/components/unsaved-changes-dialog'
 import { createNativeInstructionServices } from '../application/native-instruction'
@@ -31,7 +33,7 @@ import { createProjectWriteServices } from '../application/project-write'
 import { prepareProjectFolder } from '../application/project-folder'
 import { preparePreset, savePreset } from '../application/preset-workflow'
 import { loadProjectLibrary } from '../application/project-library'
-import { loadInitialization, completeMissingRootInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
+import { completeInitializationWithSharedSkills, loadInitialization, completeMissingRootInitialization, discoverInitializationAgents, initializationOrganizeOptions, setInitializationStage as persistInitializationStage } from '../application/initialization-workflow'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -137,6 +139,7 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, async path => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok), [nativeGateway])
   const [backupDirectory, setBackupDirectory] = useState<string | null>(null)
   useEffect(() => {
     if (applicationMode !== 'daily') return
@@ -202,7 +205,7 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies])
   const mcpServices = useMemo(() => createInstructionServices({ readLibraryInstruction: (id, path) => nativeGateway.readLibraryMcp(id, path), saveLibraryInstruction: request => nativeGateway.saveLibraryMcp(request) }), [nativeGateway])
   const nativeInstructionServices = useMemo(() => createNativeInstructionServices(nativeGateway, target => revealLocalFile({ boundary: target.scope === 'user' ? 'userScan' : 'projectFolder', path: target.filePath }, nativeGateway)), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
@@ -466,7 +469,7 @@ export function AppShell() {
     if (!nativeGateway.completeInitialization || completionWriteStarted.current) return
     completionWriteStarted.current = true
     setInitializationCompletionState('finishing')
-    const result = await nativeGateway.completeInitialization()
+    const result = await completeInitializationWithSharedSkills(nativeGateway)
     if (!result.ok) {
       completionWriteStarted.current = false
       setInitializationCompletionState('idle')
@@ -524,7 +527,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
+  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell sharedSkills={sharedSkills} backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
 
   return (
     <div className="initialization-shell">

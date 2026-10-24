@@ -89,3 +89,13 @@ it('空 Lock 仍读取实际用户 Instruction，不依赖 Library',async()=>{
   expect(await services.loadOverview()).toMatchObject({ok:true,value:[{name:'AGENTS.md',estimatedTokens:42,instructionFile:{empty:false}}]})
   expect(gateway.readLibrary).not.toHaveBeenCalled()
 })
+
+it('Agent Edit 转交未入库原生资源，拒绝没有来源草稿的引用', async () => {
+  const { gateway, services } = fixture()
+  const draft = { kind: 'skill' as const, name: 'native', resourceId: 'skill/native', path: '.codex/skills/native', expectedHash: 'hash', contentHash: 'body', action: 'retain' as const }
+  await services.prepareProject({ path: '/home', agentId: 'codex', resources: [{ resourceId: draft.resourceId }], existingResources: [draft] })
+  expect(gateway.prepareAgentConfiguration).toHaveBeenCalledWith(expect.objectContaining({ existingResources: [draft], resources: [{ resourceId: draft.resourceId }] }))
+  vi.mocked(gateway.prepareAgentConfiguration).mockClear()
+  expect((await services.prepareProject({ path: '/home', agentId: 'codex', resources: [{ resourceId: 'skill/unknown' }] })).ok).toBe(false)
+  expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
+})

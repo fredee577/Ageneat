@@ -104,7 +104,7 @@
 .project-agent-option:disabled img { opacity: .38; }
 .project-agent-option small { color: var(--foreground-placeholder); font-size: 10px; font-weight: var(--font-weight-small); white-space: nowrap; }
 .project-preview { border: 1px solid var(--foreground-secondary); border-radius: 13px; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 22px 12px; }
-.project-preview__header { align-items: center; border-bottom: 1px solid var(--foreground-secondary); display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding-bottom: 12px; }
+.project-preview__header { align-items: center; border-bottom: 1px solid var(--foreground-secondary); display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding-bottom: 8px; }
 .project-preview__header h1 { font-size: 26px; font-weight: 300;  margin: 0; }
 .project-preset { align-items: center; display: flex; font-size: 12px; gap: 8px; }
 .project-preset > span, .project-field > span { font-weight: 500; }

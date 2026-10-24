@@ -21,6 +21,14 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  discoverSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillDiscovery>>
+  inspectSharedSkillLinks?(plan: import('../../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]>>
+  readSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillsOverview>>
+  prepareSharedSkills?(input: import('../../contracts/project-write').ProjectInput): Promise<GatewayResult<import('../../contracts/project-write').ProjectSnapshot>>
+  applySharedSkills?(plan: import('../../contracts/project-write').ProjectPlan, links: import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
+  initializeSharedSkills?(): Promise<GatewayResult<void>>
+  pendingSharedSkills?(): Promise<GatewayResult<import('../../contracts/project-write').PendingProject | null>>
+  resumeSharedSkills?(): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
   readAgentSettings?(agentId: import('../../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   writeAgentSettings?(request: import('../../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   copyLibrarySkill?(request: import('../../contracts/skill-copy').SkillCopyRequest): Promise<GatewayResult<import('../../contracts/skill-copy').SkillCopyResult>>

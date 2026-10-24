@@ -18,8 +18,8 @@ export async function loadResourceUsage(gateway: Pick<NativeGateway, 'readResour
           try {
             // 仅复用 Adapter 的 Skill 路径映射，无实体文件快照。 / Reuse only the Adapter's Skill path mapping, with no file snapshots.
             const snapshot: ProjectSnapshot = { input: { path: lock.path, agentId: lock.agentId, resources: [] }, projectId: lock.projectId ?? '', files: [], lock: null, lockHash: null, resources: [] }
-            const paths = adapters.get(lock.agentId)?.configurationResourcePaths?.(snapshot, lock.scope, resourceId) ?? []
-            const outputs = lock.outputs.filter(output => paths.includes(output.path))
+            const paths = lock.scope === 'shared' ? [] : adapters.get(lock.agentId)?.configurationResourcePaths?.(snapshot, lock.scope, resourceId) ?? []
+            const outputs = lock.outputs.filter(output => output.resourceId === resourceId || paths.includes(output.path))
             if (outputs.length === 1 && outputs[0].mode) {
               location.skillMode = outputs[0].mode
               if (outputs[0].mode === 'symlink' && outputs[0].target) location.target = outputs[0].target

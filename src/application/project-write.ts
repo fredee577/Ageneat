@@ -33,26 +33,35 @@ export function createProjectWriteServices(adapters: AdapterRegistry, gateway: P
 
 // 共用预检、执行及冲突决策；项目清除不属于用户级入口。 / Share preparation, execution and conflict decisions, excluding project clearing from the user entry.
 export function createConfigurationWriteServices(adapters: AdapterRegistry, gateway: ConfigurationWriteGateway, scope: import('../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ConfigurationWriteServices {
+  return createConfigurationPlanServices({
+    ...gateway,
+    prepareProject: input => adapters.get(input.agentId)?.createProjectPlan
+      ? gateway.prepareProject(input)
+      : Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),
+  }, (snapshot, decisions) => {
+    const adapter = adapters.get(snapshot.input.agentId)
+    if (!adapter?.createProjectPlan) throw { code: 'unsupported', params: {} }
+    return adapter.createProjectPlan(snapshot, decisions, scope, protectedKinds)
+  })
+}
+
+export function createConfigurationPlanServices(gateway: ConfigurationWriteGateway, plan: (snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>>) => ProjectPlan): ConfigurationWriteServices {
   return {
     async prepareProject(input) {
-      const adapter = adapters.get(input.agentId)
-      if (!adapter?.createProjectPlan) return { ok: false, error: { code: 'unsupported', params: {} } }
       try {
         const result = await gateway.prepareProject(input)
-        if (!result.ok) return result
-        return { ok: true, value: adapter.createProjectPlan(result.value, {}, scope, protectedKinds) }
-      } catch (error) {
-        return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as AppError : { code: 'operationFailed', params: { reason: 'invalidFile' } } }
-      }
+        return result.ok ? { ok: true, value: plan(result.value, {}) } : result
+      } catch (error) { return planFailure(error) }
     },
-    applyProject: (plan) => gateway.applyProject(plan),
-    pendingProject: (path) => gateway.pendingProject(path),
-    resumeProject: (path) => gateway.resumeProject(path),
-    async resolveProjectConflicts(plan, decisions) {
-      const adapter = adapters.get(plan.snapshot.input.agentId)
-      if (!adapter?.createProjectPlan) return { ok: false, error: { code: 'unsupported', params: {} } }
-      try { return { ok: true, value: adapter.createProjectPlan(plan.snapshot, decisions, scope, protectedKinds) } }
-      catch (error) { return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as AppError : { code: 'operationFailed', params: { reason: 'invalidFile' } } } }
+    applyProject: request => gateway.applyProject(request),
+    pendingProject: path => gateway.pendingProject(path),
+    resumeProject: path => gateway.resumeProject(path),
+    async resolveProjectConflicts(request, decisions) {
+      try { return { ok: true, value: plan(request.snapshot, decisions) } }
+      catch (error) { return planFailure(error) }
     },
   }
+}
+function planFailure(error: unknown): GatewayResult<never> {
+  return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as AppError : { code: 'operationFailed', params: { reason: 'invalidFile' } } }
 }

@@ -18,7 +18,7 @@ export function ResourceUsageSection({ resourceId, usage, agentConfig }: Resourc
   const renderLocation = (location: ResourceUsageLocation) => {
     const info = location.agentId in agentConfig.agents
       ? agentConfig.agents[location.agentId as keyof typeof agentConfig.agents]?.info : undefined
-    const agentName = info?.name ?? location.agentId
+    const agentName = location.scope === 'shared' ? t('sharedSkills.entry') : info?.name ?? location.agentId
     const isProject = location.scope === 'project'
     const name = isProject ? location.projectName || location.path.split('/').filter(Boolean).at(-1) || location.path : agentName
     return <li key={`${location.scope}:${location.agentId}:${location.path}`} className={isProject ? 'resource-usage__project' : 'resource-usage__agent'}>
@@ -33,10 +33,11 @@ export function ResourceUsageSection({ resourceId, usage, agentConfig }: Resourc
     </li>
   }
   return <section className="resource-usage" aria-label={t('resourceUsage.label')}>
-    {(['user', 'project'] as const).map(scope => {
+    {(['user', 'project', 'shared'] as const).map(scope => {
       const entries = locations.filter(location => location.scope === scope)
+      if (scope === 'shared' && !entries.length) return null
       return <div key={scope} className="resource-usage__row">
-        <h3 className="library-detail-label">{t(scope === 'user' ? 'resourceUsage.usedByAgent' : 'resourceUsage.usedByProject')}</h3>
+        <h3 className="library-detail-label">{t(scope === 'shared' ? 'sharedSkills.entry' : scope === 'user' ? 'resourceUsage.usedByAgent' : 'resourceUsage.usedByProject')}</h3>
         {entries.length ? <ul className={`resource-usage__${scope === 'user' ? 'agents' : 'projects'}`}>{entries.map(renderLocation)}</ul>
           : <p className="resource-usage__empty">{incomplete ? t('resourceUsage.unavailable') : '–'}</p>}
       </div>

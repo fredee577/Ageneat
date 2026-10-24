@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SharedSkillSourceAdapter } from './adapter'
+import { SharedSkillAdapter } from './adapter'
 
-describe('SharedSkillSourceAdapter', () => {
+describe('SharedSkillAdapter', () => {
   it('将 ~/.agents/skills 下的实体 Skill 转为独立共享来源', () => {
-    const adapter = new SharedSkillSourceAdapter()
+    const adapter = new SharedSkillAdapter()
     const report = adapter.interpretScan({
       agentsRootAvailable: true,
       files: [
@@ -40,7 +40,7 @@ describe('SharedSkillSourceAdapter', () => {
   })
 
   it('共享软链接只复制目标实体，并在选中整理时备份后删除链接节点', () => {
-    const adapter = new SharedSkillSourceAdapter()
+    const adapter = new SharedSkillAdapter()
     const report = adapter.interpretScan({
       agentsRootAvailable: true,
       files: [{

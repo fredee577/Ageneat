@@ -2,13 +2,13 @@ import type { AgentId } from '../domain/agent'
 import type { ConfigurationScope, SkillWriteMode } from './project-write'
 
 export interface ResourceUsageLock {
-  scope: ConfigurationScope
+  scope: ConfigurationScope | 'shared'
   agentId: AgentId
   path: string
   projectId: string | null
   projectName: string | null
   resourceIds: string[]
-  outputs: { path: string; mode: SkillWriteMode | null; target: string | null }[]
+  outputs: { resourceId?: string; path: string; mode: SkillWriteMode | null; target: string | null }[]
 }
 export interface PluginUsageConfiguration {
   scope: ConfigurationScope; agentId: AgentId; path: string; projectId: string | null; projectName: string | null
@@ -18,7 +18,7 @@ export interface ResourceUsageSnapshot { locks: ResourceUsageLock[]; pluginConfi
 export interface ResourceUsageIssue { agentId?: AgentId; scope?: ConfigurationScope; path: string; identifier?: string; reason: 'readFailed' | 'invalidConfiguration' | 'resourceMappingFailed' | 'unsupported' }
 
 export interface ResourceUsageLocation {
-  scope: ConfigurationScope
+  scope: ConfigurationScope | 'shared'
   agentId: AgentId
   path: string
   projectId: string | null
