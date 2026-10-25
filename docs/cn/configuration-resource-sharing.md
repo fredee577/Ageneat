@@ -65,3 +65,7 @@ Project、Agent 和 Shared skills 的资源预览统一调用 `configurationEdit
 ## 链接目标展示
 
 Project、Agent、Shared skills 的 Overview 与 Edit 共用最终目标解析，逐层解析软链接后再显示路径及判定图标颜色。最终目标位于 Library 时保持灰色，否则显示红色；Library 路径显示为 `~/.ageneat/library/...`。已纳管资源优先使用本次原生检查结果，不以 Lock 中的旧目标作为当前显示值。目标无法解析时按现有读取失败流程处理，不将中间链接冒充最终目标。解析不会重写软链接；原链接节点哈希及 Shared 删除时的直接指向匹配继续保留。
+
+## 非技能目录
+
+Project、Agent、Shared skills 的 Edit 检查统一跳过未纳管且缺少 `SKILL.md` 的目录（包括指向此类目录的软链接），不修改其内容或链接。已在 Lock 中登记的资源继续进行完整性校验；权限错误、失效链接及 `SKILL.md` 不是普通文件等异常不作为普通目录忽略。

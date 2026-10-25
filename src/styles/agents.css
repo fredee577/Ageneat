@@ -81,3 +81,6 @@
 .agents-settings__row > .form-select { flex: 0 0 80px; min-width: 0; }
 .agents-settings__row .agent-picker__trigger { font-size: 12px; line-height: 18px; min-height: 22px; padding: 0 8px; }
 .agents-settings > p { color: var(--foreground-muted); font-size: 10px; font-weight: var(--font-weight-small); }
+
+.agent-config__identity { flex: 0 0 auto; font-size: 33.6px; gap: 11.2px; margin: 28px 0; text-transform: capitalize; }
+.agent-config__identity img { width: 30.8px; height: 30.8px; }

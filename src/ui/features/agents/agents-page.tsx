@@ -22,6 +22,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>
   pinSettings?: import('../../../application/library-browser').LibraryPinSettings
   autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices
   autoImportEnabled?: boolean
@@ -40,7 +41,7 @@ export interface AgentsPageProps {
   onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
-export function AgentsPage({ pinSettings, autoImport, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id])
   const [selected, setSelected] = useState(initialAgentId ?? agents[0])
@@ -126,7 +127,7 @@ export function AgentsPage({ pinSettings, autoImport, autoImportEnabled = false,
       })}
       {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => setSharedActive(true)}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedNewNames.length > 0 && <span className="agents-shared-entry__new" title={sharedNewNames.join('\n')}>New</span>}<span>{sharedCount === null ? '—' : `× ${sharedCount}`}</span></span></button>}
     </nav>
-    {sharedSkills && <SharedSkillsPanels pinSettings={pinSettings} autoImport={autoImport} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={setSharedCount} onNew={setSharedNewNames} defaultMode={defaultSkillMode} />}
+    {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={setSharedCount} onNew={setSharedNewNames} defaultMode={defaultSkillMode} />}
     {!sharedActive && <>
     <section aria-label={t('agentsPage.details')} className="agents-details">
       {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span>—</span>}</div>

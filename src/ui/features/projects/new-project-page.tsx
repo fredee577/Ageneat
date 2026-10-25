@@ -458,10 +458,10 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
           onUpdate={() => void saveCurrentPreset(true)}
           onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
-      <div className="project-preview__fields">{scope === 'user' ? <div className="project-field"><span>{t('newProject.agent')}</span><span>{t(`initialization.agents.${agentId}`)}</span></div> : <>
+      {scope === 'user' ? <div className="agents-content__identity agent-config__identity">{agentId && <img src={agentIcons[agentId]} alt="" />}<span>{t(`initialization.agents.${agentId}`)}</span></div> : <div className="project-preview__fields">
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
         <div className="project-field"><span>{t('newProject.agent')}</span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
-      </>}</div>
+      </div>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
         <div className="project-preview__groups-content">
           <ResourcePreviewSection title={t('newProject.model').toUpperCase()} />

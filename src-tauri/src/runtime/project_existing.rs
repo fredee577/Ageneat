@@ -39,6 +39,8 @@ pub(super) fn inspect(home: &Path, path: &str, agent: &str) -> Result<ProjectRes
 }
 pub(super) fn inspect_in(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<ProjectResourceInspection, AppError> {
     let root = scope.root(home, path)?;
+    let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
+    let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
     let mut skill_names = BTreeMap::new();
     for prefix in scope.discovery_skill_roots(agent)? {
         let directory = guard(&root, prefix)?;
@@ -46,7 +48,17 @@ pub(super) fn inspect_in(home: &Path, path: &str, agent: &str, scope: WriteScope
             for entry in fs::read_dir(&directory).map_err(|_| failure("readFailed", prefix))? {
                 let entry = entry.map_err(|_| failure("readFailed", prefix))?;
                 let name = entry.file_name().to_str().ok_or_else(AppError::invalid_request)?.to_owned();
-                if !name.starts_with('.') && (entry.path().is_dir() || fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_type().is_symlink())) { skill_names.entry(name.clone()).or_insert_with(|| format!("{prefix}/{name}")); }
+                let path = format!("{prefix}/{name}");
+                let managed = lock.as_ref().is_some_and(|lock| lock.outputs.iter().any(|output| output.path == path)
+                    || lock.resources.iter().any(|resource| resource.resource_id == format!("skill/{name}")));
+                // 未管理的普通目录不视为 Skill；已纳管或读取异常仍按原规则校验。 / Skip non-skill directories only when unmanaged; preserve managed and read-error checks.
+                if !managed && entry.path().is_dir() {
+                    match fs::metadata(entry.path().join("SKILL.md")) {
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                        _ => {},
+                    }
+                }
+                if !name.starts_with('.') && (entry.path().is_dir() || fs::symlink_metadata(entry.path()).is_ok_and(|m| m.file_type().is_symlink())) { skill_names.entry(name.clone()).or_insert(path); }
                 if skill_names.len() > MAX_FILES { return Err(AppError::invalid_request()); }
             }
         }

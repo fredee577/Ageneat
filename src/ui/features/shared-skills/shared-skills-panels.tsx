@@ -26,8 +26,11 @@ import { InitialSessionCard } from '../../components/initial-session-card'
 import type { ConfigurationWriteServices } from '../../../application/project-write'
 import '../../../styles/shared-skills.css'
 
-const supportedAgents = ['Codex', 'Pi Agent']
-export function SharedSkillsPanels({ pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, onNew, defaultMode = 'symlink' }: { pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null) => void; onNew?: (names: string[]) => void; defaultMode?: SkillWriteMode }) {
+const supportedAgents = [
+  { name: 'Codex', logo: new URL('../../../../asset/agent-logos/codex.svg', import.meta.url).href, primary: '~/.codex/skills/' },
+  { name: 'Pi Agent', logo: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href, primary: '~/.pi/agent/skills/' },
+]
+export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, onNew, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null) => void; onNew?: (names: string[]) => void; defaultMode?: SkillWriteMode }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<SharedSkillsView | null>(null)
@@ -110,6 +113,24 @@ export function SharedSkillsPanels({ pinSettings, autoImport, autoImportEnabled 
     setSelected(ids); setModes(nextModes); setNativeActions({}); setInitial(JSON.stringify([ids, nextModes, {}])); setQuery(''); setTag(''); setCategory('skill'); setEditing(true)
   })
   const dirty = JSON.stringify([selected, modes, nativeActions]) !== initial
+  const pendingNavigation = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    if (!navigationGuardRef || !active || !editing) return
+    // 顶部导航也需经过编辑退出确认。 / Guard top navigation while editing.
+    navigationGuardRef.current = navigate => {
+      if (busy) return
+      if (dirty) { pendingNavigation.current = navigate; setConfirmClose(true) }
+      else navigate()
+    }
+    return () => { navigationGuardRef.current = null }
+  }, [navigationGuardRef, active, editing, busy, dirty])
+  const keepEditing = () => { pendingNavigation.current = null; setConfirmClose(false) }
+  const discardEditing = () => {
+    const navigate = pendingNavigation.current
+    pendingNavigation.current = null
+    setConfirmClose(false); setEditing(false)
+    navigate?.()
+  }
   const close = () => { if (busy) return; if (dirty) setConfirmClose(true); else setEditing(false) }
   const writeServices = useMemo<ConfigurationWriteServices>(() => ({
     prepareProject: () => services.prepare(view!, selected, Object.fromEntries(selected.map(id => [id, modes[id] ?? defaultMode])), nativeActions),
@@ -149,12 +170,14 @@ export function SharedSkillsPanels({ pinSettings, autoImport, autoImportEnabled 
   return <ResourcePreviewScopeContext.Provider value={{ agentId: 'agentsSharedSkills', scope: 'user', projectPath: '', revision: view?.inspection.lock?.updatedAt }}>
     <section className="shared-skills-details agents-details" hidden={!active || editing}>
       <div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" /><button className="agents-details__root-path" aria-label={t('localFileActions.reveal')} title={t('localFileActions.reveal')} disabled={!view?.directoryExists} onClick={() => void run(async () => { if (view && !await services.reveal(view.path)) setError({ code: 'operationFailed', params: { path: view.path } }) })}>~/.agents/skills/</button></div>
-      <h2>{t('sharedSkills.supported')}</h2>
-      <ul className="shared-skills-supported">{supportedAgents.map(name => <li key={name}>{name}</li>)}</ul>
+      <h2>{t('sharedSkills.supported')}<span className="shared-skills-details__intro">{t('sharedSkills.supportedDetail')}</span></h2>
+      <div className="shared-skills-supported__header">{t('sharedSkills.primary')}</div>
+      <ul className="shared-skills-supported">{supportedAgents.map(agent => <li key={agent.name}><span className="shared-skills-supported__agent"><img src={agent.logo} alt="" />{agent.name}</span><span className="shared-skills-supported__path">{agent.primary}</span></li>)}</ul>
       {tip && <aside className="shared-skills-tip"><button aria-label={t('operationError.close')} onClick={() => setTip(false)}>×</button><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p>{t('sharedSkills.tipRisk')}</p><DottedDivider /><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
     </section>
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />
+      <div className="agents-content__identity">{t('sharedSkills.overviewHeading')}</div>
       {pending ? <p>{t('sharedSkills.pending')} <Button disabled={busy} onClick={() => void run(async () => { const result = await services.resume(); if (!result.ok) setError(result.error); else { refreshImports(); await load() } })}>{t('sharedSkills.resume')}</Button></p> : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')} <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></p> : <>
         <ManagedResources resources={view.selection} autoImports={importView} showLockIndicators hasProjectLock={Boolean(view.inspection.lock)} nativeInstructions hideEmpty />
         {!view.selection.length && !importView?.rows.length && <p className="projects-overview-message">{t(!view.directoryExists ? 'sharedSkills.missing' : view.rows.length ? 'sharedSkills.noManagedSkills' : 'sharedSkills.empty')}</p>}
@@ -184,7 +207,7 @@ export function SharedSkillsPanels({ pinSettings, autoImport, autoImportEnabled 
     </div>}
     {linkPrompt && <LinkedSkillsRemovalDialog onCancel={() => answerLinks(false)} onConfirm={() => answerLinks(true)} groups={[...new Set(linkPrompt.links.map(link => link.sharedPath))].map(path => ({ name: path.split('/').at(-1)!, paths: linkPrompt.links.filter(link => link.sharedPath === path).map(link => `~/${link.path}`) }))} />}
     {saved && <InitialSessionCard state="applied" onClose={() => { setSaved(false); setEditing(false); void run(async () => { await load() }) }} />}
-    {confirmClose && <ActionDialog title={t('navigationPrompt.title')} onClose={() => setConfirmClose(false)} footer={<><Button onClick={() => setConfirmClose(false)}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={() => { setConfirmClose(false); setEditing(false) }}>{t('navigationPrompt.discard')}</Button></>}><p>{t('sharedSkills.discard')}</p></ActionDialog>}
+    {confirmClose && <ActionDialog title={t('navigationPrompt.title')} onClose={keepEditing} footer={<><Button onClick={keepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={discardEditing}>{t('navigationPrompt.discard')}</Button></>}><p>{t('sharedSkills.discard')}</p></ActionDialog>}
     {error && active && <ActionDialog title={t('operationError.title')} onClose={() => setError(null)} footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{t(`errors.${error.code}`)}</p>{typeof error.params.reason === 'string' && <p>{t(`projectImport.${error.params.reason}`, { defaultValue: error.params.reason })}</p>}{typeof error.params.path === 'string' && <code>{error.params.path}</code>}</ActionDialog>}
   </ResourcePreviewScopeContext.Provider>
 }

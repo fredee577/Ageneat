@@ -4,15 +4,15 @@ import type { SharedSkillsServices } from '../../../application/shared-skills'
 import type { SharedSkillsView } from '../../../contracts/shared-skills'
 import { SharedSkillsPanels } from './shared-skills-panels'
 
-const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, pins: [] as string[], editing: false, view: null as SharedSkillsView | null }))
+const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, pins: [] as string[], editing: false, clean: false, view: null as SharedSkillsView | null }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: (effect: () => void | (() => void)) => { state.effects.push(effect) },
-  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : index === 17 ? state.pins : initial, vi.fn()] },
+  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : index === 17 ? state.pins : index === 10 && state.clean ? JSON.stringify([[], {}, {}]) : initial, vi.fn()] },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const services = {} as SharedSkillsServices
-beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.view = null; state.pins = [] })
+beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.clean = false; state.view = null; state.pins = [] })
 const render = (active = true) => renderToStaticMarkup(<SharedSkillsPanels active={active} services={services} onCount={() => {}} />)
 
 it('静态说明显示首批支持项，未读取时不伪装为空目录', () => {
@@ -89,4 +89,25 @@ it('Shared Edit 接入全局置顶设置、按钮及置顶排序', async () => {
   expect(pinSettings.load).toHaveBeenCalledOnce()
   expect(html).toContain('has-bookmark')
   expect(html.indexOf('z-pinned')).toBeLessThan(html.indexOf('a-normal'))
+})
+
+it('共享编辑顶部导航无改动直接返回，有改动时先阻止离开', () => {
+  state.editing = true
+  state.clean = true
+  const guard = { current: null as ((navigate: () => void) => void) | null }
+  renderToStaticMarkup(<SharedSkillsPanels active services={services} onCount={() => {}} navigationGuardRef={guard} />)
+  const cleanups = state.effects.filter(effect => effect.toString().includes("navigationGuardRef")).map(effect => effect())
+  const navigate = vi.fn()
+  guard.current!(navigate)
+  expect(navigate).toHaveBeenCalledOnce()
+  cleanups.forEach(cleanup => cleanup?.())
+  expect(guard.current).toBeNull()
+
+  state.cursor = 0; state.effects = []; state.clean = false
+  renderToStaticMarkup(<SharedSkillsPanels active services={services} onCount={() => {}} navigationGuardRef={guard} />)
+  const dirtyCleanups = state.effects.filter(effect => effect.toString().includes("navigationGuardRef")).map(effect => effect())
+  navigate.mockClear()
+  guard.current!(navigate)
+  expect(navigate).not.toHaveBeenCalled()
+  dirtyCleanups.forEach(cleanup => cleanup?.())
 })

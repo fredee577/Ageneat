@@ -2562,3 +2562,37 @@ fn overview_and_edit_resolve_final_skill_targets_in_all_scopes() {
     std::os::unix::fs::symlink(f.home.join("missing"), &broken).unwrap();
     assert!(resolved_skill_target(&f.home, &broken).is_err());
 }
+
+#[test]
+fn existing_inspection_skips_unmanaged_directories_without_skill_in_all_scopes() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("codex", WriteScope::Project), ("claude", WriteScope::User), ("codex", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let f = Fixture::new();
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        let prefix = scope.skill_prefix(agent).unwrap();
+        let directory = root.join(prefix);
+        fs::create_dir_all(directory.join("empty")).unwrap();
+        fs::create_dir_all(directory.join("notes")).unwrap();
+        fs::write(directory.join("notes/README.md"), "keep me").unwrap();
+        fs::create_dir_all(directory.join("valid")).unwrap();
+        fs::write(directory.join("valid/SKILL.md"), "# Valid").unwrap();
+        crate::platform::create_directory_symlink(&directory.join("notes"), &directory.join("linked-notes")).unwrap();
+        let inspection = existing::inspect_in(&f.home, &root.to_string_lossy(), agent, scope).unwrap();
+        assert!(inspection.files.iter().any(|file| file.path == format!("{prefix}/valid")));
+        for name in ["empty", "notes", "linked-notes"] {
+            assert!(!inspection.files.iter().any(|file| file.path == format!("{prefix}/{name}")));
+        }
+        assert_eq!(fs::read_to_string(directory.join("notes/README.md")).unwrap(), "keep me");
+        assert!(fs::symlink_metadata(directory.join("linked-notes")).unwrap().file_type().is_symlink());
+        fs::create_dir_all(directory.join("invalid/SKILL.md")).unwrap();
+        assert!(existing::inspect_in(&f.home, &root.to_string_lossy(), agent, scope).is_err());
+    }
+}
+
+#[test]
+fn existing_inspection_still_rejects_managed_skill_without_entry_file() {
+    let f = Fixture::new();
+    let plan = initial_skill_plan(&f, "claude");
+    create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).unwrap();
+    fs::remove_file(f.home.join(".claude/skills/demo/SKILL.md")).unwrap();
+    assert!(existing::inspect_in(&f.home, &f.home.to_string_lossy(), "claude", WriteScope::User).is_err());
+}
