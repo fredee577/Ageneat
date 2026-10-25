@@ -1,3 +1,5 @@
+import { ResourceLinkIndicator } from '../../components/resource-link-indicator'
+import { ManagedResources } from '../../components/configuration-overview'
 import { LinkedSkillsRemovalDialog } from '../../components/linked-skills-removal-dialog'
 import { ReadonlyResource, PreviewResource, NativeResourceRow, SkillMetricsHeader } from '../../components/configuration-resource-row'
 import { EditorSavedContext } from '../../components/unsaved-changes-dialog'
@@ -227,6 +229,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       <GallerySection title="业务共享 UI">
         <ComponentRow name="LinkedSkillsRemovalDialog"><LinkedRemovalDemo /></ComponentRow>
         <ComponentRow name="Configuration resource rows"><ConfigurationRowsDemo /></ComponentRow>
+        <ComponentRow name="Configuration Overview"><ConfigurationOverviewDemo /></ComponentRow>
         <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%' }}>
           <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 1, agents: {
             claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
@@ -311,10 +314,13 @@ function ConfigurationRowsDemo() {
   const [removed, setRemoved] = useState(false)
   const [mode, setMode] = useState<'copy' | 'symlink'>('copy')
   const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', description: 'Preview example', path: '~/.ageneat/library/skills/demo', tags: [], estimatedTokens: 20, skillMode: mode, skillMetrics: { skillTotalBytes: 4096, preloadBytes: 80, fullLoadBytes: 1024, extraFileCount: 1 } }
-  return <div style={{ width: '100%' }}><ResourcePreviewSection title="SKILL"><SkillMetricsHeader />
+  return <div style={{ width: '100%' }}><ResourcePreviewSection title="SKILL"><SkillMetricsHeader overview />
     <ReadonlyResource resource={resource} showStatus managed />
     <ReadonlyResource resource={{ ...resource, skillMode: 'symlink', modified: true }} showStatus managed={false} />
-    <NativeResourceRow resource={{ kind: 'skill', resourceId: resource.id, name: resource.name, path: '.agents/skills/demo', expectedHash: 'demo', action: removed ? 'remove' : 'retain', managed: false, symlink: false, status: 'notInLibrary', skillMetrics: resource.skillMetrics }} mode={mode} disabled={false} onRemove={() => setRemoved(!removed)} onModeChange={setMode} />
+    <span>Library link<ResourceLinkIndicator target=".ageneat/library/skills/demo" /></span>
+    <span>External link<ResourceLinkIndicator target="/home/demo/.agents/skills/demo" /></span>
+    <SkillMetricsHeader />
+    <NativeResourceRow resource={{ kind: 'skill', resourceId: resource.id, name: resource.name, path: '.agents/skills/demo', expectedHash: 'demo', action: removed ? 'remove' : 'retain', managed: false, symlink: true, status: 'existing', skillMetrics: resource.skillMetrics }} mode={mode} disabled={false} onRemove={() => setRemoved(!removed)} onModeChange={setMode} />
     <NativeResourceRow resource={{ kind: 'skill', resourceId: 'skill/existing', name: 'existing', path: '.agents/skills/existing', expectedHash: 'existing', action: 'retain', managed: false, symlink: true, linkedToLibrary: true, status: 'existing' }} disabled onRemove={() => {}} onModeChange={() => {}} />
     <PreviewResource resource={{ ...resource, skillMode: 'symlink' }} showPath={false} disabled onRemove={() => {}} />
   </ResourcePreviewSection></div>
@@ -323,4 +329,9 @@ function ConfigurationRowsDemo() {
 function LinkedRemovalDemo() {
   const [open, setOpen] = useState(false)
   return <><Button onClick={() => setOpen(true)}>移除共享 Skill 提示</Button>{open && <LinkedSkillsRemovalDialog groups={[{ name: 'demo', paths: ['~/.claude/skills/demo', '~/.codex/skills/demo'] }]} onCancel={() => setOpen(false)} onConfirm={() => setOpen(false)} />}</>
+}
+
+function ConfigurationOverviewDemo() {
+  const [status, setStatus] = useState<'notInLibrary' | 'importing' | 'added' | 'failed'>('notInLibrary')
+  return <div style={{ width: '100%' }}><Button onClick={() => setStatus(current => current === 'notInLibrary' ? 'importing' : current === 'importing' ? 'added' : current === 'added' ? 'failed' : 'notInLibrary')}>Change status</Button><ManagedResources hideEmpty showLockIndicators hasProjectLock resources={[{ id: 'skill/managed', kind: 'skill', name: 'Managed skill', description: '', path: '', tags: [], estimatedTokens: 0 }]} autoImports={{ rows: [{ resourceId: 'skill/native', kind: 'skill', name: 'Native skill', path: 'skills/native', status, ...(status === 'failed' ? { error: 'permissionDenied' } : {}) }], issues: [] }} /></div>
 }

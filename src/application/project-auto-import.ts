@@ -11,10 +11,18 @@ export interface ProjectAutoImportGateway {
   readLibrary(): Promise<GatewayResult<LibraryCatalog>>
   importResource(path: string, agentId: AgentId, candidate: AutoImportCandidate): Promise<GatewayResult<boolean>>
 }
+export interface AutoImportRules {
+  paths: { skillRoot: string; mcpPaths: string[] }
+  discover(scan: AutoImportScan): { candidates: AutoImportCandidate[]; issues: AutoImportView['issues'] }
+}
 export type ProjectAutoImportServices = ReturnType<typeof createProjectAutoImport>
-export function createProjectAutoImport(adapters: AdapterRegistry, gateway: ProjectAutoImportGateway, policies: ResourcePolicies) {
+export function createProjectAutoImport(adapters: AdapterRegistry, gateway: ProjectAutoImportGateway, policies: ResourcePolicies, rulesFor: (agent: AgentId) => AutoImportRules | undefined = agent => {
+  const adapter = adapters.get(agent)
+  return adapter?.projectImportPaths && adapter.discoverProjectImports ? { paths: adapter.projectImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
+}) {
   let enabled = false, epoch = 0
   let lastProject: { path: string; agent: AgentId } | undefined
+  const revisions = new Map<string, number>()
   const cache = new Map<string, AutoImportView>()
   const running = new Set<string>()
   const imports = new Map<string, Promise<GatewayResult<boolean>>>()
@@ -23,17 +31,17 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
   const emit = (id: string, view: AutoImportView) => { cache.set(id, view); listeners.get(id)?.forEach(listener => listener({ rows: [...view.rows], issues: [...view.issues] })) }
   const reason = (error: import('../contracts/app-error').AppError) => String(error.params.reason ?? error.code)
   async function discover(path: string, agent: AgentId) {
-    const id = key(path, agent), generation = epoch, task = `${generation}:${id}`
+    const id = key(path, agent), generation = epoch, revision = revisions.get(id) ?? 0, task = `${generation}:${revision}:${id}`
     if (!enabled || cache.has(id) || running.has(task)) return
-    const adapter = adapters.get(agent)
-    if (!adapter?.projectImportPaths || !adapter.discoverProjectImports) return
+    const rules = rulesFor(agent)
+    if (!rules) return
     running.add(task)
-    const current = () => enabled && epoch === generation
+    const current = () => enabled && epoch === generation && (revisions.get(id) ?? 0) === revision
     try {
-      const scan = await gateway.scan({ path, agentId: agent, ...adapter.projectImportPaths })
+      const scan = await gateway.scan({ path, agentId: agent, ...rules.paths })
       if (!current()) return
       if (!scan.ok) { emit(id, { rows: [], issues: [{ kind: 'project', path, reason: reason(scan.error) }] }); return }
-      const parsed = adapter.discoverProjectImports(scan.value)
+      const parsed = rules.discover(scan.value)
       const catalog = await gateway.readLibrary()
       if (!current()) return
       if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
@@ -61,8 +69,22 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
     finally { running.delete(task) }
   }
   return {
-    setEnabled(value: boolean) { if (enabled !== value) { enabled = value; epoch++; cache.clear(); if (enabled && lastProject) void discover(lastProject.path, lastProject.agent) } },
-    invalidate() { epoch++; cache.clear() },
+    setEnabled(value: boolean) {
+      if (enabled === value) return
+      enabled = value; epoch++; cache.clear()
+      if (enabled) {
+        // Agent 与 Shared 可同时订阅，开启时恢复所有可见入口。 / Resume every subscribed scope, including Agent and Shared.
+        for (const [id, subscribers] of listeners) if (subscribers.size) {
+          const [agent, path] = JSON.parse(id) as [AgentId, string]
+          void discover(path, agent)
+        }
+        if (lastProject) void discover(lastProject.path, lastProject.agent)
+      }
+    },
+    invalidate(path?: string, agent?: AgentId) {
+      if (path !== undefined && agent) { const id = key(path, agent); revisions.set(id, (revisions.get(id) ?? 0) + 1); cache.delete(id) }
+      else { epoch++; cache.clear(); revisions.clear() }
+    },
     clearCurrent() { lastProject = undefined },
     open(path: string, agent: AgentId, listener: (view: AutoImportView) => void) {
       lastProject = { path, agent }

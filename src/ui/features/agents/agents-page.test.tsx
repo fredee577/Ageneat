@@ -80,11 +80,11 @@ it('切换 Agent 后不让较晚返回的旧概览覆盖当前配置', async () 
   const props = { ...backupProps, config: agentConfig, load: vi.fn(), checkLatestVersion: vi.fn(), onRevealConfigRoot: vi.fn(), loadOverview }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
   render()
-  const stop = hooks.effects[1]()
+  const stop = hooks.effects[3]()
   hooks.states[0] = 'codex'
   if (typeof stop === 'function') stop()
   render()
-  hooks.effects[1]()
+  hooks.effects[3]()
   pending[1]({ ok: true, value: [] })
   await Promise.resolve()
   pending[0]({ ok: true, value: [] })
@@ -120,12 +120,12 @@ it('切换卡片重新检测命令，忽略旧卡片延迟结果', async () => {
   const render = () => { hooks.cursor = 0; hooks.effects = []; return AgentsPage(props) }
   hooks.states[9] = true
   render()
-  const stop = hooks.effects[2]()
+  const stop = hooks.effects[4]()
   expect(checkLaunchCommand).toHaveBeenLastCalledWith('claude', null, false)
   hooks.states[0] = 'codex'
   if (typeof stop === 'function') stop()
   render()
-  hooks.effects[2]()
+  hooks.effects[4]()
   expect(checkLaunchCommand).toHaveBeenLastCalledWith('codex', null, false)
   pending[1]({ command: 'codex', commandPath: '/bin/codex', status: 'available' })
   await Promise.resolve()

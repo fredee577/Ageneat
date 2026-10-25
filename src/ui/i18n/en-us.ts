@@ -1,5 +1,7 @@
 export const enUs = {
+  resourceMode: { label: 'Mode', copy: 'Copy', link: 'Link' },
   sharedSkills: {
+    noManagedSkills: 'No managed skills. Open Edit to review the directory.',
     removeLinksTitle: 'Remove linked skills?',
     removeLinksDescription: 'Removing {{name}} will break the following links. They will also be removed.',
     hint: {"existing": "Already exists in this shared directory and matches Library.", "modified": "Differs from Library version.", "notInLibrary": "Added to Library on Apply if kept."},
@@ -13,7 +15,7 @@ export const enUs = {
     "tipRisk": "Misunderstanding these sharing rules can lead to skill loading issues and wasted tokens.",
     "ignore": "Ignore this tip only if",
     "tipException": "you explicitly need sharing and understand the rules.",
-    "edit": "Edit shared skills",
+    "edit": "Shared skills config",
     "empty": "No shared skills. Choose Edit to add skills.",
     "missing": "The shared skills directory does not exist. It will be created when you Apply skills.",
     "pending": "An unfinished shared skills operation needs recovery.",
@@ -155,11 +157,11 @@ export const enUs = {
     }
   },
   settingsPage: {
-    autoImportResources: 'Automatically import new project resources', autoImportResourcesHint: 'Import new Skills and MCP configurations into Library when you open a project.',
+    autoImportResources: 'Automatically import new resources', autoImportResourcesHint: 'Import new Skills and MCP configurations from Project, Agent and Shared skills into Library.',
     highlightTitle: 'Project name highlight style',
     projectTimeRange: 'Project list time range', projectTimeRangeHint: 'Based on the latest activity across each project’s sessions.', projectTimeRanges: { all: 'All time', oneMonth: 'Last month', threeMonths: 'Last 3 months', sixMonths: 'Last 6 months', oneYear: 'Last year' },
     project: 'Project', highlightHint: 'Project name highlight style in the list.', projectPreview: 'Project name',
-    highlightStyles: { rainbow: 'Rainbow marquee', shimmer: 'Shimmer', gradient: 'Slow gradient', bold: 'Bold', green: 'Green · Bold', red: 'Red · Bold', blink: 'Black & white blink' },
+    highlightStyles: { rainbow: 'Rainbow marquee', shimmer: 'Shimmer', gradient: 'Slow gradient', bold: 'Bold', green: 'Green · Bold', red: 'Red · Bold', blink: 'Glitch blink' },
     "title": "Settings",
     "categories": "Settings categories",
     "general": "General",
@@ -409,7 +411,7 @@ export const enUs = {
   agentsPage: {
     backupFiles: 'Backup files',
     repairCommand: 'Repair', recheckCommand: 'Check again', launchCommand: 'CLI Command:', launchStatus: { checking: 'Checking…', available: 'Available', commandNotFound: 'Missing', executionFailed: 'Failed', timeout: 'Timed out', unsupported: 'Not supported' },
-    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'User Scope Config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry', checkForUpdates: 'Check for updates' },
+    overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'Agent config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry', checkForUpdates: 'Check for updates' },
   initialization: {
     cliLaunch: {
       title: 'Terminal launch command unavailable',

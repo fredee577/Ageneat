@@ -83,6 +83,8 @@ pub fn run() {
             commands::project::inspect_configuration,
             commands::project::inspect_project_resources,
             commands::agent_configuration::inspect_agent_resources,
+            commands::agent_configuration::scan_user_imports,
+            commands::agent_configuration::import_user_resource,
             commands::project::read_resource_preview,
             commands::project::scan_project_imports,
             commands::project::import_project_resource,

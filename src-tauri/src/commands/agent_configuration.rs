@@ -97,3 +97,12 @@ pub async fn inspect_agent_resources(agent_id: String) -> Result<ProjectResource
         crate::runtime::project::inspect_agent_resources(&home, &agent_id)
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn scan_user_imports(request: crate::runtime::project::auto_import::AutoImportRequest) -> Result<crate::runtime::project::auto_import::AutoImportScan, AppError> {
+    tauri::async_runtime::spawn_blocking(move || { let home = crate::platform::current_user_home()?; crate::runtime::project::auto_import::scan_user(&home, &request) }).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn import_user_resource(agent_id: String, candidate: crate::runtime::project::auto_import::AutoImportCandidate) -> Result<bool, AppError> {
+    tauri::async_runtime::spawn_blocking(move || { let home = crate::platform::current_user_home()?; crate::runtime::with_write_lock(|| crate::runtime::project::auto_import::import_user(&home, &agent_id, &candidate)) }).await.map_err(|_| AppError::operation_failed())?
+}

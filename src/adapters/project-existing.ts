@@ -52,7 +52,7 @@ export function existingSkills(inspection: ProjectResourceInspection, skillRoots
     const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
     if (result.some(row => row.resourceId === resourceId)) continue
     const library = inspection.resources.find(r => r.resourceId === resourceId)
-    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
+    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), target: file.target, symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
   }
   return result
 }

@@ -51,6 +51,7 @@ export class ClaudeAdapter implements AgentAdapter {
   addMissingUserPlugins = addMissingUserPlugins
   validatePluginAvailability = validatePluginAvailability
   previewMcp(text: string, name: string) { return (JSON.parse(text).mcpServers as Record<string, unknown> | undefined)?.[name] }
+  readonly userImportPaths = { skillRoot: '.claude/skills', mcpPaths: ['.claude.json'] }
   readonly projectImportPaths = { skillRoot: '.claude/skills', mcpPaths: ['.mcp.json'] }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [boundaries.claude.skillRoot] : [boundaries.claude.projectSkillRoot, ...boundaries.claude.projectCompatibleSkillRoots], scope === 'user' ? '.claude.json' : '.mcp.json', 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }

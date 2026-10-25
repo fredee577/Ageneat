@@ -26,3 +26,21 @@ it('forwards project clear inspection and the selected delete mode', async () =>
   await expect(service.clearProject(request, 'keepModified')).resolves.toEqual({ ok: true, value: cleared })
   expect(gateway.clearProject).toHaveBeenCalledWith(request, 'keepModified')
 })
+
+it('类实例接口保留恢复检查、执行和恢复方法及其接收者', async () => {
+  class Gateway {
+    calls: string[] = []
+    async prepareProject() { return { ok: false as const, error: { code: 'unsupported' as const, params: {} } } }
+    async pendingProject(path: string) { this.calls.push(`pending:${path}`); return { ok: true as const, value: null } }
+    async applyProject(_plan: import('../contracts/project-write').ProjectPlan) { this.calls.push('apply'); return { ok: true as const, value: { projectId: 'test', path: '/project', skippedSkills: [] } } }
+    async resumeProject(path: string) { this.calls.push(`resume:${path}`); return { ok: true as const, value: { projectId: 'test', path: '/project', skippedSkills: [] } } }
+    async inspectProjectClear() { return { ok: true as const, value: { modifiedPaths: [] } } }
+    async clearProject() { return { ok: true as const, value: { failedPaths: [] } } }
+  }
+  const gateway = new Gateway()
+  const service = createProjectWriteServices(createAdapterRegistry(), gateway)
+  await expect(service.pendingProject('/project')).resolves.toEqual({ ok: true, value: null })
+  await expect(service.applyProject({} as import('../contracts/project-write').ProjectPlan)).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
+  await expect(service.resumeProject('/project')).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
+  expect(gateway.calls).toEqual(['pending:/project', 'apply', 'resume:/project'])
+})

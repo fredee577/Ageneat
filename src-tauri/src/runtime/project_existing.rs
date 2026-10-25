@@ -177,6 +177,6 @@ pub(super) fn validate_plan(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> R
     Ok(())
 }
 
-fn import_origin(scope: WriteScope) -> &'static str {
+pub(super) fn import_origin(scope: WriteScope) -> &'static str {
     match scope { WriteScope::Project => "projectExisting", WriteScope::User => "userExisting", WriteScope::Shared => "sharedExisting" }
 }

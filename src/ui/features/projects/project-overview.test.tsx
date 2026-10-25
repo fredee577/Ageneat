@@ -21,12 +21,16 @@ it('Skill 概览回显只读 Symlink 状态', async () => {
     id: 'skill/demo', kind: 'skill', name: 'Demo', path: '', description: '', tags: [], estimatedTokens: 0,
     skillMode: 'symlink', skillMetrics: { skillTotalBytes: 100, preloadBytes: 20, fullLoadBytes: 80, extraFileCount: 0 },
   }]} />)
-  expect(html).toContain('Symlink')
-  expect(html).toContain('alt="Symlink: Demo"')
+  expect(html).toContain('Mode')
+  expect(html).toContain('project-preview-resource__symlink">Link</span>')
   expect(html).not.toContain('<input')
   expect(html).toContain('≈ 5 tokens')
   expect(html).toContain('project-preview-resource__size">-</span>')
   expect(html).not.toContain('｜')
+  const copyHtml = renderToStaticMarkup(<ManagedResources resources={[{
+    id: 'skill/copy', kind: 'skill', name: 'Copy demo', path: '', description: '', tags: [], estimatedTokens: 0, skillMode: 'copy',
+  }]} />)
+  expect(copyHtml).toContain('project-preview-resource__symlink">Copy</span>')
 })
 
 it('Preset 隐藏空分类，普通 Overview 保留空分类', async () => {
@@ -125,4 +129,13 @@ it('项目 Overview 按 Lock 标识未纳管资源，入库成功不代表纳管
   expect(html.match(/class="resource-lock-indicator"/g)).toHaveLength(2)
   expect(html).toContain('Added to Library')
   expect(renderToStaticMarkup(<ManagedResources {...props} />)).not.toContain('resource-lock-indicator')
+})
+
+it('共用 Overview 先保留 Lock 顺序，再追加未纳管项，入库成功不改变排序或管理状态', async () => {
+  const { ManagedResources } = await import('../../components/configuration-overview')
+  const html = renderToStaticMarkup(<ManagedResources hideEmpty showLockIndicators hasProjectLock resources={['z-managed', 'b-managed'].map(name => ({ id: `skill/${name}`, kind: 'skill' as const, name, path: '', description: '', tags: [], estimatedTokens: 0 }))} autoImports={{ rows: ['a-native', 'c-native', 'b-managed'].map(name => ({ resourceId: `skill/${name}`, kind: 'skill' as const, name, path: `skills/${name}`, status: 'added' as const })), issues: [] }} />)
+  expect(html.indexOf('z-managed')).toBeLessThan(html.indexOf('b-managed'))
+  expect(html.indexOf('b-managed')).toBeLessThan(html.indexOf('a-native'))
+  expect(html.indexOf('a-native')).toBeLessThan(html.indexOf('c-native'))
+  expect(html.match(/is-added/g)).toHaveLength(2)
 })

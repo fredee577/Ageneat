@@ -239,7 +239,7 @@
 .resource-preview-section__content:not(:empty) { padding: 12px 0 0 16px; }
 .resource-list__item-icon { flex: 0 0 18px; height: 14px; object-fit: contain; width: 14px; }
 
-.project-management-indicator, .resource-lock-indicator { background: var(--danger); border-radius: 50%; display: inline-block; flex: 0 0 6px; height: 6px; width: 6px; margin-left: 4px; }
+.project-management-indicator, .resource-lock-indicator { background: var(--danger); border-radius: 50%; display: inline-block; flex: 0 0 5px; height: 5px; width: 5px; margin-left: 4px; }
 .project-management-indicator.is-managed { background: var(--accent); }
 .session-card { padding: 10px 0; border-bottom: 1px solid var(--border-soft); min-width: 0; }
 .session-card:last-child { border-bottom: 0; }
@@ -517,3 +517,12 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .native-instruction-dialog:focus { outline: none; }
 
 .instruction-origin.is-not-in-library { color: var(--danger); }
+
+.resource-link-indicator { display: inline-block; width: 12px; height: 12px; margin-left: 5px; vertical-align: middle; background: var(--foreground-muted); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
+
+.hover-info__content:has(.resource-link-tooltip) { max-width: none; }
+.resource-link-tooltip { display: flex; align-items: flex-start; gap: 6px; }
+.resource-link-tooltip__icon { flex: 0 0 12px; width: 12px; height: 12px; margin-top: 2px; background: currentColor; mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
+.resource-link-tooltip__path { white-space: nowrap; }
+
+.resource-link-indicator.is-external { background: var(--danger); }

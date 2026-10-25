@@ -34,7 +34,10 @@ export function createProjectWriteServices(adapters: AdapterRegistry, gateway: P
 // 共用预检、执行及冲突决策；项目清除不属于用户级入口。 / Share preparation, execution and conflict decisions, excluding project clearing from the user entry.
 export function createConfigurationWriteServices(adapters: AdapterRegistry, gateway: ConfigurationWriteGateway, scope: import('../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ConfigurationWriteServices {
   return createConfigurationPlanServices({
-    ...gateway,
+    // 显式转发，保留类实例的原型方法及 this。 / Forward explicitly to preserve prototype methods and their receiver.
+    applyProject: request => gateway.applyProject(request),
+    pendingProject: path => gateway.pendingProject(path),
+    resumeProject: path => gateway.resumeProject(path),
     prepareProject: input => adapters.get(input.agentId)?.createProjectPlan
       ? gateway.prepareProject(input)
       : Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),

@@ -1,5 +1,7 @@
 export const zhCn = {
+  resourceMode: { label: '模式', copy: '复制', link: '链接' },
   sharedSkills: {
+    noManagedSkills: '暂无已管理技能。进入 Edit 查看目录中的资源。',
     removeLinksTitle: '移除关联链接？',
     removeLinksDescription: '移除 {{name}} 后，以下链接将失效，并将一并清理。',
     hint: {"existing": "已存在于共享目录，且与 Library 一致。", "modified": "与 Library 版本不同。", "notInLibrary": "保留后将在 Apply 时加入 Library。"},
@@ -13,7 +15,7 @@ export const zhCn = {
     "tipRisk": "不了解共享规则可能导致技能加载问题和 Token 浪费。",
     "ignore": "仅在以下情况下忽略提示：",
     "tipException": "明确需要共享，并且了解相关规则。",
-    "edit": "编辑共享技能",
+    "edit": "共享技能配置",
     "empty": "暂无共享技能，可进入 Edit 添加。",
     "missing": "共享目录不存在，Apply 新增技能时才会创建。",
     "pending": "共享技能存在未完成操作，需要恢复。",
@@ -158,13 +160,13 @@ export const zhCn = {
     bypassBlocked: '用户配置已禁用跳过权限确认模式。',
     updateChannel: '更新渠道', updateChannelHint: 'stable 通常比 latest 晚约一周，并跳过有重大回归问题的版本。Homebrew 安装通过包名选择渠道。',
   },
-  agentsPage: { backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
+  agentsPage: { configurationTitle: 'Agent 配置', backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
-    autoImportResources: '自动收录项目新资源', autoImportResourcesHint: '打开项目时，将尚未收录的 Skill 和 MCP 配置导入 Library。',
+    autoImportResources: '自动收录新资源', autoImportResourcesHint: '将 Project、Agent 和 Shared skills 中尚未收录的 Skill、MCP 配置导入 Library。',
     highlightTitle: '项目名称高亮样式',
     projectTimeRange: '项目列表显示时间范围', projectTimeRangeHint: '以项目子会话的最新活跃时间为准。', projectTimeRanges: { all: '全部', oneMonth: '近 1 个月', threeMonths: '近 3 个月', sixMonths: '近 6 个月', oneYear: '近 1 年' },
     project: '项目', highlightHint: '项目名称在列表中的显示样式。', projectPreview: '项目名称',
-    highlightStyles: { rainbow: '彩虹跑马灯', shimmer: '闪光', gradient: '缓慢渐变色', bold: '加粗', green: '绿色 · 加粗', red: '红色 · 加粗', blink: '黑白闪烁' },
+    highlightStyles: { rainbow: '彩虹跑马灯', shimmer: '闪光', gradient: '缓慢渐变色', bold: '加粗', green: '绿色 · 加粗', red: '红色 · 加粗', blink: '故障闪烁' },
     "title": "设置",
     "categories": "设置分类",
     "general": "通用",

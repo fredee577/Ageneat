@@ -1,5 +1,5 @@
 import type { LibraryResource } from '../contracts/library'
-import type { ProjectLock } from '../contracts/project-write'
+import type { ProjectFile, ProjectLock } from '../contracts/project-write'
 import type { GatewayResult } from './ports/native-gateway'
 import type { ExistingProjectResource, ExistingResourceDraft } from '../contracts/project-existing'
 import type { SkillWriteMode } from '../contracts/project-write'
@@ -11,16 +11,18 @@ export function configurationResourceDrafts(rows: readonly ExistingProjectResour
     native,
     nativeIds: new Set(native.map(row => row.resourceId)),
     adopted: native.filter(row => row.action === 'library' || row.action === 'retain' && row.status !== 'modified'),
-    input: native.map(({ status: _status, symlink: _symlink, managed: _managed, skillMetrics: _metrics, linkedToLibrary: _linked, ...draft }) => draft),
+    input: native.map(({ status: _status, symlink: _symlink, managed: _managed, skillMetrics: _metrics, linkedToLibrary: _linked, target: _target, ...draft }) => draft),
   }
 }
 
 export function nativeResourcePresentation(row: ExistingProjectResource, requestedMode?: SkillWriteMode) {
-  const mode: SkillWriteMode = row.symlink ? 'symlink' : requestedMode ?? 'copy'
+  // 仅 Existing 链接允许切换为副本。 / Only Existing links allow switching to a copy.
+  const fixedLink = row.symlink && row.status !== 'existing'
+  const mode: SkillWriteMode = fixedLink ? 'symlink' : requestedMode ?? (row.symlink ? 'symlink' : 'copy')
   return {
     mode,
-    modeDisabled: row.action === 'remove' || row.symlink || row.status === 'modified' && row.action !== 'library',
-    linkOnApply: row.action !== 'remove' && row.status !== 'modified' && row.symlink && !row.linkedToLibrary,
+    modeDisabled: row.action === 'remove' || fixedLink || row.status === 'modified' && row.action !== 'library',
+    linkOnApply: row.action !== 'remove' && row.status !== 'modified' && row.symlink && mode === 'symlink' && !row.linkedToLibrary,
   }
 }
 
@@ -29,7 +31,7 @@ export function nextNativeResourceAction(row: ExistingProjectResource, fromPicke
   return row.action === 'remove' ? 'retain' : 'remove'
 }
 
-export function configurationLockSelection(resources: readonly LibraryResource[], lock: ProjectLock | null, modifiedIds: ReadonlySet<string>): GatewayResult<{ selection: LibraryResource[]; skippedCount: number }> {
+export function configurationLockSelection(resources: readonly LibraryResource[], lock: ProjectLock | null, modifiedIds: ReadonlySet<string>, files?: readonly ProjectFile[]): GatewayResult<{ selection: LibraryResource[]; skippedCount: number }> {
   const selection: LibraryResource[] = []
   let skippedCount = 0
   if (!lock) return { ok: true, value: { selection, skippedCount } }
@@ -48,8 +50,17 @@ export function configurationLockSelection(resources: readonly LibraryResource[]
     } else {
       const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined
       const nativePath = resource.kind === 'mcp' ? lock.outputs.find(output => output.entries?.some(entry => entry.resourceId === resource.id))?.path : output?.path
-      selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: output?.target } : {}) })
+      selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: files ? files.find(file => file.path === output?.path)?.target : output?.target } : {}) })
     }
   }
   return { ok: true, value: { selection, skippedCount } }
+}
+
+// 未纳管项保留发现顺序，其余项保留选择顺序；删除草稿不重排。 / Keep discovery order before selection order, including removal drafts.
+export function configurationEditRows<T extends { id: string }>(native: readonly ExistingProjectResource[], selected: readonly T[]): Array<{ native: ExistingProjectResource; selected?: never } | { native?: never; selected: T }> {
+  const rows: Array<{ native: ExistingProjectResource; selected?: never } | { native?: never; selected: T }> = []
+  const seen = new Set<string>()
+  for (const row of native) if (!row.managed && !seen.has(row.resourceId)) { seen.add(row.resourceId); rows.push({ native: row }) }
+  for (const row of selected) if (!seen.has(row.id)) { seen.add(row.id); rows.push({ selected: row }) }
+  return rows
 }

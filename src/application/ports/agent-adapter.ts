@@ -14,6 +14,7 @@ export interface AgentAdapter {
   readAgentSettings?(file: import('../../contracts/project-write').ProjectFile): import('../../contracts/agent-settings').AgentSetting[]
   changeAgentSetting?(file: import('../../contracts/project-write').ProjectFile, id: string, value: boolean | string): import('../../contracts/agent-settings').AgentSettingChange[]
   previewMcp?(text: string, name: string): unknown
+  readonly userImportPaths?: { skillRoot: string; mcpPaths: string[] }
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }
   discoverProjectImports?(scan: import('../../contracts/project-auto-import').AutoImportScan): { candidates: import('../../contracts/project-auto-import').AutoImportCandidate[]; issues: import('../../contracts/project-auto-import').AutoImportIssue[] }
   existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope?: import('../../contracts/project-write').ConfigurationScope): import('../../contracts/project-existing').ExistingProjectResource[]

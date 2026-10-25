@@ -24,13 +24,15 @@ export async function prepareProjectFolder(
     const lock = result.value && inspection?.omitInstructions ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('instruction/')) } : result.value
     if (!lock || lock.agentId !== agentId) return { ok: true, value: null }
     const modifiedIds = new Set<string>()
+    let files: ProjectFile[] | undefined
     if (lock.outputs.length && inspection?.adapter?.configurationModifiedResources) {
       const result = await inspection.files()
       if (!result.ok) return result
+      files = result.value
       const snapshot: ProjectSnapshot = { input: { path, agentId, resources: lock.resources }, projectId: lock.projectId, lock, lockHash: null, files: result.value, resources: [] }
       inspection.adapter.configurationModifiedResources(snapshot, inspection.scope).forEach(id => modifiedIds.add(id))
     }
-    const selected = configurationLockSelection(catalog.resources, lock, modifiedIds)
+    const selected = configurationLockSelection(catalog.resources, lock, modifiedIds, files)
     if (!selected.ok) return selected
     const { selection, skippedCount } = selected.value
     return { ok: true, value: { path, selection, skippedCount, gitIgnoreMode: lock.gitIgnoreMode ?? null } }

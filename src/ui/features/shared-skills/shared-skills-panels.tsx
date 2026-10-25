@@ -1,4 +1,7 @@
-import { configurationResourceDrafts, nextNativeResourceAction } from '../../../application/configuration-resources'
+import { orderPinnedResources, type LibraryPinSettings } from '../../../application/library-browser'
+import { ManagedResources } from '../../components/configuration-overview'
+import { useResourceAutoImport } from '../../components/use-resource-auto-import'
+import { configurationEditRows, configurationResourceDrafts, nextNativeResourceAction } from '../../../application/configuration-resources'
 import type { ExistingResourceDraft } from '../../../contracts/project-existing'
 import { LinkedSkillsRemovalDialog } from '../../components/linked-skills-removal-dialog'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -11,7 +14,7 @@ import { ActionDialog } from '../../components/action-dialog'
 import { Button } from '../../components/button'
 import { ResourceList } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
-import { ReadonlyResource, PreviewResource, NativeResourceRow, SkillMetricsHeader } from '../../components/configuration-resource-row'
+import { PreviewResource, NativeResourceRow, SkillMetricsHeader } from '../../components/configuration-resource-row'
 import { filterLibraryResources } from '../../../application/project-library'
 import { libraryPreview } from '../../../application/resource-preview'
 import type { LibraryResource } from '../../../contracts/library'
@@ -24,7 +27,7 @@ import type { ConfigurationWriteServices } from '../../../application/project-wr
 import '../../../styles/shared-skills.css'
 
 const supportedAgents = ['Codex', 'Pi Agent']
-export function SharedSkillsPanels({ services, active, onCount, onNew, defaultMode = 'symlink' }: { services: SharedSkillsServices; active: boolean; onCount: (count: number | null) => void; onNew?: (names: string[]) => void; defaultMode?: SkillWriteMode }) {
+export function SharedSkillsPanels({ pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, onNew, defaultMode = 'symlink' }: { pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null) => void; onNew?: (names: string[]) => void; defaultMode?: SkillWriteMode }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<SharedSkillsView | null>(null)
@@ -44,11 +47,36 @@ export function SharedSkillsPanels({ services, active, onCount, onNew, defaultMo
   const [linkPrompt, setLinkPrompt] = useState<{ links: SharedSkillLinkedRemoval[]; answer: (confirmed: boolean) => void } | null>(null)
   const [nativeActions, setNativeActions] = useState<Record<string, ExistingResourceDraft['action']>>({})
   const approvedLinks = useRef<SharedSkillLinkedRemoval[]>([])
+  const [pins, setPins] = useState<string[]>([])
+  const [pinsReady, setPinsReady] = useState(false)
+  const [pinBusy, setPinBusy] = useState(false)
+  const pinSaving = useRef(false)
+  useEffect(() => {
+    if (!editing || !pinSettings) return
+    let active = true
+    setPinsReady(false)
+    void pinSettings.load().then(result => {
+      if (!active) return
+      if (result.ok) { setPins(result.value.pinnedResourceIds); setPinsReady(true) }
+      else setError(result.error)
+    }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
+    return () => { active = false }
+  }, [editing, pinSettings])
+  const togglePin = async (id: string) => {
+    if (!pinSettings || !pinsReady || pinSaving.current) return
+    pinSaving.current = true; setPinBusy(true)
+    try {
+      const result = await pinSettings.set(id, !pins.includes(id))
+      if (result.ok) setPins(result.value.pinnedResourceIds)
+      else setError(result.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { pinSaving.current = false; setPinBusy(false) }
+  }
   const discover = useCallback(async () => {
     const result = await services.discover()
-    if (result.ok) { onCount(result.value.names.length); onNew?.(result.value.newNames) }
+    if (result.ok) { onCount(result.value.names.length); onNew?.(autoImportEnabled ? result.value.newNames : []) }
     else { onCount(null); onNew?.([]); setError(result.error) }
-  }, [services, onCount, onNew])
+  }, [services, onCount, onNew, autoImportEnabled])
   const load = useCallback(async () => {
     const recovery = await services.pending()
     if (!recovery.ok) { setLoaded(true); setError(recovery.error); onCount(null); return null }
@@ -62,17 +90,22 @@ export function SharedSkillsPanels({ services, active, onCount, onNew, defaultMo
     let alive = true
     void services.discover().then(result => {
       if (!alive) return
-      if (result.ok) { onCount(result.value.names.length); onNew?.(result.value.newNames) }
+      if (result.ok) { onCount(result.value.names.length); onNew?.(autoImportEnabled ? result.value.newNames : []) }
       else { onCount(null); onNew?.([]); setError(result.error) }
     }).catch(() => { if (alive) { onCount(null); setError({ code: 'operationFailed', params: {} }) } })
     return () => { alive = false }
-  }, [services, onCount, onNew])
+  }, [services, onCount, onNew, autoImportEnabled])
   useEffect(() => { if (active && !view) void load().catch(() => setError({ code: 'operationFailed', params: {} })) }, [active, load])
+  const [importRound, setImportRound] = useState(0)
+  const refreshImports = () => { autoImport?.invalidate('', 'agentsSharedSkills'); setImportRound(value => value + 1) }
+  const importView = useResourceAutoImport(autoImport, autoImportEnabled, 'agentsSharedSkills', importRound * 2 + Number(active))
+  const imported = importView?.rows.filter(row => row.status === 'added').map(row => row.resourceId).join(',')
+  useEffect(() => { if (imported) void discover() }, [imported, discover])
   const run = async (operation: () => Promise<void>) => { setBusy(true); try { await operation() } catch { setError({ code: 'operationFailed', params: {} }) } finally { setBusy(false) } }
   const edit = () => void run(async () => {
     const fresh = await load()
     if (!fresh) return
-    const ids = [...new Set([...fresh.rows.map(row => row.resourceId), ...fresh.selection.map(resource => resource.id)])]
+    const ids = [...new Set([...fresh.selection.map(resource => resource.id), ...fresh.rows.map(row => row.resourceId)])]
     const nextModes = Object.fromEntries([...fresh.rows.map(row => [row.resourceId, row.symlink ? 'symlink' : 'copy']), ...fresh.selection.map(resource => [resource.id, resource.skillMode ?? defaultMode])]) as Record<string, SkillWriteMode>
     setSelected(ids); setModes(nextModes); setNativeActions({}); setInitial(JSON.stringify([ids, nextModes, {}])); setQuery(''); setTag(''); setCategory('skill'); setEditing(true)
   })
@@ -103,6 +136,7 @@ export function SharedSkillsPanels({ services, active, onCount, onNew, defaultMo
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(value => value !== id) : [...current, id])
   const candidates = view ? [...view.rows.map(row => ({ id: row.resourceId, name: row.name, native: row, library: view.library.find(item => item.id === row.resourceId) })), ...view.library.filter(item => !view.rows.some(row => row.resourceId === item.id)).map(item => ({ id: item.id, name: item.name, native: undefined, library: item }))] : []
   const lockedIds = new Set(view?.selection.map(resource => resource.id))
+  const previewRows = configurationEditRows(drafts.native, [...new Set([...(view?.selection.map(resource => resource.id) ?? []), ...selected])].flatMap(id => candidates.find(row => row.id === id) ?? []))
   const resourceFor = (row: typeof candidates[number], overview = false): LibraryResource => ({
     id: row.id, kind: 'skill', name: row.name, description: row.library?.description ?? '',
     path: row.library?.path ?? row.native?.path ?? '', tags: row.library?.tags ?? [], estimatedTokens: 0,
@@ -121,32 +155,30 @@ export function SharedSkillsPanels({ services, active, onCount, onNew, defaultMo
     </section>
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />
-      {pending ? <p>{t('sharedSkills.pending')} <Button disabled={busy} onClick={() => void run(async () => { const result = await services.resume(); if (!result.ok) setError(result.error); else await load() })}>{t('sharedSkills.resume')}</Button></p> : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')} <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></p> : <>
-        <div className="projects-overview-resources"><ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
-          {view.rows.length > 0 ? <><SkillMetricsHeader />{candidates.filter(row => row.native).map(row => <ReadonlyResource key={row.id} resource={resourceFor(row, true)} showStatus managed={row.native!.managed} hasLock />)}</> : <p className="projects-overview-message">{t(view.directoryExists ? 'sharedSkills.empty' : 'sharedSkills.missing')}</p>}
-        </ResourcePreviewSection></div>
+      {pending ? <p>{t('sharedSkills.pending')} <Button disabled={busy} onClick={() => void run(async () => { const result = await services.resume(); if (!result.ok) setError(result.error); else { refreshImports(); await load() } })}>{t('sharedSkills.resume')}</Button></p> : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')} <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></p> : <>
+        <ManagedResources resources={view.selection} autoImports={importView} showLockIndicators hasProjectLock={Boolean(view.inspection.lock)} nativeInstructions hideEmpty />
+        {!view.selection.length && !importView?.rows.length && <p className="projects-overview-message">{t(!view.directoryExists ? 'sharedSkills.missing' : view.rows.length ? 'sharedSkills.noManagedSkills' : 'sharedSkills.empty')}</p>}
       </>}
     </section>
     {editing && view && <div className="new-project-layout new-project-layout--user shared-skills-edit-layout">
-      <ResourceList title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
+      <ResourceList pinnedIds={new Set(pins)} onTogglePin={pinSettings ? id => void togglePin(id) : undefined} pinDisabled={!pinsReady || pinBusy || busy} title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
         categories={[{ id: 'skill', label: t('newProject.categories.skill') }]} activeCategory={category} onCategoryChange={setCategory}
         query={query} onQueryChange={setQuery} tags={tags} activeTag={tag} onTagChange={setTag}
         selectedIds={new Set([...selected.filter(id => !drafts.nativeIds.has(id)), ...drafts.adopted.map(row => row.resourceId)])} onToggleItem={id => drafts.nativeIds.has(id) ? toggleNative(id, true) : toggle(id)}
-        items={filterLibraryResources(view.library, 'skill', query, tag).map(resource => ({ id: resource.id, label: resource.name, description: resource.description, preview: libraryPreview(resource), disabled: busy }))}
+        items={orderPinnedResources(filterLibraryResources(view.library, 'skill', query, tag), pins).map(resource => ({ id: resource.id, label: resource.name, description: resource.description, preview: libraryPreview(resource), disabled: busy }))}
         emptyMessage={t('newProject.noMatches')} />
       <section className="project-preview">
-        <header className="project-preview__header"><h1>{t('sharedSkills.edit')}</h1></header>
-        <div className="project-preview__fields"><div className="project-field"><span>{t('newProject.path')}</span><span>~/.agents/skills/</span></div></div>
+        <header className="project-preview__header"><div className="panel-header__text"><h1>{t('sharedSkills.edit')}</h1><span className="panel-header__description">~/.agents/skills/</span></div></header>
         <div className="project-preview__groups"><div className="project-preview__groups-content">
           <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
-            {candidates.some(row => row.native || selected.includes(row.id)) && <SkillMetricsHeader />}
-            {candidates.filter(row => row.native || selected.includes(row.id)).map(row => row.native && !row.native.managed
-              ? <NativeResourceRow key={row.id} resource={drafts.native.find(native => native.resourceId === row.id)!} mode={modes[row.id]} disabled={busy} onRemove={() => toggleNative(row.id)} onModeChange={mode => setModes(current => ({ ...current, [row.id]: mode }))} />
-              : <PreviewResource key={row.id} resource={resourceFor(row)} status={lockedIds.has(row.id) ? undefined : 'New'} removed={!selected.includes(row.id)} reversible={Boolean(row.native) || lockedIds.has(row.id)} disabled={busy} showPath={false} onRemove={() => toggle(row.id)} onSkillModeChange={mode => setModes(current => ({ ...current, [row.id]: mode }))} />)}
+            {previewRows.length > 0 && <SkillMetricsHeader />}
+            {previewRows.map(entry => {
+              if (entry.native) { const row = entry.native; return <NativeResourceRow key={row.resourceId} resource={row} mode={modes[row.resourceId]} disabled={busy} onRemove={() => toggleNative(row.resourceId)} onModeChange={mode => setModes(current => ({ ...current, [row.resourceId]: mode }))} /> }
+              const row = entry.selected; return <PreviewResource key={row.id} resource={resourceFor(row)} status={lockedIds.has(row.id) ? undefined : 'New'} removed={!selected.includes(row.id)} reversible={Boolean(row.native) || lockedIds.has(row.id)} disabled={busy} showPath={false} onRemove={() => toggle(row.id)} onSkillModeChange={mode => setModes(current => ({ ...current, [row.id]: mode }))} /> })}
           </ResourcePreviewSection>
         </div></div>
         <footer className="project-preview__footer"><div className="project-preview__footer-row"><div className="project-preview__actions">
-          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => setEditing(false)} onSaved={result => { if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover().catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
+          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => setEditing(false)} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover().catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
         </div></div></footer>
       </section>
     </div>}

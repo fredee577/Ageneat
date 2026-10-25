@@ -1,3 +1,4 @@
+import { ResourceLinkIndicator } from './resource-link-indicator'
 import { nativeResourcePresentation } from '../../application/configuration-resources'
 import type { ExistingProjectResource } from '../../contracts/project-existing'
 import type { RefObject } from 'react'
@@ -16,12 +17,11 @@ import { formatFileSize } from '../formatters/file-size'
 import { formatNumber } from '../formatters/locale'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 const editIcon = new URL('../../../asset/square-pen.svg', import.meta.url).href
-const checkIcon = new URL('../../../asset/check.svg', import.meta.url).href
 
-export function SkillMetricsHeader() {
+export function SkillMetricsHeader({ overview = false }: { overview?: boolean }) {
   const { t } = useTranslation()
   return <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
-    <span /><span className="project-preview-resource__symlink"><SkillModeHint /></span>
+    <span /><span className="project-preview-resource__symlink"><SkillModeHint>{overview ? <span>{t('resourceMode.label')}</span> : undefined}</SkillModeHint></span>
     <span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span>
     <HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
   </div>
@@ -40,8 +40,8 @@ export function PreviewResource({ status, operationHint, removed = false, revers
   const { t, i18n } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className={`project-preview-resource${removed ? ' is-removed' : ''}`}>
-    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}><ResourcePreview item={libraryPreview(resource)} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</ReversibleRemove> : <><button disabled={disabled} className="reversible-remove__button" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}></button>
-    <span className="project-preview-resource__name" ><ResourcePreview item={libraryPreview(resource)} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</span></>}
+    {reversible ? <ReversibleRemove name={resource.name} removed={removed} onToggle={onRemove} disabled={disabled}><ResourcePreview item={libraryPreview(resource)} /><ResourceLinkIndicator target={resource.previewTarget} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</ReversibleRemove> : <><button disabled={disabled} className="reversible-remove__button" type="button" onClick={onRemove} aria-label={t('newProject.remove', { name: resource.name })}></button>
+    <span className="project-preview-resource__name" ><ResourcePreview item={libraryPreview(resource)} /><ResourceLinkIndicator target={resource.previewTarget} />{(status || resource.modified) && <ResourceStatus status={status ?? 'Modified'} kind={resource.kind} />}</span></>}
     {operationHint && <span className="project-plugin-target">{operationHint}</span>}
     {showPath && <span className="project-preview-resource__path" title={resource.path}>{resource.path}</span>}
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">≈ {resource.estimatedTokens} {t('newProject.tokens')}</span>}
@@ -53,9 +53,9 @@ export function ReadonlyResource({ resource, showStatus, onEdit, managed, hasLoc
   const { i18n, t } = useTranslation()
   const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
   return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t(managed === false ? 'projects.unmanaged' : 'projects.managed')]] }} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{managed !== undefined && <ResourceLockIndicator locked={managed} hasProjectLock={hasLock} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
+    <span className="project-preview-resource__name"><ResourcePreview showStatus={showStatus} item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t(managed === false ? 'projects.unmanaged' : 'projects.managed')]] }} /><ResourceLinkIndicator target={resource.previewTarget} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{managed !== undefined && <ResourceLockIndicator locked={managed} hasProjectLock={hasLock} />}{resource.modified && <span className="configuration-modified"> ({t('projects.modified')})</span>}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? t('projects.emptyInstruction') : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} ${t('newProject.tokens')}`}</span>}
-    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{resource.skillMode === 'symlink' ? <img className="project-preview-resource__symlink-check" src={checkIcon} alt={`${t('newProject.symlink')}: ${resource.name}`} /> : <span className="project-preview-resource__symlink-placeholder">-</span>}</span>}
+    {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{t(resource.skillMode === 'symlink' ? 'resourceMode.link' : 'resourceMode.copy')}</span>}
     {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} {t('newProject.tokens')}</span></>}
   </div>
 }
@@ -65,7 +65,7 @@ export function NativeResourceRow({ resource, mode, disabled, onRemove, onModeCh
   const { t, i18n } = useTranslation()
   const state = nativeResourcePresentation(resource, mode)
   return <div className={`project-preview-resource${resource.action === 'remove' ? ' is-removed' : ''}`}>
-    <ReversibleRemove name={resource.name} removed={resource.action === 'remove'} disabled={disabled} onToggle={onRemove}><ResourcePreview item={{ name: resource.name, kind: resource.kind, path: resource.path, metrics: resource.skillMetrics, revision: resource.expectedHash, source: { path: resource.path, resourceId: resource.resourceId, native: true } }} /> <ResourceStatus status={resource.status} kind={resource.kind} /></ReversibleRemove>
+    <ReversibleRemove name={resource.name} removed={resource.action === 'remove'} disabled={disabled} onToggle={onRemove}><ResourcePreview item={{ name: resource.name, kind: resource.kind, path: resource.path, metrics: resource.skillMetrics, revision: resource.expectedHash, source: { path: resource.path, resourceId: resource.resourceId, native: true } }} /><ResourceLinkIndicator target={resource.target} /> <ResourceStatus status={resource.status} kind={resource.kind} /></ReversibleRemove>
     {state.linkOnApply && <span className="project-plugin-target">{t('newProject.linkToLibraryOnApply')}</span>}
     {resource.kind === 'skill' && <><span className="project-preview-resource__symlink"><SkillModeHint anchorRef={skillHintAnchor}><Checkbox className="form-checkbox--symlink" aria-label={`${t('newProject.symlink')}: ${resource.name}`} checked={state.mode === 'symlink'} disabled={disabled || state.modeDisabled} onChange={event => onModeChange(event.currentTarget.checked ? 'symlink' : 'copy')} /></SkillModeHint></span><span className="project-preview-resource__size">{resource.skillMetrics && state.mode !== 'symlink' ? formatFileSize(resource.skillMetrics.skillTotalBytes) : '-'}</span><span className="project-preview-resource__preload">{resource.skillMetrics ? `≈ ${formatNumber(estimateTokensFromBytes(resource.skillMetrics.preloadBytes), i18n.language)} ${t('newProject.tokens')}` : '-'}</span></>}
   </div>

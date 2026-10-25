@@ -20,6 +20,7 @@ for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
     const rows = adapter.existingProjectResources(inspection)
     expect(rows.map(r => r.status)).toEqual(['existing', 'modified', 'notInLibrary', 'existing', 'modified', 'notInLibrary'])
     expect(rows[0].symlink).toBe(true)
+    expect(rows[0].target).toBe('/outside')
     expect(rows.slice(0, 3).map(row => row.linkedToLibrary)).toEqual([true, false, false])
     expect(rows.slice(0, 3).map(row => row.skillMetrics?.skillTotalBytes)).toEqual([2048, 2048, 2048])
     const lock = { schemaVersion: '1.0', projectId: 'p', agentId: adapter.agentId, updatedAt: '', resources: [{ resourceId: 'skill/same' }, { resourceId: 'mcp/same' }], outputs: [{ path, ownedKeys: ['same'], entries: [{ resourceId: 'mcp/same', keyPath: [claude ? 'mcpServers' : 'mcp_servers', 'same'], value: { command: 'same' } }] }] }

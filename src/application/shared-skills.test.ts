@@ -82,3 +82,11 @@ it('共享 Lock 的实体缺失时保留选择，已纳管链接可切换 copy',
   expect(result.ok && result.value.skills).toEqual([{ resourceId: 'skill/demo', path: '.agents/skills/demo', replace: true, mode: 'copy' }])
   expect(prepare.mock.calls[0][0].removedResources).toEqual([])
 })
+
+it('Existing 软链接取消勾选后生成 Copy 纳管计划', async () => {
+  const { services, prepare } = fixture()
+  const existingView = { ...view, rows: [{ ...view.rows[0], status: 'existing' as const }] }
+  const result = await services.prepare(existingView, ['skill/demo'], { 'skill/demo': 'copy' })
+  expect(prepare.mock.calls[0][0]).toMatchObject({ resources: [{ resourceId: 'skill/demo' }], skillModes: { 'skill/demo': 'copy' } })
+  expect(result.ok && result.value.skills).toEqual([{ path: '.agents/skills/demo', resourceId: 'skill/demo', replace: true, mode: 'copy' }])
+})

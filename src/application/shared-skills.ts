@@ -45,7 +45,7 @@ export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: 
       const snapshot: ProjectSnapshot = { input: { path: '', agentId: 'agentsSharedSkills', resources: [] }, projectId: 'agentsSharedSkills', files: inspection.files, resources: inspection.resources, lock: inspection.lock, lockHash: null }
       const modifiedIds = rules.modified(snapshot)
       const library = catalog.value.resources.filter(r => r.kind === 'skill' && r.access !== 'readOnly')
-      const selected = configurationLockSelection(library, inspection.lock, new Set(modifiedIds))
+      const selected = configurationLockSelection(library, inspection.lock, new Set(modifiedIds), inspection.files)
       if (!selected.ok) return selected
       return { ok: true, value: { ...overview.value, rows: rules.inspect(inspection), modifiedIds, library, selection: selected.value.selection } }
     },

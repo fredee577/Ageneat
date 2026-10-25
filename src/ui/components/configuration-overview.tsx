@@ -1,0 +1,65 @@
+import { ResourceLinkIndicator } from './resource-link-indicator'
+import { useContext, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { NativeInstructionTarget } from '../../contracts/instruction-overview'
+import type { AutoImportView } from '../../contracts/project-auto-import'
+import type { ProjectPlugin } from '../../contracts/project-plugin'
+import type { LibraryResource } from '../../contracts/library'
+import { nativePluginPreview } from '../../application/resource-preview'
+import { estimateTokensFromBytes } from '../../domain/token-estimate'
+import { ReadonlyResource, SkillMetricsHeader } from './configuration-resource-row'
+import { NativeInstructionContext, NativeInstructionDialog } from './native-instruction-dialog'
+import { ResourcePreview, ResourcePreviewScopeContext } from './resource-preview-card'
+import { ResourceLockIndicator } from './resource-lock-indicator'
+import { Switch } from './switch'
+import { ResourcePreviewSection } from './resource-preview-section'
+import { HoverInfo } from './hover-info'
+
+export function ManagedResources({ onInstructionSaved, catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { onInstructionSaved?: (resource: LibraryResource) => void; catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+  const { t } = useTranslation()
+  const editorServices = useContext(NativeInstructionContext)
+  const scope = useContext(ResourcePreviewScopeContext)
+  const [editing, setEditing] = useState<{ target: NativeInstructionTarget; resource: LibraryResource } | null>(null)
+  const [updated, setUpdated] = useState<Record<string, LibraryResource>>({})
+
+  const instructions = resources.filter((resource) => resource.kind === 'instruction' && (!nativeInstructions || resource.instructionFile))
+  const skills = resources.filter((resource) => resource.kind === 'skill')
+  const plugins = resources.filter((resource) => resource.kind === 'plugin')
+  const mcps = resources.filter((resource) => resource.kind === 'mcp')
+  const discovered = (kind: 'skill' | 'mcp') => autoImports?.rows.filter(row => row.kind === kind && !resources.some(resource => resource.id === row.resourceId)) ?? []
+  const issues = (kind: string) => autoImports?.issues.filter(issue => issue.kind === kind) ?? []
+  const extra = (kind: 'skill' | 'mcp') => <>
+    {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
+    {discovered(kind).map((row, index) => <div className="project-preview-resource projects-overview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><ResourcePreview showStatus item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [[t('projects.currentStatus'), row.status ? ({ notInLibrary: t('newProject.notInLibrary'), importing: t('projects.importing'), added: t('projects.addedToLibrary'), failed: t('projects.importFailed') })[row.status] : undefined], [t('projects.management'), t('projects.unmanaged')], [t('projects.configurationPath'), row.path], [t('projects.reason'), row.error]] }} /><ResourceLinkIndicator target={row.target} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')}</span>}</div>)}
+  </>
+  return <div className="projects-overview-resources">
+    {editing && <NativeInstructionDialog target={editing.target} onClose={() => setEditing(null)} onSaved={body => {
+      const resource = { ...editing.resource, body, estimatedTokens: body.trim() ? estimateTokensFromBytes(new TextEncoder().encode(body).length) : 0, instructionFile: { empty: !body.trim() } }
+      setUpdated(current => ({ ...current, [resource.id]: resource })); onInstructionSaved?.(resource)
+    }} />}
+    {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
+    {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+    </ResourcePreviewSection>}
+    {(!hideEmpty || skills.length > 0 || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
+      {skills.length > 0 && <SkillMetricsHeader overview />}
+      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {extra('skill')}
+    </ResourcePreviewSection>}
+    {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
+      {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
+        <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [[t('projects.management'), plugin.managed === undefined ? undefined : plugin.managed ? t('projects.managed') : t('projects.unmanaged')], [t('projects.configurationPath'), plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
+        <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
+      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
+    </ResourcePreviewSection>}
+    {(!hideEmpty || mcps.length > 0 || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
+      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {extra('mcp')}
+    </ResourcePreviewSection>}
+  </div>
+}
+
+function ImportFailure({ name, reason }: { name?: string; reason: string }) {
+  const { t } = useTranslation()
+  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={t(`projectImport.${reason}`, { defaultValue: t('projectImport.failedWithReason', { reason }) })}><span className="project-import-status is-failed">{t('projectImport.failed')}</span></HoverInfo></span>
+}

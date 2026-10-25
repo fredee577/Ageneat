@@ -29,17 +29,25 @@ Instruction 不登记为 Lock 资源引用。MCP 配置路径和格式由 Adapte
 ## 触发边界
 
 - Project 保持现有自动发现开关与刷新入口。
-- Agent 在进入 Edit 时发现原生 Skill / MCP；保留或移除沿用 Project 规则。未新增用户级后台自动入库。
-- Shared 每次进入 Agents 页面轻量检测数量与 New；打开共享区加载 Overview，进入 Edit 重新校对。
+- Project、Agent、Shared Overview 的自动发现与入库统一受 Settings 自动入库开关控制；Agent 收录用户级 Skill / MCP，Shared 仅收录共享目录的 Skill。开关关闭后不做 Overview 未入库状态判断或自动入库，Edit 仍可主动发现。
+- Shared 每次进入 Agents 页面轻量检测数量；New 提示受自动入库开关控制。开启时后台入库成功会更新 New，打开共享区加载 Overview，进入 Edit 重新校对。
 - 轻量检测不做内容哈希比较。Shared New 是入口提醒，与单项 Not in Library 状态独立。
 - Shared 未纳管差异资源默认保留、不加入 Lock；在选择器中显式选择 Library 后，按共用替换流程提交。
 - 已纳管 Skill 使用 Lock 基线判断 Modified，允许使用共用移除／恢复规则；原生实体缺失但 Library 仍存在时，Edit 保留 Lock 选择。
+
+## Overview 顺序与刷新
+
+三个作用域使用 `configuration-overview.tsx`：先按 Lock 记录顺序显示已纳管资源，再按扫描返回顺序追加未纳管资源，不额外按名称排序。入库成功不会改变管理状态或移动条目。
+
+自动入库共用 `project-auto-import.ts` 的任务去重、失败原因、开关取消和缓存；用户级原生路径由 Adapter 提供，共享来源单独提供仅 Skill 规则。Agent 卡片切换复用当前页面扫描缓存，重新进入 Agents 时重新检测；Shared Apply / 恢复后只作废共享入口缓存。
+
+状态沿用 `Not in Library → Importing… → Added to Library`；失败显示 `Import failed` 及 Hover 原因，不提供 Retry。下次打开该入口清除成功标签。
 
 ## Shared 删除扩展
 
 Apply 确认中存在移除时，检索 Adapter 用户级原生 Skill 目录的同名链接，只匹配指向待移除共享条目的链接。独立弹窗确认后，将批准清单传入同一执行流程；取消不执行，执行前再次校验，恢复不得扩大已批准范围。
 
-本次未增加自动纳管、用户级后台自动入库或 Library 全局删除。
+自动入库只发布 Library 副本，不修改原生配置、原链接或 Lock；未增加自动纳管或 Library 全局删除。
 
 ## 回归检查
 
@@ -49,3 +57,11 @@ Apply 确认中存在移除时，检索 Adapter 用户级原生 Skill 目录的�
 - MCP 与 Plugin 同文件变更同时校验，拒绝附带修改无关字段。
 - 过期来源、越作用域路径、读取失败不能作为成功或空列表处理。
 - Shared 轻量检测、独立删除确认、备份与恢复继续由原回归测试覆盖。
+
+## Edit 展示顺序
+
+Project、Agent 和 Shared skills 的资源预览统一调用 `configurationEditRows`：未纳管资源保留发现顺序并置前，其余资源保留选择顺序；已有 Lock 引用按还原顺序显示，新选资源追加。待移除的已有资源保留原位置，恢复时不跳位。该规则不改变左侧资源选择器排序及各作用域的 Plugin 特有展示。
+
+## 链接目标展示
+
+Project、Agent、Shared skills 的 Overview 与 Edit 共用最终目标解析，逐层解析软链接后再显示路径及判定图标颜色。最终目标位于 Library 时保持灰色，否则显示红色；Library 路径显示为 `~/.ageneat/library/...`。已纳管资源优先使用本次原生检查结果，不以 Lock 中的旧目标作为当前显示值。目标无法解析时按现有读取失败流程处理，不将中间链接冒充最终目标。解析不会重写软链接；原链接节点哈希及 Shared 删除时的直接指向匹配继续保留。

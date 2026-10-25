@@ -88,3 +88,31 @@ it('设置页开启后立即发现最近打开项目，无需等待 Overview 再
   expect(gateway.scan).toHaveBeenCalledWith(expect.objectContaining({ path: '/selected', agentId: 'claude' }))
   expect(gateway.importResource).toHaveBeenCalledTimes(1)
 })
+
+it('用户与共享入口受同一开关控制，路径由规则提供，开启时恢复所有订阅', async () => {
+  const { SharedSkillAdapter } = await import('../adapters/shared-skill-source/adapter')
+  const { gateway } = setup()
+  const registry = createAdapterRegistry()
+  const service = createProjectAutoImport(registry, gateway, emptyResourcePolicies, agent => {
+    if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
+    const adapter = registry.get(agent)!
+    return { paths: adapter.userImportPaths!, discover: scan => adapter.discoverProjectImports!(scan) }
+  })
+  service.open('', 'claude', () => {})
+  service.open('', 'agentsSharedSkills', () => {})
+  await flush()
+  expect(gateway.scan).not.toHaveBeenCalled()
+  service.setEnabled(true)
+  await flush()
+  expect(gateway.scan).toHaveBeenCalledWith({ path: '', agentId: 'claude', skillRoot: '.claude/skills', mcpPaths: ['.claude.json'] })
+  expect(gateway.scan).toHaveBeenCalledWith({ path: '', agentId: 'agentsSharedSkills', skillRoot: '.agents/skills', mcpPaths: [] })
+  service.invalidate('', 'agentsSharedSkills')
+  service.open('', 'claude', () => {})
+  service.open('', 'agentsSharedSkills', () => {})
+  await flush()
+  expect(gateway.scan).toHaveBeenCalledTimes(3)
+  service.setEnabled(false)
+  service.open('', 'codex', () => {})
+  await flush()
+  expect(gateway.scan).toHaveBeenCalledTimes(3)
+})

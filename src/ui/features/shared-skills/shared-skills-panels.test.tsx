@@ -4,15 +4,15 @@ import type { SharedSkillsServices } from '../../../application/shared-skills'
 import type { SharedSkillsView } from '../../../contracts/shared-skills'
 import { SharedSkillsPanels } from './shared-skills-panels'
 
-const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, editing: false, view: null as SharedSkillsView | null }))
+const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, pins: [] as string[], editing: false, view: null as SharedSkillsView | null }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: (effect: () => void | (() => void)) => { state.effects.push(effect) },
-  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : initial, vi.fn()] },
+  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : index === 17 ? state.pins : initial, vi.fn()] },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const services = {} as SharedSkillsServices
-beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.view = null })
+beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.view = null; state.pins = [] })
 const render = (active = true) => renderToStaticMarkup(<SharedSkillsPanels active={active} services={services} onCount={() => {}} />)
 
 it('静态说明显示首批支持项，未读取时不伪装为空目录', () => {
@@ -54,13 +54,39 @@ it('进入 Agents 时即使共享区未选中也只执行轻量发现', async ()
   const load = vi.fn()
   const onCount = vi.fn()
   const onNew = vi.fn()
-  renderToStaticMarkup(<SharedSkillsPanels active={false} services={{ discover, load } as unknown as SharedSkillsServices} onCount={onCount} onNew={onNew} />)
-  const cleanup = state.effects[0]()
-  state.effects[1]()
+  renderToStaticMarkup(<SharedSkillsPanels autoImportEnabled active={false} services={{ discover, load } as unknown as SharedSkillsServices} onCount={onCount} onNew={onNew} />)
+  const cleanup = state.effects[1]()
+  state.effects[2]()
   await Promise.resolve()
   expect(discover).toHaveBeenCalledTimes(1)
   expect(load).not.toHaveBeenCalled()
   expect(onCount).toHaveBeenCalledWith(2)
   expect(onNew).toHaveBeenCalledWith(['demo'])
   if (typeof cleanup === 'function') cleanup()
+})
+
+it('关闭自动入库仍读取数量，但不显示 Shared New 提示', async () => {
+  const discover = vi.fn(async () => ({ ok: true as const, value: { names: ['new-skill'], newNames: ['new-skill'] } }))
+  const onNew = vi.fn()
+  const onCount = vi.fn()
+  renderToStaticMarkup(<SharedSkillsPanels autoImportEnabled={false} active={false} services={{ discover } as unknown as SharedSkillsServices} onCount={onCount} onNew={onNew} />)
+  const cleanup = state.effects[1]()
+  await Promise.resolve()
+  expect(onCount).toHaveBeenCalledWith(1)
+  expect(onNew).toHaveBeenCalledWith([])
+  if (typeof cleanup === 'function') cleanup()
+})
+
+it('Shared Edit 接入全局置顶设置、按钮及置顶排序', async () => {
+  state.editing = true
+  state.pins = ['skill/z-pinned']
+  const library = ['a-normal', 'z-pinned'].map(name => ({ id: `skill/${name}`, kind: 'skill' as const, name, description: '', path: '', tags: [], estimatedTokens: 0 }))
+  state.view = { path: '/home/.agents/skills', directoryExists: true, rows: [], library, modifiedIds: [], selection: [], inspection: { files: [], resources: [], lock: null } }
+  const pinSettings = { load: vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: state.pins } })), set: vi.fn() }
+  const html = renderToStaticMarkup(<SharedSkillsPanels active services={services} pinSettings={pinSettings} onCount={() => {}} />)
+  state.effects[0]()
+  await Promise.resolve()
+  expect(pinSettings.load).toHaveBeenCalledOnce()
+  expect(html).toContain('has-bookmark')
+  expect(html.indexOf('z-pinned')).toBeLessThan(html.indexOf('a-normal'))
 })

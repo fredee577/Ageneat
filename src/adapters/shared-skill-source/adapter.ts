@@ -1,3 +1,4 @@
+import { discoverProjectImports } from '../project-auto-import'
 import { existingSkills, planExistingResources } from '../project-existing'
 import { configurationConflicts, planSkills, modifiedConfigurationResources } from '../configuration-conflicts'
 import type { SharedSkillRules } from '../../contracts/shared-skills'
@@ -12,6 +13,7 @@ import { estimateTokensFromBytes } from '../../domain/token-estimate'
 const textEncoder = new TextEncoder()
 
 export class SharedSkillAdapter implements ResourceSourceAdapter {
+  readonly autoImportRules = { paths: { skillRoot: '.agents/skills', mcpPaths: [] }, discover: (scan: import('../../contracts/project-auto-import').AutoImportScan) => discoverProjectImports(scan, '', () => ({})) }
   readonly rules: SharedSkillRules = {
     inspect: inspection => existingSkills(inspection, ['.agents/skills']),
     modified: snapshot => modifiedConfigurationResources(snapshot, id => [`.agents/skills/${id.slice('skill/'.length)}`], () => ({})),

@@ -18,11 +18,11 @@ Agents 页左下角的 Shared skills 入口始终显示，仅管理 `~/.agents/s
 
 初始化完成前尝试建立共享 Lock：目录不存在时不创建目录或 Lock；空目录创建空 Lock；已有 Lock 保留。只登记与 Library 内容相同的副本、实际指向对应 Library 的链接。外部链接、不同内容及未入库资源不自动纳管。读取失败时报告具体错误，不把失败当成空目录，也不完成初始化。
 
-每次进入 Agents 页面，轻量列出共享 Skill 入口，只检查 SKILL.md 文件存在性、Library 同名目录及共享 Lock，不读正文、不遍历附件、不计算内容哈希。数量包含目录内全部有效 Skill 入口；未入 Lock 且 Library 没有同名目录的入口触发红色 New，查看不清除。切换卡片不重复轻量扫描，无轮询。首次打开共享 Overview 时加载完整指标，进入 Edit、Apply 或恢复成功后重新读取并更新数量与 New。无目录时入口仍可进入，第一次 Apply 才按选择创建资源目录。这里不扩展 Overview 自动入库。
+每次进入 Agents 页面，轻量列出共享 Skill 入口，只检查 SKILL.md 文件存在性、Library 同名目录及共享 Lock，不读正文、不遍历附件、不计算内容哈希。数量包含目录内全部有效 Skill 入口；未入 Lock 且 Library 没有同名目录的入口触发红色 New，查看不清除。切换卡片不重复轻量扫描，无轮询。首次打开共享 Overview 时加载完整指标，进入 Edit、Apply 或恢复成功后重新读取并更新数量与 New。无目录时入口仍可进入，第一次 Apply 才按选择创建资源目录。Overview 自动入库与 Project、Agent 共用 Settings 开关：开启后收录缺失资源并显示状态，关闭后隐藏 New 及未入库状态，仅保留数量监测和 Edit 主动发现。自动入库不加入 Lock、不改变原链接。
 
 ## 编辑与应用
 
-Edit 使用与 Agent / Project 一致的双栏布局：左侧复用 ResourceList 选择器，仅展示 Skill，支持搜索和标签筛选；右侧复用资源预览行、指标表头和移除控件。Overview 复用相同资源行、Symlink / Size / Preload 列与状态预览卡片。中间路径栏、左侧选中入口沿用 Agent 页面样式。
+Edit 使用与 Agent / Project 一致的双栏布局：左侧复用 ResourceList 选择器，仅展示 Skill，支持搜索和标签筛选；右侧复用资源预览行、指标表头和移除控件。Overview 直接复用共用列表：Lock 记录按原顺序在前，自动发现项追加在后；状态及失败提示与 Project 一致。中间路径栏、左侧选中入口沿用 Agent 页面样式。
 
 只选择 Skill，支持移除和 Copy / Symlink。未入库资源保留后在 Apply 收录；已有外部链接保留后改指向 Library，原目标不删除。已经指向 Library 的链接不显示重新链接提示。未纳管且内容不同的资源默认保留原文件，不自动覆盖或加入 Lock；用户在选择器显式选择 Library 后，沿用共用替换流程。已纳管资源允许切换写入方式；Modified 资源沿用共用保护规则。
 

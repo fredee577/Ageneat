@@ -2,7 +2,7 @@
 .new-project-entry { margin-top: 24px; }
 .projects-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
 .projects-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-.projects-create { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 40px; font-size: 20px;background:var(--border) ; }
+.projects-create { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 38px; font-size: 20px;background:var(--border) ; }
 .projects-icon { display: inline-block; flex: 0 0 22px; width: 22px; height: 22px; background: currentColor; mask-size: contain; mask-position: center; mask-repeat: no-repeat; }
 .projects-list-panel { border: 1px solid var(--border); border-radius: 13px; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 4px 10px; }
 .projects-list-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 -10px; padding: 2px 7px 5px 14px; border-bottom: 1px solid var(--border); }
@@ -205,6 +205,7 @@
 
 .project-preview-resource__metrics-header--skill { grid-template-columns: minmax(0, 1fr) 52px 60px 104px; }
 .project-preview-resource__symlink { display: inline-flex; justify-content: center; flex: 0 0 52px; }
+.projects-overview-resource .project-preview-resource__symlink { color: var(--foreground-placeholder); font-size: 10px; font-weight: var(--font-weight-small); white-space: nowrap; }
 
 .project-preview-resource__symlink-check { width: 16px; height: 16px; opacity: 0.4; }
 
@@ -289,8 +290,33 @@
   .project-highlight--rainbow { background-image: linear-gradient(90deg, #ee6677, #d99a36, #40b98a, #5599e6, #ad79dc, #ee6677); background-size: 200% 100%; animation: project-highlight-rainbow 4s linear infinite; }
   .project-highlight--shimmer { background-image: linear-gradient(110deg, currentColor 35%, #aab7c9 46%, #ffffff 50%, #aab7c9 54%, currentColor 65%); background-size: 300% 100%; animation: project-highlight-shimmer 3.6s ease-in-out infinite; }
 }
-.project-highlight--blink { animation: project-highlight-blink 250ms steps(1, end) infinite; }
-@keyframes project-highlight-blink { 0%, 100% { color: #000; } 50% { color: #fff; } }
+.project-highlight--blink { animation: project-highlight-blink 3.2s steps(1, end) infinite; }
+@keyframes project-highlight-blink {
+  0%, 8%, 100% { color: #000; }
+  9%, 13% { color: #fff; }
+  14%, 46% { color: #000; }
+  47%, 50% { color: #fff; }
+  51%, 54% { color: #000; }
+  55%, 61% { color: #fff; }
+  62%, 82% { color: #000; }
+  83%, 85% { color: #fff; }
+  86%, 93% { color: #000; }
+  94%, 97% { color: #fff; }
+  98% { color: #000; }
+}
+@keyframes project-highlight-blink-inverted {
+  0%, 8%, 100% { color: #fff; }
+  9%, 13% { color: #000; }
+  14%, 46% { color: #fff; }
+  47%, 50% { color: #000; }
+  51%, 54% { color: #fff; }
+  55%, 61% { color: #000; }
+  62%, 82% { color: #fff; }
+  83%, 85% { color: #000; }
+  86%, 93% { color: #fff; }
+  94%, 97% { color: #000; }
+  98% { color: #fff; }
+}
 @keyframes project-highlight-rainbow { from { background-position: 200% 50%; } to { background-position: 0% 50%; } }
 @keyframes project-highlight-shimmer { 0%, 15% { background-position: 100% 50%; } 70%, 100% { background-position: 0% 50%; } }
 @keyframes project-highlight-gradient { 0%, 100% { color: #5599e6; } 33% { color: #ad79dc; } 66% { color: #40b98a; } }

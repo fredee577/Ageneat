@@ -1058,13 +1058,17 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
     }
     skill_directory_hash(root, relative)
 }
+// 展示和检查共用最终目标；节点哈希仍按原链接计算。 / Resolve final targets consistently; node hashes still track the original link.
+fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
+    let target = fs::canonicalize(path)?;
+    Ok(if target.starts_with(home.join(".ageneat/library")) {
+        target.strip_prefix(home).unwrap().to_string_lossy().into_owned()
+    } else { target.to_string_lossy().into_owned() })
+}
 fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = skill_leaf(root, relative)?;
     let target = if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        let raw = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
-        // Library 相对链接统一记录实体位置，避免相同目标被误判为变更。 / Normalize Library links so equivalent relative targets share one identity.
-        let target = fs::canonicalize(&path).ok().filter(|resolved| resolved.starts_with(home.join(".ageneat/library/skills"))).unwrap_or(raw);
-        Some(target.strip_prefix(home).map(|value| value.to_string_lossy().into_owned()).unwrap_or_else(|_| target.to_string_lossy().into_owned()))
+        Some(resolved_skill_target(home, &path).map_err(|_| failure("readFailed", relative))?)
     } else { None };
     if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
         if !library_skill_target(home, target)?.is_dir() { return Err(failure("missingResource", relative)); }

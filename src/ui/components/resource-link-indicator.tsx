@@ -1,0 +1,14 @@
+import { useTranslation } from 'react-i18next'
+import { isLibraryLinkTarget } from '../../application/resource-link'
+import { HoverInfo } from './hover-info'
+
+const linkIcon = new URL('../../../asset/link.svg', import.meta.url).href
+
+export function ResourceLinkIndicator({ target }: { target?: string }) {
+  const { t } = useTranslation()
+  if (!target) return null
+  const path = target.startsWith('.ageneat/library/') ? `~/${target}` : target
+  const label = `${t('resourcePreview.linkTarget')}: ${path}`
+  const iconStyle = { maskImage: `url("${linkIcon}")`, WebkitMaskImage: `url("${linkIcon}")` }
+  return <HoverInfo fitViewport content={<span className="resource-link-tooltip"><span aria-hidden="true" className="resource-link-tooltip__icon" style={iconStyle} /><span className="resource-link-tooltip__path">{path}</span></span>}><span className={`resource-link-indicator${isLibraryLinkTarget(target) ? '' : ' is-external'}`} tabIndex={0} aria-label={label} style={{ maskImage: `url("${linkIcon}")`, WebkitMaskImage: `url("${linkIcon}")` }} /></HoverInfo>
+}
