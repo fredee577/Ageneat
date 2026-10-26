@@ -33,3 +33,15 @@ it('Library 链接保留灰色，外部目标使用红色样式', () => {
   expect(renderToStaticMarkup(<ResourceLinkIndicator target=".ageneat/library/skills/demo" />)).not.toContain('is-external')
   expect(renderToStaticMarkup(<ResourceLinkIndicator target="/Users/test/.agents/skills/demo" />)).toContain('resource-link-indicator is-external')
 })
+
+
+it('Edit 原有链接切换 Copy 显示 unlink，切回 Link 恢复 / reflects pending link mode', () => {
+  const props = { disabled: false, onRemove: vi.fn(), onModeChange: vi.fn() }
+  const native = { kind: 'skill' as const, name: 'demo', resourceId: 'skill/demo', path: 'skills/demo', expectedHash: 'hash', action: 'retain' as const, status: 'existing' as const, symlink: true, managed: false, target: '/shared/demo' }
+  expect(renderToStaticMarkup(<NativeResourceRow {...props} resource={native} mode="copy" />)).toContain('/unlink.svg')
+  expect(renderToStaticMarkup(<NativeResourceRow {...props} resource={native} mode="symlink" />)).not.toContain('/unlink.svg')
+  expect(renderToStaticMarkup(<NativeResourceRow {...props} resource={{ ...native, status: 'notInLibrary' }} mode="copy" />)).not.toContain('/unlink.svg')
+  const resource = { id: 'skill/demo', name: 'demo', kind: 'skill' as const, path: '/library/demo', description: '', tags: [], estimatedTokens: 0, skillMode: 'copy' as const, previewTarget: '/shared/demo' }
+  expect(renderToStaticMarkup(<PreviewResource {...props} resource={resource} />)).toContain('/unlink.svg')
+  expect(renderToStaticMarkup(<PreviewResource {...props} resource={{ ...resource, previewTarget: undefined }} />)).not.toContain('/unlink.svg')
+})

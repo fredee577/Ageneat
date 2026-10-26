@@ -1,6 +1,7 @@
 export const zhCn = {
   resourceMode: { label: '模式', copy: '复制', link: '链接' },
   sharedSkills: {
+    newSkillsDetected: '检测到技能数量增加',
     "overviewHeading": "共享技能",
     "primary": "主目录",
     "supportedDetail": "以下 Agent 也会读取共享技能：",

@@ -265,8 +265,8 @@
 .projects-hidden-toggle .projects-icon { flex-basis: 14px; height: 14px; width: 14px; }
 .projects-hidden-toggle > span:nth-child(2) { font-weight: 500; }
 .projects-hidden-count { margin-left: auto; font-size: 11px; }
-.projects-hidden.is-open { height: calc(100% - 50px); }
-.projects-hidden.is-open .projects-hidden-toggle { border-bottom-color: var(--border); height: 35px; }
+.projects-hidden.is-open { height: calc(100% - 48px); }
+.projects-hidden.is-open .projects-hidden-toggle { border-bottom-color: var(--border); }
 .projects-hidden-body { display: flex; flex: 1; flex-direction: column; min-height: 0; opacity: 0; visibility: hidden; transition: opacity 100ms ease-out, visibility 0s 100ms; }
 .projects-hidden.is-open .projects-hidden-body { opacity: 1; visibility: visible; transition: opacity 180ms ease-out 60ms, visibility 0s; }
 .projects-hidden-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; }

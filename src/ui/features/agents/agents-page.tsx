@@ -1,3 +1,4 @@
+import { sharedSkillNotification } from '../../../application/shared-skill-notification'
 import { SharedSkillsPanels } from '../shared-skills/shared-skills-panels'
 import { AgentSettings } from './agent-settings'
 import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
@@ -11,7 +12,7 @@ import { useResourceAutoImport } from '../../components/use-resource-auto-import
 import type { LibraryResource } from '../../../contracts/library'
 import { DottedDivider } from '../../components/dotted-divider'
 import { Button } from '../../components/button'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import type { AgentInstallations } from '../../../contracts/agent-discovery'
@@ -71,7 +72,14 @@ export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoIm
   useEffect(() => () => { autoImport?.clearCurrent(); autoImport?.invalidate() }, [autoImport])
   const [sharedActive, setSharedActive] = useState(false)
   const [sharedCount, setSharedCount] = useState<number | null>(null)
-  const [sharedNewNames, setSharedNewNames] = useState<string[]>([])
+  const notification = sharedSkills ? sharedSkillNotification(sharedSkills) : undefined
+  const [sharedUnread, setSharedUnread] = useState(notification?.unread ?? false)
+  const sharedViewing = useRef(sharedActive)
+  sharedViewing.current = sharedActive
+  const updateSharedCount = useCallback((count: number | null, acknowledged = false) => {
+    setSharedCount(count)
+    if (sharedSkills) setSharedUnread(sharedSkillNotification(sharedSkills).observe(count, acknowledged || sharedViewing.current))
+  }, [sharedSkills])
   const onPluginsChange = useCallback((data: import('../../../application/user-plugin').UserPluginOverview) => setCardPlugins(current => ({ ...current, [selected]: data })), [selected])
   const currentCliVersion = installations[selected]?.editions.cli?.version ?? null
   const refreshLaunchCommand = () => setLaunchRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
@@ -125,9 +133,9 @@ export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoIm
         const agent = config.agents[id]!.info
         return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
-      {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => setSharedActive(true)}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedNewNames.length > 0 && <span className="agents-shared-entry__new" title={sharedNewNames.join('\n')}>New</span>}<span>{sharedCount === null ? '—' : `× ${sharedCount}`}</span></span></button>}
+      {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => { notification?.acknowledge(); setSharedUnread(false); setSharedActive(true) }}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedUnread && <span className="agents-shared-entry__new" role="img" aria-label={t('sharedSkills.newSkillsDetected')} />}<span>{sharedCount === null ? '—' : `× ${sharedCount}`}</span></span></button>}
     </nav>
-    {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={setSharedCount} onNew={setSharedNewNames} defaultMode={defaultSkillMode} />}
+    {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={updateSharedCount} defaultMode={defaultSkillMode} />}
     {!sharedActive && <>
     <section aria-label={t('agentsPage.details')} className="agents-details">
       {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span>—</span>}</div>

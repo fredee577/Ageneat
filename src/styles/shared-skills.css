@@ -24,4 +24,4 @@
 .shared-skills-conflict { display: grid; gap: 8px; margin: 14px 0; }
 
 .agents-shared-entry__status { align-items: center; display: flex; gap: 10px; }
-.agents-shared-entry__new { color: var(--danger, #e53935); font-size: 9px;font-weight: 400; }
+.agents-shared-entry__new { background: var(--danger, #e53935); border-radius: 50%; flex: 0 0 6px; height: 6px; width: 6px; }

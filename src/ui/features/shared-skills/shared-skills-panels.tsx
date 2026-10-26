@@ -28,10 +28,10 @@ import type { ConfigurationWriteServices } from '../../../application/project-wr
 import '../../../styles/shared-skills.css'
 
 const supportedAgents = [
-  { name: 'Codex', logo: new URL('../../../../asset/agent-logos/codex.svg', import.meta.url).href, primary: '~/.codex/skills/' },
+  { name: 'Codex', logo: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href, primary: '~/.codex/skills/' },
   { name: 'Pi Agent', logo: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href, primary: '~/.pi/agent/skills/' },
 ]
-export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, onNew, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null) => void; onNew?: (names: string[]) => void; defaultMode?: SkillWriteMode }) {
+export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null, acknowledged?: boolean) => void; defaultMode?: SkillWriteMode }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<SharedSkillsView | null>(null)
@@ -76,11 +76,11 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { pinSaving.current = false; setPinBusy(false) }
   }
-  const discover = useCallback(async () => {
+  const discover = useCallback(async (acknowledged = false) => {
     const result = await services.discover()
-    if (result.ok) { onCount(result.value.names.length); onNew?.(autoImportEnabled ? result.value.newNames : []) }
-    else { onCount(null); onNew?.([]); setError(result.error) }
-  }, [services, onCount, onNew, autoImportEnabled])
+    if (result.ok) { onCount(result.value.names.length, acknowledged) }
+    else { onCount(null); setError(result.error) }
+  }, [services, onCount])
   const load = useCallback(async () => {
     const recovery = await services.pending()
     if (!recovery.ok) { setLoaded(true); setError(recovery.error); onCount(null); return null }
@@ -94,11 +94,11 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     let alive = true
     void services.discover().then(result => {
       if (!alive) return
-      if (result.ok) { onCount(result.value.names.length); onNew?.(autoImportEnabled ? result.value.newNames : []) }
-      else { onCount(null); onNew?.([]); setError(result.error) }
+      if (result.ok) { onCount(result.value.names.length) }
+      else { onCount(null); setError(result.error) }
     }).catch(() => { if (alive) { onCount(null); setError({ code: 'operationFailed', params: {} }) } })
     return () => { alive = false }
-  }, [services, onCount, onNew, autoImportEnabled])
+  }, [services, onCount])
   useEffect(() => { if (active && !view) void load().catch(() => setError({ code: 'operationFailed', params: {} })) }, [active, load])
   const [importRound, setImportRound] = useState(0)
   const refreshImports = () => { autoImport?.invalidate('', 'agentsSharedSkills'); setImportRound(value => value + 1) }
@@ -202,7 +202,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
           </ResourcePreviewSection>
         </div></div>
         <footer className="project-preview__footer"><div className="project-preview__footer-row"><div className="project-preview__actions">
-          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => setEditing(false)} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover().catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
+          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => setEditing(false)} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover(true).catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
         </div></div></footer>
       </section>
     </div>}

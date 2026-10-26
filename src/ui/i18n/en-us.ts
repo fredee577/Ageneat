@@ -1,8 +1,9 @@
 export const enUs = {
   resourceMode: { label: 'Mode', copy: 'Copy', link: 'Link' },
   sharedSkills: {
+    newSkillsDetected: 'New skills detected',
     "overviewHeading": "Shared Skills",
-    "primary": "Primary",
+    "primary": "Primary directory",
     "supportedDetail": "these agents also load shared skills:",
     noManagedSkills: 'No managed skills. Open Edit to review the directory.',
     removeLinksTitle: 'Remove linked skills?',
