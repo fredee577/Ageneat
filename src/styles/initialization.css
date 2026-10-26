@@ -454,7 +454,7 @@
 
 .scan-detail-backdrop {
   align-items: center;
-  background: rgba(20, 20, 20, 0.78);
+  background: var(--overlay-background);
   display: flex;
   inset: 0;
   justify-content: center;
@@ -475,7 +475,7 @@
   position: relative;
   width: min(92%, 1040px);
 }
-.scan-detail-close { background: transparent; border: 0; color: var(--foreground); cursor: pointer; font-size: 30px; font-weight: 100; line-height: 1; padding: 0; position: absolute; right: 15px; top: 6px; }
+.scan-detail-close { position: absolute; right: 15px; top: 6px; }
 .scan-detail-agent { color: var(--foreground-secondary); font-size: 14px; margin: 0; }
 .skill-detail-guide { color: var(--foreground-muted); font-size: 11px; font-weight: 200;line-height: 1.45; list-style: none; margin: 0; padding: 0; position: absolute; right: 45px; top: 36px;}
 .skill-detail-guide li::before { content: '·'; display: inline-block; margin-right: 4px; }
@@ -561,11 +561,10 @@
 .scan-summary-card.is-selected::before, .organize-mode-option.is-selected::before { content: ''; background: var(--primary-foreground); position: absolute; top: calc(50% - 6.5px); pointer-events: none; z-index: 1; }
 .scan-summary-card.is-selected::before { right: -6.5px; }
 .organize-mode-option.is-selected::before { right: -8px; top: calc(50% - 6px); }
-.scan-detail-close { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; }
+.scan-detail-close { position: absolute; right: 15px; top: 6px; }
 .scan-detail-close > .ui-symbol { width: 24px; height: 24px; }
 
-.cli-launch-modal__close.icon-button { position: absolute; top: 16px; right: 16px; width: 24px; height: 24px; border: 0; background: transparent; }
-.cli-launch-modal__close.icon-button:hover { background: var(--surface-hover); }
+.cli-launch-modal__close { position: absolute; top: 16px; right: 16px; }
 
 .scan-description { min-width: 0; }
 .scan-description__text { display: block; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }

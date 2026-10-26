@@ -25,7 +25,7 @@ export interface SharedSkillsServices {
   apply(plan: ProjectPlan, links?: SharedSkillLinkedRemoval[]): Promise<GatewayResult<ProjectWriteResult>>
   pending(): Promise<GatewayResult<PendingProject | null>>
   resume(): Promise<GatewayResult<ProjectWriteResult>>
-  reveal(path: string): Promise<boolean>
+  reveal(path: string): Promise<GatewayResult<void>>
 }
 export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: SharedSkillRules, reveal: SharedSkillsServices['reveal']): SharedSkillsServices {
   const writes = createConfigurationPlanServices({

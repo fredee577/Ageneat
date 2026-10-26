@@ -1,3 +1,4 @@
+import { CloseButton } from '../../components/close-button'
 import { orderPinnedResources, type LibraryPinSettings } from '../../../application/library-browser'
 import { ManagedResources } from '../../components/configuration-overview'
 import { useResourceAutoImport } from '../../components/use-resource-auto-import'
@@ -169,11 +170,11 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
   const tags = [...new Set(view?.library.flatMap(resource => resource.tags) ?? [])]
   return <ResourcePreviewScopeContext.Provider value={{ agentId: 'agentsSharedSkills', scope: 'user', projectPath: '', revision: view?.inspection.lock?.updatedAt }}>
     <section className="shared-skills-details agents-details" hidden={!active || editing}>
-      <div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" /><button className="agents-details__root-path" aria-label={t('localFileActions.reveal')} title={t('localFileActions.reveal')} disabled={!view?.directoryExists} onClick={() => void run(async () => { if (view && !await services.reveal(view.path)) setError({ code: 'operationFailed', params: { path: view.path } }) })}>~/.agents/skills/</button></div>
+      <div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" /><button className="agents-details__root-path" aria-label={t('localFileActions.reveal')} title={t('localFileActions.reveal')} disabled={!view?.directoryExists} onClick={() => void run(async () => { if (view) { const result = await services.reveal(view.path); if (!result.ok) setError({ ...result.error, params: { ...result.error.params, path: view.path } }) } })}>~/.agents/skills/</button></div>
       <h2>{t('sharedSkills.supported')}<span className="shared-skills-details__intro">{t('sharedSkills.supportedDetail')}</span></h2>
       <div className="shared-skills-supported__header">{t('sharedSkills.primary')}</div>
       <ul className="shared-skills-supported">{supportedAgents.map(agent => <li key={agent.name}><span className="shared-skills-supported__agent"><img src={agent.logo} alt="" />{agent.name}</span><span className="shared-skills-supported__path">{agent.primary}</span></li>)}</ul>
-      {tip && <aside className="shared-skills-tip"><button aria-label={t('operationError.close')} onClick={() => setTip(false)}>×</button><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p>{t('sharedSkills.tipRisk')}</p><DottedDivider /><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
+      {tip && <aside className="shared-skills-tip"><CloseButton label={t('operationError.close')} onClick={() => setTip(false)} /><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p>{t('sharedSkills.tipRisk')}</p><DottedDivider /><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
     </section>
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />

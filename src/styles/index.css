@@ -26,6 +26,7 @@
   --font-weight-small: 300;
   --focus-ring: #c2ffeb;
   --background: #ffffff;
+  --overlay-background: rgb(0 0 0 / 60%);
   --foreground: #202020;
   --foreground-secondary: #505050;
   --foreground-muted: #767676;

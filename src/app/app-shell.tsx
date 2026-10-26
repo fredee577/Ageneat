@@ -139,7 +139,7 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
-  const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, async path => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok), [nativeGateway])
+  const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, path => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)), [nativeGateway])
   const [backupDirectory, setBackupDirectory] = useState<string | null>(null)
   useEffect(() => {
     if (applicationMode !== 'daily') return

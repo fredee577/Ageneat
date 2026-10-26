@@ -1,3 +1,4 @@
+import { CloseButton } from './close-button'
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NativeInstructionServices } from '../../application/native-instruction'
@@ -33,7 +34,7 @@ export function NativeInstructionDialog({ target, onClose, onSaved }: { target: 
     } catch { setConfirm(false); setError({ code: 'operationFailed', params: {} }) }
     finally { setBusy(false) }
   }
-  return <><ActionDialog className="native-instruction-dialog" initialFocus="container" title={<span className="native-instruction-dialog__header"><span>{target.filePath.split('/').at(-1)}</span><button type="button" className="native-instruction-dialog__path" title={t('libraryDetail.revealInFinder')} onClick={() => void services.reveal(target).then(result => { if (!result.ok) setError(result.error) })}>{target.filePath}</button><button type="button" className="native-instruction-dialog__close" aria-label={t('operationError.close')} disabled={busy} onClick={close}>×</button></span>} footer={null} onClose={close} closeOnBackdrop busy={busy}>
+  return <><ActionDialog className="native-instruction-dialog" initialFocus="container" title={<span className="native-instruction-dialog__header"><span>{target.filePath.split('/').at(-1)}</span><button type="button" className="native-instruction-dialog__path" title={t('libraryDetail.revealInFinder')} onClick={() => void services.reveal(target).then(result => { if (!result.ok) setError(result.error) })}>{target.filePath}</button><CloseButton label={t('operationError.close')} disabled={busy} onClick={close} /></span>} footer={null} onClose={close} closeOnBackdrop busy={busy}>
     {document ? <InstructionEditor autoFocus body={body} onChange={setBody} dirty={dirty} busy={busy} onSave={() => void save()} /> : <p role="status">{failed ? <button type="button" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
   </ActionDialog>{confirm && <UnsavedChangesDialog busy={busy} onKeepEditing={() => setConfirm(false)} onDiscard={onClose} onSave={() => void save(true)} />}{error && <ActionDialog title={t('operationError.title')} onClose={() => setError(null)} footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{t(`errors.${error.code}`)}</p>{typeof error.params.path === 'string' && <code>{error.params.path}</code>}</ActionDialog>}</>
 }

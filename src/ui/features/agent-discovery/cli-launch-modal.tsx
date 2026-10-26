@@ -1,4 +1,4 @@
-import { IconButton } from '../../components/icon-button'
+import { CloseButton } from '../../components/close-button'
 import { useTranslation } from 'react-i18next'
 import type { cliLaunchWarnings } from '../../../application/find-installed-agents'
 import { Modal } from '../../components/modal'
@@ -11,7 +11,7 @@ export function CliLaunchModal({ warnings, onClose, onRecheck }: { onRecheck?: (
   const { notification, showToast, dismissToast } = useStatusToast()
   const name = (id: string) => t(`initialization.agents.${id}`)
   const onCopy = () => showToast(t('session.copied'), 'success')
-  return <Modal className="cli-launch-modal" title={<>{t('initialization.cliLaunch.title')}<IconButton className="cli-launch-modal__close" iconSrc={new URL('../../../../asset/x.svg', import.meta.url).href} label={t('operationError.close')} onClick={onClose} /></>} titleId="cli-launch-title" footer={onRecheck ? <Button onClick={onRecheck}>{t('agentsPage.recheckCommand')}</Button> : <Button onClick={onClose}>{t('initialization.cliLaunch.confirm')}</Button>}>
+  return <Modal className="cli-launch-modal" title={<>{t('initialization.cliLaunch.title')}<CloseButton className="cli-launch-modal__close" label={t('operationError.close')} onClick={onClose} /></>} titleId="cli-launch-title" footer={onRecheck ? <Button onClick={onRecheck}>{t('agentsPage.recheckCommand')}</Button> : <Button onClick={onClose}>{t('initialization.cliLaunch.confirm')}</Button>}>
     <StatusToast notification={notification} onDismiss={dismissToast} />
     {warnings.map(warning => {
       const agent = name(warning.agentId)

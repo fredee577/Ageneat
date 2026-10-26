@@ -1,3 +1,4 @@
+import { CloseButton } from '../../components/close-button'
 import { IconButton } from '../../components/icon-button'
 import { HoverInfo } from '../../components/hover-info'
 import type { ResourcePolicies } from '../../../contracts/resource-policy'
@@ -400,7 +401,7 @@ function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClo
     >
       <StatusToast notification={notification} onDismiss={dismissToast} />
       <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
-        <button aria-label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} type="button"><span aria-hidden="true" className="ui-symbol ui-symbol--close" /></button>
+        <CloseButton label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} />
         <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
         {kind === 'skill' && <SkillDetailGuide />}
         <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>

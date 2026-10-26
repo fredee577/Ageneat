@@ -1,3 +1,4 @@
+import { CloseButton } from '../../components/close-button'
 import { ResourceLinkIndicator } from '../../components/resource-link-indicator'
 import { ManagedResources } from '../../components/configuration-overview'
 import { LinkedSkillsRemovalDialog } from '../../components/linked-skills-removal-dialog'
@@ -44,6 +45,7 @@ import { HoverInfo } from '../../components/hover-info'
 import { LoadingDots } from '../../components/loading-dots'
 import { ListContainer } from '../../components/list-container'
 import { LocalFileActions } from '../../components/local-file-actions'
+import { createPortal } from 'react-dom'
 import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { SessionCard } from '../../components/session-card'
@@ -78,6 +80,7 @@ interface ComponentGalleryProps {
 export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const { t } = useTranslation()
   const { notification, showToast, dismissToast } = useStatusToast()
+  const [overlayPreviewOpen, setOverlayPreviewOpen] = useState(false)
   const [fieldErrorVisible, setFieldErrorVisible] = useState(false)
   const [skillCopyOpen, setSkillCopyOpen] = useState(false)
   const [editorText, setEditorText] = useState('# Instruction\nWrite **clear** answers with `examples`.\n\nSee [reference](https://example.com).')
@@ -210,7 +213,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <HoverInfo content="白色提示，向左弹出" direction="left" variant="white"><Button variant="secondary">白色 · 左</Button></HoverInfo>
           </div>
         </ComponentRow>
-        <ComponentRow name="Modal"><Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
+        <ComponentRow name="CloseButton"><CloseButton label="Close preview" onClick={() => showToast('Close clicked')} /><CloseButton label="Close unavailable" disabled /></ComponentRow>
+        <ComponentRow name="Modal"><Button onClick={() => setOverlayPreviewOpen(true)}>Preview overlay</Button>{overlayPreviewOpen && createPortal(<ActionDialog title="Modal overlay" closeOnBackdrop onClose={() => setOverlayPreviewOpen(false)} footer={<Button onClick={() => setOverlayPreviewOpen(false)}>Close</Button>}><p>Shared overlay · 60% black. Click outside or press Escape to close.</p></ActionDialog>, document.body)}<Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
         <ComponentRow name="ActionDialog"><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
         <ComponentRow name="StatusToast"><div className="component-gallery__button-variants"><Button onClick={() => showToast(t('debug.statusToast.successMessage'), 'success')} variant="secondary">{t('debug.statusToast.showSuccess')}</Button><Button onClick={() => showToast(t('debug.statusToast.normalMessage'))} variant="secondary">{t('debug.statusToast.showNormal')}</Button><Button onClick={() => showToast(t('debug.statusToast.warningMessage'), 'warning')} variant="secondary">{t('debug.statusToast.showWarning')}</Button><Button onClick={() => showToast(t('debug.statusToast.errorMessage'), 'error')} variant="secondary">{t('debug.statusToast.showError')}</Button></div></ComponentRow>
         <ComponentRow name="FormField / Input / SearchInput / Select / Textarea / Checkbox / Radio"><div className="component-gallery__form-showcase"><FormField label="Input"><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label="SearchInput"><SearchInput placeholder={t('resourceList.search')} /></FormField><div className="form-field"><span className="form-field__label">Select</span><Select label="Select" onChange={setGallerySelect} options={[{ value: 'claude', label: t('form.claudeCode') }, { value: 'codex', label: t('form.codex') }, { value: 'pi', label: t('form.piAgent') }]} value={gallerySelect} /></div><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div><div className="form-field"><span className="form-field__label">Radio</span><div className="component-gallery__checkbox-variants"><label><Radio name="gallery-radio" />Default</label><label><Radio defaultChecked name="gallery-radio" />Selected</label><label><Radio disabled name="gallery-radio-disabled" />Disabled</label></div></div><FormField label="Textarea"><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
