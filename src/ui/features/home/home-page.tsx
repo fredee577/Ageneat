@@ -6,6 +6,16 @@ import { useRef, useState } from 'react'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import appConfig from '../../../../src-tauri/tauri.conf.json'
 
+const quickAccessIcons = {
+  maintenance: new URL('../../../../asset/scan-text.svg', import.meta.url).href,
+  project: new URL('../../../../asset/plus.svg', import.meta.url).href,
+  library: new URL('../../../../asset/folder-tree.svg', import.meta.url).href,
+  settings: new URL('../../../../asset/settings.svg', import.meta.url).href,
+  import: new URL('../../../../asset/download.svg', import.meta.url).href,
+  api: new URL('../../../../asset/plus.svg', import.meta.url).href,
+}
+const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
+
 const sections = [
   { id: 'scope', title: 'homePage.scopeDifference' },
   { id: 'management', title: 'homePage.managedResources' },
@@ -13,7 +23,7 @@ const sections = [
   { id: 'styles', title: 'homePage.styleReference' },
 ]
 
-export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents }: { agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
+export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents, onImportSkill }: { onImportSkill?: () => void; agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
   const { t } = useTranslation()
   const [active, setActive] = useState('scope')
   const content = useRef<HTMLDivElement>(null)
@@ -31,12 +41,12 @@ export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents }: { a
         <ul>{Object.entries(agentConfig.agents).map(([id, entry]) => entry && <li key={id}><HoverInfo content={<>{entry.info.name}<br />{entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}</>}><span className="home-version__agent" tabIndex={0} aria-label={`${entry.info.name}: ${entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}`}><img src={entry.info.logo} alt="" /></span></HoverInfo></li>)}</ul></div>
       </section>
       <section className="home-quick" aria-label={t('homePage.quickAccess')}><h2>{t('homePage.quickAccess')}</h2><div className="home-quick__links">
-        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.maintenanceScan')}</button>
-        <button type="button" onClick={onNewProject}>{t('homePage.newProject')}</button>
-        <button type="button" onClick={onLibrary}>{t('homePage.resourceLibrary')}</button>
-        <button type="button" onClick={onAgents}>{t('homePage.agentSettings')}</button>
-        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.importSkill')}</button>
-        <button type="button" disabled title={t('homePage.comingSoon')}>{t('homePage.addAPI')}</button>
+        <button type="button" disabled title={t('homePage.comingSoon')}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.maintenance)} />{t('homePage.maintenanceScan')}</span></button>
+        <button type="button" onClick={onNewProject}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.project)} />{t('homePage.newProject')}</span></button>
+        <button type="button" onClick={onLibrary}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.library)} />{t('homePage.resourceLibrary')}</span></button>
+        <button type="button" onClick={onAgents}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.settings)} />{t('homePage.agentSettings')}</span></button>
+        <button type="button" disabled={!onImportSkill} onClick={onImportSkill}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.import)} />{t('homePage.importSkill')}</span></button>
+        <button type="button" disabled title={t('homePage.comingSoon')}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.api)} />{t('homePage.addAPI')}</span></button>
       </div></section>
     </aside>
     <section className="home-guide" aria-label={t('homePage.ageneatGuide')}>

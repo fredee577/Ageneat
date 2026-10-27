@@ -318,7 +318,7 @@ button.tag:hover:not(:disabled), .tag:has(.tag__remove:hover:not(:disabled)) { b
 .tag__remove:disabled { cursor: not-allowed; }
 .tag--add { min-width: 40px; color: var(--foreground-placeholder); border-color: currentColor; }
 button.tag--add:hover:not(:disabled) { color: var(--border-hover); border-color: currentColor; }
-.tag__remove svg, .tag--add svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.tag__remove svg, .tag--add svg { display: block; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; }
 .tag:focus-visible, .tag__remove:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
 .component-gallery__tags { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 

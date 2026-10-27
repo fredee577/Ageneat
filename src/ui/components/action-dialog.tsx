@@ -15,6 +15,7 @@ export function ActionDialog({ title, children, footer, onClose, busy = false, c
     else focusable()[0]?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
       // 只处理最上层弹窗，避免 Escape 同时关闭编辑器。 / Only the top dialog handles keyboard events.
+      if (document.querySelector('dialog[open]')) return
       if ([...document.querySelectorAll('.action-dialog')].at(-1) !== container.current) return
       if (event.key === 'Escape') { event.preventDefault(); if (!saving.current) close.current() }
       if (event.key === 'Tab') {

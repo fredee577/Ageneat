@@ -129,7 +129,7 @@ it.each([{ status: 'existing', scope: 'project' }, { status: 'notInLibrary', sco
     if (!node || typeof node !== 'object' || !('props' in node)) return undefined
     const el = node as ReactElement<Record<string, unknown>>
     if (el.type === NativeResourceRow) return checkbox(NativeResourceRow(el.props as Parameters<typeof NativeResourceRow>[0]))
-    return el.type === Checkbox && el.props['aria-label'] === 'Symlink: demo' ? el : checkbox(el.props.children as ReactNode)
+    return el.type === Checkbox && el.props['aria-label'] === 'Link: demo' ? el : checkbox(el.props.children as ReactNode)
   }
   const textByClass = (node: ReactNode, className: string): unknown => {
     if (Array.isArray(node)) return node.map(child => textByClass(child, className)).find(value => value !== undefined)

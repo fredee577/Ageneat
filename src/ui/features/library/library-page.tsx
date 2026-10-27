@@ -23,7 +23,7 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
@@ -31,7 +31,7 @@ const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 
-export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
   const [copyTarget, setCopyTarget] = useState<LibraryBrowserItem | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -133,7 +133,7 @@ export function LibraryPage({ copySkill, pinSettings, load, readPluginFiles, mcp
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
-        <h2>{t('libraryPage.import')}</h2><Button disabled>{t('libraryPage.addApiKey')}</Button><Button disabled>{t('libraryPage.importSkill')}</Button>
+        <h2>{t('libraryPage.import')}</h2><Button disabled>{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}>{t('libraryPage.importSkill')}</Button>
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>

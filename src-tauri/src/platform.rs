@@ -178,3 +178,18 @@ pub(crate) fn remove_directory_symlink(path: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     { std::fs::remove_dir(path) }
 }
+
+// 发布暂存目录时禁止替换现有目标，包括并发创建的空目录。 / Publish staging without replacing even a concurrently created empty directory.
+pub(crate) fn publish_directory(source: &Path, target: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let source = std::ffi::CString::new(source.as_os_str().as_bytes()).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+        let target = std::ffi::CString::new(target.as_os_str().as_bytes()).map_err(|_| std::io::ErrorKind::InvalidInput)?;
+        if unsafe { libc::renamex_np(source.as_ptr(), target.as_ptr(), libc::RENAME_EXCL) } == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+    }
+    #[cfg(target_os = "windows")]
+    { std::fs::rename(source, target) }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    { let _ = (source, target); Err(std::io::ErrorKind::Unsupported.into()) }
+}

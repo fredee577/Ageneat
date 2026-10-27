@@ -8,6 +8,11 @@ import type { LatestVersionCheck } from '../../../contracts/agent-version'
 const hooks = vi.hoisted(() => ({ states: [] as unknown[], cursor: 0, effects: [] as Array<() => void | (() => void)> }))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
+  useRef: (initial: unknown) => {
+    const index = hooks.cursor++
+    if (!(index in hooks.states)) hooks.states[index] = { current: initial }
+    return hooks.states[index]
+  },
   useMemo: (create: () => unknown) => create(),
   useCallback: (callback: unknown) => callback,
   useState: (initial: unknown) => {

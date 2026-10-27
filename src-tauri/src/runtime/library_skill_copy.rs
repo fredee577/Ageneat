@@ -8,11 +8,12 @@ pub(crate) struct SkillCopyRequest { pub resource_id: String, pub path: String, 
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SkillCopyResult { resource_id: String, path: String }
 #[derive(PartialEq)]
-struct Entry { bytes: Option<Vec<u8>>, permissions: fs::Permissions }
+pub(crate) struct Entry { pub bytes: Option<Vec<u8>>, pub permissions: fs::Permissions }
 fn fail(reason: &str) -> AppError { AppError::precondition_failed().with_reason(reason) }
 // 内部链接实体化，拒绝越界与环；快照限量，避免无限递归及内存占用。 / Materialize internal links; reject escapes/cycles and bound snapshots.
-fn snapshot(root: &Path) -> Result<BTreeMap<PathBuf, Entry>, AppError> {
-    fn walk(root: &Path, path: &Path, relative: &Path, parents: &mut Vec<PathBuf>, entries: &mut BTreeMap<PathBuf, Entry>, budget: &mut usize) -> Result<(), AppError> {
+pub(crate) fn snapshot(root: &Path) -> Result<BTreeMap<PathBuf, Entry>, AppError> { snapshot_filtered(root, false) }
+pub(crate) fn snapshot_filtered(root: &Path, exclude_tools: bool) -> Result<BTreeMap<PathBuf, Entry>, AppError> {
+    fn walk(root: &Path, path: &Path, relative: &Path, parents: &mut Vec<PathBuf>, entries: &mut BTreeMap<PathBuf, Entry>, budget: &mut usize, exclude_tools: bool) -> Result<(), AppError> {
         let resolved = fs::canonicalize(path).map_err(|_| fail("readFailed"))?;
         if !resolved.starts_with(root) || parents.contains(&resolved) { return Err(fail("unsafePath")); }
         if entries.len() >= 10000 || parents.len() >= 64 { return Err(fail("tooLarge")); }
@@ -22,8 +23,9 @@ fn snapshot(root: &Path) -> Result<BTreeMap<PathBuf, Entry>, AppError> {
             parents.push(resolved.clone());
             for child in fs::read_dir(&resolved).map_err(|_| fail("readFailed"))? {
                 let child = child.map_err(|_| fail("readFailed"))?;
+                if exclude_tools && [".git", "node_modules", "__MACOSX", ".DS_Store"].contains(&child.file_name().to_string_lossy().as_ref()) { continue; }
                 if relative.as_os_str().is_empty() && child.file_name() == "resource-meta.json" { continue; }
-                walk(root, &child.path(), &relative.join(child.file_name()), parents, entries, budget)?;
+                walk(root, &child.path(), &relative.join(child.file_name()), parents, entries, budget, exclude_tools)?;
             }
             parents.pop();
         } else if meta.is_file() {
@@ -37,11 +39,11 @@ fn snapshot(root: &Path) -> Result<BTreeMap<PathBuf, Entry>, AppError> {
         Ok(())
     }
     let mut entries = BTreeMap::new();
-    walk(root, root, Path::new(""), &mut Vec::new(), &mut entries, &mut (64 * 1024 * 1024))?;
+    walk(root, root, Path::new(""), &mut Vec::new(), &mut entries, &mut (64 * 1024 * 1024), exclude_tools)?;
     Ok(entries)
 }
 // 仅替换 frontmatter 的 name 行，保留正文、换行和其他元数据。 / Replace only the frontmatter name line, preserving all other text.
-fn renamed(text: &str, name: &str) -> Result<String, AppError> {
+pub(crate) fn renamed(text: &str, name: &str) -> Result<String, AppError> {
     let mut lines = text.split_inclusive('\n');
     let first = lines.next().ok_or_else(|| fail("invalidSkill"))?;
     if first.trim_end_matches(['\r', '\n']) != "---" { return Err(fail("invalidSkill")); }

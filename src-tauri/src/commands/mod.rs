@@ -20,3 +20,5 @@ pub mod agent_configuration;
 pub(crate) mod preferences;
 
 pub(crate) mod shared_skills;
+
+pub(crate) mod skill_import;

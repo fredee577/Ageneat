@@ -5,6 +5,7 @@
 @import './agents.css';
 @import './settings.css';
 @import './home.css';
+@import './skill-import.css';
 
 @font-face {
   font-family: 'Inter';

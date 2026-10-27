@@ -1,3 +1,5 @@
+import { SkillImportDialog } from '../skill-import/skill-import-dialog'
+import type { SkillImportServices } from '../../../application/skill-import'
 import { CloseButton } from '../../components/close-button'
 import { ResourceLinkIndicator } from '../../components/resource-link-indicator'
 import { ManagedResources } from '../../components/configuration-overview'
@@ -213,6 +215,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <HoverInfo content="白色提示，向左弹出" direction="left" variant="white"><Button variant="secondary">白色 · 左</Button></HoverInfo>
           </div>
         </ComponentRow>
+        <ComponentRow name="SkillImportDialog"><SkillImportDemo /></ComponentRow>
         <ComponentRow name="CloseButton"><CloseButton label="Close preview" onClick={() => showToast('Close clicked')} /><CloseButton label="Close unavailable" disabled /></ComponentRow>
         <ComponentRow name="Modal"><Button onClick={() => setOverlayPreviewOpen(true)}>Preview overlay</Button>{overlayPreviewOpen && createPortal(<ActionDialog title="Modal overlay" closeOnBackdrop onClose={() => setOverlayPreviewOpen(false)} footer={<Button onClick={() => setOverlayPreviewOpen(false)}>Close</Button>}><p>Shared overlay · 60% black. Click outside or press Escape to close.</p></ActionDialog>, document.body)}<Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
         <ComponentRow name="ActionDialog"><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
@@ -338,4 +341,22 @@ function LinkedRemovalDemo() {
 function ConfigurationOverviewDemo() {
   const [status, setStatus] = useState<'notInLibrary' | 'importing' | 'added' | 'failed'>('notInLibrary')
   return <div style={{ width: '100%' }}><Button onClick={() => setStatus(current => current === 'notInLibrary' ? 'importing' : current === 'importing' ? 'added' : current === 'added' ? 'failed' : 'notInLibrary')}>Change status</Button><ManagedResources hideEmpty showLockIndicators hasProjectLock resources={[{ id: 'skill/managed', kind: 'skill', name: 'Managed skill', description: '', path: '', tags: [], estimatedTokens: 0 }]} autoImports={{ rows: [{ resourceId: 'skill/native', kind: 'skill', name: 'Native skill', path: 'skills/native', status, ...(status === 'failed' ? { error: 'permissionDenied' } : {}) }], issues: [] }} /></div>
+}
+
+
+const demoImportServices: SkillImportServices = {
+  availableTags: async () => ['coding', 'design'],
+  begin: async () => 'gallery', clear: async () => {}, cancel: async () => {},
+  choose: async () => ['/demo/skills'], listenDrop: async () => () => {},
+  check: async endpoint => ({ endpoint, connected: true, milliseconds: 320, runtimeAvailable: true }),
+  prepare: async () => [
+    { id: 'demo', name: 'demo-skill', checksum: 'demo', description: 'Local demonstration only', source: '/demo/skills/demo', status: 'ready' },
+    { id: 'conflict', name: 'existing-skill', checksum: 'conflict', description: '', source: '/demo/skills/existing', status: 'nameConflict', replacementChecksum: 'old-demo-hash' },
+    { id: 'existing', name: 'same-skill', checksum: 'same', description: '', source: '/demo/skills/same', status: 'alreadyInLibrary' },
+  ],
+  commit: async () => 'imported',
+}
+function SkillImportDemo() {
+  const [open, setOpen] = useState(false)
+  return <><Button onClick={() => setOpen(true)}>Preview skill import</Button>{open && <SkillImportDialog services={demoImportServices} onClose={() => setOpen(false)} onImported={() => {}} />}</>
 }
