@@ -55,3 +55,5 @@ url = https://github.com/owner/repo.git
         fs::remove_dir_all(root).unwrap();
     }
 }
+
+pub fn remove(session: &str, id: &str) { if let Some(values) = store().lock().unwrap().get_mut(session) { values.remove(id); } }

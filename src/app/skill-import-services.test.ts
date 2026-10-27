@@ -16,3 +16,10 @@ it('forwards GitHub byte progress through the native channel', async () => {
   expect(await skillImportServices.prepareGithub!('session', 'remote', progress)).toMatchObject([{ id: 'staged' }])
   expect(progress).toHaveBeenCalledWith({ downloadedBytes: 12, totalBytes: 24, bytesPerSecond: 8 })
 })
+
+it('releases only explicit candidate IDs through the native boundary', async () => {
+  const { skillImportServices } = await import('./skill-import-services')
+  invoke.mockResolvedValue(undefined)
+  await skillImportServices.discard('session', ['candidate'])
+  expect(invoke).toHaveBeenCalledWith('discard_skill_import_candidates', { session: 'session', candidates: ['candidate'] })
+})

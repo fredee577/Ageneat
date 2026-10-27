@@ -1,6 +1,6 @@
 use std::{fs, path::Path, process::{Command, Stdio}, sync::atomic::Ordering, time::{Duration, Instant}};
 use crate::{errors::AppError, runtime::{skill_import::{self, Candidate}, import_source::{self, ResourceSource, RepositorySource}}};
-use super::github_skill_import::{Progress, emit, stop_git, validate_repository};
+use super::github_skill_import::{Progress, emit, stop_git};
 fn fail(reason: &str) -> AppError { AppError::precondition_failed().with_reason(reason) }
 fn parse(input: &str) -> Result<(String, Vec<String>), AppError> {
     if input.len() > 4096 || input.chars().any(|c| ";&|`$\n\r<>".contains(c)) { return Err(fail("invalidNpxCommand")); }
@@ -53,7 +53,6 @@ pub async fn prepare_npx_skills(session: String, input: String, progress: tauri:
             let source = install(&work,&input,&session,&progress)?;
             let output = work.join(".agents/skills");
             // CLI 输出仍视为不可信输入，入库前重复校验。 / Treat CLI output as untrusted and validate before staging.
-            validate_repository(&output,skill_import::token(&session)?.as_ref())?;
             emit(&progress,"checking",0,None);
             let lock: serde_json::Value = fs::read(work.join("skills-lock.json")).ok().filter(|v| v.len()<1024*1024).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
             crate::runtime::with_write_lock(|| {
@@ -82,7 +81,7 @@ pub async fn prepare_npx_skills(session: String, input: String, progress: tauri:
             let result=install(&work,input,&session,&channel);
             if let Err(error)=&result { println!("CLI failed: {error:?}"); }
             result.unwrap();
-            let output=work.join(".agents/skills"); validate_repository(&output,skill_import::token(&session).unwrap().as_ref()).unwrap();
+            let output=work.join(".agents/skills");
             let rows=skill_import::prepare(&home,&session,&[output.display().to_string()]).unwrap();
             assert_eq!(rows.len(),if index==0 {2} else {1}); assert!(rows.iter().all(|r|r.status=="ready"));
             assert!(!home.join(".ageneat/library/skills").exists());

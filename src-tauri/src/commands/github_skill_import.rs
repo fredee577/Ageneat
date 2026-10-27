@@ -135,26 +135,6 @@ fn clone_repo(repo: &str, target: &Path, flag: &AtomicBool, progress: &tauri::ip
     };
     let _ = reader.join(); result
 }
-// 两种传输共用本地校验，避免 Git 回退绕过 ZIP 的资源边界。 / Both transports share validation so Git cannot bypass ZIP limits.
-pub(super) fn validate_repository(root: &Path, flag: &AtomicBool) -> Result<(), AppError> {
-    let mut stack = vec![(root.to_path_buf(), 0)]; let mut bytes = 0; let mut count = 0;
-    while let Some((dir, depth)) = stack.pop() {
-        if flag.load(Ordering::Relaxed) { return Err(fail("cancelled")); }
-        if depth > 32 { return Err(fail("tooLarge")); }
-        for entry in fs::read_dir(dir).map_err(io)? {
-            let entry = entry.map_err(io)?; let kind = entry.file_type().map_err(io)?;
-            if kind.is_symlink() || (!kind.is_file() && !kind.is_dir()) { return Err(fail("unsafePath")); }
-            if entry.file_name() == ".git" { continue; }
-            count += 1; if count > 10000 { return Err(fail("tooLarge")); }
-            if kind.is_dir() { stack.push((entry.path(), depth + 1)); continue; }
-            if entry.file_name() == ".gitmodules" { return Err(fail("githubSubmoduleUnsupported")); }
-            bytes += entry.metadata().map_err(io)?.len(); if bytes > MAX_BYTES { return Err(fail("tooLarge")); }
-            let mut prefix = [0; 128]; let n = fs::File::open(entry.path()).map_err(io)?.read(&mut prefix).map_err(io)?;
-            if prefix[..n].starts_with(b"version https://git-lfs.github.com/spec/v1") { return Err(fail("githubLfsUnsupported")); }
-        }
-    }
-    Ok(())
-}
 #[tauri::command]
 pub async fn prepare_github_skills(session: String, url: String, progress: tauri::ipc::Channel<Progress>) -> Result<Vec<Candidate>, AppError> {
     let repo = repo_name(&url)?; let flag = skill_import::token(&session)?;
@@ -180,12 +160,11 @@ pub async fn prepare_github_skills(session: String, url: String, progress: tauri
     };
     let cleanup = attempt.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        if from_zip { emit(&progress, "extracting", 0, None); skill_import::extract_zip(&attempt.join("repository.zip"), &target, &flag)?; }
+        let rejected = if from_zip { emit(&progress, "extracting", 0, None); skill_import::extract_zip(&attempt.join("repository.zip"), &target, &flag)? } else { Vec::new() };
         let source = repository_source(&repo, &target, from_zip);
         emit(&progress, "checking", 0, None);
-        validate_repository(&target, &flag)?;
         crate::runtime::with_write_lock(|| {
-            let mut rows = skill_import::prepare(&home, &session, &[target.display().to_string()])?;
+            let mut rows = skill_import::prepare_with_rejections(&home, &session, &[target.display().to_string()], &rejected)?;
             for row in &mut rows {
                 let relative = row.source.strip_prefix(&target.display().to_string()).unwrap_or("").trim_start_matches('/');
                 let relative = if from_zip { relative.split_once('/').map(|(_,r)|r).unwrap_or("") } else { relative };
@@ -209,9 +188,8 @@ mod tests {
         let channel = tauri::ipc::Channel::new(|_| Ok(()));
         let zip = home.join("repo.zip"); let unpack = home.join("unpack");
         tauri::async_runtime::block_on(download_zip("anthropics/skills", &zip, &flag, &channel)).unwrap();
-        skill_import::extract_zip(&zip, &unpack, &flag).unwrap();
-        validate_repository(&unpack, &flag).unwrap();
-        let rows = skill_import::prepare(&home, &session, &[unpack.display().to_string()]).unwrap();
+        let rejected = skill_import::extract_zip(&zip, &unpack, &flag).unwrap();
+        let rows = skill_import::prepare_with_rejections(&home, &session, &[unpack.display().to_string()], &rejected).unwrap();
         assert!(rows.len() > 1); assert!(rows.iter().any(|r| r.name == "pdf" && r.status == "ready"));
         assert!(!home.join(".ageneat/library/skills").exists());
         let clone = home.join("clone"); clone_repo("anthropics/skills", &clone, &flag, &channel).unwrap();

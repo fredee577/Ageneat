@@ -356,7 +356,7 @@ const demoImportServices: SkillImportServices = {
     progress({ downloadedBytes: 0, totalBytes: null, phase: 'checking' })
     return (url.includes('single') ? ['single'] : ['example-one', 'example-two']).map(id => ({ id, name: id, sizeBytes: 58368, checksum: id, description: 'GitHub demonstration only', source: `/demo/github/${id}`, status: 'ready' as const }))
   },
-  begin: async () => 'gallery', clear: async () => {}, cancel: async () => {},
+  begin: async () => 'gallery', discard: async () => {}, clear: async () => {}, cancel: async () => {},
   choose: async () => ['/demo/skills'], listenDrop: async () => () => {},
   prepare: async () => [
     { id: 'demo', name: 'demo-skill', sizeBytes: 58368, checksum: 'demo', description: 'Local demonstration only', source: '/demo/skills/demo', status: 'ready' },

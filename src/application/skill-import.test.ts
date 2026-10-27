@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { SkillImportTask, type SkillImportCandidate, type SkillImportPort } from './skill-import'
 const candidate = (id: string, name = id, checksum = id): SkillImportCandidate => ({ id, name, checksum, source: `/input/${id}`, description: '', status: 'ready' })
 function setup(items: SkillImportCandidate[]) {
-  const port: SkillImportPort = { begin: vi.fn(async () => 'session'), prepare: vi.fn(async () => items), commit: vi.fn(async () => 'imported' as const), clear: vi.fn(async () => {}), cancel: vi.fn(async () => {}) }
+  const port: SkillImportPort = { begin: vi.fn(async () => 'session'), discard: vi.fn(async () => {}), prepare: vi.fn(async () => items), commit: vi.fn(async () => 'imported' as const), clear: vi.fn(async () => {}), cancel: vi.fn(async () => {}) }
   return { port, task: new SkillImportTask(port) }
 }
 describe('local skill import', () => {
@@ -109,5 +109,42 @@ describe('npx import', () => {
     await task.addGithub('url'); await task.add(['/local'])
     expect(port.prepareGithub).not.toHaveBeenCalled(); expect(port.prepare).not.toHaveBeenCalled()
     expect(port.commit).not.toHaveBeenCalled(); await task.importSelected(); expect(port.commit).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('candidate recovery and staging cleanup', () => {
+  it('refreshes failed snapshots while retaining tags and importing healthy peers', async () => {
+    const { task, port } = setup([candidate('old', 'demo')])
+    await task.add(['/input']); task.tags('old', ['coding'])
+    vi.mocked(port.commit).mockRejectedValueOnce({ params: { reason: 'sourceChanged' } })
+    await task.importSelected()
+    vi.mocked(port.prepare).mockResolvedValue([{ ...candidate('fresh', 'demo'), source: '/input/old' }, candidate('peer')])
+    await task.add(['/input'])
+    expect(task.snapshot().rows.map(row => row.id)).toEqual(['fresh', 'peer'])
+    expect(task.snapshot().rows[0]).toMatchObject({ status: 'ready', selected: true, tags: ['coding'] })
+    expect(port.discard).toHaveBeenCalledWith('session', ['old'])
+    await task.importSelected()
+    expect(task.snapshot().rows.every(row => row.status === 'imported')).toBe(true)
+  })
+  it('releases re-added and duplicate snapshots without deleting the active candidate', async () => {
+    const { task, port } = setup([candidate('first')])
+    await task.add(['/input'])
+    vi.mocked(port.prepare).mockResolvedValue([
+      { ...candidate('repeat'), source: '/input/first', checksum: 'first' },
+      candidate('duplicate', 'other', 'first'),
+      { ...candidate('known'), status: 'alreadyInLibrary' },
+    ])
+    await task.add(['/input'])
+    expect(port.discard).toHaveBeenCalledWith('session', ['repeat', 'duplicate', 'known'])
+    expect(task.snapshot().rows[0]).toMatchObject({ id: 'first', status: 'ready' })
+  })
+  it('keeps separate npx errors and allows successful retries of each skill', async () => {
+    const { task, port } = setup([])
+    port.prepareNpx = vi.fn(async () => ['one', 'two'].map(id => ({ ...candidate(id), source: 'https://github.com/o/r', checksum: '', status: 'invalid' as const })))
+    await task.addNpx('url')
+    expect(task.snapshot().rows).toHaveLength(2)
+    vi.mocked(port.prepareNpx).mockResolvedValue([{ ...candidate('fresh', 'one'), source: 'https://github.com/o/r' }])
+    await task.addNpx('url')
+    expect(task.snapshot().rows.map(row => [row.name, row.status])).toEqual([['two', 'invalid'], ['one', 'ready']])
   })
 })

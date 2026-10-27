@@ -17,6 +17,7 @@ export const skillImportServices: SkillImportServices = {
   begin: () => invoke('begin_skill_import'),
   prepare: (session, paths) => invoke('prepare_skill_import', { session, paths }),
   commit: request => invoke('commit_skill_import', { request }),
+  discard: (session, candidates) => invoke('discard_skill_import_candidates', { session, candidates }),
   clear: session => invoke('clear_skill_import', { session }),
   cancel: session => invoke('cancel_skill_import', { session }),
   choose: async kind => { const paths = await open({ directory: kind === 'folder', multiple: true, ...(kind === 'zip' ? { filters: [{ name: 'ZIP', extensions: ['zip'] }] } : {}) }); return paths ? typeof paths === 'string' ? [paths] : paths : [] },

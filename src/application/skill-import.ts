@@ -10,6 +10,7 @@ export interface SkillImportPort {
   begin(): Promise<string>
   prepare(session: string, paths: string[]): Promise<SkillImportCandidate[]>
   commit(request: { session: string; candidate: string; checksum: string; name: string; tags: string[]; replacementChecksum?: string | null }): Promise<ImportStatus>
+  discard(session: string, candidates: string[]): Promise<void>
   clear(session: string): Promise<void>
   cancel(session: string): Promise<void>
 }
@@ -44,22 +45,30 @@ export class SkillImportTask {
         if (this.cancelled) return
         const candidates = await this.port.prepare(this.session, [...new Set(paths)])
         if (this.cancelled) return
-        this.append(candidates, 'local')
+        await this.append(candidates, 'local')
       } catch (error) { if (!this.cancelled) this.set({ error: importError(error) }) }
       finally { this.set({ busy: false }) }
     })()
     return this.running
   }
-  private append(candidates: SkillImportCandidate[], origin: 'local' | 'github' | 'npx') {
+  private async append(candidates: SkillImportCandidate[], origin: 'local' | 'github' | 'npx') {
     const rows = [...this.state.rows]
+    const discarded = new Set<string>()
     for (const candidate of candidates) {
-      if (rows.some(row => row.source === candidate.source && row.checksum === candidate.checksum)) continue
-      const duplicate = candidate.checksum && rows.some(row => row.checksum === candidate.checksum)
+      // 新快照替换同源失败项，保留用户标签；重复项只保留展示，不占暂存。 / Refresh failed sources, preserve tags, and release duplicate staging.
+      const stale = rows.findIndex(row => row.source === candidate.source && ['failed', 'invalid'].includes(row.status) && (origin !== 'npx' || row.name === candidate.name))
+      const previous = stale >= 0 ? rows.splice(stale, 1)[0] : undefined
+      if (previous) discarded.add(previous.id)
+      if (rows.some(row => row.source === candidate.source && row.checksum === candidate.checksum && (origin !== 'npx' || row.name === candidate.name))) { discarded.add(candidate.id); continue }
+      const duplicate = candidate.checksum && rows.some(row => row.checksum === candidate.checksum && !['failed', 'invalid', 'duplicate'].includes(row.status))
       const conflict = rows.some(row => row.name === candidate.name && !['invalid', 'duplicate', 'alreadyInLibrary'].includes(row.status))
       const status = duplicate ? 'duplicate' : candidate.status === 'ready' && conflict ? 'nameConflict' : candidate.status
-      rows.push({ ...candidate, origin, status, conflictSource: status === 'nameConflict' ? (candidate.status === 'ready' ? 'batch' : 'library') : undefined, selected: status === 'ready' && (origin === 'local' || candidates.length === 1), tags: [] })
+      if (['duplicate', 'alreadyInLibrary', 'invalid'].includes(status)) discarded.add(candidate.id)
+      rows.push({ ...candidate, origin, status, conflictSource: status === 'nameConflict' ? (candidate.status === 'ready' ? 'batch' : 'library') : undefined, selected: status === 'ready' && (Boolean(previous) || origin === 'local' || candidates.length === 1), tags: previous?.tags ?? [] })
     }
     this.set({ rows })
+    for (const row of rows) { if (!['duplicate', 'alreadyInLibrary', 'invalid'].includes(row.status)) discarded.delete(row.id) }
+    if (discarded.size) await this.port.discard(this.session!, [...discarded])
   }
   addGithub(url: string): Promise<void> { return this.addRemote('github', url) }
   addNpx(input: string): Promise<void> { return this.addRemote('npx', input) }
@@ -74,7 +83,7 @@ export class SkillImportTask {
         const candidates = await prepare(this.session, url, progress => {
           if (!this.cancelled) this.set({ progress })
         })
-        if (!this.cancelled) this.append(candidates, mode)
+        if (!this.cancelled) await this.append(candidates, mode)
       } catch (error) { if (!this.cancelled) this.set({ error: importError(error) }) }
       finally { this.set({ busy: false, progress: null }) }
     })()

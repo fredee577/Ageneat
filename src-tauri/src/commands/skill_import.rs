@@ -10,3 +10,8 @@ pub async fn clear_skill_import(session: String) -> Result<(), AppError> { tauri
 
 #[tauri::command]
 pub fn cancel_skill_import(session: String) -> Result<(), AppError> { skill_import::cancel(&session) }
+
+#[tauri::command]
+pub async fn discard_skill_import_candidates(session: String, candidates: Vec<String>) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| skill_import::discard(&crate::platform::current_user_home()?, &session, &candidates))).await.map_err(|_| AppError::operation_failed())?
+}

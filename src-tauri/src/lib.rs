@@ -18,6 +18,7 @@ pub fn run() {
             commands::skill_import::prepare_skill_import,
             commands::skill_import::commit_skill_import,
             commands::skill_import::clear_skill_import,
+            commands::skill_import::discard_skill_import_candidates,
             commands::skill_import::cancel_skill_import,
             commands::library_only::import_library_only,
             commands::backup::initialize_ageneat_data,

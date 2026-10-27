@@ -46,7 +46,9 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
   const choose = async (kind: 'folder' | 'zip') => {
     if (busy) return
     setPicker(true); setUiError(null)
-    try { const paths = await services.choose(kind); await task.add(paths) } catch (e) { setUiError(importError(e)) } finally { setPicker(false) }
+    let paths: string[]
+    try { paths = await services.choose(kind) } catch (e) { setUiError(importError(e)); return } finally { setPicker(false) }
+    await task.add(paths)
   }
   const close = () => { if (picker || tagTarget || renameTarget || state.cancelling) return; if (Boolean(state.mode)) setConfirm('close'); else onClose() }
   const clear = async (closing: boolean) => { if (await task.clear()) { setConfirm(null); setUiError(null); if (closing) onClose() } }
