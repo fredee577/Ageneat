@@ -1,4 +1,27 @@
-use serde::Serialize;
+use serde::{Serialize, Deserialize};
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceSource {
+    #[serde(skip_serializing_if = "Option::is_none")] pub method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub observed_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub discovered_by: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub archive_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub source_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub skill_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")] pub repository: Option<RepositorySource>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryRef { #[serde(rename = "type")] pub kind: String, pub name: String }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositorySource {
+    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")] pub reference: Option<RepositoryRef>,
+    pub provider: String, pub url: String, pub path: String,
+    #[serde(skip_serializing_if = "Option::is_none")] pub commit_sha: Option<String>,
+    pub verification: String,
+}
+
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,6 +35,8 @@ pub struct SkillMetrics {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryResource {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<ResourceSource>,
     pub id: String,
     pub access: String,
     pub kind: String,

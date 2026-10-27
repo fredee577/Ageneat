@@ -13,12 +13,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::skill_import::begin_skill_import,
+            commands::github_skill_import::prepare_github_skills,
+            commands::npx_skill_import::prepare_npx_skills,
             commands::skill_import::prepare_skill_import,
             commands::skill_import::commit_skill_import,
             commands::skill_import::clear_skill_import,
             commands::skill_import::cancel_skill_import,
-            commands::skill_import::check_skill_import_connection,
-            commands::skill_import::cancel_skill_import_connection,
             commands::library_only::import_library_only,
             commands::backup::initialize_ageneat_data,
             commands::backup::read_resource_policy,

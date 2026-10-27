@@ -1,4 +1,4 @@
-# Skill 本地导入
+# Skill 导入
 
 ## 模块边界
 
@@ -6,6 +6,7 @@
 - `app/skill-import-services.ts` 组装文件选择、原生拖放、Rust 命令与短时连接缓存。
 - `ui/features/skill-import` 负责弹窗展示与交互，复用 ActionDialog、CloseButton、Checkbox、TagPicker。Component Gallery 使用同一个组件与演示服务，不访问真实文件。
 - Rust `runtime/skill_import.rs` 负责受限发现、ZIP 解压、快照、重新校验及 Library 原子发布。复用 Skill frontmatter、校验和、metrics、Library 读取及复制快照能力，不调用 Agent 整理流程。
+- Rust `commands/github_skill_import.rs` 执行整仓库 Git 浅克隆、ZIP 备用下载、有限重试和字节进度，不执行下载内容。
 - 不修改用户原文件、Agent/Project/Shared skills 配置或 lock；不读取自动入库开关。
 
 ## 流程
@@ -27,12 +28,34 @@
 - Library 中先构造完整暂存包和元数据，再以不覆盖目标的原子移动发布。替换时校验扫描时的旧版本哈希，旧目录暂存为备份，发布失败恢复旧目录，成功后删除备份；若恢复失败则保留备份。失败清理当前发布暂存；原源文件始终保留。
 - 取消会通知原生任务停止后续发现/执行，等待当前有限文件操作完成，再删除任务暂存。已导入资源保留；清理失败可再次尝试。
 
-## 连接指示器
-
-GitHub API、GitHub 文件端点、npm registry 分别检测。只访问固定 HTTPS 端点，单请求最多 5 秒；npx 同时检查当前应用环境能否定位 Node 和 npx。没有运行 skills 安装命令。
-
-界面并行请求，结果缓存 5 分钟，手动重试绕过缓存；关闭弹窗发送取消请求。响应时间是预检请求延迟，不代表下载速度或某个仓库可用。网络下载与 npx 实际导入本轮未实现，输入及 Add 按钮禁用。
-
 ## 验证
 
-application 测试覆盖批内重复、改名与标签、部分失败、晚到冲突、取消顺序及清理失败重试；Rust 测试覆盖复制入库、Library 重复、改名、ZIP 越界、内部/外部链接、暂存变更和取消。真实网络测试默认忽略，可手动执行 `live_import_connectivity`，断网返回连接失败属于预期结果。
+application 测试覆盖批内重复、改名与标签、部分失败、晚到冲突、取消顺序及清理失败重试；Rust 测试覆盖复制入库、Library 重复、改名、ZIP 越界、内部/外部链接、暂存变更和取消。不再执行连通性预检；打开导入弹窗不发起网络探测。
+
+## GitHub 导入
+
+- 支持公开仓库根地址 `https://github.com/<owner>/<repo>`（可带 `.git`），获取默认分支最新版本；不支持私有仓库、分支/子目录 URL、Git LFS、仓库软链接和子模块。
+- Add 锁定 GitHub 模式，优先单分支、无标签、depth=1 浅克隆完整仓库。从本地 `.git/HEAD`、refs/packed-refs 读取实际提交 SHA，不调用 REST 提交、目录树或 Blob API。
+- Git 不可用、下载失败或超时后，清理未完成的克隆，改从 `codeload.github.com/<owner>/<repo>/zip/HEAD` 下载 ZIP。ZIP 网络中断、超时或服务器 5xx 重试一次；403/429、404 直接停止。取消、磁盘错误、大小超限和内容校验失败不切换传输。
+- Git 使用 `--depth 1 --single-branch --no-tags`，禁止交互、钩子和自动 LFS 下载；未安装 Git 提示无法使用备用方式。取消或超时终止 Git，Unix 同时终止进程组。
+- 下载与克隆每次最多 180 秒；Git 连续 20 秒无输出且目录大小不变时终止进程并切换 ZIP。ZIP 压缩体和展开内容各最多 64 MiB、10,000 项；Git 下载目录也受 64 MiB 上限约束。沿用现有任务技能数量和暂存内容上限。
+- 统一临时根路径 `~/.ageneat/tmp/skill-import/<任务 UUID>/github-<UUID>/`；ZIP 和 Git 使用独立文件/子目录。扫描后保留候选快照，移除原始下载目录；勾选其他候选不需要再次下载。
+- 仓库级进度显示 Spinner 和 `Downloading 0.8 / 3.2 MB…`；服务未给总大小时只显示已下载量。Git 解析实际接收字节，不用对象数量伪造字节总量；切换 Git 重新计数。下载后显示 Extracting、Scanning。
+- 扫描完成才展示真实技能名称、标签及冲突结果，列表不再有 Download 按钮。单个就绪技能默认勾选，多个不预选；用户点击 Import 才写入 Library。
+- Component Gallery 用假下载进度与候选演示同一组件，地址含 `single` 演示单技能，其余演示多个技能，不访问网络或文件。
+- 回归覆盖进度、单/多候选选择、下载失败重试、模式互斥、取消顺序、URL 和回退分类、Git 字节解析；手动测试 `live_repository_zip_and_clone` 下载到隔离系统临时目录，验证 ZIP 扫描和单提交浅克隆，不写用户 Library。
+
+## 来源记录与 npx
+
+- `source` 保留既有扫描字段，新增可选 `method`（local/github/npx）、`archivePath`、`sourceUrl`、`skillName` 和 `repository`。仓库对象包含 provider、url、path、已知 ref、已知 commitSha、verification。没有可靠证据时省略字段。
+- 本地输入记录原始目录或 ZIP 路径，不记录中间解压目录；ZIP 记录 archivePath。只读解析有效 `.git/config`、HEAD、refs/packed-refs，Git 地址只接受无凭据 GitHub 地址。工作区可能有修改，因此只标记 detected。
+- GitHub 浅克隆读取本地提交 SHA，成功确认时记录 verified；ZIP 备用路径省略 SHA、记录 detected，不用事后查询的最新版本代替实际版本。npx lock 提供仓库和技能路径但不提供提交 SHA，因此记录 detected 并省略 SHA。非 GitHub npx 来源记录 sourceUrl 和 skillName。
+- 来源由原生任务持有，前端不能通过 commit 请求注入来源。只有成功入库才写入 meta；Replace 使用新来源整体替换旧来源。已有编辑与标签操作保留 meta 中的来源，不自动联网补写。
+- Library 技能详情展示已知来源、地址、仓库内路径和短 SHA；完整 SHA 保存在 meta，版本旁区分 verified/detected。缺失来源的已有资源仍正常展示。
+- npx 首版接受 `npx skills add <source> [--skill name ...]` 或直接来源地址；支持公开 GitHub 仓库（包括 owner/repo）和 open.feishu.cn HTTPS 入口。拒绝全局安装、Agent 目标覆盖、其他 flags、凭据 URL 和 shell 操作符。
+- 固定 `skills@1.7.4`，应用构造参数数组，不运行 shell。指定 CLI 的 amp 共享目录目标与 copy 模式，使用隔离 cwd、HOME、XDG 配置、临时目录和 npm 缓存；Node/npx 必须已安装。禁用遥测和 npm 生命周期脚本，不执行技能内容。
+- CLI 下载目录位于会话下的 npx-UUID，只收集其中 `.agents/skills`，重复做路径、链接、大小和内容校验；成功扫描后沿用统一候选流程。多技能不预选，只有显式 Import 写入 Library。
+- npx 未提供可靠字节总量，显示 Spinner 和 Downloading via npx，之后 Scanning；不伪造百分比。支持取消、300 秒超时、暂存 512 MiB/50,000 项及日志 4 MiB 上限；失败日志保存在任务内 npx-error.log，清空任务时移除。
+- `live_npx_sources` 手动验证多技能 GitHub 和飞书入口，全部使用隔离系统临时目录。更新检查、自动升级与回滚不属于本轮范围。
+
+连通性预检及其展示已移除，GitHub/npx 仅在用户提交来源后联网。Git 和 ZIP 进度右侧显示实际字节增量的约 3 秒滑动平均下载速度（每 500ms 刷新，连续 3 秒无新增字节才显示零；首次收到字节前不显示速度），切换传输重新计量；npx 不提供可靠字节进度，不显示虚构速度。

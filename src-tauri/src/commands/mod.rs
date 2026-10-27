@@ -22,3 +22,7 @@ pub(crate) mod preferences;
 pub(crate) mod shared_skills;
 
 pub(crate) mod skill_import;
+
+pub(crate) mod github_skill_import;
+
+pub(crate) mod npx_skill_import;

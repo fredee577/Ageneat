@@ -58,6 +58,7 @@ export function DirectoryResourceDetail({ resource, onResourceRead, usage, agent
     }).catch(() => { if (active) { setFailed(true); setError({ code: 'operationFailed', params: {} }) } })
     return () => { active = false }
   }, [resource.id, resource.path, readTree, readPluginFiles, isPlugin, attempt, onResourceRead])
+  const origin = freshResource?.source
   const metrics = freshResource?.skillMetrics
   const [sizeValue, sizeUnit] = metrics ? formatFileSize(metrics.skillTotalBytes).split(' ') : ['—', '']
   return <div className="library-skill-detail">
@@ -72,6 +73,7 @@ export function DirectoryResourceDetail({ resource, onResourceRead, usage, agent
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
       }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? t('libraryDetail.pluginDirectoryUnavailable') : t('libraryDetail.locatingPlugin'))}</span></button>
       <dl><dt className="library-detail-label">{t('libraryDetail.name')}</dt><dd>{resource.name}</dd><dt className="library-detail-label">{t('libraryDetail.description')}</dt><dd>{(isPlugin ? resource.description : freshResource?.description) || '—'}</dd><dt className="library-detail-label">{t('libraryDetail.tags')}</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd></dl>
+      {origin && <dl className="library-skill-source"><dt className="library-detail-label">{t('libraryDetail.source')}</dt><dd>{origin.method ?? origin.discoveredBy ?? '—'}</dd>{(origin.repository?.url ?? origin.sourceUrl ?? origin.observedPath) && <><dt className="library-detail-label">{t('libraryDetail.sourceLocation')}</dt><dd>{origin.repository?.url ?? origin.sourceUrl ?? origin.observedPath}</dd></>}{(origin.repository?.path ?? origin.archivePath) && <><dt className="library-detail-label">{t('libraryDetail.sourcePath')}</dt><dd>{origin.repository?.path ?? origin.archivePath}</dd></>}{origin.repository?.commitSha && <><dt className="library-detail-label">{t('libraryDetail.sourceVersion')}</dt><dd title={origin.repository.commitSha}>{origin.repository.commitSha.slice(0, 8)} · {t(`libraryDetail.source${origin.repository.verification === 'verified' ? 'Verified' : 'Detected'}`)}</dd></>}</dl>}
       {resource.kind === 'skill' || resource.kind === 'plugin' ? <><DottedDivider className="library-skill-usage-divider" />
         <div className="library-skill-usage"><ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} /></div>
         <DottedDivider className="library-skill-usage-divider" /></> : <ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} />}

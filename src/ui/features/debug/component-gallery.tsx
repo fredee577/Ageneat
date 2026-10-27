@@ -346,13 +346,22 @@ function ConfigurationOverviewDemo() {
 
 const demoImportServices: SkillImportServices = {
   availableTags: async () => ['coding', 'design'],
+  prepareNpx: async (_session, _input, progress) => {
+    progress({ downloadedBytes: 0, totalBytes: null, phase: 'installing' })
+    await new Promise(resolve => setTimeout(resolve, 800))
+    return [{ id: 'npx-demo', name: 'npx-demo', sizeBytes: 58368, checksum: 'npx-demo', description: 'npx demonstration only', source: 'https://github.com/demo/skills', status: 'ready' }]
+  },
+  prepareGithub: async (_session, url, progress) => {
+    for (let step = 0; step <= 4; step += 1) { progress({ downloadedBytes: Math.floor(3355443 * step / 4), totalBytes: 3355443, bytesPerSecond: 3355443, phase: 'downloading' }); await new Promise(resolve => setTimeout(resolve, 250)) }
+    progress({ downloadedBytes: 0, totalBytes: null, phase: 'checking' })
+    return (url.includes('single') ? ['single'] : ['example-one', 'example-two']).map(id => ({ id, name: id, sizeBytes: 58368, checksum: id, description: 'GitHub demonstration only', source: `/demo/github/${id}`, status: 'ready' as const }))
+  },
   begin: async () => 'gallery', clear: async () => {}, cancel: async () => {},
   choose: async () => ['/demo/skills'], listenDrop: async () => () => {},
-  check: async endpoint => ({ endpoint, connected: true, milliseconds: 320, runtimeAvailable: true }),
   prepare: async () => [
-    { id: 'demo', name: 'demo-skill', checksum: 'demo', description: 'Local demonstration only', source: '/demo/skills/demo', status: 'ready' },
-    { id: 'conflict', name: 'existing-skill', checksum: 'conflict', description: '', source: '/demo/skills/existing', status: 'nameConflict', replacementChecksum: 'old-demo-hash' },
-    { id: 'existing', name: 'same-skill', checksum: 'same', description: '', source: '/demo/skills/same', status: 'alreadyInLibrary' },
+    { id: 'demo', name: 'demo-skill', sizeBytes: 58368, checksum: 'demo', description: 'Local demonstration only', source: '/demo/skills/demo', status: 'ready' },
+    { id: 'conflict', name: 'existing-skill', sizeBytes: 1258291, checksum: 'conflict', description: '', source: '/demo/skills/existing', status: 'nameConflict', replacementChecksum: 'old-demo-hash' },
+    { id: 'existing', name: 'same-skill', sizeBytes: 2048, checksum: 'same', description: '', source: '/demo/skills/same', status: 'alreadyInLibrary' },
   ],
   commit: async () => 'imported',
 }

@@ -95,3 +95,5 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 .library-copy-button img { opacity: .4; }
 .library-copy-button:hover:not(:disabled) img { opacity: 1; }
+
+.library-skill-source dd { overflow-wrap: anywhere; }

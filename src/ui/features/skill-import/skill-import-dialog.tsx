@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { SkillImportTask, selectable, importError, type ConnectionResult, type SkillImportServices } from '../../../application/skill-import'
+import { SkillImportTask, selectable, importable, importError, type SkillImportServices } from '../../../application/skill-import'
 import { ActionDialog } from '../../components/action-dialog'
 import { CloseButton } from '../../components/close-button'
 import { Button } from '../../components/button'
@@ -9,26 +9,7 @@ import { Checkbox, Input } from '../../components/form-controls'
 import { Tag, TagAddButton } from '../../components/tag'
 import { HoverInfo } from '../../components/hover-info'
 import { TagPicker } from '../../components/tag-picker'
-
-function Connection({ endpoints, services, disabled }: { endpoints: ConnectionResult['endpoint'][]; services: SkillImportServices; disabled: boolean }) {
-  const { t } = useTranslation()
-  const [results, setResults] = useState<ConnectionResult[]>([])
-  const [checking, setChecking] = useState(true)
-  const [attempt, setAttempt] = useState(0)
-  const key = endpoints.join(',')
-  useEffect(() => {
-    const controller = new AbortController(); setChecking(true)
-    void Promise.all(key.split(',').map(async endpoint => {
-      try { return await services.check(endpoint as ConnectionResult['endpoint'], controller.signal, attempt > 0) }
-      catch { return { endpoint: endpoint as ConnectionResult['endpoint'], connected: false, milliseconds: 0 } }
-    })).then(values => { if (!controller.signal.aborted) { setResults(values); setChecking(false) } })
-    return () => controller.abort()
-  }, [key, services, attempt])
-  const missing = results.some(r => r.runtimeAvailable === false)
-  const connected = results.length > 0 && results.every(r => r.connected) && !missing
-  const message = checking ? t('skillImport.checkingConnection') : missing ? t('skillImport.runtimeMissing') : connected ? t('skillImport.connected', { ms: Math.max(...results.map(r => r.milliseconds)) }) : t('skillImport.connectionFailed')
-  return <button type="button" className={`skill-import-connection${connected ? ' is-connected' : ''}${!checking && !connected ? ' is-failed' : ''}`} disabled={disabled || checking} onClick={() => setAttempt(a => a + 1)} title={`${t('skillImport.connectionHint')}\n${results.map(r => `${r.endpoint}: ${r.connected ? `${r.milliseconds} ms` : t('skillImport.connectionFailed')}`).join('\n')}`}><span aria-hidden="true" />{message}</button>
-}
+import { formatFileSize } from '../../formatters/file-size'
 
 export function SkillImportDialog({ services, onClose, onImported }: { services: SkillImportServices; onClose: () => void; onImported: () => void }) {
   const { t } = useTranslation()
@@ -37,6 +18,8 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
   const state = useSyncExternalStore(task.subscribe, task.snapshot)
   const [libraryTags, setLibraryTags] = useState<string[]>([])
   useEffect(() => { let active = true; void services.availableTags().then(tags => { if (active) setLibraryTags(tags) }).catch(() => {}); return () => { active = false } }, [services])
+  const [githubUrl, setGithubUrl] = useState('')
+  const [npxInput, setNpxInput] = useState('')
   const [dragging, setDragging] = useState(false)
   const [picker, setPicker] = useState(false)
   const [confirm, setConfirm] = useState<'close' | 'clear' | null>(null)
@@ -47,7 +30,7 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
   const [uiError, setUiError] = useState<string | null>(null)
   const drop = useRef<HTMLDivElement>(null)
   const busy = state.busy || state.cancelling || picker
-  const canDrop = useRef(false); canDrop.current = !busy && !confirm && !tagTarget && !renameTarget
+  const canDrop = useRef(false); canDrop.current = (!state.mode || state.mode === 'local') && !busy && !confirm && !tagTarget && !renameTarget
   useEffect(() => {
     let active = true; let unlisten: (() => void) | undefined
     void services.listenDrop(event => {
@@ -65,9 +48,10 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
     setPicker(true); setUiError(null)
     try { const paths = await services.choose(kind); await task.add(paths) } catch (e) { setUiError(importError(e)) } finally { setPicker(false) }
   }
-  const close = () => { if (picker || tagTarget || renameTarget || state.cancelling) return; if (state.local) setConfirm('close'); else onClose() }
+  const close = () => { if (picker || tagTarget || renameTarget || state.cancelling) return; if (Boolean(state.mode)) setConfirm('close'); else onClose() }
   const clear = async (closing: boolean) => { if (await task.clear()) { setConfirm(null); setUiError(null); if (closing) onClose() } }
   const selected = state.rows.filter(row => row.selected && selectable(row))
+  const selectedImports = selected.filter(importable)
   const available = state.rows.filter(selectable)
   const tags = [...new Set([...libraryTags, ...state.rows.flatMap(row => row.tags)])]
   const tagRow = state.rows.find(row => row.id === tagTarget)
@@ -76,30 +60,30 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
     <ActionDialog className="skill-import-dialog" title={<><span>{t('skillImport.title')}</span><CloseButton label={t('operationError.close')} disabled={state.cancelling || picker} onClick={close} /></>} footer={null} initialFocus="container" onClose={close} closeOnBackdrop>
       <div className="skill-import-layout">
         <div className="skill-import-sources">
-          <div ref={drop} className={`skill-import-local skill-import-panel${state.local ? ' is-active' : ''}${dragging ? ' is-dragging' : ''}`} aria-busy={state.busy}>
+          <div ref={drop} className={`skill-import-local skill-import-panel${state.mode === 'local' ? ' is-active' : ''}${(state.mode && state.mode !== 'local') ? ' is-disabled' : ''}${dragging ? ' is-dragging' : ''}`} aria-busy={state.busy}>
             <h3>{t('skillImport.local')}</h3>
-            <div className="skill-import-drop-content"><p aria-live="polite">{dragging && <span className="skill-import-download-icon" aria-hidden="true" />}{dragging ? t('skillImport.dropActive') : t('skillImport.drop')}</p><span>{t('skillImport.or')}</span><div className="skill-import-choose"><Button disabled={busy} onClick={() => void choose('folder')}>{t('skillImport.chooseFolders')}</Button><Button disabled={busy} variant="secondary" onClick={() => void choose('zip')}>{t('skillImport.chooseZip')}</Button></div></div>
+            <div className="skill-import-drop-content"><p aria-live="polite">{dragging && <span className="skill-import-download-icon" aria-hidden="true" />}{dragging ? t('skillImport.dropActive') : t('skillImport.drop')}</p><span>{t('skillImport.or')}</span><div className="skill-import-choose"><Button disabled={busy || Boolean(state.mode && state.mode !== 'local')} onClick={() => void choose('folder')}>{t('skillImport.chooseFolders')}</Button><Button disabled={busy || Boolean(state.mode && state.mode !== 'local')} variant="secondary" onClick={() => void choose('zip')}>{t('skillImport.chooseZip')}</Button></div></div>
           </div>
-          <fieldset className={`skill-import-remote skill-import-panel${state.local ? ' is-disabled' : ''}`} disabled={state.local}>
-            <div className="skill-import-source-title"><h3>{t('skillImport.github')}</h3><Connection services={services} endpoints={['githubApi', 'githubFiles']} disabled={state.local} /></div>
-            <div className="skill-import-source-input"><Input aria-label={t('skillImport.github')} placeholder="https://github.com/owner/repo" disabled /><Button disabled>{t('skillImport.add')}</Button></div><small>{t('skillImport.remoteLater')}</small>
+          <fieldset className={`skill-import-remote skill-import-panel${(state.mode && state.mode !== 'github') ? ' is-disabled' : ''}${state.mode === 'github' ? ' is-active' : ''}`} disabled={Boolean(state.mode && state.mode !== 'github')}>
+            <div className="skill-import-source-title"><h3>{t('skillImport.github')}</h3></div>
+            <div className="skill-import-source-input"><Input aria-label={t('skillImport.github')} placeholder="https://github.com/owner/repo" value={githubUrl} disabled={busy} onChange={event => setGithubUrl(event.target.value)} /><Button disabled={busy || !githubUrl.trim() || !services.prepareGithub} onClick={() => void task.addGithub(githubUrl)}>{t('skillImport.add')}</Button></div><small>{t('skillImport.githubHint')}</small>
           </fieldset>
-          <fieldset className={`skill-import-remote skill-import-panel${state.local ? ' is-disabled' : ''}`} disabled={state.local}>
-            <div className="skill-import-source-title"><h3>{t('skillImport.npx')}</h3><Connection services={services} endpoints={['npm']} disabled={state.local} /></div>
-            <div className="skill-import-source-input"><Input aria-label={t('skillImport.npx')} placeholder="npx skills add …" disabled /><Button disabled>{t('skillImport.add')}</Button></div><small>{t('skillImport.remoteLater')}</small>
+          <fieldset className={`skill-import-remote skill-import-panel${state.mode && state.mode !== 'npx' ? ' is-disabled' : ''}${state.mode === 'npx' ? ' is-active' : ''}`} disabled={Boolean(state.mode && state.mode !== 'npx')}>
+            <div className="skill-import-source-title"><h3>{t('skillImport.npx')}</h3></div>
+            <div className="skill-import-source-input"><Input aria-label={t('skillImport.npx')} placeholder="npx skills add …" value={npxInput} onChange={event => setNpxInput(event.target.value)} disabled={busy} /><Button disabled={busy || !npxInput.trim() || !services.prepareNpx} onClick={() => void task.addNpx(npxInput)}>{t('skillImport.add')}</Button></div><small>{t('skillImport.npxHint')}</small>
           </fieldset>
         </div>
-        <section className={`skill-import-list skill-import-panel${state.local ? ' is-active' : ''}`} aria-label={t('skillImport.list')}>
+        <section className={`skill-import-list skill-import-panel${Boolean(state.mode) ? ' is-active' : ''}`} aria-label={t('skillImport.list')}>
           <div className="skill-import-table-scroll"><table><thead><tr><th><Checkbox aria-label={t('skillImport.selectAll')} disabled={busy || !available.length} checked={available.length > 0 && selected.length === available.length} onChange={e => task.select('*', e.target.checked)} /></th><th>{t('skillImport.name')}</th><th>{t('skillImport.tags')}</th><th>{t('skillImport.from')}</th><th>{t('skillImport.status')}</th></tr></thead><tbody>
             {state.rows.map(row => <tr key={row.id} className={!selectable(row) && row.status !== 'nameConflict' && row.status !== 'importing' ? 'is-muted' : undefined}>
               <td>{!['alreadyInLibrary', 'imported'].includes(row.status) && <Checkbox aria-label={t('skillImport.select', { name: row.name })} checked={row.selected} disabled={busy || !selectable(row)} onChange={e => task.select(row.id, e.target.checked)} />}</td>
-              <td><span title={row.description}>{row.name}</span>{row.status === 'nameConflict' && <div className="skill-import-conflict-actions"><button type="button" disabled={busy} className="skill-import-rename" onClick={() => { setName(row.name); setRenameTarget(row.id); setNameError(null) }}>{t('skillImport.rename')}</button>{row.replacementChecksum && <button type="button" className="skill-import-rename" disabled={busy} onClick={() => task.replace(row.id)}>{t('skillImport.replace')}</button>}</div>}</td>
+              <td><span title={row.description}>{row.name}</span>{row.sizeBytes != null && <span className="skill-import-name-size"> · {formatFileSize(row.sizeBytes)}</span>}{row.status === 'nameConflict' && <div className="skill-import-conflict-actions"><button type="button" disabled={busy} className="skill-import-rename" onClick={() => { setName(row.name); setRenameTarget(row.id); setNameError(null) }}>{t('skillImport.rename')}</button>{row.replacementChecksum && <button type="button" className="skill-import-rename" disabled={busy} onClick={() => task.replace(row.id)}>{t('skillImport.replace')}</button>}</div>}</td>
               <td><div className="skill-import-tags">{row.tags.map(tag => <Tag key={tag} label={tag} selected size="small" disabled={busy || !['ready', 'failed', 'nameConflict'].includes(row.status)} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => task.tags(row.id, row.tags.filter(value => value !== tag))} />)}{!['imported', 'invalid', 'duplicate', 'alreadyInLibrary'].includes(row.status) && <TagAddButton label={t('skillImport.tags')} disabled={busy} onClick={() => setTagTarget(row.id)} />}</div></td>
-              <td><span title={row.source}>{t('skillImport.localSource')}</span></td><td>{row.status === 'nameConflict' ? <HoverInfo fitViewport content={t(row.conflictSource === 'batch' ? 'skillImport.batchConflictHint' : 'skillImport.libraryConflictHint', { name: row.name })}><span className="skill-import-status--conflict" tabIndex={0}>{t('skillImport.states.nameConflict')}</span></HoverInfo> : <span className={row.status === 'imported' ? 'skill-import-status--imported' : undefined}>{row.replace && row.status === 'ready' ? t('skillImport.replace') : t(`skillImport.states.${row.status}`)}</span>}{row.reason && <small className="skill-import-row-error">{reason(row.reason)}</small>}</td>
+              <td><span title={row.source}>{row.origin === 'github' ? 'GitHub' : row.origin === 'npx' ? 'npx' : t('skillImport.localSource')}</span></td><td>{row.status === 'nameConflict' ? <HoverInfo fitViewport content={t(row.conflictSource === 'batch' ? 'skillImport.batchConflictHint' : 'skillImport.libraryConflictHint', { name: row.name })}><span className="skill-import-status--conflict" tabIndex={0}>{t('skillImport.states.nameConflict')}</span></HoverInfo> : <span className={row.status === 'imported' ? 'skill-import-status--imported' : undefined}>{row.replace && row.status === 'ready' ? t('skillImport.replace') : t(`skillImport.states.${row.status}`)}</span>}{row.reason && <small className="skill-import-row-error">{reason(row.reason)}</small>}</td>
             </tr>)}
           </tbody></table></div>
           {(uiError || state.error) && <p className="skill-import-error" role="alert">{reason(uiError || state.error!)}</p>}
-          <footer className="skill-import-footer"><span role="status" aria-live="polite">{state.busy && !state.cancelling && <span className="skill-import-spinner" aria-hidden="true" />}{state.cancelling ? t('skillImport.cancelling') : state.busy ? t('skillImport.processing') : state.rows.length ? t('skillImport.summary', { selected: selected.length, imported: state.rows.filter(row => row.status === 'imported').length }) : ''}</span>{state.local && <Button variant="secondary" disabled={state.cancelling || picker} onClick={() => setConfirm('clear')}>{t('skillImport.clear')}</Button>}<Button disabled={busy || !selected.length} onClick={() => void task.importSelected().then(() => { if (task.snapshot().rows.some(row => row.status === 'imported')) onImported() })}><span className="skill-import-download-icon" aria-hidden="true" />{t('skillImport.import')}</Button></footer>
+          <footer className="skill-import-footer"><span role="status" aria-live="polite">{state.busy && !state.cancelling && <span className="skill-import-spinner" aria-hidden="true" />}{state.cancelling ? t('skillImport.cancelling') : state.busy ? (state.progress ? `${t(`skillImport.phases.${state.progress.phase ?? 'downloading'}`)}${['downloading', 'cloning'].includes(state.progress.phase ?? 'downloading') ? ` ${state.progress.downloadedBytes ? (state.progress.downloadedBytes / 1048576).toFixed(2) : '0'}${state.progress.totalBytes != null ? ` / ${(state.progress.totalBytes / 1048576).toFixed(2)}` : ''} MB${state.progress.bytesPerSecond != null ? ` · ${formatFileSize(state.progress.bytesPerSecond)}/s` : ''}` : ''}…` : t('skillImport.processing')) : state.rows.length ? t('skillImport.summary', { selected: selected.length, imported: state.rows.filter(row => row.status === 'imported').length }) : ''}</span>{Boolean(state.mode) && <Button variant="secondary" disabled={state.cancelling || picker} onClick={() => setConfirm('clear')}>{t('skillImport.clear')}</Button>}<Button disabled={busy || !selectedImports.length} onClick={() => void task.importSelected().then(() => { if (task.snapshot().rows.some(row => row.status === 'imported')) onImported() })}><span className="skill-import-download-icon" aria-hidden="true" />{t('skillImport.import')}</Button></footer>
         </section>
       </div>
     </ActionDialog>

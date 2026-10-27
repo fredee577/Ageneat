@@ -1,10 +1,19 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke, Channel } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
-import type { ConnectionResult, SkillImportServices } from '../application/skill-import'
-const connections = new Map<string, { at: number; value: ConnectionResult }>()
+import type { SkillImportServices } from '../application/skill-import'
 export const skillImportServices: SkillImportServices = {
   availableTags: async () => { const catalog = await invoke<import('../contracts/library').LibraryCatalog>('read_library'); return [...new Set(catalog.resources.filter(r => r.kind === 'skill').flatMap(r => r.tags))] },
+  prepareNpx: (session, input, onProgress) => {
+    const progress = new Channel<import('../application/skill-import').DownloadProgress>()
+    progress.onmessage = onProgress
+    return invoke('prepare_npx_skills', { session, input, progress })
+  },
+  prepareGithub: (session, url, onProgress) => {
+    const progress = new Channel<import('../application/skill-import').DownloadProgress>()
+    progress.onmessage = onProgress
+    return invoke('prepare_github_skills', { session, url, progress })
+  },
   begin: () => invoke('begin_skill_import'),
   prepare: (session, paths) => invoke('prepare_skill_import', { session, paths }),
   commit: request => invoke('commit_skill_import', { request }),
@@ -15,17 +24,4 @@ export const skillImportServices: SkillImportServices = {
     if (payload.type === 'leave') handler({ type: 'leave' })
     else handler({ type: payload.type, x: payload.position.x / window.devicePixelRatio, y: payload.position.y / window.devicePixelRatio, paths: 'paths' in payload ? payload.paths : undefined })
   }),
-  check: async (endpoint, signal, refresh) => {
-    if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-    const cached = connections.get(endpoint)
-    if (!refresh && cached && Date.now() - cached.at < 300000) return cached.value
-    const requestId = crypto.randomUUID()
-    const cancel = () => { void invoke('cancel_skill_import_connection', { requestId }).catch(() => undefined) }
-    signal.addEventListener('abort', cancel, { once: true })
-    try {
-      const value = await invoke<ConnectionResult>('check_skill_import_connection', { endpoint, requestId })
-      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
-      connections.set(endpoint, { at: Date.now(), value }); return value
-    } finally { signal.removeEventListener('abort', cancel) }
-  },
 }

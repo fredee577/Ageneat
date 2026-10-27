@@ -15,7 +15,7 @@ describe('local skill import', () => {
   })
   it('does not lock on cancelled selection; deduplicates batch paths and content', async () => {
     const { port, task } = setup([candidate('one'), candidate('two', 'two', 'one')])
-    await task.add([]); expect(task.snapshot().local).toBe(false)
+    await task.add([]); expect(task.snapshot().mode).toBeUndefined()
     await task.add(['/input', '/input']); expect(port.prepare).toHaveBeenCalledWith('session', ['/input'])
     expect(task.snapshot().rows.map(row => row.status)).toEqual(['ready', 'duplicate'])
     await task.add(['/input']); expect(task.snapshot().rows).toHaveLength(2)
@@ -45,7 +45,7 @@ describe('local skill import', () => {
     const adding = task.add(['/input']); await Promise.resolve()
     const clearing = task.clear(); expect(port.cancel).toHaveBeenCalledWith('session'); expect(port.clear).not.toHaveBeenCalled()
     resolve([candidate('one')]); await adding; await clearing
-    expect(port.clear).toHaveBeenCalledWith('session'); expect(task.snapshot()).toMatchObject({ rows: [], local: false, busy: false, cancelling: false })
+    expect(port.clear).toHaveBeenCalledWith('session'); expect(task.snapshot()).toMatchObject({ rows: [], mode: undefined, busy: false, cancelling: false })
   })
   it('stops the remaining batch after cancel while preserving committed work', async () => {
     const { port, task } = setup([candidate('one'), candidate('two')]); let resolve!: (status: 'imported') => void
@@ -57,6 +57,57 @@ describe('local skill import', () => {
     const { port, task } = setup([candidate('one')]); await task.add(['/input'])
     vi.mocked(port.clear).mockRejectedValueOnce({ params: { reason: 'writeFailed' } })
     expect(await task.clear()).toBe(false); expect(task.snapshot().error).toBe('writeFailed')
-    expect(await task.clear()).toBe(true); expect(task.snapshot().local).toBe(false)
+    expect(await task.clear()).toBe(true); expect(task.snapshot().mode).toBeUndefined()
+  })
+})
+
+describe('GitHub repository import', () => {
+  it('shows repository progress before exposing prepared rows and never auto-imports', async () => {
+    const { task, port } = setup([])
+    port.prepareGithub = vi.fn(async (_session, _url, progress) => {
+      progress({ downloadedBytes: 512, totalBytes: null, phase: 'cloning' })
+      expect(task.snapshot()).toMatchObject({ rows: [], busy: true, progress: { downloadedBytes: 512, totalBytes: null } })
+      return [candidate('one', 'one'), candidate('two', 'two', 'other')]
+    })
+    await task.addGithub('https://github.com/o/r')
+    expect(task.snapshot().rows.map(r => r.selected)).toEqual([false, false])
+    expect(task.snapshot().progress).toBeNull(); expect(port.commit).not.toHaveBeenCalled()
+    task.select('two', true); await task.importSelected()
+    expect(port.commit).toHaveBeenCalledTimes(1)
+    expect(port.commit).toHaveBeenCalledWith(expect.objectContaining({ candidate: 'two' }))
+    await task.add(['/local']); expect(port.prepare).not.toHaveBeenCalled()
+  })
+  it('selects a sole ready skill after scanning', async () => {
+    const { task, port } = setup([])
+    port.prepareGithub = vi.fn(async () => [candidate('one')])
+    await task.addGithub('url'); expect(task.snapshot().rows[0].selected).toBe(true)
+    expect(port.commit).not.toHaveBeenCalled()
+  })
+  it('allows retry after repository failure without stale progress', async () => {
+    const { task, port } = setup([])
+    port.prepareGithub = vi.fn().mockRejectedValueOnce(new Error('githubRateLimit')).mockResolvedValueOnce([candidate('one')])
+    await task.addGithub('url'); expect(task.snapshot()).toMatchObject({ error: 'githubRateLimit', progress: null, rows: [], busy: false })
+    await task.addGithub('url'); expect(task.snapshot().rows).toHaveLength(1)
+  })
+  it('awaits repository cancellation before removing the session', async () => {
+    const { task, port } = setup([]); let finish!: (value: SkillImportCandidate[]) => void
+    port.prepareGithub = vi.fn(() => new Promise<SkillImportCandidate[]>(resolve => { finish = resolve }))
+    const adding = task.addGithub('url'); await vi.waitFor(() => expect(port.prepareGithub).toHaveBeenCalled())
+    const clearing = task.clear(); expect(port.clear).not.toHaveBeenCalled()
+    finish([candidate('one')]); await adding; await clearing
+    expect(task.snapshot()).toMatchObject({ rows: [], mode: undefined, progress: null })
+  })
+})
+
+describe('npx import', () => {
+  it('uses the same selection pipeline and locks other modes', async () => {
+    const { task, port } = setup([])
+    port.prepareNpx = vi.fn(async (_session, _input, progress) => { progress({ downloadedBytes: 0, totalBytes: null, phase: 'installing' }); return [candidate('npx')] })
+    port.prepareGithub = vi.fn()
+    await task.addNpx('npx skills add o/r')
+    expect(task.snapshot().rows[0]).toMatchObject({ origin: 'npx', selected: true })
+    await task.addGithub('url'); await task.add(['/local'])
+    expect(port.prepareGithub).not.toHaveBeenCalled(); expect(port.prepare).not.toHaveBeenCalled()
+    expect(port.commit).not.toHaveBeenCalled(); await task.importSelected(); expect(port.commit).toHaveBeenCalledTimes(1)
   })
 })

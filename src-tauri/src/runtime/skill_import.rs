@@ -2,7 +2,7 @@ use std::{collections::BTreeSet, fs, io::{Read, Write}, path::{Path, PathBuf}};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicBool, Ordering}};
 fn tasks() -> &'static Mutex<std::collections::HashMap<String, Arc<AtomicBool>>> { static TASKS: OnceLock<Mutex<std::collections::HashMap<String, Arc<AtomicBool>>>> = OnceLock::new(); TASKS.get_or_init(Default::default) }
-fn token(id: &str) -> Result<Arc<AtomicBool>, AppError> { tasks().lock().map_err(|_| AppError::operation_failed())?.get(id).cloned().ok_or_else(AppError::invalid_request) }
+pub(crate) fn token(id: &str) -> Result<Arc<AtomicBool>, AppError> { tasks().lock().map_err(|_| AppError::operation_failed())?.get(id).cloned().ok_or_else(AppError::invalid_request) }
 pub(crate) fn cancel(id: &str) -> Result<(), AppError> { token(id)?.store(true, Ordering::Relaxed); Ok(()) }
 fn check_cancel(flag: &AtomicBool) -> Result<(), AppError> { if flag.load(Ordering::Relaxed) { Err(fail("cancelled")) } else { Ok(()) } }
 use crate::errors::AppError;
@@ -14,20 +14,20 @@ fn fail(reason: &str) -> AppError { AppError::precondition_failed().with_reason(
 fn io(_: std::io::Error) -> AppError { fail("readWriteFailed") }
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Candidate { pub id: String, pub name: String, pub description: String, pub source: String, pub checksum: String, pub status: String, pub reason: Option<String>, pub replacement_checksum: Option<String> }
+pub(crate) struct Candidate { pub id: String, pub name: String, pub description: String, pub size_bytes: Option<u64>, pub source: String, pub checksum: String, pub status: String, pub reason: Option<String>, pub replacement_checksum: Option<String> }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ImportRequest { pub session: String, pub candidate: String, pub checksum: String, pub name: String, pub tags: Vec<String>, pub replacement_checksum: Option<String> }
 fn valid_name(name: &str) -> bool { !name.is_empty() && name.len() <= 128 && name.split('-').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) }
 // 任务路径只允许内部生成的 UUID，逐级拒绝软链接。 / UUID-only task paths reject symlinks at every ancestor.
-fn root(home: &Path, session: &str) -> Result<PathBuf, AppError> {
+pub(crate) fn root(home: &Path, session: &str) -> Result<PathBuf, AppError> {
     uuid::Uuid::parse_str(session).map_err(|_| AppError::invalid_request())?;
     let mut path = home.to_path_buf();
     for part in [".ageneat", "tmp", "skill-import", session] { path.push(part); if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) { return Err(fail("unsafePath")); } }
     Ok(path)
 }
 pub(crate) fn begin(home: &Path) -> Result<String, AppError> { let id = uuid::Uuid::new_v4().to_string(); fs::create_dir_all(root(home, &id)?).map_err(io)?; tasks().lock().map_err(|_| AppError::operation_failed())?.insert(id.clone(), Arc::new(AtomicBool::new(false))); Ok(id) }
-pub(crate) fn clear(home: &Path, session: &str) -> Result<(), AppError> { let path = root(home, session)?; if path.exists() { fs::remove_dir_all(path).map_err(io)?; } tasks().lock().map_err(|_| AppError::operation_failed())?.remove(session); Ok(()) }
+pub(crate) fn clear(home: &Path, session: &str) -> Result<(), AppError> { super::import_source::clear(session); let path = root(home, session)?; if path.exists() { fs::remove_dir_all(path).map_err(io)?; } tasks().lock().map_err(|_| AppError::operation_failed())?.remove(session); Ok(()) }
 fn candidate_path(home: &Path, session: &str, id: &str) -> Result<PathBuf, AppError> {
     uuid::Uuid::parse_str(id).map_err(|_| AppError::invalid_request())?;
     token(session)?;
@@ -43,7 +43,7 @@ fn write_snapshot(source: &Path, target: &Path) -> Result<(), AppError> {
     Ok(())
 }
 // 解压不信任 ZIP 文件名、声明大小或权限位，禁止链接及越界路径。 / ZIP paths, declared sizes and modes are untrusted; links and escapes are rejected.
-fn extract_zip(source: &Path, target: &Path, cancelled: &AtomicBool) -> Result<(), AppError> {
+pub(crate) fn extract_zip(source: &Path, target: &Path, cancelled: &AtomicBool) -> Result<(), AppError> {
     if fs::metadata(source).map_err(io)?.len() > MAX_BYTES { return Err(fail("tooLarge")); }
     let mut archive = zip::ZipArchive::new(fs::File::open(source).map_err(io)?).map_err(|_| fail("invalidZip"))?;
     if archive.len() > MAX_FILES { return Err(fail("tooLarge")); }
@@ -139,9 +139,9 @@ pub(crate) fn prepare(home: &Path, session: &str, paths: &[String]) -> Result<Ve
                     let checksum = skill::skill_package_checksum(&stage)?;
                     let status = library_status(home, &name, &checksum)?;
                     let replacement_checksum = replacement_checksum(home, &name)?;
-                    Ok(Candidate { id: id.clone(), replacement_checksum, name, description: description.unwrap_or_default(), source: display.clone(), checksum, status, reason: None })
+                    Ok(Candidate { size_bytes: Some(metrics.skill_total_bytes), id: id.clone(), replacement_checksum, name, description: description.unwrap_or_default(), source: display.clone(), checksum, status, reason: None })
                 })();
-                match result { Ok(item) => results.push(item), Err(e) => { let _ = fs::remove_dir_all(stage); results.push(invalid(&display, e)); } }
+                match result { Ok(item) => { super::import_source::set(session, &item.id, super::import_source::ResourceSource { method: Some("local".into()), observed_path: Some(path.clone()), archive_path: (scan_root == unpack).then(|| source.strip_prefix(&unpack).unwrap().to_string_lossy().into()), repository: super::import_source::detect(&source, if scan_root == unpack { &unpack } else { source.ancestors().find(|p| p.join(".git").is_dir()).unwrap_or(scan_root) }), ..Default::default() }); results.push(item) }, Err(e) => { let _ = fs::remove_dir_all(stage); results.push(invalid(&display, e)); } }
             }
             Ok(())
         })();
@@ -150,7 +150,7 @@ pub(crate) fn prepare(home: &Path, session: &str, paths: &[String]) -> Result<Ve
     }
     Ok(results)
 }
-fn invalid(source: &str, error: AppError) -> Candidate { Candidate { id: uuid::Uuid::new_v4().to_string(), name: Path::new(source).file_name().unwrap_or_default().to_string_lossy().into(), description: String::new(), source: source.into(), checksum: String::new(), replacement_checksum: None, status: "invalid".into(), reason: Some(error.params.get("reason").and_then(|v| v.as_str()).unwrap_or(error.code).into()) } }
+fn invalid(source: &str, error: AppError) -> Candidate { Candidate { size_bytes: None, id: uuid::Uuid::new_v4().to_string(), name: Path::new(source).file_name().unwrap_or_default().to_string_lossy().into(), description: String::new(), source: source.into(), checksum: String::new(), replacement_checksum: None, status: "invalid".into(), reason: Some(error.params.get("reason").and_then(|v| v.as_str()).unwrap_or(error.code).into()) } }
 pub(crate) fn commit(home: &Path, request: &ImportRequest) -> Result<String, AppError> {
     if !valid_name(&request.name) || request.tags.len() > 100 || request.tags.iter().any(|t| t.len() > 128 || t.trim().is_empty()) { return Err(AppError::invalid_request()); }
     check_cancel(token(&request.session)?.as_ref())?;
@@ -169,7 +169,8 @@ pub(crate) fn commit(home: &Path, request: &ImportRequest) -> Result<String, App
         let (original_name, description) = skill::skill_frontmatter_fields(&text);
         if original_name.as_deref() != Some(&request.name) { fs::write(stage.join("SKILL.md"), renamed(&text, &request.name)?).map_err(io)?; }
         let description = description.unwrap_or_default();
-        let meta = serde_json::json!({"schemaVersion":"1.0","resourceId":format!("skill/{}", request.name),"type":"skill","name":request.name,"description":description,"tags":request.tags,"importOrigin":"ageneat","createdAt":chrono::Utc::now().to_rfc3339(),"spec":{"resourceTotalChecksum":skill::skill_package_checksum(&stage)?},"metrics":skill::skill_package_metrics(&stage, &request.name, &description)?});
+        let mut meta = serde_json::json!({"schemaVersion":"1.0","resourceId":format!("skill/{}", request.name),"type":"skill","name":request.name,"description":description,"tags":request.tags,"importOrigin":"ageneat","createdAt":chrono::Utc::now().to_rfc3339(),"spec":{"resourceTotalChecksum":skill::skill_package_checksum(&stage)?},"metrics":skill::skill_package_metrics(&stage, &request.name, &description)?});
+        if let Some(origin) = super::import_source::get(&request.session, &request.candidate) { meta["source"] = serde_json::to_value(origin).map_err(|_| fail("writeFailed"))?; }
         fs::write(stage.join("resource-meta.json"), serde_json::to_vec_pretty(&meta).map_err(|_| fail("writeFailed"))?).map_err(io)?;
         // 原子发布前再次排除目标，已有目录和软链接一律不覆盖。 / Recheck before atomic publish; never replace an existing directory or link.
         if let Some(expected) = &request.replacement_checksum {
@@ -205,8 +206,21 @@ mod tests {
     }
     impl Drop for Fixture { fn drop(&mut self) { let _ = clear(&self.home, &self.session); let _ = fs::remove_dir_all(&self.home); } }
     #[test]
+    fn persists_native_provenance_and_replaces_it_as_a_whole() {
+        let f=Fixture::new();let path=f.source("input/demo","demo");let first=f.prepare(&path).remove(0);
+        super::super::import_source::set(&f.session,&first.id,super::super::import_source::ResourceSource {method:Some("github".into()),source_url:Some("https://github.com/o/r".into()),..Default::default()});
+        commit(&f.home,&f.request(&first,"demo")).unwrap();
+        fs::write(path.join("scripts/run.sh"),"changed").unwrap();let second=f.prepare(&path).remove(0);let mut request=f.request(&second,"demo");request.replacement_checksum=second.replacement_checksum.clone();commit(&f.home,&request).unwrap();
+        let meta:serde_json::Value=serde_json::from_slice(&fs::read(f.home.join(".ageneat/library/skills/demo/resource-meta.json")).unwrap()).unwrap();
+        assert_eq!(meta["source"]["method"],"local");assert!(meta["source"]["sourceUrl"].is_null());assert_eq!(meta["source"]["observedPath"],path.display().to_string());
+        let catalog=super::super::library::read_library_at_home(&f.home).unwrap();assert_eq!(catalog.resources[0].source.as_ref().unwrap().method.as_deref(),Some("local"));
+    }
+    #[test]
     fn imports_copy_and_metadata_then_detects_duplicate() {
         let f = Fixture::new(); let source = f.source("input/demo", "demo"); let items = f.prepare(&source); assert_eq!(items[0].status, "ready");
+        let expected_bytes = fs::metadata(source.join("SKILL.md")).unwrap().len() + fs::metadata(source.join("scripts/run.sh")).unwrap().len();
+        assert_eq!(items[0].size_bytes, Some(expected_bytes));
+        assert_eq!(serde_json::to_value(&items[0]).unwrap()["sizeBytes"], expected_bytes);
         assert_eq!(commit(&f.home, &f.request(&items[0], "demo")).unwrap(), "imported");
         assert!(source.join("SKILL.md").exists()); assert!(source.join("scripts/run.sh").exists());
         let catalog = super::super::library::read_library_at_home(&f.home).unwrap(); assert_eq!(catalog.resources[0].tags, vec!["test"]);
