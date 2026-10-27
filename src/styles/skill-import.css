@@ -19,9 +19,11 @@
 .skill-import-remote { flex-shrink: 0; display: flex; flex-direction: column; gap: 18px; }
 .skill-import-source-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .skill-import-source-input { display: flex; align-items: center; gap: 8px; }
-.skill-import-dialog .skill-import-source-input .button { height: 26px; min-height: 26px; max-height: 26px; padding: 0 12px; font-size: 11px; flex-shrink: 0; }
-.skill-import-dialog .skill-import-source-input input.form-input { min-width: 0; flex: 1; height: 26px; min-height: 26px; max-height: 26px; padding: 4px 10px; font-size: 10px; }
-.skill-import-remote small { color: var(--foreground-placeholder); font-size: 9px; }
+.skill-import-dialog .skill-import-source-input .button { height: 26px; min-height: 26px; max-height: 26px; padding: 0 12px; font-size: 11px; flex-shrink: 0;border-radius: 6px; }
+.skill-import-dialog .skill-import-source-input input.form-input { min-width: 0; flex: 1; height: 26px; min-height: 26px; max-height: 26px; padding: 4px 10px; font-size: 12px; }
+.skill-import-remote .skill-import-guide { color: var(--foreground-secondary); font-size: 11px; font-weight: 200; line-height: 16px; min-height: 16px; }
+.skill-import-guide.is-hidden { visibility: hidden; }
+.skill-import-guide-step { font-weight: 300; }
 .skill-import-remote.is-disabled, .skill-import-remote.is-disabled * { color: var(--border); border-color: var(--border); opacity: 1; cursor: default; }
 .skill-import-remote.is-disabled .button { background: var(--border); color: var(--background); }
 .skill-import-remote.is-disabled input::placeholder { color: var(--border); }
@@ -50,7 +52,7 @@
 
 .skill-import-list th { vertical-align: middle; }
 .skill-import-list .form-checkbox { width: 12px; height: 12px; vertical-align: middle; display: block; }
-.skill-import-source-input input::placeholder { font-size: 9px; color: var(--border); opacity: 1; }
+.skill-import-source-input input::placeholder { font-size: 11px; color: var(--border); opacity: 1; }
 .skill-import-status--imported { color: var(--accent-dark); }
 
 .skill-import-dialog .skill-import-footer .button { font-size: 15px; }

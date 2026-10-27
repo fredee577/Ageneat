@@ -1,9 +1,9 @@
 export const zhCn = {
   skillImport: {
-    npxHint: "下载到临时目录后，选择需要入库的技能。",
+    npxHint: "step1. Download → step2. Select → step3.Import",
     phases: { installing: "通过 npx 下载中", resolving: "解析版本中", downloading: "下载中", cloning: "通过 Git 下载中", extracting: "解压中", checking: "扫描中" },
     "provisionalName": "当前显示目录名，下载后校验正式技能名称。",
-    "githubHint": "下载整个仓库后，选择需要导入的技能。",
+    "githubHint": "step1. Download → step2. Select → step3.Import",
     "download": "下载",
     "title": "导入 Skill",
     "local": "从本地导入",

@@ -1,9 +1,9 @@
 export const enUs = {
   skillImport: {
-    npxHint: "Downloads into a temporary folder. Select skills to import afterwards.",
+    npxHint: "step1. Download → step2. Select → step3.Import",
     phases: { installing: "Downloading via npx", resolving: "Resolving version", downloading: "Downloading", cloning: "Downloading via Git", extracting: "Extracting", checking: "Scanning" },
     "provisionalName": "Directory name; the skill name will be verified after download.",
-    "githubHint": "Download the repository, then select skills to import.",
+    "githubHint": "step1. Download → step2. Select → step3.Import",
     "download": "Download",
     "title": "Import Skills",
     "local": "Import local files",
