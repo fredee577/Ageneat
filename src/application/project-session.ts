@@ -21,7 +21,7 @@ export function createProjectSessionServices(registry: AdapterRegistry, gateway:
         }))
       }
       for (const session of sessions) {
-        session.actions = adapter.sessionActions?.(session, sessions, incomplete) ?? {
+        session.actions = adapter.sessionActions?.(session, sessions, incomplete || project.discoveryIncomplete === true) ?? {
           resume: session.projectPath && adapter.sessionResumeCommand ? { kind: 'terminal', command: adapter.sessionResumeCommand(session) } : null,
           delete: adapter.sessionDeleteSupported === true,
         }

@@ -16,6 +16,8 @@ export interface ProjectHistorySnapshot {
   incomplete: boolean
 }
 export interface DiscoveredProject {
+  // 全局发现不完整仅限制安全操作，不代表当前项目读取失败。 / Incomplete discovery restricts safe actions, not current-project read status.
+  discoveryIncomplete?: boolean
   sessionsIncomplete?: boolean
   agentId: AgentId
   source: string

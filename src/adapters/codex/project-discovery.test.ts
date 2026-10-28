@@ -15,6 +15,19 @@ it('reports damaged metadata without losing readable sessions', () => {
   const result = interpretProjectHistory({ directories: [], incomplete: false, files: [file(), { ...file(), content: 'broken' }] })
   expect(result.incomplete).toBe(true)
   expect(result.projects).toHaveLength(1)
+  expect(result.projects[0].discoveryIncomplete).toBe(true)
+  expect(result.projects[0].sessionsIncomplete).toBeUndefined()
+})
+it('跳过继承父会话元数据的子 Agent，但仍拒绝自身身份不匹配', () => {
+  const childId = '22345678-1234-1234-1234-123456789012'
+  const child = file(childId, '/project', { subagent: { thread_spawn: { parent_thread_id: id } } })
+  child.content += '\n' + file().content
+  const snapshot = { directories: [], incomplete: false, files: [file(), child] }
+  const result = interpretProjectHistory(snapshot)
+  expect(result.incomplete).toBe(false)
+  expect(result.projects).toHaveLength(1)
+  expect(result.projects[0].discoveryIncomplete).toBe(false)
+  expect(interpretProjectHistory({ ...snapshot, files: [{ ...child, name: file().name }] }).incomplete).toBe(true)
 })
 it('discovers desktop continuation files with a trailing session suffix', () => {
   const continuationId = '22345678-1234-1234-1234-123456789012'

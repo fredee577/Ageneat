@@ -77,4 +77,8 @@ it('混合项目逐会话打开 App，禁止删除；纯 CLI 与不完整状态�
   expect(cli.sessions.every(item => item.actions?.delete && item.actions.resume?.kind === 'terminal')).toBe(true)
   const incomplete = await service.load({ ...input, sessionsIncomplete: true })
   expect(incomplete.sessions.every(item => !item.actions?.delete)).toBe(true)
+  const discoveryIncomplete = await service.load({ ...input, discoveryIncomplete: true })
+  expect(discoveryIncomplete.incomplete).toBe(false)
+  expect(discoveryIncomplete.sessions).toHaveLength(2)
+  expect(discoveryIncomplete.sessions.every(item => !item.actions?.delete)).toBe(true)
 })

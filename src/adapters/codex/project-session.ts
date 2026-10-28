@@ -16,9 +16,11 @@ export function sessionRecords(content: string): RecordValue[] {
 
 export function sessionMetadata(content: string, expectedId: string) {
   const records = sessionRecords(content).filter((record) => record.type === 'session_meta')
-  if (!records.length || records.some((record) => (record.payload?.id ?? record.payload?.session_id) !== expectedId)) throw new Error('Invalid session identity')
+  if (!records.length || (records[0].payload?.id ?? records[0].payload?.session_id) !== expectedId) throw new Error('Invalid session identity')
   const meta = records[0].payload
+  // 子会话可继承父元数据，验证自身身份后直接跳过。 / Child sessions may inherit parent metadata; skip after validating their own identity.
   if (meta.source === 'subagent' || (meta.source && typeof meta.source === 'object' && 'subagent' in meta.source)) return null
+  if (records.some((record) => (record.payload?.id ?? record.payload?.session_id) !== expectedId)) throw new Error('Invalid session identity')
   const cwd = typeof meta.cwd === 'string' && /^(\/|[a-z]:[\\/])/i.test(meta.cwd) ? meta.cwd : null
   const origin = policy.desktopClients.some(client => client.originator === meta.originator && client.source === meta.source) ? 'desktop' : policy.cliOrigins.includes(meta.originator) && policy.cliSources.includes(meta.source) ? 'cli' : 'unknown'
   return { origin: origin as 'desktop' | 'cli' | 'unknown', id: expectedId, path: cwd ? (/^[a-z]:[\\/]$/i.test(cwd) ? cwd : cwd.replace(/[\\/]+$/, '') || '/') : null, timestamp: meta.timestamp }
