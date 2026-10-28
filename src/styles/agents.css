@@ -1,5 +1,5 @@
 .agents-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
-.agents-sidebar { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 4px; }
+.agents-sidebar { box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 4px; width: calc(100% + 4px); }
 .agents-card { background: var(--background); border: 1px solid var(--border); border-radius: 16px; box-sizing: border-box; color: var(--foreground); cursor: pointer; display: flex; flex-direction: column; flex-shrink: 0; font: inherit; gap: 9px; height: 115px; justify-content: center; padding: 9px 14px; text-align: left; transition: border-color .16s ease, transform .16s ease; width: 100%; }
 .agents-card__heading { align-items: center; display: flex; gap: 8px; width: 100%; }
 .agents-card__name { font-size: 21px; font-weight: 200; line-height: 1.2; }

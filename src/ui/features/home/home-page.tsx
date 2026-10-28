@@ -9,7 +9,7 @@ import appConfig from '../../../../src-tauri/tauri.conf.json'
 const quickAccessIcons = {
   maintenance: new URL('../../../../asset/scan-text.svg', import.meta.url).href,
   project: new URL('../../../../asset/plus.svg', import.meta.url).href,
-  library: new URL('../../../../asset/folder-tree.svg', import.meta.url).href,
+  library: new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href,
   settings: new URL('../../../../asset/settings.svg', import.meta.url).href,
   import: new URL('../../../../asset/download.svg', import.meta.url).href,
   api: new URL('../../../../asset/plus.svg', import.meta.url).href,
