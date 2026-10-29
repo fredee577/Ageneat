@@ -1,0 +1,7 @@
+[
+  { "label": "普通描述", "content": "---\nname: demo\ndescription: Review code\n---\n# Body", "description": "Review code" },
+  { "label": "双引号及中文", "content": "---\nname: demo\ndescription: \"检查代码\"\n---\n", "description": "检查代码" },
+  { "label": "单引号和 CRLF", "content": "---\r\nname: demo\r\ndescription: 'Review code'\r\n---\r\n", "description": "Review code" },
+  { "label": "缺少描述", "content": "---\nname: demo\n---\n# Body", "description": null },
+  { "label": "正文不是元信息", "content": "# Body\ndescription: ignored", "description": null }
+]

@@ -1,11 +1,15 @@
-import { readPluginManifest } from './plugin-manifest'
+import { codexRules, escapePathPattern } from '../agent-rules'
+import { readPluginManifest, pluginManifestPaths } from './plugin-manifest'
 import { parse } from 'smol-toml'
 import type { PluginValidationInput, PluginValidationItem, PluginValidationReason, PluginValidationResult } from '../../contracts/plugin-validation'
 import { atOrBelow, normalizePluginPath, record, validPluginIdentifier, validationContext, validationItem } from '../plugin-validation'
 
+const manifestPattern = new RegExp(`^[^/]+/(?:${pluginManifestPaths.map(escapePathPattern).join('|')})$`, 'u')
+const manifestSuffixes = [...pluginManifestPaths].sort((a, b) => b.length - a.length)
+
 export function validatePluginAvailability(input: PluginValidationInput): PluginValidationResult {
   const root = normalizePluginPath(input.configRoot)
-  const path = `${root}/config.toml`
+  const path = `${root}/${codexRules.pluginConfigPath.slice(codexRules.scanRoot.length + 1)}`
   const context = validationContext(input)
   const settings = context.document(path, parse, 'invalidConfiguration')
   const entries = record(settings.value?.plugins)
@@ -14,7 +18,7 @@ export function validatePluginAvailability(input: PluginValidationInput): Plugin
   const check = (identifier: string): PluginValidationItem['installationCheck'] => {
     if (!validPluginIdentifier(identifier)) return { passed: false, reason: 'invalidIdentifier' }
     const [name, marketplace] = identifier.split('@')
-    const base = `${root}/plugins/cache/${marketplace}/${name}`
+    const base = `${root}/${codexRules.pluginRoots[0].slice(codexRules.scanRoot.length + 1)}/${marketplace}/${name}`
     const unreadable = context.unavailable(base, false)
     if (unreadable) return { passed: false, reason: unreadable, path: base }
     const failedRoots = [...input.scan.skippedPaths, ...(input.scan.danglingLinks ?? []).map(link => link.sourcePath)]
@@ -22,13 +26,13 @@ export function validatePluginAvailability(input: PluginValidationInput): Plugin
     if (failedRoots.length) { context.addIssue('readFailed', failedRoots[0]); return { passed: false, reason: 'readFailed', path: base } }
     const candidates = input.scan.files.filter(file => {
       const source = normalizePluginPath(file.sourcePath)
-      return atOrBelow(source, base) && /^[^/]+\/(?:\.codex-plugin\/)?plugin\.json$/u.test(source.slice(base.length + 1))
+      return atOrBelow(source, base) && manifestPattern.test(source.slice(base.length + 1))
     })
     // latest 等别名按实体目录去重；不同实体版本不猜测优先级。 / Deduplicate aliases by real package root; never guess between distinct versions.
     const packages = new Map<string, typeof candidates>()
     for (const file of candidates) {
       const resolved = normalizePluginPath(file.resolvedPath)
-      const suffix = file.sourcePath.endsWith('/.codex-plugin/plugin.json') ? '/.codex-plugin/plugin.json' : '/plugin.json'
+      const suffix = `/${manifestSuffixes.find(path => file.sourcePath.endsWith(`/${path}`)) ?? pluginManifestPaths[0]}`
       if (!resolved.endsWith(suffix)) return { passed: false, reason: 'invalidInstallPath', path: base }
       const actual = resolved.slice(0, -suffix.length)
       if (!atOrBelow(actual, base) || actual.split('/').includes('..')) return { passed: false, reason: 'invalidInstallPath', path: actual }

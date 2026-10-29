@@ -1,3 +1,4 @@
+import { claudeRules } from '../agent-rules'
 import type { PluginValidationResult } from '../../contracts/plugin-validation'
 import type { MissingUserPlugin } from '../../contracts/missing-user-plugins'
 import type { ProjectFile } from '../../contracts/project-write'
@@ -8,7 +9,7 @@ export function missingUserPlugins(result: PluginValidationResult): MissingUserP
     .map(item => ({ identifier: item.identifier, name: item.identifier.split('@')[0] }))
 }
 export function addMissingUserPlugins(file: ProjectFile, identifiers: readonly string[]): ProjectFile {
-  if (file.path !== '.claude/settings.json' || !identifiers.length || identifiers.some(id => !validPluginIdentifier(id))) throw Error('Invalid plugin request')
+  if (file.path !== claudeRules.pluginConfigPath || !identifiers.length || identifiers.some(id => !validPluginIdentifier(id))) throw Error('Invalid plugin request')
   const data = file.hash === null && file.bytes === null ? {} : record(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? []))))
   if (!data) throw Error('Invalid settings')
   const entries = data.enabledPlugins === undefined ? {} : record(data.enabledPlugins)

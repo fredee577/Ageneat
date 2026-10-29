@@ -1,7 +1,8 @@
+import { claudeRules } from '../agent-rules'
 import type { AgentSetting, AgentSettingChange } from '../../contracts/agent-settings'
 import type { ProjectFile } from '../../contracts/project-write'
 
-export const userSettingsPath = '.claude/settings.json'
+export const userSettingsPath = claudeRules.userSettingsPath
 function document(file: ProjectFile): Record<string, unknown> {
   if (file.path !== userSettingsPath || file.bytes == null && file.hash != null) throw Error('Invalid settings file')
   const value: unknown = file.bytes == null ? {} : JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes)))

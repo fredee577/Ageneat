@@ -1,6 +1,7 @@
+import { claudeRules } from '../agent-rules'
 import type { ProjectFile } from '../../contracts/project-write'
 import type { ProjectPlugin } from '../../contracts/project-plugin'
-const path = '.claude/settings.json'
+const path = claudeRules.pluginConfigPath
 function document(file: ProjectFile): Record<string, unknown> {
   const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Invalid settings')

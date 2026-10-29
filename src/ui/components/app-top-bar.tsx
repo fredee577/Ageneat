@@ -1,6 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { openUrl } from '@tauri-apps/plugin-opener'
 import { useTranslation } from 'react-i18next'
+import { openExternalUrl } from '../open-external-url'
 
 interface AppTopBarProps {
   children: ReactNode
@@ -11,7 +11,7 @@ export function AppTopBar({ children }: AppTopBarProps) {
   const { t } = useTranslation()
   const openRepository = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault()
-    void openUrl('https://github.com/fredee577/Ageneat').catch(() => window.open('https://github.com/fredee577/Ageneat', '_blank', 'noopener,noreferrer'))
+    void openExternalUrl('https://github.com/fredee577/Ageneat')
   }
 
   return (

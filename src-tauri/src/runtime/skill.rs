@@ -219,7 +219,7 @@ pub(crate) fn prepare_skill_candidate(
         Ok(path) => path,
         Err(_) => return Ok(None),
     };
-    let import_origin = if relative_entity.starts_with(".agents/skills/") {
+    let import_origin = if relative_entity.starts_with(&crate::runtime::path_guard::boundary("agentsSharedSkills")?.skill_root) {
         "shared"
     } else {
         // 链接目标可来自用户目录内的其他来源；仅复制，不扩展其原生写入边界。 / A link target may come from another user-home source; copy it without expanding native write boundaries.
@@ -1112,4 +1112,14 @@ pub(crate) fn write_skill_operation_record(
         &serde_json::to_vec_pretty(&serde_json::json!({ "schemaVersion": 1, "entries": entries }))
             .map_err(|_| AppError::operation_failed())?,
     )
+}
+
+#[cfg(test)]
+#[test]
+fn shared_skill_metadata_fixtures_match_native_display_fields() {
+    let fixtures: serde_json::Value = serde_json::from_str(include_str!("../../../src/adapters/fixtures/skill-metadata.json")).unwrap();
+    for fixture in fixtures.as_array().unwrap() {
+        let (_, description) = skill_frontmatter_fields(fixture["content"].as_str().unwrap());
+        assert_eq!(description.as_deref(), fixture["description"].as_str(), "{}", fixture["label"]);
+    }
 }

@@ -1,3 +1,4 @@
+import { claudeRules } from '../agent-rules'
 import type { ResourcePreparationIntent, NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult } from '../../contracts/resource-organize'
 import type { SourceReference, SourceSnapshot, NativeFileWrite } from '../../contracts/source-snapshot'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
@@ -34,8 +35,8 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
     plugins: request.plugins.map((candidate) => {
       const snapshot = source(candidate.originalPath)
       const settings = source(candidate.settingsPath)
-      const manifestText = snapshot.textFiles['.claude-plugin/plugin.json']
-      if (manifestText === undefined && snapshot.files.some((file) => file.path === '.claude-plugin/plugin.json')) throw Object.assign(new Error('unreadable plugin manifest'), { code: 'preconditionFailed', params: { reason: 'unreadable plugin manifest' } })
+      const manifestText = snapshot.textFiles[claudeRules.pluginManifestPaths[0]]
+      if (manifestText === undefined && snapshot.files.some((file) => file.path === claudeRules.pluginManifestPaths[0])) throw Object.assign(new Error('unreadable plugin manifest'), { code: 'preconditionFailed', params: { reason: 'unreadable plugin manifest' } })
       const manifest = manifestText === undefined ? null : object(JSON.parse(manifestText))
       const catalog = pluginCatalog(snapshot)
       if (!Object.values(catalog).some((items) => items.length > 0)) throw Object.assign(new Error('empty plugin'), { code: 'preconditionFailed', params: { reason: 'empty plugin' } })
@@ -75,7 +76,7 @@ function pluginCatalog(snapshot: SourceSnapshot): Record<string, unknown[]> {
   const paths = (test: (path: string) => boolean) => snapshot.files.filter((file) => test(file.path)).map(({ path }) => ({ path }))
   return {
     skills: snapshot.files.filter(({ path }) => path === 'SKILL.md' || path.endsWith('/SKILL.md')).map(({ path, sizeBytes }) => ({ path, sizeBytes, estimatedTokens: estimateTokensFromBytes(sizeBytes) })),
-    mcpServers: paths((path) => path.endsWith('.mcp.json')),
+    mcpServers: paths((path) => path.endsWith(claudeRules.projectMcpPath)),
     lspServers: paths((path) => path.endsWith('.lsp.json')),
     hooks: paths((path) => path.startsWith('hooks/')),
     commands: paths((path) => path.startsWith('commands/') && path.endsWith('.md')),

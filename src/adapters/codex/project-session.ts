@@ -1,5 +1,5 @@
-import boundaries from '../agent-boundaries.json'
-const policy = boundaries.codex.sessionPolicy
+import { codexRules } from '../agent-rules'
+const policy = codexRules.sessionPolicy
 import type { SessionReference, SessionSnapshot, SessionSummary, TerminalCommand } from '../../contracts/project-session'
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'

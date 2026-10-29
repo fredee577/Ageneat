@@ -1,11 +1,12 @@
+import { claudeRules } from '../agent-rules'
 import type { PluginValidationInput, PluginValidationItem, PluginValidationResult } from '../../contracts/plugin-validation'
 import { atOrBelow, normalizePluginPath, record, validPluginIdentifier, validationContext, validationItem } from '../plugin-validation'
 
 export function validatePluginAvailability(input: PluginValidationInput): PluginValidationResult {
   const root = normalizePluginPath(input.configRoot)
   const context = validationContext(input)
-  const settingsPath = `${root}/settings.json`
-  const registryPath = `${root}/plugins/installed_plugins.json`
+  const settingsPath = `${root}/${claudeRules.pluginConfigPath.slice(claudeRules.scanRoot.length + 1)}`
+  const registryPath = `${root}/${claudeRules.pluginRegistryPath.slice(claudeRules.scanRoot.length + 1)}`
   const settings = context.document(settingsPath, JSON.parse, 'invalidConfiguration')
   const registry = context.document(registryPath, JSON.parse, 'invalidInstallationRegistry')
   const enabled = record(settings.value?.enabledPlugins)
@@ -26,12 +27,12 @@ export function validatePluginAvailability(input: PluginValidationInput): Plugin
     const rawPath = selected[0]?.installPath
     if (typeof rawPath !== 'string') return { passed: false, reason: 'invalidInstallPath' }
     const path = normalizePluginPath(rawPath)
-    if (!atOrBelow(path, `${root}/plugins/cache`) || path.split('/').some(part => part === '..' || part === '.')) return { passed: false, reason: 'invalidInstallPath' }
+    if (!atOrBelow(path, `${root}/${claudeRules.pluginRoots[0].slice(claudeRules.scanRoot.length + 1)}`) || path.split('/').some(part => part === '..' || part === '.')) return { passed: false, reason: 'invalidInstallPath' }
     const unreadable = context.unavailable(path, false)
     if (unreadable) return { passed: false, reason: unreadable, path }
     const files = input.scan.files.filter(file => atOrBelow(normalizePluginPath(file.sourcePath), path))
     if (!files.length) return { passed: false, reason: 'missingFiles', path }
-    const manifestPath = `${path}/.claude-plugin/plugin.json`
+    const manifestPath = `${path}/${claudeRules.pluginManifestPaths[0]}`
     const manifestFile = files.find(file => normalizePluginPath(file.sourcePath) === manifestPath)
     if (manifestFile) {
       const manifest = context.document(manifestPath, JSON.parse, 'invalidManifest')

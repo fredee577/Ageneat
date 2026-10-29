@@ -1,3 +1,4 @@
+import { claudeRules, skillEntryRoot } from '../agent-rules'
 import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
 import { planProjectPluginRemoval } from '../project-plugin-removal'
@@ -6,7 +7,7 @@ import { configurationConflicts, planInstruction, planSkills, sameContent, mcpEn
 import type { ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
 
-export const projectInstructionPath = '.claude/CLAUDE.md'
+export const projectInstructionPath = claudeRules.projectInstructionPath
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -24,12 +25,11 @@ function key(value: unknown, path: string): string {
   return value
 }
 function skillRoot(path: string): string | null {
-  const parts = path.split('/')
-  return parts.length >= 3 && parts[0] === '.claude' && parts[1] === 'skills' && parts[2] ? parts.slice(0, 3).join('/') : null
+  return skillEntryRoot(path, claudeRules.projectSkillRoot)
 }
 export function configurationResourcePaths(_snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope, resourceId: string): string[] {
   const kind = resourceId.split('/')[0]
-  return kind === 'instruction' ? [projectInstructionPath] : kind === 'skill' ? [`.claude/skills/${resourceId.slice(6)}`] : kind === 'plugin' ? ['.claude/settings.json'] : kind === 'mcp' ? [scope === 'user' ? '.claude.json' : '.mcp.json'] : []
+  return kind === 'instruction' ? [projectInstructionPath] : kind === 'skill' ? [`${claudeRules.projectSkillRoot}/${resourceId.slice(6)}`] : kind === 'plugin' ? [claudeRules.pluginConfigPath] : kind === 'mcp' ? [scope === 'user' ? claudeRules.userMcpPath : claudeRules.projectMcpPath] : []
 }
 
 export function configurationModifiedResources(snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope): string[] {
@@ -50,8 +50,8 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   }
   if (!protectedKinds.includes('instruction')) planInstruction(snapshot, projectInstructionPath, state, write)
   const nativeGroups = [
-    { kind: 'plugin', path: '.claude/settings.json', field: 'enabledPlugins' },
-    { kind: 'mcp', path: scope === 'user' ? '.claude.json' : '.mcp.json', field: 'mcpServers' },
+    { kind: 'plugin', path: claudeRules.pluginConfigPath, field: 'enabledPlugins' },
+    { kind: 'mcp', path: scope === 'user' ? claudeRules.userMcpPath : claudeRules.projectMcpPath, field: 'mcpServers' },
   ] as const
   const mcpStates: ReturnType<typeof mcpEntryState>[] = []
   for (const { kind, path, field } of nativeGroups) {
@@ -105,13 +105,13 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     document[field] = entries
     write(path, sameContent(parse(current(path).bytes, path), document) ? current(path).bytes : [...encoder.encode(JSON.stringify(document, null, 2) + '\n')], kind === 'plugin' && scope === 'user' ? [...new Set([...ownedKeys, ...selectedKeys])] : [...selectedKeys], mcp?.entries)
   }
-  const skills = planSkills(snapshot, '.claude/skills', state, protectedKinds.includes('skill'))
+  const skills = planSkills(snapshot, claudeRules.projectSkillRoot, state, protectedKinds.includes('skill'))
   for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path) && !state.blocked(output.path) && !state.conflicts.some(conflict => conflict.path === output.path)) write(output.path, protectedKinds.includes('instruction') && output.path === projectInstructionPath ? current(output.path).bytes : null, output.ownedKeys)
   for (const write of writes.values()) if (nativeGroups.some(group => group.path === write.path)) write.trackHash = false
   const plan = state.finish([...writes.values()], skills)
   mcpStates.forEach(mcp => mcp.preserveReferences(plan.resources))
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  planExistingResources(plan, scope === 'user' ? '.claude.json' : '.mcp.json', 'mcpServers', file => parse(file.bytes, file.path), value => [...encoder.encode(JSON.stringify(value, null, 2) + '\n')])
-  return scope === 'user' ? planUserPluginChanges(plan, '.claude/settings.json', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.claude/settings.json', removeProjectPlugins)
+  planExistingResources(plan, scope === 'user' ? claudeRules.userMcpPath : claudeRules.projectMcpPath, 'mcpServers', file => parse(file.bytes, file.path), value => [...encoder.encode(JSON.stringify(value, null, 2) + '\n')])
+  return scope === 'user' ? planUserPluginChanges(plan, claudeRules.pluginConfigPath, toggleProjectPlugin) : planProjectPluginRemoval(plan, claudeRules.pluginConfigPath, removeProjectPlugins)
 }

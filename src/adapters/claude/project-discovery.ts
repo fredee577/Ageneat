@@ -1,6 +1,7 @@
+import { claudeRules } from '../agent-rules'
 import type { DiscoveredProject, ProjectHistorySnapshot } from '../../contracts/project-discovery'
 
-export const projectHistoryRequest = { agentId: 'claude' as const, root: '.claude/projects' }
+export const projectHistoryRequest = { agentId: 'claude' as const, root: claudeRules.projectHistoryRoot }
 
 function timestampRange(content: string): { createdAt?: number; updatedAt?: number } {
   const timestamps = content.split('\n').flatMap((line) => {
@@ -50,7 +51,7 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       groups.set(path, group)
     }
     if (!groups.size) groups.set(null, { ids: new Set() })
-    for (const [path, group] of groups) projects.push({ agentId: 'claude', source: directory, path, sessionIds: [...group.ids], createdAt: group.createdAt, updatedAt: group.updatedAt, sessionFiles: [...group.ids].map((id) => ({ id, path: `.claude/projects/${directory}/${id}.jsonl` })) })
+    for (const [path, group] of groups) projects.push({ agentId: 'claude', source: directory, path, sessionIds: [...group.ids], createdAt: group.createdAt, updatedAt: group.updatedAt, sessionFiles: [...group.ids].map((id) => ({ id, path: `${claudeRules.projectHistoryRoot}/${directory}/${id}.jsonl` })) })
   }
   return { projects, incomplete }
 }

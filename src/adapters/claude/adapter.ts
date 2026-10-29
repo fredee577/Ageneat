@@ -1,5 +1,6 @@
+import { skillDescription } from '../skill-metadata'
+import { claudeRules, pathSuffixPattern } from '../agent-rules'
 import { userSettingsPath, readAgentSettings, changeAgentSetting } from './agent-settings'
-import boundaries from '../agent-boundaries.json'
 import { discoverProjectImports } from '../project-auto-import'
 import { existingProjectResources } from '../project-existing'
 import { missingUserPlugins, addMissingUserPlugins } from './missing-user-plugins'
@@ -22,18 +23,22 @@ import type { ResourcePreparationIntent, NativeResourceOrganizeRequest, NativePr
 import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
+const skillFilePattern = pathSuffixPattern(claudeRules.skillRoot, '/[^/]+/SKILL\\.md')
+const skillLinkPattern = pathSuffixPattern(claudeRules.skillRoot, '/([^/]+)')
+const instructionRulePattern = pathSuffixPattern(claudeRules.instructionRoots[0], '/.*\\.md')
+
 const textEncoder = new TextEncoder()
 const pathsByKind: Record<ScanResourceKind, string[]> = {
-  instruction: ['.claude/CLAUDE.md', '.claude/rules'],
-  skill: ['.claude/skills'],
-  mcp: ['.claude.json'],
-  plugin: ['.claude/settings.json', '.claude/plugins/installed_plugins.json'],
+  instruction: [claudeRules.userInstructionPath, claudeRules.instructionRoots[0]],
+  skill: [claudeRules.skillRoot],
+  mcp: [claudeRules.userMcpPath],
+  plugin: [claudeRules.pluginConfigPath, claudeRules.pluginRegistryPath],
 }
 export class ClaudeAdapter implements AgentAdapter {
   readonly userSettingsPath = userSettingsPath
   readAgentSettings = readAgentSettings
   changeAgentSetting = changeAgentSetting
-  readonly pluginConfigurationPath = '.claude/settings.json'
+  readonly pluginConfigurationPath = claudeRules.pluginConfigPath
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@anthropic-ai/claude-code', tag: 'latest' } as const
@@ -44,17 +49,17 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly projectHistoryRequest = projectHistoryRequest
   interpretProjectHistory = interpretProjectHistory
   readonly projectInstructionPath = projectInstructionPath
-  readonly userInstructionPath = '.claude/CLAUDE.md'
+  readonly userInstructionPath = claudeRules.userInstructionPath
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   missingUserPlugins = missingUserPlugins
   addMissingUserPlugins = addMissingUserPlugins
   validatePluginAvailability = validatePluginAvailability
   previewMcp(text: string, name: string) { return (JSON.parse(text).mcpServers as Record<string, unknown> | undefined)?.[name] }
-  readonly userImportPaths = { skillRoot: '.claude/skills', mcpPaths: ['.claude.json'] }
-  readonly projectImportPaths = { skillRoot: '.claude/skills', mcpPaths: ['.mcp.json'] }
+  readonly userImportPaths = { skillRoot: claudeRules.skillRoot, mcpPaths: [claudeRules.userMcpPath] }
+  readonly projectImportPaths = { skillRoot: claudeRules.projectSkillRoot, mcpPaths: [claudeRules.projectMcpPath] }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
-  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [boundaries.claude.skillRoot] : [boundaries.claude.projectSkillRoot, ...boundaries.claude.projectCompatibleSkillRoots], scope === 'user' ? '.claude.json' : '.mcp.json', 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [claudeRules.skillRoot] : [claudeRules.projectSkillRoot, ...claudeRules.projectCompatibleSkillRoots], scope === 'user' ? claudeRules.userMcpPath : claudeRules.projectMcpPath, 'mcpServers', file => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin
@@ -78,7 +83,7 @@ export class ClaudeAdapter implements AgentAdapter {
 
   createNewInstructionTargets(): NewInstructionTarget[] {
     // 新提示词只写入 Claude 的唯一用户级主文件，不触及 rules 与引用文件。 / New prompts only write Claude's single user main file, never rules or included files.
-    return [{ agentId: this.agentId, fileName: 'CLAUDE.md', originalPath: '.claude/CLAUDE.md' }]
+    return [{ agentId: this.agentId, fileName: basename(claudeRules.userInstructionPath), originalPath: claudeRules.userInstructionPath }]
   }
 
   createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan {
@@ -114,10 +119,10 @@ export class ClaudeAdapter implements AgentAdapter {
     }
 
     if (selected.has('plugin') && resources.some((resource) => resource.kind === 'plugin')) {
-      entries.push({ modules: ['plugin'], originalPath: '.claude/settings.json', plannedOperation: 'modify' })
+      entries.push({ modules: ['plugin'], originalPath: claudeRules.pluginConfigPath, plannedOperation: 'modify' })
     }
     if (selected.has('mcp') && resources.some((resource) => resource.kind === 'mcp')) {
-      entries.push({ modules: ['mcp'], originalPath: '.claude.json', plannedOperation: 'modify' })
+      entries.push({ modules: ['mcp'], originalPath: claudeRules.userMcpPath, plannedOperation: 'modify' })
     }
 
     return { agentId: this.agentId, entries: mergeBackupPlanEntries(entries) }
@@ -190,7 +195,7 @@ export class ClaudeAdapter implements AgentAdapter {
     const selected = new Set(selectedKinds)
     return {
       mcps: selected.has('mcp') ? report.resources.flatMap((resource) => resource.kind === 'mcp'
-        ? [{ agentId: this.agentId, name: resource.name, originalPath: '.claude.json' }]
+        ? [{ agentId: this.agentId, name: resource.name, originalPath: claudeRules.userMcpPath }]
         : []) : [],
       plugins: selected.has('plugin') ? report.resources.flatMap((resource) => resource.kind === 'plugin'
         ? [{
@@ -198,7 +203,7 @@ export class ClaudeAdapter implements AgentAdapter {
             identifier: pluginIdentifierFromScanId(resource.id),
             name: resource.name,
             originalPath: userClaudePluginPath(resource.sourcePath) ?? '',
-            settingsPath: '.claude/settings.json',
+            settingsPath: claudeRules.pluginConfigPath,
           }]
         : []).filter((candidate) => candidate.originalPath.length > 0) : [],
     }
@@ -278,11 +283,11 @@ export class ClaudeAdapter implements AgentAdapter {
 
   private readSkills(files: NormalizedFile[], danglingLinks: NativeDanglingLink[]): ScanSkill[] {
     const availableSkills = files
-      .filter((file) => /\/\.claude\/skills\/[^/]+\/SKILL\.md$/u.test(file.normalizedPath))
+      .filter((file) => skillFilePattern.test(file.normalizedPath))
       .map((skillFile) => {
         const skillPath = dirname(skillFile.normalizedPath)
         const name = basename(skillPath)
-        const description = frontmatterValue(skillFile.content, 'description')
+        const description = skillDescription(skillFile.content)
         const extraFiles = files.filter((file) => file.normalizedPath.startsWith(`${skillPath}/`) && file.normalizedPath !== skillFile.normalizedPath)
         const preload = description ? `${name}\n${description}` : name
 
@@ -307,7 +312,7 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private readMcps(files: NormalizedFile[]): ScanMcp[] {
-    const config = files.find((file) => file.normalizedPath.endsWith('/.claude.json'))
+    const config = files.find((file) => file.normalizedPath.endsWith(`/${claudeRules.userMcpPath}`))
     const mcpServers = getObject(safeJson(config?.content)?.mcpServers)
     if (!mcpServers || !config) return []
 
@@ -333,14 +338,14 @@ export class ClaudeAdapter implements AgentAdapter {
   }
 
   private readPlugins(files: NormalizedFile[]): ScanPlugin[] {
-    const settings = files.find((file) => file.normalizedPath.endsWith('/.claude/settings.json'))
+    const settings = files.find((file) => file.normalizedPath.endsWith(`/${claudeRules.pluginConfigPath}`))
     const enabledPlugins = getObject(safeJson(settings?.content)?.enabledPlugins) ?? {}
 
     const plugins = installedUserPlugins(files)
       .flatMap((plugin) => {
         const pluginPath = normalizeAbsolutePath(plugin.installPath)
         const pluginFiles = files.filter((file) => isPathAtOrBelow(file.sourcePath, pluginPath))
-        const manifestFile = pluginFiles.find((file) => file.normalizedPath.endsWith('/.claude-plugin/plugin.json'))
+        const manifestFile = pluginFiles.find((file) => file.normalizedPath.endsWith(`/${claudeRules.pluginManifestPaths[0]}`))
         const manifest = getObject(safeJson(manifestFile?.content))
         // 安装登记定义 Plugin 身份；manifest 仅补充元数据，允许官方的无 manifest Plugin。 / Registry defines identity; manifest only enriches metadata and may be absent.
         if ((manifestFile && !manifest) || !hasPluginComponent(pluginFiles, pluginPath)) return []
@@ -377,16 +382,16 @@ export class ClaudeAdapter implements AgentAdapter {
 
 function userSkillPath(sourcePath: string): string | null {
   const normalizedPath = normalizeAbsolutePath(sourcePath)
-  const marker = '/.claude/skills/'
+  const marker = `/${claudeRules.skillRoot}/`
   const markerIndex = normalizedPath.indexOf(marker)
   if (markerIndex < 0) return null
   const skillName = normalizedPath.slice(markerIndex + marker.length)
-  return skillName && !skillName.includes('/') ? `.claude/skills/${skillName}` : null
+  return skillName && !skillName.includes('/') ? `${claudeRules.skillRoot}/${skillName}` : null
 }
 
 function unavailableClaudeSkill(link: NativeDanglingLink): ScanSkill[] {
   const sourcePath = normalizeAbsolutePath(link.sourcePath)
-  const match = sourcePath.match(/\/\.claude\/skills\/([^/]+)$/u)
+  const match = sourcePath.match(skillLinkPattern)
   if (!match) return []
   const name = match[1]
   return [{
@@ -408,22 +413,22 @@ function unavailableClaudeSkill(link: NativeDanglingLink): ScanSkill[] {
 
 function userClaudeInstructionPath(resource: ScanInstruction): string | null {
   const normalizedPath = normalizeAbsolutePath(resource.sourcePath)
-  const marker = '/.claude/'
+  const marker = `/${claudeRules.scanRoot}/`
   const markerIndex = normalizedPath.indexOf(marker)
   if (markerIndex < 0) return null
 
   const originalPath = normalizedPath.slice(markerIndex + 1)
-  if (!originalPath.startsWith('.claude/') || originalPath.includes('/../')) return null
+  if (!originalPath.startsWith(`${claudeRules.scanRoot}/`) || originalPath.includes('/../')) return null
   return originalPath
 }
 
 function userClaudePluginPath(sourcePath: string): string | null {
   const normalizedPath = normalizeAbsolutePath(sourcePath)
-  const marker = '/.claude/'
+  const marker = `/${claudeRules.scanRoot}/`
   const markerIndex = normalizedPath.indexOf(marker)
   if (markerIndex < 0) return null
   const relativePath = normalizedPath.slice(markerIndex + 1)
-  return relativePath.startsWith('.claude/plugins/') && !relativePath.includes('/../') ? relativePath : null
+  return relativePath.startsWith(`${claudeRules.pluginRegistryPath.slice(0, claudeRules.pluginRegistryPath.lastIndexOf("/"))}/`) && !relativePath.includes('/../') ? relativePath : null
 }
 
 function pluginIdentifierFromScanId(id: string): string {
@@ -466,16 +471,16 @@ function normalizePath(path: string): string {
 }
 
 function isNativeInstruction(file: NormalizedFile): boolean {
-  return file.normalizedPath.endsWith('/.claude/CLAUDE.md') || /\/\.claude\/rules\/.*\.md$/u.test(file.normalizedPath)
+  return file.normalizedPath.endsWith(`/${claudeRules.userInstructionPath}`) || instructionRulePattern.test(file.normalizedPath)
 }
 
 function isUserClaudeInstruction(file: NormalizedFile): boolean {
-  return file.normalizedPath.endsWith('/.claude/CLAUDE.md')
+  return file.normalizedPath.endsWith(`/${claudeRules.userInstructionPath}`)
 }
 
 function instructionType(file: NormalizedFile): 'main' | 'rule' | 'included' {
   if (isUserClaudeInstruction(file)) return 'main'
-  if (/\/\.claude\/rules\/.*\.md$/u.test(file.normalizedPath)) return 'rule'
+  if (instructionRulePattern.test(file.normalizedPath)) return 'rule'
   return 'included'
 }
 
@@ -494,25 +499,25 @@ function userHomeFromInstructionFiles(files: NormalizedFile[]): string | null {
   if (!rootInstruction) return null
 
   const path = normalizeAbsolutePath(rootInstruction.sourcePath)
-  const suffix = '/.claude/CLAUDE.md'
+  const suffix = `/${claudeRules.userInstructionPath}`
   return path.endsWith(suffix) ? path.slice(0, -suffix.length) : null
 }
 
 function userHomeFromPluginFiles(files: NormalizedFile[]): string | null {
   const configurationFile = files.find((file) => (
-    file.normalizedPath.endsWith('/.claude/settings.json')
-    || file.normalizedPath.endsWith('/.claude/plugins/installed_plugins.json')
+    file.normalizedPath.endsWith(`/${claudeRules.pluginConfigPath}`)
+    || file.normalizedPath.endsWith(`/${claudeRules.pluginRegistryPath}`)
   ))
   if (!configurationFile) return null
 
   const path = normalizeAbsolutePath(configurationFile.sourcePath)
-  const marker = '/.claude/'
+  const marker = `/${claudeRules.scanRoot}/`
   const markerIndex = path.indexOf(marker)
   return markerIndex > 0 ? path.slice(0, markerIndex) : null
 }
 
 function installedUserPlugins(files: NormalizedFile[]): InstalledUserPlugin[] {
-  const installedPluginsFile = files.find((file) => file.normalizedPath.endsWith('/.claude/plugins/installed_plugins.json'))
+  const installedPluginsFile = files.find((file) => file.normalizedPath.endsWith(`/${claudeRules.pluginRegistryPath}`))
   const plugins = getObject(safeJson(installedPluginsFile?.content)?.plugins)
   if (!plugins) return []
 
@@ -560,7 +565,7 @@ function hasPluginComponent(files: NormalizedFile[], pluginPath: string): boolea
       || /^commands\/.+\.md$/u.test(relativePath)
       || /^agents\/[^/]+\.md$/u.test(relativePath)
       || relativePath === 'hooks/hooks.json'
-      || relativePath === '.mcp.json'
+      || relativePath === claudeRules.projectMcpPath
       || relativePath === '.lsp.json'
       || /^monitors\/monitors\.json$/u.test(relativePath)
       || /^output-styles\/.+\.md$/u.test(relativePath)
@@ -656,7 +661,7 @@ function resolveInstructionImportPath(reference: string, sourcePath: string, use
 function relativePathFromClaudeCache(path: string, userHome: string): string | null {
   const normalizedPath = normalizeAbsolutePath(path)
   const normalizedHome = normalizeAbsolutePath(userHome)
-  const cacheDirectory = joinPath(normalizedHome, '.claude/plugins/cache')
+  const cacheDirectory = joinPath(normalizedHome, claudeRules.pluginRoots[0])
   if (!isPathAtOrBelow(normalizedPath, cacheDirectory)) return null
 
   const relativePath = normalizedPath.slice(normalizedHome.length).replace(/^\/+/, '')
@@ -715,12 +720,7 @@ function byteLength(value: string): number {
 
 function estimateTokens(value: string | null): number { return estimateTokensFromBytes(byteLength(value ?? '')) }
 
-function frontmatterValue(content: string | null, key: string): string | null {
-  if (!content) return null
-  const frontmatter = content.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/u)?.[1]
-  const value = frontmatter?.match(new RegExp(`^${key}:\\s*["']?(.+?)["']?\\s*$`, 'mu'))?.[1]
-  return value?.trim() || null
-}
+
 
 function safeJson(content: string | null | undefined): Record<string, unknown> {
   if (!content) return {}

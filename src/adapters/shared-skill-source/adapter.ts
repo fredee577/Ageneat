@@ -1,3 +1,5 @@
+import { sharedSkillRules, pathSuffixPattern } from '../agent-rules'
+import { skillDescription } from '../skill-metadata'
 import { discoverProjectImports } from '../project-auto-import'
 import { existingSkills, planExistingResources } from '../project-existing'
 import { configurationConflicts, planSkills, modifiedConfigurationResources } from '../configuration-conflicts'
@@ -10,16 +12,19 @@ import type { AgentBackupPlan, BackupPlanEntry } from '../../contracts/backup'
 import type { NativePrepareSkillOrganizeRequest, SkillSourceMode } from '../../contracts/skill-organize'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 
+const skillFilePattern = pathSuffixPattern(sharedSkillRules.skillRoot, '/[^/]+/SKILL\\.md')
+const skillLinkPattern = pathSuffixPattern(sharedSkillRules.skillRoot, '/([^/]+)')
+
 const textEncoder = new TextEncoder()
 
 export class SharedSkillAdapter implements ResourceSourceAdapter {
-  readonly autoImportRules = { paths: { skillRoot: '.agents/skills', mcpPaths: [] }, discover: (scan: import('../../contracts/project-auto-import').AutoImportScan) => discoverProjectImports(scan, '', () => ({})) }
+  readonly autoImportRules = { paths: { skillRoot: sharedSkillRules.skillRoot, mcpPaths: [] }, discover: (scan: import('../../contracts/project-auto-import').AutoImportScan) => discoverProjectImports(scan, '', () => ({})) }
   readonly rules: SharedSkillRules = {
-    inspect: inspection => existingSkills(inspection, ['.agents/skills']),
-    modified: snapshot => modifiedConfigurationResources(snapshot, id => [`.agents/skills/${id.slice('skill/'.length)}`], () => ({})),
+    inspect: inspection => existingSkills(inspection, [sharedSkillRules.skillRoot]),
+    modified: snapshot => modifiedConfigurationResources(snapshot, id => [`${sharedSkillRules.skillRoot}/${id.slice('skill/'.length)}`], () => ({})),
     plan: (snapshot, decisions) => {
-      const state = configurationConflicts(snapshot, decisions, id => [`.agents/skills/${id.slice('skill/'.length)}`])
-      const skills = planSkills(snapshot, '.agents/skills', state, false)
+      const state = configurationConflicts(snapshot, decisions, id => [`${sharedSkillRules.skillRoot}/${id.slice('skill/'.length)}`])
+      const skills = planSkills(snapshot, sharedSkillRules.skillRoot, state, false)
       return planExistingResources(state.finish([], skills), '', '', () => ({}), () => [])
     },
   }
@@ -27,7 +32,7 @@ export class SharedSkillAdapter implements ResourceSourceAdapter {
   readonly agentId = 'agentsSharedSkills' as const
 
   createScanRequest(): NativeScanRequest {
-    return { agentId: this.agentId, relativePaths: ['.agents/skills'] }
+    return { agentId: this.agentId, relativePaths: [sharedSkillRules.skillRoot] }
   }
 
   createUserBackupPlan(report: SharedSkillScanReport, sourceMode: SkillSourceMode, skillOriginalPaths?: readonly string[]): AgentBackupPlan {
@@ -69,7 +74,7 @@ export class SharedSkillAdapter implements ResourceSourceAdapter {
   interpretScan(result: NativeSharedSkillScanResult): SharedSkillScanReport {
     const files = result.files.map((file) => ({ ...file, normalizedPath: normalizePath(file.sourcePath) }))
     const resources = files
-      .filter((file) => /\/\.agents\/skills\/[^/]+\/SKILL\.md$/u.test(file.normalizedPath))
+      .filter((file) => skillFilePattern.test(file.normalizedPath))
       .map((skillFile) => toSharedSkill(skillFile, files))
       .concat((result.danglingLinks ?? []).flatMap((link) => unavailableSharedSkill(link)))
       .sort((left, right) => left.name.localeCompare(right.name))
@@ -91,7 +96,7 @@ interface NormalizedFile extends NativeScannedFile {
 function toSharedSkill(skillFile: NormalizedFile, files: NormalizedFile[]): ScanSkill {
   const skillPath = dirname(skillFile.normalizedPath)
   const name = basename(skillPath)
-  const description = frontmatterValue(skillFile.content, 'description')
+  const description = skillDescription(skillFile.content)
   const extraFiles = files.filter((file) => file.normalizedPath.startsWith(`${skillPath}/`) && file.normalizedPath !== skillFile.normalizedPath)
   const preload = description ? `${name}\n${description}` : name
 
@@ -117,16 +122,16 @@ function normalizePath(path: string): string {
 
 function sharedSkillPath(path: string): string | null {
   const normalizedPath = normalizePath(path)
-  const marker = '/.agents/skills/'
+  const marker = `/${sharedSkillRules.skillRoot}/`
   const markerIndex = normalizedPath.indexOf(marker)
   if (markerIndex < 0) return null
   const skillName = normalizedPath.slice(markerIndex + marker.length)
-  return skillName && !skillName.includes('/') ? `.agents/skills/${skillName}` : null
+  return skillName && !skillName.includes('/') ? `${sharedSkillRules.skillRoot}/${skillName}` : null
 }
 
 function unavailableSharedSkill(link: NativeDanglingLink): ScanSkill[] {
   const sourcePath = normalizePath(link.sourcePath)
-  const match = sourcePath.match(/\/\.agents\/skills\/([^/]+)$/u)
+  const match = sourcePath.match(skillLinkPattern)
   if (!match) return []
   const name = match[1]
   return [{
@@ -159,9 +164,3 @@ function byteLength(value: string): number {
 }
 
 function estimateTokens(value: string | null): number { return estimateTokensFromBytes(byteLength(value ?? '')) }
-
-function frontmatterValue(content: string | null, key: string): string | null {
-  const frontmatter = content?.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/u)?.[1]
-  const value = frontmatter?.match(new RegExp(`^${key}:\\s*["']?(.+?)["']?\\s*$`, 'mu'))?.[1]
-  return value?.trim() || null
-}

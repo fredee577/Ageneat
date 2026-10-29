@@ -1,5 +1,11 @@
 {
   "claude": {
+    "userInstructionPath": ".claude/CLAUDE.md",
+    "projectInstructionPath": ".claude/CLAUDE.md",
+    "userMcpPath": ".claude.json",
+    "projectMcpPath": ".mcp.json",
+    "pluginRegistryPath": ".claude/plugins/installed_plugins.json",
+    "pluginManifestPaths": [".claude-plugin/plugin.json"],
     "directory": "claude",
     "label": "Claude Code",
     "projectInstructionFiles": ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
@@ -91,6 +97,12 @@
     "nativeAgent": false
   },
   "codex": {
+    "userInstructionPath": ".codex/AGENTS.md",
+    "userInstructionOverridePath": ".codex/AGENTS.override.md",
+    "projectInstructionPath": "AGENTS.md",
+    "userMcpPath": ".codex/config.toml",
+    "projectMcpPath": ".codex/config.toml",
+    "pluginManifestPaths": ["plugin.json", ".codex-plugin/plugin.json"],
     "directory": "codex",
     "label": "Codex",
     "projectInstructionFiles": ["AGENTS.md", "AGENTS.override.md"],

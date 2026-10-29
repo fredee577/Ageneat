@@ -1,6 +1,7 @@
+import { codexRules } from '../agent-rules'
 import { record } from '../plugin-validation'
 
-export const pluginManifestPaths = ['plugin.json', '.codex-plugin/plugin.json'] as const
+export const pluginManifestPaths = codexRules.pluginManifestPaths
 
 // 两个入口复用同一身份检查，不检查版本或组件。 / Share identity checks without version or component validation.
 export function readPluginManifest(content: string | null | undefined, name: string) {

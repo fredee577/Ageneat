@@ -1,7 +1,8 @@
+import { codexRules } from '../agent-rules'
 import type { DiscoveredProject, ProjectHistorySnapshot, ProjectListFilterDefinition } from '../../contracts/project-discovery'
 import { sessionFileId, sessionMetadata, sessionRecords } from './project-session'
 
-export const projectHistoryRequest = { agentId: 'codex' as const, root: '.codex/sessions' }
+export const projectHistoryRequest = { agentId: 'codex' as const, root: codexRules.projectHistoryRoot }
 export const projectListFilters: readonly ProjectListFilterDefinition[] = [{
   id: 'codex.desktopScratchPath', labelKey: 'projectFilters.codexDesktopScratch', defaultEnabled: false, userConfigurable: true,
 }]

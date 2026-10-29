@@ -10,11 +10,13 @@ import { Button } from '../../components/button'
 import { Input } from '../../components/form-controls'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { DottedDivider } from '../../components/dotted-divider'
+import { openExternalUrl } from '../../open-external-url'
 
 const logos: Record<string, string> = {
   kimi: new URL('../../../../asset/provider-logo/kimi.svg', import.meta.url).href,
   deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
 }
+const providerIcon = new URL('../../../../asset/cpu-ai.svg', import.meta.url).href
 
 export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyImportServices; onClose: () => void; onSaved: (result: ApiKeyCreated) => void }) {
   const { t } = useTranslation()
@@ -56,8 +58,8 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
     if (!nameEdited) setName(apiProviders.find(item => item.id === next.providerId)!.name)
   }
   const openLink = async (url: string) => {
-    try { await services.openUrl(url); if (alive.current) setLinkError(false) }
-    catch { if (alive.current) setLinkError(true) }
+    const opened = await openExternalUrl(url, services.openUrl)
+    if (alive.current) setLinkError(!opened)
   }
   const fetchModels = async () => {
     if (!value.trim() || fetching || saving) return
@@ -92,7 +94,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   return createPortal(<ActionDialog className="api-key-dialog" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
     <div className="api-key-dialog__layout">
       <aside className="api-key-dialog__providers" aria-label={t('apiKeyImport.chooseProvider')}>
-        <h3>{t('apiKeyImport.chooseProvider')}</h3>
+        <h3><img src={providerIcon} alt="" />{t('apiKeyImport.chooseProvider')}</h3>
         {apiProviders.map(item => <button type="button" key={item.id} disabled={saving} aria-pressed={item.id === provider.id} onClick={() => { if (item.id !== provider.id) changeService(selectApiService(item.id)) }}><img src={logos[item.id]} alt="" />{item.name}</button>)}
       </aside>
       <form className="api-key-dialog__details" onSubmit={submit}>

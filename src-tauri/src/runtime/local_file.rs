@@ -51,7 +51,7 @@ pub(crate) fn resolve_local_file_at_home(
             }),
         // 共享 Skill 来源与 Agent 配置分开授权，避免扩大用户配置边界。 / Authorize the shared source separately to avoid widening the native configuration boundary.
         LocalFileBoundary::SharedSkillSource => {
-            resolved_path.starts_with(canonical_home.join(".agents/skills"))
+            resolved_path.starts_with(canonical_home.join(&crate::runtime::path_guard::boundary("agentsSharedSkills")?.skill_root))
         }
         LocalFileBoundary::AgeneatLibrary => {
             resolved_path.starts_with(canonical_home.join(".ageneat/library"))

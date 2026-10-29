@@ -1,4 +1,5 @@
-import boundaries from '../agent-boundaries.json'
+import { skillDescription } from '../skill-metadata'
+import { codexRules, pathSuffixPattern, escapePathPattern } from '../agent-rules'
 import { discoverProjectImports } from '../project-auto-import'
 import { parse as parseExistingToml } from 'smol-toml'
 import { existingProjectResources } from '../project-existing'
@@ -21,25 +22,31 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 import { configurationModifiedResources, configurationResourcePaths, createProjectPlan, projectInstructionPath } from './project-plan'
 
-const configPath = '.codex/config.toml'
+const skillFilePattern = pathSuffixPattern(codexRules.skillRoot, '/[^/.][^/]*/SKILL\\.md')
+const skillLinkPattern = pathSuffixPattern(codexRules.skillRoot, '/[^/.][^/]*')
+const skillPathPattern = pathSuffixPattern(codexRules.skillRoot, '/([^/]+)')
+const pluginPathPattern = pathSuffixPattern(codexRules.pluginRoots[0], '/([^/]+/[^/]+/[^/]+)')
+const pluginMcpFilePattern = pathSuffixPattern(codexRules.pluginRoots[0], `/[^/]+/[^/]+/[^/]+/(?:${['.mcp.json', ...pluginManifestPaths].map(escapePathPattern).join('|')})`)
+
+const configPath = codexRules.pluginConfigPath
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
-  readonly pluginConfigurationPath = '.codex/config.toml'
+  readonly pluginConfigurationPath = codexRules.pluginConfigPath
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion
   readonly latestVersionSource = { kind: 'npmDistTag', packageName: '@openai/codex', tag: 'latest' } as const
 
   readonly projectInstructionPath = projectInstructionPath
-  readonly userInstructionPath = '.codex/AGENTS.md'
+  readonly userInstructionPath = codexRules.userInstructionPath
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   validatePluginAvailability = validatePluginAvailability
   previewMcp(text: string, name: string) { return (parseExistingToml(text).mcp_servers as Record<string, unknown> | undefined)?.[name] }
-  readonly userImportPaths = { skillRoot: '.codex/skills', mcpPaths: ['.codex/config.toml'] }
-  readonly projectImportPaths = { skillRoot: '.codex/skills', mcpPaths: ['.codex/config.toml'] }
+  readonly userImportPaths = { skillRoot: codexRules.skillRoot, mcpPaths: [codexRules.userMcpPath] }
+  readonly projectImportPaths = { skillRoot: codexRules.projectSkillRoot, mcpPaths: [codexRules.projectMcpPath] }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
-  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [boundaries.codex.skillRoot] : [boundaries.codex.projectSkillRoot, ...boundaries.codex.projectCompatibleSkillRoots], '.codex/config.toml', 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
+  existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [codexRules.skillRoot] : [codexRules.projectSkillRoot, ...codexRules.projectCompatibleSkillRoots], codexRules.pluginConfigPath, 'mcp_servers', file => parseExistingToml(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(file.bytes ?? [])))) }
   managedProjectPluginIdentifiers = managedProjectPluginIdentifiers
   projectPlugins = projectPlugins
   toggleProjectPlugin = toggleProjectPlugin
@@ -61,8 +68,8 @@ export class CodexAdapter implements AgentAdapter {
 
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     const paths: Record<ScanResourceKind, string[]> = {
-      instruction: ['.codex/AGENTS.override.md', '.codex/AGENTS.md'],
-      skill: ['.codex/skills'],
+      instruction: [codexRules.userInstructionOverridePath, codexRules.userInstructionPath],
+      skill: [codexRules.skillRoot],
       mcp: [configPath],
       plugin: [configPath],
     }
@@ -74,7 +81,7 @@ export class CodexAdapter implements AgentAdapter {
     const config = readConfig(result.files)
     const relativePaths = Object.keys(object(config?.value.plugins) ?? {}).flatMap((identifier) => {
       const identity = pluginIdentity(identifier)
-      return identity ? [`.codex/plugins/cache/${identity.marketplace}/${identity.name}`] : []
+      return identity ? [`${codexRules.pluginRoots[0]}/${identity.marketplace}/${identity.name}`] : []
     })
     return relativePaths.length ? { agentId: this.agentId, relativePaths } : null
   }
@@ -82,7 +89,7 @@ export class CodexAdapter implements AgentAdapter {
   interpretUserScan(kind: ScanResourceKind, result: NativeScanResult): ScanReport {
     let resources: ScanResource[] = []
     if (kind === 'instruction') {
-      resources = result.files.filter((file) => /\/\.codex\/AGENTS(?:\.override)?\.md$/u.test(normalize(file.sourcePath))).map((file) => ({
+      resources = result.files.filter((file) => codexRules.instructionFiles.some(path => normalize(file.sourcePath).endsWith(`/${path}`))).map((file) => ({
         kind: 'instruction', id: `instruction:${normalize(file.sourcePath)}`, name: basename(file.sourcePath), type: 'main',
         importOrigin: null, fullLoadBytes: file.sizeBytes, fullLoadTokens: tokens(file.content), sourcePath: file.sourcePath, resolvedPath: file.resolvedPath,
       }))
@@ -135,7 +142,7 @@ export class CodexAdapter implements AgentAdapter {
   }
 
   createNewInstructionTargets(): NewInstructionTarget[] {
-    return [{ agentId: this.agentId, fileName: 'AGENTS.md', originalPath: '.codex/AGENTS.md' }]
+    return [{ agentId: this.agentId, fileName: basename(codexRules.userInstructionPath), originalPath: codexRules.userInstructionPath }]
   }
 
   createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan {
@@ -266,17 +273,16 @@ export class CodexAdapter implements AgentAdapter {
 }
 
 function readSkills(result: NativeScanResult): ScanSkill[] {
-  const resources: ScanSkill[] = result.files.filter((file) => /\/\.codex\/skills\/[^/.][^/]*\/SKILL\.md$/u.test(normalize(file.sourcePath))).map((file) => {
+  const resources: ScanSkill[] = result.files.filter((file) => skillFilePattern.test(normalize(file.sourcePath))).map((file) => {
     const path = dirname(normalize(file.sourcePath))
     const name = basename(path)
-    const frontmatter = file.content?.match(/^---\s*\r?\n([\s\S]*?)\r?\n---/u)?.[1]
-    const description = frontmatter?.match(/^description:\s*["']?(.+?)["']?\s*$/mu)?.[1]?.trim() || null
+    const description = skillDescription(file.content)
     const preload = description ? `${name}\n${description}` : name
     const extras = result.files.filter((item) => normalize(item.sourcePath).startsWith(`${path}/`) && item.sourcePath !== file.sourcePath)
     return { kind: 'skill', id: `skill:${normalize(file.sourcePath)}`, name, description, fullLoadBytes: file.sizeBytes, fullLoadTokens: tokens(file.content), preloadBytes: encoder.encode(preload).length, preloadTokens: tokens(preload), extraFileCount: extras.length, extraFileBytes: extras.reduce((total, item) => total + item.sizeBytes, 0), sourcePath: dirname(file.sourcePath), resolvedPath: dirname(file.resolvedPath) }
   })
   for (const link of result.danglingLinks ?? []) {
-    if (!/\/\.codex\/skills\/[^/.][^/]*$/u.test(normalize(link.sourcePath))) continue
+    if (!skillLinkPattern.test(normalize(link.sourcePath))) continue
     resources.push({ kind: 'skill', id: `skill:${normalize(link.sourcePath)}`, name: basename(link.sourcePath), description: null, linkStatus: 'unavailable', fullLoadBytes: 0, fullLoadTokens: 0, preloadBytes: 0, preloadTokens: 0, extraFileCount: 0, extraFileBytes: 0, sourcePath: link.sourcePath, resolvedPath: link.sourcePath })
   }
   return resources
@@ -307,20 +313,19 @@ function tokens(content: string | null): number { return estimateTokensFromBytes
 
 function codexInstructionPath(sourcePath: string): string | null {
   const normalized = normalize(sourcePath)
-  const match = normalized.match(/\/\.codex\/(AGENTS(?:\.override)?\.md)$/u)
-  return match ? `.codex/${match[1]}` : null
+  return codexRules.instructionFiles.find(path => normalized.endsWith(`/${path}`)) ?? null
 }
 
 function codexSkillPath(sourcePath: string): string | null {
   const normalized = normalize(sourcePath)
-  const match = normalized.match(/\/\.codex\/(skills\/[^/]+)$/u)
-  return match ? `.codex/${match[1]}` : null
+  const match = normalized.match(skillPathPattern)
+  return match ? `${codexRules.skillRoot}/${match[1]}` : null
 }
 
 function codexPluginPath(sourcePath: string): string | null {
   const normalized = normalize(sourcePath)
-  const match = normalized.match(/\/\.codex\/(plugins\/cache\/[^/]+\/[^/]+\/[^/]+)$/u)
-  return match ? `.codex/${match[1]}` : null
+  const match = normalized.match(pluginPathPattern)
+  return match ? `${codexRules.pluginRoots[0]}/${match[1]}` : null
 }
 
 function pluginIdentifier(resourceId: string): string { return resourceId.replace(/^plugin:/u, '') }
@@ -355,7 +360,7 @@ function uniqueByPath<T extends { originalPath: string }>(candidates: readonly T
 function pluginMcpNames(files: readonly NativeScannedFile[]): Set<string> {
   const names = new Set<string>()
   for (const file of files) {
-    if (!/\/\.codex\/plugins\/cache\/[^/]+\/[^/]+\/[^/]+\/(?:\.mcp\.json|(?:\.codex-plugin\/)?plugin\.json)$/u.test(normalize(file.sourcePath))) continue
+    if (!pluginMcpFilePattern.test(normalize(file.sourcePath))) continue
     const config = json(file.content)
     for (const name of Object.keys(object(config?.mcpServers) ?? {})) names.add(name)
   }

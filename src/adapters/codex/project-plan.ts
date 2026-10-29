@@ -1,3 +1,4 @@
+import { codexRules, skillEntryRoot } from '../agent-rules'
 import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
 import { planProjectPluginRemoval } from '../project-plugin-removal'
@@ -7,9 +8,9 @@ import { parse, stringify } from 'smol-toml'
 import type { ProjectConflictResolution, ProjectPlan, ProjectSnapshot, ProjectWrite } from '../../contracts/project-write'
 import type { AppError } from '../../contracts/app-error'
 
-export const projectInstructionPath = 'AGENTS.md'
-const configPath = '.codex/config.toml'
-const skillRootPath = '.codex/skills'
+export const projectInstructionPath = codexRules.projectInstructionPath
+const configPath = codexRules.pluginConfigPath
+const skillRootPath = codexRules.projectSkillRoot
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
 
@@ -28,8 +29,7 @@ function parseJson(bytes: number[] | null, path: string): Record<string, unknown
   catch { return fail('invalidFile', path) }
 }
 function skillRoot(path: string): string | null {
-  const parts = path.split('/')
-  return parts.length >= 3 && parts[0] === '.codex' && parts[1] === 'skills' && parts[2] ? parts.slice(0, 3).join('/') : null
+  return skillEntryRoot(path, codexRules.projectSkillRoot)
 }
 function metadata(snapshot: ProjectSnapshot, resourceId: string): Record<string, unknown> {
   const resource = snapshot.resources.find((item) => item.resourceId === resourceId) ?? fail('missingResource', resourceId)
@@ -97,7 +97,7 @@ export function setPluginEnabled(content: string, identifier: string, state = tr
   return stringify(expected)
 }
 export function configurationResourcePaths(snapshot: ProjectSnapshot, scope: import('../../contracts/project-write').ConfigurationScope, resourceId: string): string[] {
-  const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.hash !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath
+  const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === codexRules.userInstructionOverridePath && file.hash !== null) ? codexRules.userInstructionOverridePath : codexRules.userInstructionPath) : projectInstructionPath
   const kind = resourceId.split('/')[0]
   return kind === 'instruction' ? [instructionPath] : kind === 'skill' ? [`${skillRootPath}/${resourceId.slice(6)}`] : ['mcp', 'plugin'].includes(kind) ? [configPath] : []
 }
@@ -108,9 +108,9 @@ export function configurationModifiedResources(snapshot: ProjectSnapshot, scope:
 
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   // 用户级优先使用已有 override，包括空文件。 / User scope prefers an existing override, including an empty file.
-  const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === '.codex/AGENTS.override.md' && file.hash !== null) ? '.codex/AGENTS.override.md' : '.codex/AGENTS.md') : projectInstructionPath
+  const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === codexRules.userInstructionOverridePath && file.hash !== null) ? codexRules.userInstructionOverridePath : codexRules.userInstructionPath) : projectInstructionPath
   const originalSnapshot = snapshot
-  const instructionPaths = new Set([...(scope === 'user' ? ['.codex/AGENTS.md', '.codex/AGENTS.override.md'] : []), instructionPath])
+  const instructionPaths = new Set([...(scope === 'user' ? [codexRules.userInstructionPath, codexRules.userInstructionOverridePath] : []), instructionPath])
   snapshot = { ...snapshot, lock: snapshot.lock ? { ...snapshot.lock, resources: snapshot.lock.resources.filter(ref => !ref.resourceId.startsWith('instruction/')), outputs: snapshot.lock.outputs.filter(output => !instructionPaths.has(output.path)) } : null }
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
@@ -195,7 +195,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   }
   const skills = planSkills(snapshot, skillRootPath, state, protectedKinds.includes('skill'))
   for (const output of previous) if (!skillRoot(output.path) && !writes.has(output.path) && !state.blocked(output.path) && !state.conflicts.some(conflict => conflict.path === output.path)) {
-    const inactiveInstruction = scope === 'user' && ['.codex/AGENTS.md', '.codex/AGENTS.override.md'].includes(output.path) && output.path !== instructionPath
+    const inactiveInstruction = scope === 'user' && [codexRules.userInstructionPath, codexRules.userInstructionOverridePath].includes(output.path) && output.path !== instructionPath
     write(output.path, inactiveInstruction ? current(output.path).bytes : null, inactiveInstruction ? output.ownedKeys : [])
   }
   const configWrite = writes.get(configPath)
@@ -207,6 +207,6 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   mcp?.preserveReferences(plan.resources)
   plan.snapshot = originalSnapshot
   plan.resources = plan.resources.filter(ref => !ref.resourceId.startsWith('instruction/'))
-  planExistingResources(plan, '.codex/config.toml', 'mcp_servers', file => parseToml(file.bytes, file.path), (value, original, name) => { const patched = removeTable(decoder.decode(new Uint8Array(original.bytes ?? [])), 'mcp_servers', name); try { if (sameContent(parse(patched), value)) return [...encoder.encode(patched)] } catch { /* 非标准布局回退序列化。 / Serialize nonstandard layouts. */ } return [...encoder.encode(stringify(value as Parameters<typeof stringify>[0]))] })
-  return scope === 'user' ? planUserPluginChanges(plan, '.codex/config.toml', toggleProjectPlugin) : planProjectPluginRemoval(plan, '.codex/config.toml', removeProjectPlugins)
+  planExistingResources(plan, codexRules.pluginConfigPath, 'mcp_servers', file => parseToml(file.bytes, file.path), (value, original, name) => { const patched = removeTable(decoder.decode(new Uint8Array(original.bytes ?? [])), 'mcp_servers', name); try { if (sameContent(parse(patched), value)) return [...encoder.encode(patched)] } catch { /* 非标准布局回退序列化。 / Serialize nonstandard layouts. */ } return [...encoder.encode(stringify(value as Parameters<typeof stringify>[0]))] })
+  return scope === 'user' ? planUserPluginChanges(plan, codexRules.pluginConfigPath, toggleProjectPlugin) : planProjectPluginRemoval(plan, codexRules.pluginConfigPath, removeProjectPlugins)
 }

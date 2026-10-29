@@ -1,9 +1,10 @@
+import { codexRules } from '../agent-rules'
 import { parse, stringify } from 'smol-toml'
 import type { ProjectFile } from '../../contracts/project-write'
 import type { ProjectPlugin } from '../../contracts/project-plugin'
 import { sameContent } from '../configuration-conflicts'
 import { setPluginEnabled, removeTable } from './project-plan'
-const path = '.codex/config.toml'
+const path = codexRules.pluginConfigPath
 export function projectPlugins(files: ProjectFile[]): ProjectPlugin[] {
   const file = files.find(file => file.path === path)
   if (!file?.hash) return []

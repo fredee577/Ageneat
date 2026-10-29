@@ -165,3 +165,12 @@ Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写
 用户级与项目级 Overview 的 Instruction 可在弹窗中直接编辑，复用 Library 的 `InstructionEditor`。顶部展示目标文件及可定位的完整路径；关闭、Escape 或点击遮罩时，未修改直接退出，存在修改则提示继续编辑、放弃或保存。保存失败保留草稿，保存成功更新当前资源统计。Library 切换资源与离开页面同样支持保存后继续。
 
 `application/native-instruction` 负责调用有限读写接口，UI 不拼装 Agent 原生路径。Rust 根据现有 Instruction 边界重新核实目标，拒绝非 Instruction 文件及符号链接；在全局写锁内校验读取时的哈希、文本大小与待恢复操作。写入前复用已验证备份与原子替换，备份位于 `~/.ageneat/backups/instruction-edit/`。此操作只修改目标文件，不新增 Library 条目或 Lock 引用。
+
+## Agent 路径与解析规则维护
+
+- `src/adapters/agent-boundaries.json` 是 Agent 原生路径的声明来源。用户级/项目级默认 Instruction 和 MCP 目标单独声明；`instructionFiles` 等读取范围、`projectCompatibleSkillRoots` 兼容发现目录与写入白名单保持独立，不根据数组首项推断默认写入位置。
+- TS 通过 `src/adapters/agent-rules.ts` 引用声明，扫描、已有资源识别、备份、配置写入和插件验证不再各自定义相同的 Agent 根路径。JSON/TOML 解释、启用语义及读取优先级仍属于各自 Adapter。
+- Rust 继续从同一 JSON 加载受信任边界并独立验证路径、符号链接及写入范围；共享 Skill 的来源判断和定位也引用声明，不扩大 Agent 写入权限。
+- `src/adapters/skill-metadata.ts` 共用扫描展示用的 Skill 描述提取。保持原有简单 frontmatter 解析口径，不增加完整 YAML 支持，不替代 Rust 的入库校验。两端通过 `src/adapters/fixtures/skill-metadata.json` 检查共同支持的展示样例。
+- 调整规则时运行 `agent-rules.test.ts`、`skill-metadata.test.ts`、对应 Adapter 测试和 Rust 测试。一致性检查覆盖扫描范围、默认目标、兼容目录隔离与实际写入计划；既有测试继续约束 Codex override 优先级和原生文件格式。
+- Agent 发现规则、界面策略、Provider 目录和 Ageneat 自身存储布局保持各自职责，不合并成通用规则引擎。本轮不改变扫描读取深度，也未增加 Quick Scan。

@@ -191,3 +191,38 @@ pub(crate) fn guarded_read_only_source(
     }
     Ok(resolved)
 }
+
+#[cfg(test)]
+mod declaration_tests {
+    use super::*;
+
+    #[test]
+    fn declared_targets_remain_inside_native_boundaries() {
+        let declarations: serde_json::Value = serde_json::from_str(include_str!("../../../src/adapters/agent-boundaries.json")).unwrap();
+        for (id, scope) in boundaries().iter().filter(|(_, scope)| scope.native_agent) {
+            let rules = &declarations[id];
+            let path = |field: &str| rules[field].as_str().unwrap();
+            assert!(scope.user_files.iter().any(|p| p == path("userInstructionPath")));
+            assert!(scope.project_files.iter().any(|p| p == path("projectInstructionPath")));
+            assert!(scope.instruction_files.iter().any(|p| p == path("userInstructionPath")));
+            assert!(scope.project_instruction_files.iter().any(|p| p == path("projectInstructionPath")));
+            for field in ["userInstructionPath", "userMcpPath", "pluginConfigPath"] {
+                assert!(is_allowed_backup_path(id, path(field)), "{id}: {field}");
+                assert!(scope.user_files.iter().any(|p| p == path(field)));
+            }
+            assert!(scope.project_files.iter().any(|p| p == path("projectMcpPath")));
+            for root in &scope.project_compatible_skill_roots {
+                assert!(is_safe_relative_path(root));
+                assert_ne!(Some(root), scope.project_skill_root.as_ref());
+            }
+            assert!(!is_allowed_backup_path(id, "../outside"));
+            assert!(!is_allowed_backup_path(id, &format!("{}/../outside", scope.scan_root)));
+        }
+        let shared = boundary("agentsSharedSkills").unwrap();
+        assert!(!shared.native_agent);
+        assert!(is_allowed_backup_path("agentsSharedSkills", &format!("{}/demo", shared.skill_root)));
+        for id in ["claude", "codex"] {
+            assert!(!is_allowed_backup_path(id, &format!("{}/demo", shared.skill_root)));
+        }
+    }
+}
