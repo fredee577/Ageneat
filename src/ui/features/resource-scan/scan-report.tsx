@@ -14,7 +14,6 @@ import { Button } from '../../components/button'
 import { ActionDialog } from '../../components/action-dialog'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { LoadingDots } from '../../components/loading-dots'
-import { formatNumber } from '../../formatters/locale'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
@@ -401,10 +400,14 @@ function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClo
     >
       <StatusToast notification={notification} onDismiss={dismissToast} />
       <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
-        <CloseButton label={t('scanReport.close')} className="scan-detail-close" onClick={onClose} />
-        <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
-        {kind === 'skill' && <SkillDetailGuide />}
-        <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>
+        <CloseButton label={t('scanReport.close')} placement="dialog" onClick={onClose} />
+        <header className="scan-detail-heading">
+          <div className="scan-detail-heading__title">
+            <p className="scan-detail-agent">{sourceLabel} · {t('scanReport.userScope')}</p>
+            <h2>{t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })}</h2>
+          </div>
+          {kind === 'skill' && <SkillDetailGuide />}
+        </header>
         <div className="scan-detail-table" data-kind={kind}>
           <DetailHeader kind={kind} />
           {resources.map((resource) => <DetailRow symlink={symlinkPaths.includes(resource.sourcePath) || resource.sourcePath !== resource.resolvedPath || (resource.kind === 'skill' && resource.linkStatus === 'unavailable')} readOnly={resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: resource.id }, resourcePolicies).access === 'readOnly'} key={resource.id} onRevealLocalFile={(path) => void runLocalFileAction(onRevealLocalFile, path)} resource={resource} />)}
@@ -493,7 +496,7 @@ function DetailRow({ onRevealLocalFile, resource, readOnly, symlink }: {
 }
 
 function ScanDescription({ text }: { text: string }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const content = useRef<HTMLSpanElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
@@ -510,7 +513,7 @@ function ScanDescription({ text }: { text: string }) {
   }, [text, expanded])
   return <div className="scan-description">
     <span ref={content} className={`scan-description__text${expanded ? '' : ' is-collapsed'}`}>{text}</span>
-    {overflowing && <button type="button" className="text-display__expand" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? t('scanReport.collapseDescription') : t('scanReport.expandDescription', { count: formatNumber(text.length, i18n.language) })}</button>}
+    {overflowing && <button type="button" className="text-display__expand" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? t('scanReport.collapseDescription') : t('scanReport.expandDescription')}</button>}
   </div>
 }
 

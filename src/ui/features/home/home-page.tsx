@@ -23,7 +23,7 @@ const sections = [
   { id: 'styles', title: 'homePage.styleReference' },
 ]
 
-export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents, onImportSkill }: { onImportSkill?: () => void; agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
+export function HomePage({ onAddApiKey, agentConfig, onNewProject, onLibrary, onAgents, onImportSkill }: { onAddApiKey?: () => void; onImportSkill?: () => void; agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
   const { t } = useTranslation()
   const [active, setActive] = useState('scope')
   const content = useRef<HTMLDivElement>(null)
@@ -46,7 +46,7 @@ export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents, onImp
         <button type="button" onClick={onLibrary}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.library)} />{t('homePage.resourceLibrary')}</span></button>
         <button type="button" onClick={onAgents}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.settings)} />{t('homePage.agentSettings')}</span></button>
         <button type="button" disabled={!onImportSkill} onClick={onImportSkill}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.import)} />{t('homePage.importSkill')}</span></button>
-        <button type="button" disabled title={t('homePage.comingSoon')}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.api)} />{t('homePage.addAPI')}</span></button>
+        <button type="button" disabled={!onAddApiKey} onClick={onAddApiKey}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.api)} />{t('homePage.addAPI')}</span></button>
       </div></section>
     </aside>
     <section className="home-guide" aria-label={t('homePage.ageneatGuide')}>
@@ -61,7 +61,7 @@ export function HomePage({ agentConfig, onNewProject, onLibrary, onAgents, onImp
         <section id="guide-scope" className="home-guide__section">
           <h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.scopeDifference')}</h2>
           <div className="home-guide__body">
-            <div className="guide-table-scroll" tabIndex={0} role="region" aria-label={t('homePage.scopeDifference')}>
+            <div className="guide-table" tabIndex={0} role="region" aria-label={t('homePage.scopeDifference')}>
               <table className="guide-scope-table guide-single-table">
                 <thead><tr>
                   <th scope="col" aria-label={t('homePage.scope')} />

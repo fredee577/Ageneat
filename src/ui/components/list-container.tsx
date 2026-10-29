@@ -23,7 +23,7 @@ interface ListContainerProps {
 }
 
 export function ListContainer({ label, items, activeId, onSelect, collapsible = false, controlsId, className = '', loading, placeholder }: ListContainerProps) {
-  return <nav className={`list-container ${className}`} aria-label={label} aria-busy={loading}>
+  return <nav data-custom-scrollbar className={`list-container ${className}`} aria-label={label} aria-busy={loading}>
     {placeholder ?? items.map((item) => <div key={item.id} className={`list-container__row${activeId === item.id ? ' is-active' : ''}${item.action ? ' has-action' : ''}`}><button type="button" title={item.title} disabled={item.disabled}
       className={`list-container__item${activeId === item.id ? ' is-active' : ''}`}
       aria-expanded={controlsId ? activeId === item.id : undefined} aria-controls={controlsId}

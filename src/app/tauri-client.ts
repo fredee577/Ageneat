@@ -16,7 +16,7 @@ import type { NativeOrganizeSkillsRequest, NativeOrganizeSkillsResult, NativePre
 import type { NativePrepareResourceOrganizeRequest, NativePrepareResourceOrganizeResult, NativeResourceOrganizeRequest, NativeResourceOrganizeResult } from '../contracts/resource-organize'
 import type { NativeApplyNewInstructionRequest, NativeApplyNewInstructionResult, NativePrepareNewInstructionRequest, NativePrepareNewInstructionResult } from '../contracts/new-instruction'
 import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, NativeSetInitializationStatusRequest } from '../contracts/initialization'
-import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../contracts/api-key-registry'
+import type { ApiKeyCreated, CreateManualApiKeyRequest, FetchApiModelsRequest, ApiModel } from '../contracts/api-key-registry'
 import type { LatestVersionCheck, LatestVersionSource } from '../contracts/agent-version'
 
 function isAppError(value: unknown): value is AppError {
@@ -51,8 +51,20 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('list_api_keys') } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async createManualApiKey(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>> {
-    try { return { ok: true, value: await invoke<ApiKeyRegistryEntry>('create_manual_api_key', { request }) } }
+  async readApiKeyValue(recordId: string): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('read_api_key_value', { recordId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async apiKeyExists(value: string): Promise<GatewayResult<boolean>> {
+    try { return { ok: true, value: await invoke('api_key_exists', { value }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async fetchApiModels(request: FetchApiModelsRequest): Promise<GatewayResult<ApiModel[]>> {
+    try { return { ok: true, value: await invoke('fetch_api_models', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async createManualApiKey(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyCreated>> {
+    try { return { ok: true, value: await invoke<ApiKeyCreated>('create_manual_api_key', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
   isProjectManaged(path: string, agentId: import('../domain/agent').AgentId): Promise<boolean> { return invoke('is_project_managed', { path, agentId }) }

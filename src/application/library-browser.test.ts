@@ -10,7 +10,7 @@ const catalog: LibraryCatalog = { unavailableCount: 2, resources: [
 describe('Library 浏览数据', () => {
   it('一次读取合并名称列表，筛选不重新读取且不改变分类总数', async () => {
     const library = vi.fn(async () => ({ ok: true as const, value: catalog }))
-    const keys = vi.fn(async () => ({ ok: true as const, value: [{ recordId: 'one', displayName: 'Example', value: 'must-not-reach-view' }] }))
+    const keys = vi.fn(async () => ({ ok: true as const, value: [{ recordId: 'one', displayName: 'Example', providerId: 'deepseek', serviceId: 'deepseek-payg', maskedValue: '••••', note: '', usages: [], value: 'must-not-reach-view' }] }))
     const result = await loadLibraryBrowser(library, keys)
     expect(result.ok).toBe(true)
     if (!result.ok) return

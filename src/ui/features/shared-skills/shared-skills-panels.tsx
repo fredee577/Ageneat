@@ -25,7 +25,6 @@ import { ResourcePreviewScopeContext } from '../../components/resource-preview-c
 import { ProjectWriteControls } from '../../components/configuration-write-controls'
 import { InitialSessionCard } from '../../components/initial-session-card'
 import type { ConfigurationWriteServices } from '../../../application/project-write'
-import '../../../styles/shared-skills.css'
 
 const supportedAgents = [
   { name: 'Codex', logo: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href, primary: '~/.codex/skills/' },

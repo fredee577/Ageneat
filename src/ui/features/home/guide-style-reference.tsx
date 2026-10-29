@@ -25,7 +25,7 @@ export function GuideStyleReference() {
       <figure className="guide-code"><figcaption>{t('homePage.jsonConfigurationExample')}</figcaption><pre tabIndex={0} aria-label={t('homePage.jsonExample')}><code>{'{\n  "name": "example-skill",\n  "enabled": true\n}'}</code></pre></figure>
 
       <h3>{t('homePage.tables')}</h3>
-      <div className="guide-table-scroll" tabIndex={0} role="region" aria-label={t('homePage.sampleResourceTable')}>
+      <div className="guide-table" tabIndex={0} role="region" aria-label={t('homePage.sampleResourceTable')}>
         <table><caption>{t('homePage.tableCaptionExampleResourceInformation')}</caption><thead><tr><th scope="col">{t('homePage.resource')}</th><th scope="col">{t('homePage.purpose')}</th><th scope="col">{t('homePage.exampleFile')}</th></tr></thead><tbody>
           <tr><th scope="row">{t('homePage.skill')}</th><td>{t('homePage.reusableTaskGuidance')}</td><td><code>SKILL.md</code></td></tr>
           <tr className="home-guide__table-divider" aria-hidden="true"><td colSpan={3}><DottedDivider /></td></tr>

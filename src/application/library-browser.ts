@@ -3,7 +3,7 @@ import type { ApiKeySummary } from '../contracts/api-key-registry'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 
-export interface LibraryBrowserItem { access?: 'managed' | 'readOnly'; id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryBrowserItem { apiKey?: ApiKeySummary; access?: 'managed' | 'readOnly'; id: string; agentId?: ExecutableAgentId; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
 export interface LibraryPinSettings {
   load: () => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
   set: (id: string, pinned: boolean) => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
@@ -24,7 +24,7 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
     if (!keys.ok) return keys
     return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
       ...library.value.resources.map(({ access, id, kind, name, tags, description, path, skillMetrics, preset }) => ({ access, id, agentId: kind === 'preset' ? preset?.agentId : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, path, skillMetrics, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
-      ...keys.value.map(key => ({ id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: '' })),
+      ...keys.value.map(key => ({ id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: [key.providerId, key.note].filter(Boolean).join(' · '), apiKey: { recordId: key.recordId, displayName: key.displayName, providerId: key.providerId, serviceId: key.serviceId, maskedValue: key.maskedValue, note: key.note, usages: key.usages } })),
     ] } }
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }

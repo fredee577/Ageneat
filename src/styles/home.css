@@ -31,9 +31,9 @@
 .home-guide__nav button:hover { background: var(--surface-hover); }
 .home-guide__nav button[aria-current] { background: var(--foreground); color: var(--background); }
 .home-guide__content { overflow-y: auto; min-width: 0; padding: 26px 24px; scroll-padding-top: 26px; }
-.home-guide__section { margin-bottom: 52px; }
+.home-guide__section { margin-bottom: 52px; overflow-wrap: anywhere; }
 .home-guide__body { margin-left: 30px; display: flow-root; }
-.home-guide__section:last-child { margin-bottom: 0; min-height: 100%; }
+.home-guide__section:not(:has(~ .home-guide__section)) { margin-bottom: 0; min-height: 100%; }
 .home-guide__section h2 { display: flex; gap: 6px; align-items: center; font-size: 20px; font-weight: 300; border-bottom: 1.5px solid var(--foreground-secondary); padding-bottom: 5px; margin: 0 0 20px; }
 .home-guide__section h2 img { width: 14px; height: 20px; object-fit: contain; flex-shrink: 0; }
 .home-guide__section h3 { font-size: 14px; font-weight: 400; margin: 24px 0 10px; }
@@ -41,7 +41,7 @@
 .home-guide__section .home-guide__lead { font-size: 14px; color: var(--foreground); }
 .home-guide__section ol { padding-left: 20px; }
 .home-guide__section li { margin-bottom: 12px; }
-.home-guide table { width: 100%; border-collapse: collapse; font-size: 11px; margin: 24px 0; }
+.home-guide table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11px; margin: 24px 0; }
 .home-guide th, .home-guide td { padding: 16px 8px; text-align: left; line-height: 1.7; }
 .home-guide th { font-weight: 400; }
 .home-guide thead th { padding-bottom: 8px; font-size: 13px; font-weight: 300; }
@@ -63,23 +63,21 @@
 .home-guide__body :is(ul, ol) :is(ul, ol) { margin: 8px 0; }
 .home-guide__body :is(ul, ol) :is(ul, ol) li { margin-bottom: 6px; }
 .home-guide__body code, .home-guide__body kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--surface-subtle); padding: 2px 5px; border-radius: 4px; }
-.home-guide__body kbd { border: 1px solid var(--border); box-shadow: 0 1px 0 var(--border); white-space: nowrap; }
+.home-guide__body kbd { border: 1px solid var(--border); box-shadow: 0 1px 0 var(--border); white-space: normal; }
 .guide-code { margin: 20px 0; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; }
 .guide-code figcaption { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }
-.guide-code pre { margin: 0; padding: 14px; overflow-x: auto; background: var(--surface-subtle); line-height: 1.8; }
-.guide-code pre code { padding: 0; border-radius: 0; overflow-wrap: normal; }
-.guide-table-scroll { overflow-x: auto; }
+.guide-code pre { margin: 0; padding: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface-subtle); line-height: 1.8; }
+.guide-code pre code { padding: 0; border-radius: 0; overflow-wrap: anywhere; }
+.guide-table { min-width: 0; }
 .home-guide table caption { text-align: left; font-size: 11px; color: var(--foreground-muted); margin-bottom: 12px; }
-.guide-table-scroll table { min-width: 400px; }
 .home-guide .guide-single-table { margin-block: 0; }
 .guide-note { margin: 16px 0; padding: 12px 16px; border-left: 3px solid var(--border); background: var(--surface-hover); border-radius: 0 6px 6px 0; }
 .guide-note > strong { font-size: 12px; font-weight: 500; }
 .guide-note p { margin: 6px 0 0; }
 .home-guide__body hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
-.home-guide__body :is(a, pre, summary, .guide-table-scroll):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.home-guide__body :is(a, pre, summary, .guide-table):focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
 #guide-style-notes { scroll-margin-top: 26px; }
 
-.home-guide .guide-scope-table { min-width: 520px; table-layout: fixed; }
 .guide-scope-table :is(th, td):first-child { width: 20%; }
 .guide-scope-table :is(th, td):nth-child(2) { width: 25%; }
 .guide-scope-table :is(th, td):nth-child(3) { width: 30%; }

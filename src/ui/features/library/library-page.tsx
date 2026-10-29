@@ -1,3 +1,4 @@
+import { ApiKeyDetail, providerLogos } from './api-key-detail'
 import { EditorSaveContext, UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { useContext } from 'react'
 import { SkillCopyDialog } from './skill-copy-dialog'
@@ -23,7 +24,7 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onAddApiKey?: () => void; onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
@@ -31,7 +32,7 @@ const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 
-export function LibraryPage({ onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ readApiKeyValue, onAddApiKey, onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
   const [copyTarget, setCopyTarget] = useState<LibraryBrowserItem | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -133,7 +134,7 @@ export function LibraryPage({ onImportSkill, copySkill, pinSettings, load, readP
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
-        <h2>{t('libraryPage.import')}</h2><Button disabled>{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}>{t('libraryPage.importSkill')}</Button>
+        <h2>{t('libraryPage.import')}</h2><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}>{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}>{t('libraryPage.importSkill')}</Button>
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>
@@ -144,7 +145,7 @@ export function LibraryPage({ onImportSkill, copySkill, pinSettings, load, readP
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
           <ListContainer className="library-resource-list" label={t('libraryPage.resourceList')} activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
             const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
-            return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
+            return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: item.apiKey && providerLogos[item.apiKey.providerId] ? <img className="library-resource-agent-logo" src={providerLogos[item.apiKey.providerId]} alt="" /> : agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
           })} />
           {items.length === 0 && <p className="resource-list__message">{t('libraryPage.noResources')}</p>}
         </>}
@@ -154,6 +155,7 @@ export function LibraryPage({ onImportSkill, copySkill, pinSettings, load, readP
       {selected && <PanelHeader title={selected.name} actions={selected.access === 'readOnly' ?
         <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />{t('libraryPage.readOnly')}</span></HoverInfo> :
         <>{selected.kind === 'skill' && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}{selected.kind === 'instruction' ? <Button aria-label={t('libraryPage.deleteInstruction')} title={t('libraryPage.deleteInstruction')} className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton className="icon-button--borderless" disabled iconSrc={trashIcon} label={t('libraryPage.deleteResource')} />}</>} />}
+      {selected?.kind === 'apiKey' && selected.apiKey && <ApiKeyDetail key={selected.id} entry={selected.apiKey} readValue={readApiKeyValue} />}
       {selected?.kind === 'preset' && <>
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />

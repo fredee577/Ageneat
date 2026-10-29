@@ -1,3 +1,6 @@
+import { CloseButton } from '../ui/components/close-button'
+import { createApiKeyImportServices } from '../application/api-key-import'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { skillImportServices } from './skill-import-services'
 import { createSharedSkillsServices } from '../application/shared-skills'
 import { SharedSkillAdapter } from '../adapters/shared-skill-source/adapter'
@@ -140,6 +143,7 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
+  const apiKeyImport = useMemo(() => createApiKeyImportServices(nativeGateway, openUrl), [nativeGateway])
   const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, path => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)), [nativeGateway])
   const [backupDirectory, setBackupDirectory] = useState<string | null>(null)
   useEffect(() => {
@@ -538,7 +542,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell skillImport={skillImportServices} userAutoImport={userAutoImport} sharedSkills={sharedSkills} backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
+  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell apiKeyImport={apiKeyImport} skillImport={skillImportServices} userAutoImport={userAutoImport} sharedSkills={sharedSkills} backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={nativeGateway.readAgentInstallations!} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
 
   return (
     <div className="initialization-shell">
@@ -703,7 +707,7 @@ function ScopeTips({ onClose }: { onClose: () => void }) {
     <section aria-labelledby="scope-tips-title" className="scope-tips">
       <div className="scope-tips-heading">
         <h2 id="scope-tips-title">{t('initialization.scopeTips.title')}</h2>
-        <button aria-label={t('initialization.scopeTips.close')} className="scope-tips-close" onClick={onClose} type="button"><span aria-hidden="true" className="ui-symbol ui-symbol--close" /></button>
+        <CloseButton label={t('initialization.scopeTips.close')} onClick={onClose} />
       </div>
       <div className="scope-tip-group">
         <h3>{t('initialization.scopeTips.user.title')}</h3>

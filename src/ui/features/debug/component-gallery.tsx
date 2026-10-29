@@ -1,3 +1,6 @@
+import { PageScrollbars } from '../../components/page-scrollbars'
+import { ApiKeyDialog } from '../api-key/api-key-dialog'
+import type { ApiKeyImportServices } from '../../../application/api-key-import'
 import { SkillImportDialog } from '../skill-import/skill-import-dialog'
 import type { SkillImportServices } from '../../../application/skill-import'
 import { CloseButton } from '../../components/close-button'
@@ -215,12 +218,14 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <HoverInfo content="白色提示，向左弹出" direction="left" variant="white"><Button variant="secondary">白色 · 左</Button></HoverInfo>
           </div>
         </ComponentRow>
+        <ComponentRow name="PageScrollbars"><ExistingScrollDemo /></ComponentRow>
+        <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
         <ComponentRow name="SkillImportDialog"><SkillImportDemo /></ComponentRow>
         <ComponentRow name="CloseButton"><CloseButton label="Close preview" onClick={() => showToast('Close clicked')} /><CloseButton label="Close unavailable" disabled /></ComponentRow>
-        <ComponentRow name="Modal"><Button onClick={() => setOverlayPreviewOpen(true)}>Preview overlay</Button>{overlayPreviewOpen && createPortal(<ActionDialog title="Modal overlay" closeOnBackdrop onClose={() => setOverlayPreviewOpen(false)} footer={<Button onClick={() => setOverlayPreviewOpen(false)}>Close</Button>}><p>Shared overlay · 60% black. Click outside or press Escape to close.</p></ActionDialog>, document.body)}<Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
+        <ComponentRow name="Modal"><Button onClick={() => setOverlayPreviewOpen(true)}>Preview overlay</Button>{overlayPreviewOpen && createPortal(<ActionDialog title={<>Modal overlay<CloseButton placement="dialog" label="Close preview" onClick={() => setOverlayPreviewOpen(false)} /></>} closeOnBackdrop onClose={() => setOverlayPreviewOpen(false)} footer={<Button onClick={() => setOverlayPreviewOpen(false)}>Close</Button>}><p>Shared overlay · 60% black. Click outside or press Escape to close.</p></ActionDialog>, document.body)}<Modal footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Static content only.</p></Modal></ComponentRow>
         <ComponentRow name="ActionDialog"><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
         <ComponentRow name="StatusToast"><div className="component-gallery__button-variants"><Button onClick={() => showToast(t('debug.statusToast.successMessage'), 'success')} variant="secondary">{t('debug.statusToast.showSuccess')}</Button><Button onClick={() => showToast(t('debug.statusToast.normalMessage'))} variant="secondary">{t('debug.statusToast.showNormal')}</Button><Button onClick={() => showToast(t('debug.statusToast.warningMessage'), 'warning')} variant="secondary">{t('debug.statusToast.showWarning')}</Button><Button onClick={() => showToast(t('debug.statusToast.errorMessage'), 'error')} variant="secondary">{t('debug.statusToast.showError')}</Button></div></ComponentRow>
-        <ComponentRow name="FormField / Input / SearchInput / Select / Textarea / Checkbox / Radio"><div className="component-gallery__form-showcase"><FormField label="Input"><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label="SearchInput"><SearchInput placeholder={t('resourceList.search')} /></FormField><div className="form-field"><span className="form-field__label">Select</span><Select label="Select" onChange={setGallerySelect} options={[{ value: 'claude', label: t('form.claudeCode') }, { value: 'codex', label: t('form.codex') }, { value: 'pi', label: t('form.piAgent') }]} value={gallerySelect} /></div><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div><div className="form-field"><span className="form-field__label">Radio</span><div className="component-gallery__checkbox-variants"><label><Radio name="gallery-radio" />Default</label><label><Radio defaultChecked name="gallery-radio" />Selected</label><label><Radio disabled name="gallery-radio-disabled" />Disabled</label></div></div><FormField label="Textarea"><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
+        <ComponentRow name="FormField / Input / SearchInput / Select / Textarea / Checkbox / Radio"><div className="component-gallery__form-showcase"><FormField label="Input"><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label="Input compact"><Input density="compact" placeholder="Compact input" /></FormField><FormField label="Input compact disabled"><Input density="compact" disabled value="Disabled" /></FormField><FormField label="SearchInput"><SearchInput placeholder={t('resourceList.search')} /></FormField><div className="form-field"><span className="form-field__label">Select</span><Select label="Select" onChange={setGallerySelect} options={[{ value: 'claude', label: t('form.claudeCode') }, { value: 'codex', label: t('form.codex') }, { value: 'pi', label: t('form.piAgent') }]} value={gallerySelect} /></div><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div><div className="form-field"><span className="form-field__label">Radio</span><div className="component-gallery__checkbox-variants"><label><Radio name="gallery-radio" />Default</label><label><Radio defaultChecked name="gallery-radio" />Selected</label><label><Radio disabled name="gallery-radio-disabled" />Disabled</label></div></div><FormField label="Textarea"><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
         <ComponentRow name="AgentPicker" previewClassName="component-gallery__preview--overflow-visible"><div style={{ width: 220 }}><AgentPicker label={t('projects.filter')} onChange={setGalleryAgent} options={[{ id: 'all', label: t('projects.all') }, ...(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={galleryAgent} /></div></ComponentRow>
         <ComponentRow name="AgentPicker-mini" previewClassName="component-gallery__preview--overflow-visible"><AgentPickerMini label={t('projects.filter')} onChange={setGalleryMiniAgent} options={(['claude', 'codex', 'piAgent'] as const).map((id) => ({ id, icon: galleryAgentIcons[id], label: t(`initialization.agents.${id}`) }))} value={galleryMiniAgent} /></ComponentRow>
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
@@ -282,14 +287,14 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           title="Choose Resource" subtitle="Ageneat Library"
           categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
           activeCategory={resourceCategory} onCategoryChange={setResourceCategory}
-          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }]).filter((item) => item.label.includes(resourceQuery)).map(item => ({ ...item, preview: { name: item.label, kind: resourceCategory === 'plugin' ? 'plugin' as const : 'skill' as const, description: 'Read-only resource preview.' } })), [...resourcePins])}
+          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }, ...Array.from({ length: 16 }, (_, index) => ({ id: `scroll-demo-${index}`, label: `scroll-example-${index + 1}` }))]).filter((item) => item.label.includes(resourceQuery)).map(item => ({ ...item, preview: { name: item.label, kind: resourceCategory === 'plugin' ? 'plugin' as const : 'skill' as const, description: 'Read-only resource preview.' } })), [...resourcePins])}
           selectedIds={resourceSelection} onToggleItem={(id) => setResourceSelection((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
           query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"
         /></div></ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
-        <ComponentRow name="ApiKeyValue"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} /><ApiKeyValue value={null} /></ComponentRow>
+        <ComponentRow name="ApiKeyValue"><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} loadValue={async () => 'sk_demo_1234567890abcdefghijkl'} /><ApiKeyValueInputDemo /><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} /><ApiKeyValue value={null} /></ComponentRow>
         <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
       </GallerySection>
@@ -368,4 +373,31 @@ const demoImportServices: SkillImportServices = {
 function SkillImportDemo() {
   const [open, setOpen] = useState(false)
   return <><Button onClick={() => setOpen(true)}>Preview skill import</Button>{open && <SkillImportDialog services={demoImportServices} onClose={() => setOpen(false)} onImported={() => {}} />}</>
+}
+
+function ApiKeyDemo() {
+  const [open, setOpen] = useState(false)
+  const [fail, setFail] = useState(false)
+  const services: ApiKeyImportServices = {
+    openUrl: async () => {},
+    save: async request => ({ ok: true, value: { recordId: 'demo', displayName: request.displayName || 'Demo', maskedValue: '••••••••' } }),
+    fetchModels: async () => {
+      await new Promise(resolve => setTimeout(resolve, 800))
+      return fail ? { ok: false, error: { code: 'operationFailed', params: { reason: 'unauthorized' } } } : { ok: true, value: [{ id: 'demo-model', name: 'Demo model' }] }
+    },
+  }
+  return <><label><Checkbox checked={fail} onChange={event => setFail(event.target.checked)} />模拟模型获取失败</label><Button onClick={() => setOpen(true)}>Preview API key</Button>{open && <ApiKeyDialog services={services} onClose={() => setOpen(false)} onSaved={() => {}} />}</>
+}
+
+function ExistingScrollDemo() {
+  const root = useRef<HTMLDivElement>(null)
+  const [enabled, setEnabled] = useState(true)
+  const [long, setLong] = useState(true)
+  return <div ref={root} data-scrollbar-scope><PageScrollbars enabled={enabled} root={root} /><label><Checkbox checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用替换</label><label><Checkbox checked={long} onChange={event => setLong(event.target.checked)} />长内容</label><div data-scrollbar-preview style={{ width: 300, height: 140, padding: '8px 20px 12px 6px', overflow: 'auto', border: '1px solid var(--border)', borderRadius: 14 }}>{Array.from({ length: long ? 20 : 1 }, (_, index) => <p key={index}>保留不对称边距 · 示例 {index + 1}</p>)}<Input placeholder="定位到底部，检查圆角避让" /></div></div>
+}
+
+function ApiKeyValueInputDemo() {
+  const [value, setValue] = useState('sk_demo_1234567890abcdefghijkl')
+  const [emptyValue, setEmptyValue] = useState('')
+  return <><ApiKeyValue value={emptyValue} onValueChange={setEmptyValue} inputProps={{ density: 'compact', placeholder: 'Enter API key', 'aria-label': 'Empty API key' }} /><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', 'aria-label': 'Editable API key' }} /><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', disabled: true, 'aria-label': 'Disabled API key' }} /></>
 }

@@ -69,7 +69,7 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
       {projectAgeneatCleanupResult && projectAgeneatCleanupResult.failedPaths.length > 0 && <p role="alert">{t('debug.clearProjectAgeneatFailed', { count: projectAgeneatCleanupResult.failedPaths.length })}</p>}
       {projectAgeneatCleanupError && <p role="alert">{projectAgeneatCleanupError}</p>}
     </ActionDialog>}
-    {galleryOpen && <div style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--background)', zIndex: 29 }}><ComponentGallery onClose={() => setGalleryOpen(false)} /></div>}
+    {galleryOpen && <div data-custom-scrollbar style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--background)', zIndex: 29 }}><ComponentGallery onClose={() => setGalleryOpen(false)} /></div>}
     <DevelopmentTools errorMessage={error} hasBackup={backupId !== null} isRestoring={restoring}
       onClearProjectAgeneat={() => { setProjectAgeneatCleanupError(null); setProjectAgeneatCleanupResult(null); setProjectAgeneatCleanupDialog(true) }}
       onToggleBrandLogo={toggleBrandLogo}

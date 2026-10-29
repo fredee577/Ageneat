@@ -1,4 +1,16 @@
 export const zhCn = {
+  apiKeyImport: {
+    duplicateKey: 'Library 已存在相同 API key。',
+    title: '添加 API key', close: '关闭', chooseProvider: '选择服务商', plan: '套餐', region: '区域',
+    payAsYouGo: '按量付费', codingPlan: 'Coding Plan', china: '国内', global: '海外', platform: 'API 平台',
+    capabilities: '服务能力', capabilityHint: '服务支持的能力；实际可用范围取决于模型及账户权限。',
+    name: '名称', note: '备注（选填）', keyPlaceholder: '输入 API key', show: '显示', hide: '隐藏', fetchModels: '获取模型', fetching: '获取中…',
+    noModels: '未返回模型，仍可保存此密钥。', canSave: '仍可保存此密钥。', saving: '保存中…',
+    saveFailed: '保存失败，请检查填写内容及本地文件权限。', linkFailed: '无法打开平台链接。', saved: '已保存 {{name}} · {{value}}',
+    capability: { chat: '对话', reasoning: '推理', vision: '视觉理解', toolCalling: '工具调用', webSearch: '网络搜索', imageGeneration: '生图', speechSynthesis: '语音合成' },
+    errors: { unauthorized: '认证失败，请检查密钥与所选服务是否匹配。', forbidden: '访问被拒绝，请检查套餐、区域及账户权限。', rateLimited: '请求过于频繁，请稍后重试。', timeout: '请求超时。', network: '无法连接服务。', unsupported: '该服务暂不支持获取模型列表。', server: '服务暂时无法完成请求。', invalidResponse: '服务返回了无法识别的模型列表。' },
+  },
+
   skillImport: {
     npxHint: "step1. Download → step2. Select → step3.Import",
     phases: { installing: "通过 npx 下载中", resolving: "解析版本中", downloading: "下载中", cloning: "通过 Git 下载中", extracting: "解压中", checking: "扫描中" },

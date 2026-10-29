@@ -9,7 +9,7 @@ use crate::models::api_key_registry::{
 };
 use crate::runtime::filesystem::replace_file_atomically_with_mode;
 
-const REGISTRY_SCHEMA_VERSION: &str = "1.1";
+const REGISTRY_SCHEMA_VERSION: &str = "1.2";
 
 pub(crate) fn create_manual_api_key(
     request: &CreateManualApiKeyRequest,
@@ -23,16 +23,25 @@ pub(crate) fn create_manual_api_key_at_home(
     request: &CreateManualApiKeyRequest,
 ) -> Result<ApiKeyRegistryEntry, AppError> {
     let provider_id = normalize_provider_id(&request.provider_id)?;
+    let service = super::api_provider::service(&request.service_id)?;
+    if service.provider_id != provider_id || request.display_name.len() > 128 || request.note.len() > 2000
+        || request.display_name.chars().any(char::is_control) || request.note.chars().any(char::is_control) {
+        return Err(AppError::invalid_request());
+    }
     let value = validate_secret_value(&request.value)?;
     let mut registry = read_registry_at_home(user_home)?;
 
-    if let Some(entry) = find_entry_by_value(&registry.entries, &value) {
+    if let Some(entry) = registry.entries.iter().find(|entry| entry.value == value && entry.service_id == service.id) {
         return Ok(entry.clone());
     }
 
+    let requested_name = if request.display_name.trim().is_empty() { provider_display_name(&provider_id) } else { request.display_name.trim().to_owned() };
+    let display_name = unique_display_name(&requested_name, &registry.entries);
     let record_id = next_record_id(&registry.entries);
     let entry = ApiKeyRegistryEntry {
-        display_name: provider_display_name(&provider_id),
+        display_name,
+        service_id: service.id,
+        note: request.note.trim().to_owned(),
         masked_value: mask_api_key(&value),
         origin: "manual".to_owned(),
         provider_id,
@@ -43,6 +52,43 @@ pub(crate) fn create_manual_api_key_at_home(
     registry.entries.push(entry.clone());
     write_registry_at_home(user_home, &registry)?;
     Ok(entry)
+}
+
+// 写入锁内分配名称，避免并发添加产生重名。 / Allocate names under the write lock to avoid concurrent collisions.
+fn unique_display_name(name: &str, entries: &[ApiKeyRegistryEntry]) -> String {
+    let exists = |candidate: &str| entries.iter().any(|entry| entry.display_name.trim().eq_ignore_ascii_case(candidate));
+    if !exists(name) { return name.to_owned(); }
+    let base = name.rsplit_once('-').filter(|(_, suffix)| suffix.len() >= 2 && suffix.bytes().all(|b| b.is_ascii_digit())).map_or(name, |(base, _)| base);
+    for index in 1.. {
+        let suffix = format!("-{index:02}");
+        let mut end = base.len().min(128 - suffix.len());
+        while !base.is_char_boundary(end) { end -= 1; }
+        let candidate = format!("{}{}", &base[..end], suffix);
+        if !exists(&candidate) { return candidate; }
+    }
+    unreachable!()
+}
+
+pub(crate) fn read_api_key_value(record_id: &str) -> Result<String, AppError> {
+    if record_id.is_empty() || record_id.len() > 128 { return Err(AppError::invalid_request()); }
+    let home = crate::platform::current_user_home()?;
+    read_api_key_value_at_home(&home, record_id)
+}
+
+fn read_api_key_value_at_home(home: &Path, record_id: &str) -> Result<String, AppError> {
+    read_registry_at_home(home)?.entries.into_iter().find(|entry| entry.record_id == record_id)
+        .map(|entry| entry.value).ok_or_else(AppError::invalid_request)
+}
+
+pub(crate) fn api_key_exists(value: &str) -> Result<bool, AppError> {
+    let home = crate::platform::current_user_home()?;
+    api_key_exists_at_home(&home, value)
+}
+
+fn api_key_exists_at_home(home: &Path, value: &str) -> Result<bool, AppError> {
+    let value = validate_secret_value(value)?;
+    // 仅返回存在性，Library 的明文密钥不传回界面。 / Return existence only; never expose stored credentials to the UI.
+    Ok(read_registry_at_home(home)?.entries.iter().any(|entry| entry.value == value))
 }
 
 pub(crate) fn mask_api_key(value: &str) -> String {
@@ -66,7 +112,21 @@ fn registry_path(user_home: &Path) -> PathBuf {
     user_home.join(".ageneat/secrets/api-registry.json")
 }
 
+// 密钥文件及父目录不能通过链接重定向。 / Credentials and their parents must not redirect through symlinks.
+fn validate_registry_path(home: &Path) -> Result<(), AppError> {
+    for path in [home.join(".ageneat"), home.join(".ageneat/secrets"), registry_path(home)] {
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if metadata.file_type().is_symlink() => return Err(AppError::path_out_of_bounds()),
+            Ok(_) => {},
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
+            Err(error) => return Err(AppError::filesystem(FilesystemOperation::Read, &path, &error)),
+        }
+    }
+    Ok(())
+}
+
 fn read_registry_at_home(user_home: &Path) -> Result<ApiKeyRegistry, AppError> {
+    validate_registry_path(user_home)?;
     let path = registry_path(user_home);
     if !path.exists() {
         return Ok(ApiKeyRegistry {
@@ -97,6 +157,7 @@ fn normalize_usage_scope(value: &str) -> Result<String, AppError> {
 }
 
 fn write_registry_at_home(user_home: &Path, registry: &ApiKeyRegistry) -> Result<(), AppError> {
+    validate_registry_path(user_home)?;
     let path = registry_path(user_home);
     let parent = path.parent().ok_or_else(AppError::operation_failed)?;
     fs::create_dir_all(parent)
@@ -114,10 +175,6 @@ fn write_registry_at_home(user_home: &Path, registry: &ApiKeyRegistry) -> Result
     )
 }
 
-fn find_entry_by_value<'a>(entries: &'a [ApiKeyRegistryEntry], value: &str) -> Option<&'a ApiKeyRegistryEntry> {
-    entries.iter().find(|entry| entry.value == value)
-}
-
 fn normalize_provider_id(value: &str) -> Result<String, AppError> {
     let normalized = value.trim().to_ascii_lowercase();
     if normalized.is_empty()
@@ -131,7 +188,7 @@ fn normalize_provider_id(value: &str) -> Result<String, AppError> {
     Ok(normalized)
 }
 
-fn validate_secret_value(value: &str) -> Result<String, AppError> {
+pub(crate) fn validate_secret_value(value: &str) -> Result<String, AppError> {
     let value = value.trim().to_owned();
     if value.is_empty() || value.len() > 8 * 1024 || value.chars().any(char::is_control) {
         return Err(AppError::invalid_request());
@@ -194,6 +251,7 @@ mod tests {
             &CreateManualApiKeyRequest {
                 provider_id: "deepseek".to_owned(),
                 value: "sk-test-secret".to_owned(),
+                service_id: "deepseek-payg".into(), ..Default::default()
             },
         )
         .expect("手动 Key 应可入库");
@@ -209,7 +267,7 @@ mod tests {
     #[test]
     fn repeated_manual_import_reuses_record_and_invalid_registry_blocks_writes() {
         let home = std::env::temp_dir().join(format!("ageneat-key-dedup-{}", uuid::Uuid::new_v4()));
-        let manual = CreateManualApiKeyRequest { provider_id: "fixture".into(), value: "fixture-dedup-secret".into() };
+        let manual = CreateManualApiKeyRequest { provider_id: "deepseek".into(), value: "fixture-dedup-secret".into(), service_id: "deepseek-payg".into(), ..Default::default() };
         let entry = create_manual_api_key_at_home(&home, &manual).unwrap();
         for _ in 0..2 {
             assert_eq!(create_manual_api_key_at_home(&home, &manual).unwrap().record_id, entry.record_id);
@@ -232,9 +290,14 @@ mod tests {
 pub(crate) struct ApiKeySummary {
     record_id: String,
     display_name: String,
+    provider_id: String,
+    service_id: String,
+    masked_value: String,
+    note: String,
+    usages: Vec<crate::models::api_key_registry::ApiKeyUsage>,
 }
 
-// 列表仅返回身份和名称，不传输密钥正文。
+// 列表仅返回展示信息及掩码，不传输密钥正文。 / Return display metadata and masks only, never plaintext keys.
 pub(crate) fn list_api_keys() -> Result<Vec<ApiKeySummary>, AppError> {
     let home = crate::platform::current_user_home()?;
     list_api_keys_at_home(&home)
@@ -243,6 +306,8 @@ pub(crate) fn list_api_keys() -> Result<Vec<ApiKeySummary>, AppError> {
 fn list_api_keys_at_home(home: &Path) -> Result<Vec<ApiKeySummary>, AppError> {
     Ok(read_registry_at_home(home)?.entries.into_iter().map(|entry| ApiKeySummary {
         record_id: entry.record_id, display_name: entry.display_name,
+        provider_id: entry.provider_id, service_id: entry.service_id,
+        masked_value: mask_api_key(&entry.value), note: entry.note, usages: entry.usages,
     }).collect())
 }
 
@@ -252,12 +317,107 @@ fn list_summaries_omits_values_and_does_not_create_missing_registry() {
     let home = std::env::temp_dir().join(format!("ageneat-key-list-{}", uuid::Uuid::new_v4()));
     assert!(list_api_keys_at_home(&home).unwrap().is_empty());
     assert!(!home.exists());
-    create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "example".into(), value: "test-secret-12345678".into() }).unwrap();
+    create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), value: "test-secret-12345678".into(), service_id: "deepseek-payg".into(), ..Default::default() }).unwrap();
     let bytes = fs::read(registry_path(&home)).unwrap();
     let summaries = serde_json::to_value(list_api_keys_at_home(&home).unwrap()).unwrap();
-    assert_eq!(summaries[0]["displayName"], "Example");
+    assert_eq!(summaries[0]["displayName"], "Deepseek");
     assert!(summaries[0].get("value").is_none());
-    assert_eq!(summaries[0].as_object().unwrap().len(), 2);
+    assert_eq!(summaries[0]["providerId"], "deepseek");
+    assert_eq!(summaries[0]["serviceId"], "deepseek-payg");
+    assert!(!summaries.to_string().contains("test-secret-12345678"));
     assert_eq!(bytes, fs::read(registry_path(&home)).unwrap());
     fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    fn request() -> CreateManualApiKeyRequest {
+        CreateManualApiKeyRequest { provider_id: "kimi".into(), service_id: "kimi-payg-china".into(), display_name: " Personal Kimi ".into(), note: " note ".into(), value: "test-only-key".into() }
+    }
+    #[test]
+    fn persists_service_fields_and_deduplicates_within_service_only() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-service-{}", uuid::Uuid::new_v4()));
+        let mut input = request();
+        let first = create_manual_api_key_at_home(&home, &input).unwrap();
+        assert_eq!(first.display_name, "Personal Kimi");
+        assert_eq!(first.note, "note");
+        assert_eq!(first.service_id, input.service_id);
+        assert_eq!(create_manual_api_key_at_home(&home, &input).unwrap().record_id, first.record_id);
+        input.service_id = "kimi-coding-china".into();
+        assert_ne!(create_manual_api_key_at_home(&home, &input).unwrap().record_id, first.record_id);
+        let dto = serde_json::to_value(crate::models::api_key_registry::ApiKeyCreated::from(first)).unwrap();
+        assert!(dto.get("value").is_none());
+        assert!(!dto.to_string().contains("test-only-key"));
+        assert_eq!(read_registry_at_home(&home).unwrap().entries.len(), 2);
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(registry_path(&home)).unwrap().permissions().mode() & 0o777, 0o600);
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn reads_only_requested_key_without_modifying_registry() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-reveal-{}", uuid::Uuid::new_v4()));
+        let entry = create_manual_api_key_at_home(&home, &request()).unwrap();
+        let before = fs::read(registry_path(&home)).unwrap();
+        assert_eq!(read_api_key_value_at_home(&home, &entry.record_id).unwrap(), entry.value);
+        assert!(read_api_key_value_at_home(&home, "missing").is_err());
+        assert_eq!(before, fs::read(registry_path(&home)).unwrap());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn duplicate_check_compares_full_key_without_writing() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-exists-{}", uuid::Uuid::new_v4()));
+        let input = request();
+        assert!(!api_key_exists_at_home(&home, &input.value).unwrap());
+        assert!(!home.exists());
+        create_manual_api_key_at_home(&home, &input).unwrap();
+        let before = fs::read(registry_path(&home)).unwrap();
+        assert!(api_key_exists_at_home(&home, &format!(" {} ", input.value)).unwrap());
+        assert!(!api_key_exists_at_home(&home, "different-key").unwrap());
+        assert_eq!(before, fs::read(registry_path(&home)).unwrap());
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn duplicate_names_receive_incrementing_suffixes() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-names-{}", uuid::Uuid::new_v4()));
+        let mut input = request();
+        input.display_name = "deepseek".into();
+        for (index, expected) in ["deepseek", "deepseek-01", "deepseek-02", "deepseek-03"].iter().enumerate() {
+            input.value = format!("test-key-{index}");
+            let entry = create_manual_api_key_at_home(&home, &input).unwrap();
+            assert_eq!(&entry.display_name, expected);
+            assert_eq!(create_manual_api_key_at_home(&home, &input).unwrap().record_id, entry.record_id);
+        }
+        input.display_name = "deepseek-01".into();
+        input.value = "another-key".into();
+        assert_eq!(create_manual_api_key_at_home(&home, &input).unwrap().display_name, "deepseek-04");
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn invalid_service_or_secret_never_creates_registry() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-invalid-{}", uuid::Uuid::new_v4()));
+        let mut input = request(); input.provider_id = "deepseek".into();
+        assert!(create_manual_api_key_at_home(&home, &input).is_err());
+        input = request(); input.service_id = "arbitrary".into();
+        assert!(create_manual_api_key_at_home(&home, &input).is_err());
+        input = request(); input.value = "invalid\nkey".into();
+        assert!(create_manual_api_key_at_home(&home, &input).is_err());
+        assert!(!home.exists());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn registry_rejects_redirected_secrets_directory() {
+        let home = std::env::temp_dir().join(format!("ageneat-key-link-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".ageneat")).unwrap();
+        fs::create_dir(home.join("outside")).unwrap();
+        std::os::unix::fs::symlink(home.join("outside"), home.join(".ageneat/secrets")).unwrap();
+        assert!(create_manual_api_key_at_home(&home, &request()).is_err());
+        assert!(!home.join("outside/api-registry.json").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
 }

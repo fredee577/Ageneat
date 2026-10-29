@@ -1,3 +1,4 @@
+pub(crate) mod api_provider;
 pub(crate) mod agent_discovery;
 pub(crate) mod backup;
 pub(crate) mod api_key_registry;

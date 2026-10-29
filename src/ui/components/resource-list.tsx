@@ -44,11 +44,11 @@ export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, titl
         activeId={activeCategory} onSelect={onCategoryChange} collapsible controlsId={listId} />
       <div className="resource-list__detail" id={listId} aria-busy={loading}>
         {activeCategory !== null ? <>
-          <div className="resource-list__tags" aria-label={t('resourceList.tags')}>
+          <div data-custom-scrollbar className="resource-list__tags" aria-label={t('resourceList.tags')}>
             {['', ...tags].map((tag) => <Tag key={tag} size="small" selected={activeTag === tag} onClick={() => onTagChange(tag)} label={tag || t('resourceList.allTags')} />)}
           </div>
           <div className="resource-list__search"><SearchInput value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
-          <div className="resource-list__items">
+          <div data-custom-scrollbar className="resource-list__items">
             {status}
             {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}><button type="button" disabled={item.disabled}
               aria-pressed={selectedIds.has(item.id)} title={item.preview ? undefined : item.description || item.label}

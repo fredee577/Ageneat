@@ -1090,7 +1090,8 @@ fn restores_backup_and_resets_first_run_data_after_organize_interruption() {
     crate::runtime::api_key_registry::create_manual_api_key_at_home(
         &temporary_home,
         &crate::models::api_key_registry::CreateManualApiKeyRequest {
-            provider_id: "fixture".into(), value: "manual-secret".into(),
+            provider_id: "deepseek".into(), value: "manual-secret".into(),
+            service_id: "deepseek-payg".into(), ..Default::default()
         },
     ).expect("应手工保存凭据");
     let registry_path = temporary_home.join(".ageneat/secrets/api-registry.json");

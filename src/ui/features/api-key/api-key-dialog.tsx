@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
+import type { ApiKeyImportServices } from '../../../application/api-key-import'
+import type { ApiKeyCreated, ApiModel } from '../../../contracts/api-key-registry'
+import { apiProviders, apiServices, selectApiService, type ApiServicePreset } from '../../../domain/providers/catalog'
+import { ActionDialog } from '../../components/action-dialog'
+import { CloseButton } from '../../components/close-button'
+import { Button } from '../../components/button'
+import { Input } from '../../components/form-controls'
+import { ApiKeyValue } from '../../components/api-key-value'
+import { DottedDivider } from '../../components/dotted-divider'
+
+const logos: Record<string, string> = {
+  kimi: new URL('../../../../asset/provider-logo/kimi.svg', import.meta.url).href,
+  deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
+}
+
+export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyImportServices; onClose: () => void; onSaved: (result: ApiKeyCreated) => void }) {
+  const { t } = useTranslation()
+  const [service, setService] = useState(apiServices[0])
+  const provider = apiProviders.find(item => item.id === service.providerId)!
+  const options = apiServices.filter(item => item.providerId === provider.id)
+  const plans = [...new Set(options.map(item => item.plan))]
+  const regions = [...new Set(options.filter(item => item.plan === service.plan).map(item => item.region))]
+  const [name, setName] = useState(provider.name)
+  const [nameEdited, setNameEdited] = useState(false)
+  const [note, setNote] = useState('')
+  const [value, setValue] = useState('')
+  const [duplicateKey, setDuplicateKey] = useState<string | null>(null)
+  useEffect(() => {
+    let active = true
+    setDuplicateKey(null)
+    if (!value.trim() || !services.keyExists) return
+    const timer = setTimeout(() => {
+      void services.keyExists!(value).then(result => {
+        if (active && result.ok && result.value) setDuplicateKey(value)
+      }).catch(() => {})
+    }, 250)
+    return () => { active = false; clearTimeout(timer) }
+  }, [value, services])
+  const [models, setModels] = useState<ApiModel[] | null>(null)
+  const [fetching, setFetching] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [fetchDiagnostic, setFetchDiagnostic] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState(false)
+  const [linkError, setLinkError] = useState(false)
+  const generation = useRef(0)
+  const saveLock = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false; generation.current++ } }, [])
+  const invalidate = () => { generation.current++; setModels(null); setFetching(false); setFetchError(null); setFetchDiagnostic(null) }
+  const changeService = (next: ApiServicePreset) => {
+    invalidate(); setService(next); setSaveError(false); setValue(''); setLinkError(false)
+    if (!nameEdited) setName(apiProviders.find(item => item.id === next.providerId)!.name)
+  }
+  const openLink = async (url: string) => {
+    try { await services.openUrl(url); if (alive.current) setLinkError(false) }
+    catch { if (alive.current) setLinkError(true) }
+  }
+  const fetchModels = async () => {
+    if (!value.trim() || fetching || saving) return
+    const token = ++generation.current
+    setFetching(true); setFetchError(null); setFetchDiagnostic(null); setModels(null)
+    try {
+      const result = await services.fetchModels({ serviceId: service.id, value })
+      // 忽略更换凭据或关闭弹窗后的旧响应。 / Ignore stale responses after credentials change or the dialog closes.
+      if (!alive.current || token !== generation.current) return
+      if (result.ok) setModels(result.value)
+      else {
+        setFetchError(String(result.error.params.reason ?? 'network'))
+        if (import.meta.env.DEV) setFetchDiagnostic(result.error.diagnostic ?? null)
+      }
+    } catch { if (alive.current && token === generation.current) setFetchError('network') }
+    finally { if (alive.current && token === generation.current) setFetching(false) }
+  }
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (saveLock.current || !value.trim()) return
+    saveLock.current = true; setSaving(true); setSaveError(false)
+    try {
+      const result = await services.save({ providerId: provider.id, serviceId: service.id, displayName: name, note, value })
+      if (!alive.current) return
+      if (!result.ok) { setSaveError(true); return }
+      onSaved(result.value); onClose()
+    } catch { if (alive.current) setSaveError(true) }
+    finally { saveLock.current = false; if (alive.current) setSaving(false) }
+  }
+  const knownReasons = ['unauthorized', 'forbidden', 'rateLimited', 'timeout', 'network', 'unsupported', 'server', 'invalidResponse']
+
+  return createPortal(<ActionDialog className="api-key-dialog" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
+    <div className="api-key-dialog__layout">
+      <aside className="api-key-dialog__providers" aria-label={t('apiKeyImport.chooseProvider')}>
+        <h3>{t('apiKeyImport.chooseProvider')}</h3>
+        {apiProviders.map(item => <button type="button" key={item.id} disabled={saving} aria-pressed={item.id === provider.id} onClick={() => { if (item.id !== provider.id) changeService(selectApiService(item.id)) }}><img src={logos[item.id]} alt="" />{item.name}</button>)}
+      </aside>
+      <form className="api-key-dialog__details" onSubmit={submit}>
+        <div className="api-key-dialog__scroll" data-custom-scrollbar tabIndex={0} role="region" aria-label={t('apiKeyImport.title')}>
+        <div className="api-key-dialog__scroll-content">
+        <fieldset disabled={saving}>
+          <header className="api-key-dialog__brand"><div><img src={logos[provider.id]} alt="" /><h3>{provider.name}</h3></div><button type="button" onClick={() => void openLink(provider.websiteUrl)}>{new URL(provider.websiteUrl).hostname}</button></header>
+          <DottedDivider />
+          <div className="api-key-dialog__service">
+            {plans.length > 1 && <div className="api-key-dialog__row"><span>{t('apiKeyImport.plan')}</span><div className="api-key-dialog__options" role="group" aria-label={t('apiKeyImport.plan')}>{plans.map(plan => <button type="button" key={plan} aria-pressed={service.plan === plan} onClick={() => { if (plan !== service.plan) changeService(selectApiService(provider.id, plan, service.region)) }}>{t(`apiKeyImport.${plan}`)}</button>)}</div></div>}
+            {regions.length > 1 && <div className="api-key-dialog__row"><span>{t('apiKeyImport.region')}</span><div className="api-key-dialog__options" role="group" aria-label={t('apiKeyImport.region')}>{regions.map(region => region && <button type="button" key={region} aria-pressed={service.region === region} onClick={() => { if (region !== service.region) changeService(selectApiService(provider.id, service.plan, region)) }}>{t(`apiKeyImport.${region}`)}</button>)}</div></div>}
+            <div className="api-key-dialog__row"><span>{t('apiKeyImport.platform')}</span><button className="api-key-dialog__link" type="button" onClick={() => void openLink(service.platformUrl)} title={service.platformUrl}>{new URL(service.platformUrl).hostname} ↗</button></div>
+            {linkError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.linkFailed')}</p>}
+          </div>
+          <DottedDivider />
+          <div className="api-key-dialog__capabilities"><div className="api-key-dialog__row"><span>{t('apiKeyImport.capabilities')}</span><div>{service.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>)}</div></div><p>{t('apiKeyImport.capabilityHint')}</p></div>
+          <DottedDivider />
+          <div className="api-key-dialog__fields">
+            <div className="api-key-dialog__names"><label>{t('apiKeyImport.name')}<Input density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
+            <label htmlFor="api-key-secret">API key</label>
+            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder') }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
+            {duplicateKey === value && <p className="api-key-dialog__duplicate" role="status">{t('apiKeyImport.duplicateKey')}</p>}
+            <div className="api-key-dialog__model-result" aria-live="polite">
+              {fetchError && <p className="api-key-dialog__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
+              {import.meta.env.DEV && fetchDiagnostic && <p className="api-key-dialog__diagnostic">{fetchDiagnostic}</p>}
+              {models && (models.length ? <ul>{models.map(model => <li key={model.id} title={model.id}>{model.name}{model.name !== model.id && <small> · {model.id}</small>}</li>)}</ul> : <p>{t('apiKeyImport.noModels')}</p>)}
+            </div>
+          </div>
+        </fieldset>
+        </div>
+        </div>
+        {saveError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.saveFailed')}</p>}
+        <footer><Button type="submit" disabled={saving || !value.trim()}>{t(saving ? 'apiKeyImport.saving' : 'apiKeyImport.title')}</Button></footer>
+      </form>
+    </div>
+  </ActionDialog>, document.body)
+}

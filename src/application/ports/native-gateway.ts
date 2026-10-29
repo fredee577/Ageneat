@@ -13,7 +13,7 @@ import type { NativeDiscardPreparedBackupRequest, NativeInitializationStatus, Na
 import type { ProjectListFilterSettings } from '../../contracts/project-discovery'
 import type { WindowSettings } from '../../contracts/window-settings'
 import type { ProjectUiState } from '../../contracts/ui-state'
-import type { ApiKeyRegistryEntry, CreateManualApiKeyRequest } from '../../contracts/api-key-registry'
+import type { ApiKeyCreated, CreateManualApiKeyRequest, FetchApiModelsRequest, ApiModel } from '../../contracts/api-key-registry'
 import type { LatestVersionCheck, LatestVersionSource } from '../../contracts/agent-version'
 
 export type GatewayResult<T> =
@@ -92,8 +92,11 @@ export interface NativeGateway {
   launchInitialSession?(request: import('../../contracts/initial-session').InitialSessionRequest): Promise<GatewayResult<void>>
   inspectProjectClear?(request: import('../../contracts/project-write').ProjectClearRequest): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearCheck>>
   clearProject?(request: import('../../contracts/project-write').ProjectClearRequest, mode: import('../../contracts/project-write').ProjectClearMode): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearResult>>
+  readApiKeyValue?(recordId: string): Promise<GatewayResult<string>>
+  apiKeyExists?(value: string): Promise<GatewayResult<boolean>>
   listApiKeys?(): Promise<GatewayResult<import('../../contracts/api-key-registry').ApiKeySummary[]>>
-  createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyRegistryEntry>>
+  fetchApiModels?(request: FetchApiModelsRequest): Promise<GatewayResult<ApiModel[]>>
+  createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyCreated>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>
   setInitializationStatus?(request: NativeSetInitializationStatusRequest): Promise<GatewayResult<NativeInitializationStatus>>
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>

@@ -1,0 +1,48 @@
+{
+  "providers": [
+    { "id": "kimi", "name": "Kimi", "websiteUrl": "https://www.kimi.com", "logo": "kimi.svg" },
+    { "id": "deepseek", "name": "DeepSeek", "websiteUrl": "https://www.deepseek.com", "logo": "deepseek.svg" }
+  ],
+  "services": [
+    {
+      "id": "kimi-payg-china", "providerId": "kimi", "plan": "payAsYouGo", "region": "china",
+      "platformUrl": "https://platform.kimi.com/console/api-keys",
+      "baseUrl": "https://api.moonshot.cn/v1", "protocol": "openaiChat",
+      "modelsUrl": "https://api.moonshot.cn/v1/models",
+      "capabilities": ["chat", "reasoning", "vision", "toolCalling"],
+      "documentationUrl": "https://platform.kimi.com/docs/get-api-key"
+    },
+    {
+      "id": "kimi-payg-global", "providerId": "kimi", "plan": "payAsYouGo", "region": "global",
+      "platformUrl": "https://platform.kimi.ai/console/api-keys",
+      "baseUrl": "https://api.moonshot.ai/v1", "protocol": "openaiChat",
+      "modelsUrl": "https://api.moonshot.ai/v1/models",
+      "capabilities": ["chat", "reasoning", "vision", "toolCalling"],
+      "documentationUrl": "https://platform.kimi.ai/docs/get-your-api-key"
+    },
+    {
+      "id": "kimi-coding-china", "providerId": "kimi", "plan": "codingPlan", "region": "china",
+      "platformUrl": "https://www.kimi.com/code/console",
+      "baseUrl": "https://api.kimi.com/coding/v1", "protocol": "openaiChat",
+      "modelsUrl": "https://api.kimi.com/coding/v1/models",
+      "capabilities": ["chat", "reasoning", "vision", "toolCalling"],
+      "documentationUrl": "https://www.kimi.com/code/docs/"
+    },
+    {
+      "id": "kimi-coding-global", "providerId": "kimi", "plan": "codingPlan", "region": "global",
+      "platformUrl": "https://www.kimi.com/code/console",
+      "baseUrl": "https://api.kimi.ai/coding/v1", "protocol": "openaiChat",
+      "modelsUrl": "https://api.kimi.ai/coding/v1/models",
+      "capabilities": ["chat", "reasoning", "vision", "toolCalling"],
+      "documentationUrl": "https://www.kimi.com/code/docs/en/"
+    },
+    {
+      "id": "deepseek-payg", "providerId": "deepseek", "plan": "payAsYouGo", "region": null,
+      "platformUrl": "https://platform.deepseek.com/api_keys",
+      "baseUrl": "https://api.deepseek.com", "protocol": "openaiChat",
+      "modelsUrl": "https://api.deepseek.com/models",
+      "capabilities": ["chat", "reasoning", "vision", "toolCalling", "webSearch"],
+      "documentationUrl": "https://api-docs.deepseek.com/"
+    }
+  ]
+}

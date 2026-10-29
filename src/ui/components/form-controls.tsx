@@ -13,8 +13,8 @@ export function FormField({ children, className, label, ...props }: Omit<Compone
   </label>
 }
 
-export function Input({ className, ...props }: ComponentPropsWithoutRef<'input'>) {
-  return <input className={withClassName('form-control form-input', className)} {...props} {...textInputBehavior} />
+export function Input({ className, density = 'default', ...props }: ComponentPropsWithoutRef<'input'> & { density?: 'default' | 'compact' }) {
+  return <input className={withClassName(`form-control form-input${density === 'compact' ? ' form-input--compact' : ''}`, className)} {...props} {...textInputBehavior} />
 }
 
 export function SearchInput({ className, ...props }: Omit<ComponentPropsWithoutRef<'input'>, 'type'>) {

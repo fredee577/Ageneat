@@ -281,7 +281,7 @@ export const enUs = {
     "symlink": "Symlink",
     "copy": "Copy"
 },
-  apiKeyValue: { reveal: 'Show API key', hide: 'Hide API key' },
+  apiKeyValue: { copy: 'Copy API key', copied: 'Copied', failed: 'Could not read or copy the API key.', reveal: 'Show API key', hide: 'Hide API key' },
   session: {
     resume: 'resume', delete: 'delete', copy: 'Copy resume command', created: 'Created:', user: 'User:',
     untitled: 'Untitled session', noMessage: 'No text message', userMessageCount: '{{count}} user messages', empty: 'No sessions',
@@ -632,7 +632,7 @@ export const enUs = {
     userStatus: { enabled: 'Enabled', disabled: 'Disabled' },
     dismiss: 'Close',
     detailTitle: '{{kind}} details',
-    expandDescription: 'Show full text ({{count}} characters)', collapseDescription: 'Show less',
+    expandDescription: 'Show full text', collapseDescription: 'Show less',
     close: 'Close details',
     symlink: 'Symlink', protected: 'Protected', unavailableSymlink: 'Unavailable symlink', protectedTitle: 'Protected resource · Read-only.', protectedRecommendation: 'Recommended: Edit or uninstall in the native app.',
     skillDetailGuide: {
@@ -1048,7 +1048,19 @@ export const enUs = {
   agentCard: {
     instruction: 'instruction', skill: 'skill', plugin: 'plugin', tokens: 'tokens',
   },
+  apiKeyImport: {
+    duplicateKey: 'Library already contains this API key.',
+    title: 'Add API key', close: 'Close', chooseProvider: 'Choose Provider', plan: 'Plan', region: 'Region',
+    payAsYouGo: 'Pay-as-you-go', codingPlan: 'Coding Plan', china: 'China', global: 'Global', platform: 'API Platform',
+    capabilities: 'Capabilities', capabilityHint: 'Service capabilities; availability depends on the model and your account.',
+    name: 'Name', note: 'Note (optional)', keyPlaceholder: 'Enter API key', show: 'Show', hide: 'Hide', fetchModels: 'Fetch models', fetching: 'Fetching…',
+    noModels: 'No models returned. You can still save this key.', canSave: 'You can still save this key.', saving: 'Saving…',
+    saveFailed: 'Could not save. Check the fields and local file access.', linkFailed: 'Could not open the platform link.', saved: 'Saved {{name}} · {{value}}',
+    capability: { chat: 'Chat', reasoning: 'Reasoning', vision: 'Vision', toolCalling: 'Tool calling', webSearch: 'Web search', imageGeneration: 'Image generation', speechSynthesis: 'TTS' },
+    errors: { unauthorized: 'Authentication failed. Check the API key and selected service.', forbidden: 'Access denied. Check the plan, region and account permissions.', rateLimited: 'Too many requests. Try again later.', timeout: 'Request timed out.', network: 'Could not connect to the service.', unsupported: 'Model listing is unavailable for this service.', server: 'The service could not complete the request.', invalidResponse: 'The service returned an unsupported model list.' },
+  },
   apiKeyLibrary: {
+    usage: 'Usage', noUsage: 'No recorded usage.', projectScope: 'Project scope', userScope: 'User scope',
     library: 'Library', description: 'Your organized resources will appear here.', apiKeys: 'API keys', entryDescription: 'Store an API key in your local Ageneat registry.', add: 'Add API key', saved: 'Saved {{name}} · {{value}}', cancel: 'Cancel', saving: 'Saving…', save: 'Save key', provider: 'Provider', apiKey: 'API key', saveFailed: 'Could not save this API key. Check the input and local file access.',
   },
   skillCopy: {
