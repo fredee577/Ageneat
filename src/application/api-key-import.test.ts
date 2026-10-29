@@ -46,3 +46,25 @@ it('重复检查仅向本机传递规范化密钥，空输入不读取', async (
   expect(await services.keyExists!(' test-key ')).toEqual({ ok: true, value: true })
   expect(apiKeyExists).toHaveBeenCalledExactlyOnceWith('test-key')
 })
+
+it('备注更新校验长度、单行输入并保留错误结果', async () => {
+  const updateApiKeyNote = vi.fn().mockResolvedValue({ ok: true, value: 'note' })
+  const services = createApiKeyImportServices({ updateApiKeyNote }, async () => {})
+  expect(await services.updateNote!('record', ' note ')).toEqual({ ok: true, value: 'note' })
+  expect(updateApiKeyNote).toHaveBeenCalledWith('record', 'note')
+  for (const note of ['bad\nnote', '测'.repeat(700)]) expect((await services.updateNote!('record', note)).ok).toBe(false)
+  expect(updateApiKeyNote).toHaveBeenCalledTimes(1)
+  updateApiKeyNote.mockRejectedValue(new Error('failed'))
+  expect((await services.updateNote!('record', '')).ok).toBe(false)
+})
+
+it('改名校验非空及字节长度，按记录 ID 保存并返回最终名称', async () => {
+  const updateApiKeyName = vi.fn().mockResolvedValue({ ok: true, value: 'Work-01' })
+  const services = createApiKeyImportServices({ updateApiKeyName }, async () => {})
+  expect(await services.updateName!('record', ' Work ')).toEqual({ ok: true, value: 'Work-01' })
+  expect(updateApiKeyName).toHaveBeenCalledWith('record', 'Work')
+  for (const name of [' ', 'bad\nname', '测'.repeat(43)]) expect((await services.updateName!('record', name)).ok).toBe(false)
+  expect(updateApiKeyName).toHaveBeenCalledTimes(1)
+  updateApiKeyName.mockRejectedValue(new Error('failed'))
+  expect((await services.updateName!('record', 'Work')).ok).toBe(false)
+})

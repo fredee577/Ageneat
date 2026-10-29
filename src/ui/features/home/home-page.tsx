@@ -30,7 +30,7 @@ export function HomePage({ onAddApiKey, agentConfig, onNewProject, onLibrary, on
   const jump = (id: string) => {
     setActive(id)
     const target = content.current?.querySelector<HTMLElement>(`#guide-${id}`)
-    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    target?.scrollIntoView({ behavior: 'instant', block: 'start' })
   }
   return <section className="home-layout" aria-label={t('homePage.home')}>
     <aside className="home-sidebar">

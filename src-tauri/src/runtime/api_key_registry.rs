@@ -80,6 +80,44 @@ fn read_api_key_value_at_home(home: &Path, record_id: &str) -> Result<String, Ap
         .map(|entry| entry.value).ok_or_else(AppError::invalid_request)
 }
 
+pub(crate) fn update_api_key_name(record_id: &str, name: &str) -> Result<String, AppError> {
+    let home = crate::platform::current_user_home()?;
+    update_api_key_name_at_home(&home, record_id, name)
+}
+
+fn update_api_key_name_at_home(home: &Path, record_id: &str, name: &str) -> Result<String, AppError> {
+    let name = name.trim();
+    if record_id.is_empty() || record_id.len() > 128 || name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+        return Err(AppError::invalid_request());
+    }
+    let mut registry = read_registry_at_home(home)?;
+    let index = registry.entries.iter().position(|entry| entry.record_id == record_id).ok_or_else(AppError::invalid_request)?;
+    // 排除自身后复用重名后缀规则，记录标识及关联保持不变。 / Exclude self and reuse name suffix rules without changing identity or associations.
+    let others = registry.entries.iter().filter(|entry| entry.record_id != record_id).cloned().collect::<Vec<_>>();
+    let name = unique_display_name(name, &others);
+    registry.entries[index].display_name = name.clone();
+    write_registry_at_home(home, &registry)?;
+    Ok(name)
+}
+
+pub(crate) fn update_api_key_note(record_id: &str, note: &str) -> Result<String, AppError> {
+    let home = crate::platform::current_user_home()?;
+    update_api_key_note_at_home(&home, record_id, note)
+}
+
+fn update_api_key_note_at_home(home: &Path, record_id: &str, note: &str) -> Result<String, AppError> {
+    if record_id.is_empty() || record_id.len() > 128 || note.len() > 2000 || note.chars().any(char::is_control) {
+        return Err(AppError::invalid_request());
+    }
+    let mut registry = read_registry_at_home(home)?;
+    let entry = registry.entries.iter_mut().find(|entry| entry.record_id == record_id).ok_or_else(AppError::invalid_request)?;
+    // 仅修改备注，保留密钥、服务及使用记录。 / Update only the note, preserving credentials, service and usages.
+    let note = note.trim().to_owned();
+    entry.note = note.clone();
+    write_registry_at_home(home, &registry)?;
+    Ok(note)
+}
+
 pub(crate) fn api_key_exists(value: &str) -> Result<bool, AppError> {
     let home = crate::platform::current_user_home()?;
     api_key_exists_at_home(&home, value)
@@ -420,4 +458,48 @@ mod import_tests {
         assert!(!home.join("outside/api-registry.json").exists());
         fs::remove_dir_all(home).unwrap();
     }
+}
+
+#[cfg(test)]
+#[test]
+fn note_updates_preserve_credentials_and_reject_invalid_writes() {
+    let home = std::env::temp_dir().join(format!("ageneat-note-{}", uuid::Uuid::new_v4()));
+    let entry = create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), value: "fixture-note-key".into(), ..Default::default() }).unwrap();
+    let mut expected = serde_json::to_value(&entry).unwrap();
+    assert_eq!(update_api_key_note_at_home(&home, &entry.record_id, " Updated note ").unwrap(), "Updated note");
+    expected["note"] = serde_json::json!("Updated note");
+    assert_eq!(serde_json::to_value(&read_registry_at_home(&home).unwrap().entries[0]).unwrap(), expected);
+    let before = fs::read(registry_path(&home)).unwrap();
+    for (id, note) in [("missing", "note"), (entry.record_id.as_str(), "bad\nnote"), (entry.record_id.as_str(), "测".repeat(700).as_str())] {
+        assert!(update_api_key_note_at_home(&home, id, note).is_err());
+        assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
+    }
+    assert_eq!(update_api_key_note_at_home(&home, &entry.record_id, "").unwrap(), "");
+    assert!(list_api_keys_at_home(&home).unwrap()[0].note.is_empty());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn name_updates_preserve_identity_and_handle_collisions() {
+    let home = std::env::temp_dir().join(format!("ageneat-name-{}", uuid::Uuid::new_v4()));
+    let mut input = CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), display_name: "Work".into(), value: "fixture-name-key".into(), ..Default::default() };
+    let entry = create_manual_api_key_at_home(&home, &input).unwrap();
+    input.value = "other-fixture-key".into();
+    input.display_name = "Personal".into();
+    let other = create_manual_api_key_at_home(&home, &input).unwrap();
+    assert_eq!(update_api_key_name_at_home(&home, &entry.record_id, " Work ").unwrap(), "Work");
+    assert_eq!(update_api_key_name_at_home(&home, &entry.record_id, "Personal").unwrap(), "Personal-01");
+    let mut expected = serde_json::to_value(&entry).unwrap();
+    expected["displayName"] = serde_json::json!("Personal-01");
+    let registry = read_registry_at_home(&home).unwrap();
+    assert_eq!(serde_json::to_value(&registry.entries[0]).unwrap(), expected);
+    assert_eq!(serde_json::to_value(&registry.entries[1]).unwrap(), serde_json::to_value(other).unwrap());
+    let before = fs::read(registry_path(&home)).unwrap();
+    for (id, name) in [("missing", "Name"), (entry.record_id.as_str(), " "), (entry.record_id.as_str(), "bad\nname"), (entry.record_id.as_str(), "测".repeat(43).as_str())] {
+        assert!(update_api_key_name_at_home(&home, id, name).is_err());
+        assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
+    }
+    assert_eq!(list_api_keys_at_home(&home).unwrap()[0].display_name, "Personal-01");
+    fs::remove_dir_all(home).unwrap();
 }

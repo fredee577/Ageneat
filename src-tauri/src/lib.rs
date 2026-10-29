@@ -42,6 +42,8 @@ pub fn run() {
             commands::api_key_registry::fetch_api_models,
             commands::api_key_registry::api_key_exists,
             commands::api_key_registry::read_api_key_value,
+            commands::api_key_registry::update_api_key_note,
+            commands::api_key_registry::update_api_key_name,
             commands::api_key_registry::list_api_keys,
             commands::agent_version::check_latest_version,
             commands::scan::discover_agents,

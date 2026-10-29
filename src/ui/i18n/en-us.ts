@@ -1053,7 +1053,7 @@ export const enUs = {
     title: 'Add API key', close: 'Close', chooseProvider: 'Choose Provider', plan: 'Plan', region: 'Region',
     payAsYouGo: 'Pay-as-you-go', codingPlan: 'Coding Plan', china: 'China', global: 'Global', platform: 'API Platform',
     capabilities: 'Capabilities', capabilityHint: 'Service capabilities; availability depends on the model and your account.',
-    name: 'Name', note: 'Note (optional)', keyPlaceholder: 'Enter API key', show: 'Show', hide: 'Hide', fetchModels: 'Fetch models', fetching: 'Fetching…',
+    name: 'Name', note: 'User note', editNote: 'Edit note', editName: 'Edit name', nameFailed: 'Could not save the name. Enter a name within 128 bytes and try again.', saveNote: 'Save', cancelNote: 'Cancel', noteFailed: 'Could not save the note. Please try again.', keyPlaceholder: 'Enter API key', show: 'Show', hide: 'Hide', fetchModels: 'Fetch models', fetching: 'Fetching…',
     noModels: 'No models returned. You can still save this key.', canSave: 'You can still save this key.', saving: 'Saving…',
     saveFailed: 'Could not save. Check the fields and local file access.', linkFailed: 'Could not open the platform link.', saved: 'Saved {{name}} · {{value}}',
     capability: { chat: 'Chat', reasoning: 'Reasoning', vision: 'Vision', toolCalling: 'Tool calling', webSearch: 'Web search', imageGeneration: 'Image generation', speechSynthesis: 'TTS' },

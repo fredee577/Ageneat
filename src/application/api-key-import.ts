@@ -3,6 +3,8 @@ import type { ApiKeyCreated, CreateManualApiKeyRequest, FetchApiModelsRequest, A
 import { apiProviders, findApiService } from '../domain/providers/catalog'
 
 export interface ApiKeyImportServices {
+  updateName?(recordId: string, name: string): Promise<GatewayResult<string>>
+  updateNote?(recordId: string, note: string): Promise<GatewayResult<string>>
   readValue?(recordId: string): Promise<GatewayResult<string>>
   keyExists?(value: string): Promise<GatewayResult<boolean>>
   save(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyCreated>>
@@ -10,9 +12,20 @@ export interface ApiKeyImportServices {
   openUrl(url: string): Promise<void>
 }
 const invalid = { ok: false, error: { code: 'invalidRequest', params: {} } } as const
-export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createManualApiKey' | 'fetchApiModels' | 'apiKeyExists' | 'readApiKeyValue'>, openUrl: (url: string) => Promise<void>): ApiKeyImportServices {
+export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createManualApiKey' | 'fetchApiModels' | 'apiKeyExists' | 'readApiKeyValue' | 'updateApiKeyNote' | 'updateApiKeyName'>, openUrl: (url: string) => Promise<void>): ApiKeyImportServices {
   return {
     openUrl,
+    async updateName(recordId, name) {
+      name = name.trim()
+      if (!recordId || !name || new TextEncoder().encode(name).length > 128 || /[\u0000-\u001f\u007f-\u009f]/u.test(name) || !gateway.updateApiKeyName) return invalid
+      try { return await gateway.updateApiKeyName(recordId, name) }
+      catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+    },
+    async updateNote(recordId, note) {
+      if (!recordId || new TextEncoder().encode(note).length > 2000 || /[\u0000-\u001f\u007f-\u009f]/u.test(note) || !gateway.updateApiKeyNote) return invalid
+      try { return await gateway.updateApiKeyNote(recordId, note.trim()) }
+      catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+    },
     async readValue(recordId) {
       if (!recordId || !gateway.readApiKeyValue) return invalid
       try { return await gateway.readApiKeyValue(recordId) }

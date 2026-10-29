@@ -4,7 +4,7 @@ export const zhCn = {
     title: '添加 API key', close: '关闭', chooseProvider: '选择服务商', plan: '套餐', region: '区域',
     payAsYouGo: '按量付费', codingPlan: 'Coding Plan', china: '国内', global: '海外', platform: 'API 平台',
     capabilities: '服务能力', capabilityHint: '服务支持的能力；实际可用范围取决于模型及账户权限。',
-    name: '名称', note: '备注（选填）', keyPlaceholder: '输入 API key', show: '显示', hide: '隐藏', fetchModels: '获取模型', fetching: '获取中…',
+    name: '名称', note: '用户备注', editNote: '编辑备注', editName: '编辑名称', nameFailed: '名称保存失败，请填写不超过 128 字节的名称后重试。', saveNote: '保存', cancelNote: '取消', noteFailed: '备注保存失败，请重试。', keyPlaceholder: '输入 API key', show: '显示', hide: '隐藏', fetchModels: '获取模型', fetching: '获取中…',
     noModels: '未返回模型，仍可保存此密钥。', canSave: '仍可保存此密钥。', saving: '保存中…',
     saveFailed: '保存失败，请检查填写内容及本地文件权限。', linkFailed: '无法打开平台链接。', saved: '已保存 {{name}} · {{value}}',
     capability: { chat: '对话', reasoning: '推理', vision: '视觉理解', toolCalling: '工具调用', webSearch: '网络搜索', imageGeneration: '生图', speechSynthesis: '语音合成' },

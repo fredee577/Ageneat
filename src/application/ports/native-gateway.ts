@@ -92,6 +92,8 @@ export interface NativeGateway {
   launchInitialSession?(request: import('../../contracts/initial-session').InitialSessionRequest): Promise<GatewayResult<void>>
   inspectProjectClear?(request: import('../../contracts/project-write').ProjectClearRequest): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearCheck>>
   clearProject?(request: import('../../contracts/project-write').ProjectClearRequest, mode: import('../../contracts/project-write').ProjectClearMode): Promise<GatewayResult<import('../../contracts/project-write').ProjectClearResult>>
+  updateApiKeyName?(recordId: string, name: string): Promise<GatewayResult<string>>
+  updateApiKeyNote?(recordId: string, note: string): Promise<GatewayResult<string>>
   readApiKeyValue?(recordId: string): Promise<GatewayResult<string>>
   apiKeyExists?(value: string): Promise<GatewayResult<boolean>>
   listApiKeys?(): Promise<GatewayResult<import('../../contracts/api-key-registry').ApiKeySummary[]>>

@@ -51,6 +51,14 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('list_api_keys') } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async updateApiKeyName(recordId: string, name: string): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('update_api_key_name', { recordId, name }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async updateApiKeyNote(recordId: string, note: string): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('update_api_key_note', { recordId, note }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async readApiKeyValue(recordId: string): Promise<GatewayResult<string>> {
     try { return { ok: true, value: await invoke('read_api_key_value', { recordId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

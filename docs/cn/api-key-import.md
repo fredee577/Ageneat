@@ -30,3 +30,7 @@
 - [DeepSeek 接入地址与模型能力](https://api-docs.deepseek.com/quick_start/pricing/)
 
 Logo 存放于 `asset/provider-logo/`，本轮素材引用本地 cc-switch 项目中的对应 SVG，保留来源许可证。
+
+Library 详情中的 User note 支持单行编辑：点击编辑图标后保存或按 Enter 提交，取消或 Esc 放弃草稿。保存失败保留输入；更新按 recordId 定位，在写入锁内仅修改备注，复用 Registry 路径校验与原子写入，不返回密钥正文。
+
+Library 详情中的 Name 采用与 User note 相同的编辑交互，仅更新 displayName 并同步列表名称。名称不能为空且最多 128 字节；重名沿用 -01、-02 后缀规则并排除当前记录。recordId、密钥、服务及使用记录保持不变。

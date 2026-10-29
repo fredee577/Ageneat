@@ -30,6 +30,8 @@
 .home-guide__nav button { width: 100%; border: 0; background: none; color: inherit; text-align: left; font: inherit; font-size: 13px; padding: 8px 20px; border-radius: 7px; cursor: pointer; }
 .home-guide__nav button:hover { background: var(--surface-hover); }
 .home-guide__nav button[aria-current] { background: var(--foreground); color: var(--background); }
+.home-guide__nav button { position: relative; }
+.home-guide__nav button[aria-current]::before { content: ''; position: absolute; left: 8px; top: 50%; width: 4px; height: 4px; border-radius: 50%; background: currentColor; transform: translateY(-50%); }
 .home-guide__content { overflow-y: auto; min-width: 0; padding: 26px 24px; scroll-padding-top: 26px; }
 .home-guide__section { margin-bottom: 52px; overflow-wrap: anywhere; }
 .home-guide__body { margin-left: 30px; display: flow-root; }

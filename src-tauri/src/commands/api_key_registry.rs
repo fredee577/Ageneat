@@ -37,3 +37,15 @@ pub async fn read_api_key_value(record_id: String) -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::api_key_registry::read_api_key_value(&record_id)))
         .await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn update_api_key_note(record_id: String, note: String) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::api_key_registry::update_api_key_note(&record_id, &note)))
+        .await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn update_api_key_name(record_id: String, name: String) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::api_key_registry::update_api_key_name(&record_id, &name)))
+        .await.map_err(|_| AppError::operation_failed())?
+}

@@ -120,6 +120,7 @@
 .api-key-dialog__brand h3 { font-size: 40px; font-weight: 250; margin: 0; }
 .api-key-dialog__brand > button { background: none; border: 0; color: var(--foreground-placeholder); font: inherit; font-size: 12px; margin-top: 14px; cursor: pointer; }
 .api-key-dialog__service, .api-key-dialog__capabilities { padding: 16px 0; }
+.api-key-dialog__service { display: grid; gap: 8px; }
 .api-key-dialog__row { display: flex; align-items: center; gap: 14px; font-size: 12px; min-height: 26px; }
 .api-key-dialog__row > span { font-weight: 500; min-width: 85px; }
 .api-key-dialog__options { display: flex; gap: 8px; flex-wrap: wrap; }
