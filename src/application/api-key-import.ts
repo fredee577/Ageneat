@@ -3,6 +3,7 @@ import type { ApiKeyCreated, CreateManualApiKeyRequest, FetchApiModelsRequest, A
 import { apiProviders, findApiService } from '../domain/providers/catalog'
 
 export interface ApiKeyImportServices {
+  suggestName?(providerId: string): Promise<GatewayResult<string>>
   updateName?(recordId: string, name: string): Promise<GatewayResult<string>>
   updateNote?(recordId: string, note: string): Promise<GatewayResult<string>>
   readValue?(recordId: string): Promise<GatewayResult<string>>
@@ -12,9 +13,28 @@ export interface ApiKeyImportServices {
   openUrl(url: string): Promise<void>
 }
 const invalid = { ok: false, error: { code: 'invalidRequest', params: {} } } as const
-export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createManualApiKey' | 'fetchApiModels' | 'apiKeyExists' | 'readApiKeyValue' | 'updateApiKeyNote' | 'updateApiKeyName'>, openUrl: (url: string) => Promise<void>): ApiKeyImportServices {
+
+export function nextApiKeyDisplayName(providerName: string, existingNames: string[]) {
+  // 名称忽略大小写，避免列表中出现视觉重复项。 / Compare names case-insensitively to avoid visually duplicated entries.
+  const usedNames = new Set(existingNames.map(name => name.trim().toLocaleLowerCase()))
+  for (let index = 1; ; index++) {
+    const candidate = `${providerName}-${String(index).padStart(2, '0')}`
+    if (!usedNames.has(candidate.toLocaleLowerCase())) return candidate
+  }
+}
+
+export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createManualApiKey' | 'fetchApiModels' | 'apiKeyExists' | 'readApiKeyValue' | 'updateApiKeyNote' | 'updateApiKeyName' | 'listApiKeys'>, openUrl: (url: string) => Promise<void>): ApiKeyImportServices {
   return {
     openUrl,
+    async suggestName(providerId) {
+      const provider = apiProviders.find(item => item.id === providerId)
+      if (!provider || !gateway.listApiKeys) return invalid
+      try {
+        const result = await gateway.listApiKeys()
+        if (!result.ok) return result
+        return { ok: true, value: nextApiKeyDisplayName(provider.name, result.value.map(entry => entry.displayName)) }
+      } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
+    },
     async updateName(recordId, name) {
       name = name.trim()
       if (!recordId || !name || new TextEncoder().encode(name).length > 128 || /[\u0000-\u001f\u007f-\u009f]/u.test(name) || !gateway.updateApiKeyName) return invalid

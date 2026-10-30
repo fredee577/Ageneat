@@ -10,9 +10,9 @@
       "~/.claude/local/claude",
       "/opt/homebrew/bin/claude",
       "/usr/local/bin/claude",
-      "~/.local/share/claude/versions/*",
       "~/.nvm/versions/node/*/bin/claude",
       "%APPDATA%/npm/claude.cmd",
+      "%APPDATA%/npm/claude.exe",
       "~/.local/bin/claude.exe",
       "%LOCALAPPDATA%/Microsoft/WinGet/Links/claude.exe"
     ],

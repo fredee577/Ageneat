@@ -39,7 +39,7 @@ export function ApiKeyValue({ maskedValue, value, onValueChange, inputProps, loa
     // 掩码只用于展示，输入与回调始终保留原值。 / Mask display only; edits and callbacks retain the raw value.
     return <span className={`api-key-value api-key-value--editable${masked ? ' is-masked' : ''}`}>
       {masked ? <span id={inputProps?.id} role="textbox" aria-readonly="true" aria-disabled={inputProps?.disabled}
-        aria-label={inputProps?.['aria-label']} className={`form-control form-input${inputProps?.density === 'compact' ? ' form-input--compact' : ''} api-key-value__masked-field`}><MaskedKey text={fallbackValue} /></span>
+        aria-label={inputProps?.['aria-label']} aria-describedby={inputProps?.['aria-describedby']} aria-invalid={inputProps?.['aria-invalid']} className={`form-control form-input${inputProps?.density === 'compact' ? ' form-input--compact' : ''} api-key-value__masked-field`}><MaskedKey text={fallbackValue} /></span>
         : <Input {...inputProps} autoComplete="new-password" type={revealed ? 'text' : 'password'} value={value ?? ''}
           onChange={event => { setRevealed(true); onValueChange(event.target.value) }}
           onBlur={event => { setRevealed(false); inputProps?.onBlur?.(event) }} />}

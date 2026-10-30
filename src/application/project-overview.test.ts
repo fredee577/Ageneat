@@ -50,3 +50,22 @@ it('读取失败不伪装为文件缺失', async () => {
   const result = await loadProjectOverview(unmanaged, { ...projectServices, loadInstructionOverview: async () => failure } as unknown as ProjectLibraryServices)
   expect(result).toEqual(failure)
 })
+
+it('自动纳管成功后读取新 lock，并返回状态刷新信号', async () => {
+  const projectServices = { ...services({ ok: true, value: null }), autoManage: vi.fn(async () => ({ ok: true as const, value: 1 })) }
+  const result = await loadProjectOverview(unmanaged, projectServices as unknown as ProjectLibraryServices)
+  expect(result).toMatchObject({ ok: true, value: { managedChanged: true } })
+  expect(projectServices.prepareFolder).toHaveBeenCalled()
+})
+it('自动管理失败仍显示原有项目概览', async () => {
+  const projectServices = { ...services({ ok: true, value: null }), autoManage: vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: {} } })) }
+  const result = await loadProjectOverview(unmanaged, projectServices as unknown as ProjectLibraryServices)
+  expect(result).toMatchObject({ ok: true, value: { managedChanged: false, managementError: { code: 'preconditionFailed' } } })
+})
+
+it('复用纳管成功结果时，已更新管理状态的项目不再次请求列表刷新', async () => {
+  const projectServices = { ...services({ ok: true, value: null }), autoManage: vi.fn(async () => ({ ok: true as const, value: 1 })) }
+  const result = await loadProjectOverview({ ...unmanaged, managed: true }, projectServices as unknown as ProjectLibraryServices)
+  expect(result).toMatchObject({ ok: true, value: { managedChanged: false } })
+  expect(projectServices.prepareFolder).toHaveBeenCalled()
+})

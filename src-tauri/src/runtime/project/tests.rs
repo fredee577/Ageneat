@@ -2597,6 +2597,147 @@ fn existing_inspection_still_rejects_managed_skill_without_entry_file() {
     assert!(existing::inspect_in(&f.home, &f.home.to_string_lossy(), "claude", WriteScope::User).is_err());
 }
 
+fn auto_manage_fixture(agent: &str) -> (Fixture, auto_manage::Request) {
+    let f = Fixture::new();
+    let mut preferences = super::super::preferences::Preferences::default();
+    preferences.auto_manage_project_resources = true;
+    super::super::preferences::save(&f.home, &preferences).unwrap();
+    let path = format!("{}/demo", WriteScope::Project.skill_prefix(agent).unwrap());
+    fs::create_dir_all(f.root.join(&path)).unwrap();
+    fs::write(f.root.join(&path).join("SKILL.md"), "---\nname: demo\ndescription: demo\n---\n# Demo").unwrap();
+    let candidate = auto_import::AutoImportCandidate { kind: "skill".into(), name: "demo".into(), path: path.clone(), resource_id: "skill/demo".into(), target: None, error: None };
+    auto_import::import_resource(&f.home, &f.root.to_string_lossy(), agent, &candidate).unwrap();
+    let inspection = existing::inspect(&f.home, &f.root.to_string_lossy(), agent).unwrap();
+    let file = inspection.files.iter().find(|file| file.path == path).unwrap();
+    let request = auto_manage::Request { path: f.root.to_string_lossy().into_owned(), agent_id: agent.into(), candidates: vec![ExistingResourceDraft {
+        kind: "skill".into(), name: "demo".into(), path, resource_id: "skill/demo".into(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), action: "retain".into(),
+    }] };
+    (f, request)
+}
+
+#[test]
+fn auto_manage_creates_lock_without_native_changes_and_is_idempotent() {
+    for agent in ["claude", "codex"] {
+        let (f, request) = auto_manage_fixture(agent);
+        let native = f.root.join(&request.candidates[0].path).join("SKILL.md");
+        let bytes = fs::read(&native).unwrap();
+        let modified = fs::metadata(&native).unwrap().modified().unwrap();
+        assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 1);
+        let lock = read_lock(&request.path, agent).unwrap().unwrap();
+        assert_eq!(lock.resources[0].resource_id, "skill/demo");
+        assert_eq!(lock.outputs[0].mode, Some(SkillWriteMode::Copy));
+        assert_eq!(fs::read(&native).unwrap(), bytes);
+        assert_eq!(fs::metadata(&native).unwrap().modified().unwrap(), modified);
+        assert!(!f.root.join(".gitignore").exists());
+        let original = fs::read(f.root.join(lock_path(agent).unwrap())).unwrap();
+        assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 0);
+        assert_eq!(fs::read(f.root.join(lock_path(agent).unwrap())).unwrap(), original);
+    }
+}
+
+#[test]
+fn auto_manage_disabled_empty_and_changed_resources_do_not_create_lock() {
+    let (f, mut request) = auto_manage_fixture("claude");
+    let defaults = super::super::preferences::Preferences::default();
+    super::super::preferences::save(&f.home, &defaults).unwrap();
+    assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 0);
+    assert!(read_lock(&request.path, "claude").unwrap().is_none());
+    let mut enabled = defaults; enabled.auto_manage_project_resources = true;
+    super::super::preferences::save(&f.home, &enabled).unwrap();
+    fs::write(f.root.join(&request.candidates[0].path).join("SKILL.md"), "different").unwrap();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    let inspection = existing::inspect(&f.home, &request.path, "claude").unwrap();
+    let file = inspection.files.iter().find(|file| file.path == request.candidates[0].path).unwrap();
+    request.candidates[0].expected_hash = file.hash.clone().unwrap();
+    request.candidates[0].content_hash = file.content_hash.clone();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    request.candidates.clear();
+    assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 0);
+    assert!(read_lock(&request.path, "claude").unwrap().is_none());
+}
+
+#[test]
+fn auto_manage_merges_mcp_preserves_lock_and_backs_up_previous_bytes() {
+    for (agent, path, content) in [("claude", ".mcp.json", "{\"mcpServers\":{\"demo\":{\"command\":\"test\"}}}\n"), ("codex", ".codex/config.toml", "# keep formatting\n[mcp_servers.demo]\ncommand='test'\n")] {
+        let (f, mut request) = auto_manage_fixture(agent);
+        auto_manage::apply(&f.home, &request).unwrap();
+        let old = fs::read(f.root.join(lock_path(agent).unwrap())).unwrap();
+        let id = read_lock(&request.path, agent).unwrap().unwrap().project_id;
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+        fs::write(f.root.join(path), content).unwrap();
+        auto_import::import_resource(&f.home, &request.path, agent, &auto_import::AutoImportCandidate { kind: "mcp".into(), name: "demo".into(), resource_id: "mcp/demo".into(), path: path.into(), target: None, error: None }).unwrap();
+        let file = read_file(&f.root, path).unwrap();
+        let modified = fs::metadata(f.root.join(path)).unwrap().modified().unwrap();
+        request.candidates = vec![ExistingResourceDraft { kind: "mcp".into(), name: "demo".into(), resource_id: "mcp/demo".into(), path: path.into(), action: "retain".into(), expected_hash: file.hash.unwrap(), content_hash: None }];
+        assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 1);
+        let lock = read_lock(&request.path, agent).unwrap().unwrap();
+        assert_eq!(lock.project_id, id);
+        assert_eq!(lock.resources.len(), 2);
+        assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), content);
+        assert_eq!(fs::metadata(f.root.join(path)).unwrap().modified().unwrap(), modified);
+        let backups = fs::read_dir(f.home.join(".ageneat/backups/project-auto-manage")).unwrap();
+        let backup = backups.into_iter().next().unwrap().unwrap().path().join("project-lock.json");
+        assert_eq!(fs::read(backup).unwrap(), old);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn auto_manage_accepts_only_library_links_and_rejects_linked_lock() {
+    let (f, mut request) = auto_manage_fixture("claude");
+    let path = request.candidates[0].path.clone();
+    fs::remove_dir_all(f.root.join(&path)).unwrap();
+    std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), f.root.join(&path)).unwrap();
+    let inspection = existing::inspect(&f.home, &request.path, "claude").unwrap();
+    let file = inspection.files.iter().find(|file| file.path == path).unwrap();
+    request.candidates[0].expected_hash = file.hash.clone().unwrap();
+    request.candidates[0].content_hash = file.content_hash.clone();
+    assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 1);
+    let lock = read_lock(&request.path, "claude").unwrap().unwrap();
+    assert_eq!(lock.outputs[0].mode, Some(SkillWriteMode::Symlink));
+    assert_eq!(lock.outputs[0].target.as_deref(), Some(".ageneat/library/skills/demo"));
+    let lock_file = f.root.join(lock_path("claude").unwrap());
+    let outside = f.home.join("outside-lock.json");
+    fs::rename(&lock_file, &outside).unwrap();
+    let old = fs::read(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &lock_file).unwrap();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    assert_eq!(fs::read(outside).unwrap(), old);
+}
+
+#[test]
+fn auto_manage_rejects_foreign_paths_library_changes_and_pending_operations() {
+    let (f, mut request) = auto_manage_fixture("claude");
+    let old = request.candidates[0].path.clone();
+    request.candidates[0].path = "../other/demo".into();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    request.candidates[0].path = old;
+    fs::write(f.home.join(".ageneat/library/skills/demo/SKILL.md"), "changed library").unwrap();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    assert!(read_lock(&request.path, "claude").unwrap().is_none());
+    let (f, request) = auto_manage_fixture("claude");
+    let op = f.interrupted();
+    store(&f.home, &operation_path(&op.project_id).unwrap(), &encode(&op).unwrap()).unwrap();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn auto_manage_does_not_adopt_equal_content_external_link() {
+    let (f, mut request) = auto_manage_fixture("claude");
+    let native = f.root.join(&request.candidates[0].path);
+    let outside = f.home.join("outside-skill");
+    fs::rename(&native, &outside).unwrap();
+    std::os::unix::fs::symlink(&outside, &native).unwrap();
+    let inspection = existing::inspect(&f.home, &request.path, "claude").unwrap();
+    let file = inspection.files.iter().find(|file| file.path == request.candidates[0].path).unwrap();
+    request.candidates[0].expected_hash = file.hash.clone().unwrap();
+    request.candidates[0].content_hash = file.content_hash.clone();
+    assert!(auto_manage::apply(&f.home, &request).is_err());
+    assert!(read_lock(&request.path, "claude").unwrap().is_none());
+    assert!(fs::symlink_metadata(native).unwrap().file_type().is_symlink());
+}
+
 fn project_clear_fixture(agent: &str) -> (Fixture, ProjectClearRequest, ProjectClearPlan, Vec<(String, Vec<u8>)>) {
     let f = Fixture::new();
     apply(&f.home, &f.plan()).unwrap();
@@ -2697,4 +2838,37 @@ fn records_only_preserves_other_agent_lock_and_shared_project_registration() {
     assert_eq!(fs::read(path).unwrap(), bytes);
     assert!(f.home.join(info_path(&other.project_id).unwrap()).exists());
     assert!(!f.root.join(".ageneat/claude").exists());
+}
+
+#[test]
+fn auto_manage_plugins_preserve_native_state_and_validate_identity() {
+    for (agent, path, content) in [("claude", ".claude/settings.json", "{\"enabledPlugins\":{\"demo@market\":false},\"other\":true}\n"), ("codex", ".codex/config.toml", "# keep\n[plugins.\"demo@market\"]\nenabled=false\nextra='keep'\n")] {
+        let (f, mut request) = auto_manage_fixture(agent);
+        let library = f.home.join(format!(".ageneat/library/plugins/{agent}/demo"));
+        fs::create_dir_all(&library).unwrap();
+        let id = format!("plugin/{agent}/demo");
+        fs::write(library.join("resource-meta.json"), serde_json::to_vec(&serde_json::json!({"resourceId":id,"type":"plugin","name":"Demo","spec":{"identifier":"demo@market","plugin":{"version":"1"}}})).unwrap()).unwrap();
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+        fs::write(f.root.join(path), content).unwrap();
+        let modified = fs::metadata(f.root.join(path)).unwrap().modified().unwrap();
+        let file = read_file(&f.root, path).unwrap();
+        request.candidates = vec![ExistingResourceDraft { kind: "plugin".into(), name: "wrong@market".into(), path: path.into(), expected_hash: file.hash.unwrap(), content_hash: None, resource_id: id.clone(), action: "retain".into() }];
+        assert!(auto_manage::apply(&f.home, &request).is_err());
+        assert!(read_lock(&request.path, agent).unwrap().is_none());
+        request.candidates[0].name = "demo@market".into();
+        let hash = request.candidates[0].expected_hash.clone();
+        request.candidates[0].expected_hash = "stale".into();
+        assert!(auto_manage::apply(&f.home, &request).is_err());
+        request.candidates[0].expected_hash = hash;
+        assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 1);
+        assert_eq!(auto_manage::apply(&f.home, &request).unwrap(), 0);
+        let lock = read_lock(&request.path, agent).unwrap().unwrap();
+        assert_eq!(lock.resources[0].resource_id, id);
+        let output = lock.outputs.iter().find(|output| output.path == path).unwrap();
+        let keys = if agent == "codex" { &output.plugin_keys } else { &output.owned_keys };
+        assert_eq!(keys, &["demo@market"]);
+        assert!(output.hash.is_none());
+        assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), content);
+        assert_eq!(fs::metadata(f.root.join(path)).unwrap().modified().unwrap(), modified);
+    }
 }

@@ -21,7 +21,7 @@ import type { InitialPresetSummary } from '../../../application/create-initial-p
 
 type ExecutionRowStatus = OrganizeStageStatus | 'skipped' | 'protected'
 
-export type OrganizeHeaderStatus = 'prechecking' | 'checkingPlan' | 'creatingBackup' | 'resolvingConflicts' | 'organizing' | 'complete' | 'completeWithIssues'
+export type OrganizeHeaderStatus = 'prechecking' | 'checkingPlan' | 'creatingBackup' | 'resolvingConflicts' | 'organizing' | 'finalCheck' | 'complete' | 'completeWithIssues'
 
 interface ExecutionRow {
   cells: string[]
@@ -264,6 +264,13 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
         </div>
       </div>
     </div>}
+    {headerStatus === 'finalCheck' && <div className="organize-action-footer-slot">
+      <div className="organize-complete-footer organize-action-footer">
+        <div className="organize-next-step organize-final-check-spinner-slot">
+          <span aria-label={t('initialization.headerStatuses.finalCheck')} className="backup-spinner organize-final-check-spinner" role="status" />
+        </div>
+      </div>
+    </div>}
     {completed && initialPresetSummary && <InitialPresetResult summary={initialPresetSummary} />}
     {completed && <div className="organize-action-footer-slot">
       <div className="organize-complete-footer organize-action-footer">
@@ -300,7 +307,7 @@ export function getOrganizeHeaderStatus(input: {
   if (!input.preparationComplete) return 'prechecking'
   if (input.backupStatus === 'running') return 'creatingBackup'
   if (input.hasUnresolvedConflicts) return 'resolvingConflicts'
-  if (input.isOrganizeRunning) return 'organizing'
+  if (input.isOrganizeRunning) return input.backupStatus === 'skipped' ? 'finalCheck' : 'organizing'
   return 'checkingPlan'
 }
 

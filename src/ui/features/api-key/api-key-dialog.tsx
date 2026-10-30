@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ApiKeyImportServices } from '../../../application/api-key-import'
@@ -10,6 +10,7 @@ import { Button } from '../../components/button'
 import { Input } from '../../components/form-controls'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { DottedDivider } from '../../components/dotted-divider'
+import { FieldError } from '../../components/field-error'
 import { openExternalUrl } from '../../open-external-url'
 
 const logos: Record<string, string> = {
@@ -17,6 +18,7 @@ const logos: Record<string, string> = {
   deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
 }
 const providerIcon = new URL('../../../../asset/cpu-ai.svg', import.meta.url).href
+const initialName = (providerName: string) => `${providerName}-01`
 
 export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyImportServices; onClose: () => void; onSaved: (result: ApiKeyCreated) => void }) {
   const { t } = useTranslation()
@@ -25,11 +27,20 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   const options = apiServices.filter(item => item.providerId === provider.id)
   const plans = [...new Set(options.map(item => item.plan))]
   const regions = [...new Set(options.filter(item => item.plan === service.plan).map(item => item.region))]
-  const [name, setName] = useState(provider.name)
+  const [name, setName] = useState(initialName(provider.name))
   const [nameEdited, setNameEdited] = useState(false)
   const [note, setNote] = useState('')
   const [value, setValue] = useState('')
   const [duplicateKey, setDuplicateKey] = useState<string | null>(null)
+  const duplicateErrorId = useId()
+  useEffect(() => {
+    let active = true
+    if (nameEdited || !services.suggestName) return
+    void services.suggestName(provider.id).then(result => {
+      if (active && result.ok) setName(result.value)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [provider.id, nameEdited, services])
   useEffect(() => {
     let active = true
     setDuplicateKey(null)
@@ -55,7 +66,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   const invalidate = () => { generation.current++; setModels(null); setFetching(false); setFetchError(null); setFetchDiagnostic(null) }
   const changeService = (next: ApiServicePreset) => {
     invalidate(); setService(next); setSaveError(false); setValue(''); setLinkError(false)
-    if (!nameEdited) setName(apiProviders.find(item => item.id === next.providerId)!.name)
+    if (!nameEdited) setName(initialName(apiProviders.find(item => item.id === next.providerId)!.name))
   }
   const openLink = async (url: string) => {
     const opened = await openExternalUrl(url, services.openUrl)
@@ -110,13 +121,13 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
             {linkError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.linkFailed')}</p>}
           </div>
           <DottedDivider />
-          <div className="api-key-dialog__capabilities"><div className="api-key-dialog__row"><span>{t('apiKeyImport.capabilities')}</span><div>{service.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>)}</div></div><p>{t('apiKeyImport.capabilityHint')}</p></div>
+          <div className="api-key-dialog__capabilities"><div className="api-key-dialog__row"><span>{t('apiKeyImport.capabilities')}</span><div>{service.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>)}</div></div></div>
           <DottedDivider />
           <div className="api-key-dialog__fields">
             <div className="api-key-dialog__names"><label>{t('apiKeyImport.name')}<Input density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
             <label htmlFor="api-key-secret">API key</label>
-            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder') }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
-            {duplicateKey === value && <p className="api-key-dialog__duplicate" role="status">{t('apiKeyImport.duplicateKey')}</p>}
+            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-invalid': duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
+            <FieldError id={duplicateErrorId} message={duplicateKey === value ? t('apiKeyImport.duplicateKey') : undefined} />
             <div className="api-key-dialog__model-result" aria-live="polite">
               {fetchError && <p className="api-key-dialog__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
               {import.meta.env.DEV && fetchDiagnostic && <p className="api-key-dialog__diagnostic">{fetchDiagnostic}</p>}

@@ -36,7 +36,6 @@ export function ApiKeyDetail({ entry, readValue, updateNote, onNoteSaved, update
     <DottedDivider />
     <section><h3>{t('apiKeyImport.capabilities')}</h3>
       <div className="library-api-key-detail__capabilities">{service?.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>) ?? '—'}</div>
-      <p className="library-api-key-detail__hint">{t('apiKeyImport.capabilityHint')}</p>
     </section>
     <DottedDivider />
     <section><h3>{t('apiKeyLibrary.usage')}</h3>

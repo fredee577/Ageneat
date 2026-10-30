@@ -85,12 +85,16 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
     onCache(result)
     if (result.incomplete) showToast(t('projects.incomplete'))
   }, [onCache, onUiStateChange, showToast, t, uiState])
-  const refresh = useCallback((clearSessionCache = false) => {
+  const refresh = useCallback((clearSessionCache = false, newMaintenanceRound = true) => {
     if (clearSessionCache) onClearSessionCache()
     const currentRequest = ++requestVersion.current
+    if (newMaintenanceRound) {
+      if (projectLibrary?.resetAutoMaintenance) projectLibrary.resetAutoMaintenance()
+      else projectLibrary?.autoImport?.invalidate()
+    }
     setLoading(true)
     void services.load(filterStates, clearSessionCache).then((result) => {
-      if (mounted.current && currentRequest === requestVersion.current) { projectLibrary?.autoImport?.invalidate(); setImportRound(value => value + 1); applyResult(result) }
+      if (mounted.current && currentRequest === requestVersion.current) { if (newMaintenanceRound) setImportRound(value => value + 1); applyResult(result) }
     }).catch(() => {
       if (mounted.current && currentRequest === requestVersion.current) showToast(t('projects.failed'))
     }).finally(() => {
@@ -176,6 +180,7 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
     if (!project.path || !projectLibrary || clearBusy) return
     setClearDialog({ project, recordsOnly: true })
   }
+
   const clearProject = async (mode: import('../../../contracts/project-write').ProjectClearMode) => {
     const path = clearDialog?.project.path
     if (!clearDialog || !path || !projectLibrary || clearBusy) return
@@ -247,7 +252,7 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
             importRound={importRound}
             onCustomConfig={() => onEditProject(currentProject)}
             onNotice={showToast}
-            onSaved={() => refresh(true)}
+            onSaved={() => refresh(true, false)}
             project={currentProject}
             services={projectLibrary}
           />}

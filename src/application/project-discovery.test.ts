@@ -120,3 +120,20 @@ it('创建来源取最早会话，无来源和相同时间的冲突显示未知'
   const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }))
   expect((await service.load()).projects[0].createdBy).toBe('unknown')
 })
+
+it('加载与刷新列表只读取管理状态，显示外部纳管后的最新结果', async () => {
+  const adapter = new ClaudeAdapter()
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [
+    { agentId: 'claude', source: 'one', path: '/project', sessionIds: ['a'] },
+  ] })
+  let managed = false
+  const read = vi.fn(async () => ({ directories: [], files: [], incomplete: false }))
+  const isManaged = vi.fn(async () => managed)
+  const service = createProjectDiscoveryServices([adapter], read, isManaged)
+  expect((await service.load()).projects[0].managed).toBe(false)
+  expect((await service.load({}, true)).projects[0].managed).toBe(false)
+  managed = true
+  expect((await service.load({}, true)).projects[0].managed).toBe(true)
+  expect(read).toHaveBeenCalledTimes(3)
+  expect(isManaged).toHaveBeenCalledTimes(3)
+})

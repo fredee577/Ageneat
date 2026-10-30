@@ -331,6 +331,8 @@
 }
 .organize-back-button { font-size: 16px; padding: 8px 14px; }
 .organize-next-icon { height: 24px; width: 24px; }
+.organize-final-check-spinner-slot { justify-content: center; width: 180px; }
+.organize-final-check-spinner { height: 22px; width: 22px; }
 .organize-mode-required-tip { background: var(--foreground); border-radius: 5px; bottom: calc(100% + 8px); color: var(--background); font-size: 10px; font-weight: var(--font-weight-small); left: 50%; opacity: 0; padding: 5px 8px; pointer-events: none; position: absolute; transform: translateX(-50%); transition: opacity 140ms ease; visibility: hidden; white-space: nowrap; z-index: 1; }
 .organize-next-button-wrap.is-awaiting-mode:hover .organize-mode-required-tip { opacity: 1; visibility: visible; }
 .organize-next-step small { color: #ec4c43; font-size: 11px; font-weight: 300; }

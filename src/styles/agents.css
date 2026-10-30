@@ -84,3 +84,6 @@
 
 .agent-config__identity { flex: 0 0 auto; font-size: 33.6px; gap: 11.2px; margin: 28px 0; text-transform: capitalize; }
 .agent-config__identity img { width: 30.8px; height: 30.8px; }
+
+.agents-sidebar__refresh { align-self: center; flex: 0 0 auto; min-width: 28px; min-height: 28px; color: var(--border); }
+.agents-sidebar__refresh .agents-details__refresh-icon { width: 16px; height: 16px; }

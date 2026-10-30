@@ -1,0 +1,127 @@
+use super::*;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    pub path: String,
+    pub agent_id: String,
+    pub candidates: Vec<ExistingResourceDraft>,
+}
+
+// 仅登记匹配的现有资源，不调用原生配置写入或资源复制。 / Register matching existing resources without native writes or copying.
+pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
+    if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
+    if request.candidates.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    if request.candidates.is_empty() { return Ok(0); }
+    let scope = WriteScope::Project;
+    let root = scope.root(home, &request.path)?;
+    if pending(home, &request.path)?.is_some() { return Err(failure("pendingOperation", &request.path)); }
+    let before = existing::inspect(home, &request.path, &request.agent_id)?;
+    let lock_path = scope.lock_path(&request.agent_id)?;
+    let lock_file = read_file(&root, &lock_path)?;
+    let mut resources = before.lock.as_ref().map(|lock| lock.resources.clone()).unwrap_or_default();
+    let mut outputs = before.lock.as_ref().map(|lock| lock.outputs.clone()).unwrap_or_default();
+    if outputs.iter().any(|output| !scope.allowed(&request.agent_id, &output.path)) { return Err(AppError::path_out_of_bounds()); }
+    let mut added = 0;
+    for candidate in &request.candidates {
+        if candidate.action != "retain" { return Err(AppError::invalid_request()); }
+        if resources.iter().any(|r| r.resource_id == candidate.resource_id) { continue; }
+        let resource = before.resources.iter().find(|r| r.resource_id == candidate.resource_id && r.kind == candidate.kind).ok_or_else(AppError::precondition_failed)?;
+        let library = resource.files.first().ok_or_else(AppError::precondition_failed)?;
+        if candidate.kind == "plugin" {
+            adopt_plugin(&root, &request.agent_id, candidate, resource, &mut outputs)?;
+            resources.push(crate::models::preset::PresetResourceReference { resource_id: candidate.resource_id.clone(), order: None, version: None });
+            added += 1;
+            continue;
+        }
+        let (file, value) = existing::source(home, &root, &request.agent_id, candidate, scope)?;
+        if candidate.kind == "skill" {
+            if candidate.path != format!("{}/{}", scope.skill_prefix(&request.agent_id)?, candidate.name) { return Err(AppError::path_out_of_bounds()); }
+            if file.content_hash.is_none() || file.content_hash != library.hash { return Err(AppError::precondition_failed()); }
+            if file.target.is_some() && !before.library_linked_skills.contains(&candidate.path) { return Err(AppError::precondition_failed()); }
+            if outputs.iter().any(|output| output.path == candidate.path) { return Err(AppError::precondition_failed()); }
+            outputs.push(ProjectOutput {
+                path: candidate.path.clone(), mode: Some(if file.target.is_some() { SkillWriteMode::Symlink } else { SkillWriteMode::Copy }),
+                target: file.target.as_ref().map(|_| library.path.clone()),
+                hash: if file.target.is_some() { None } else { file.hash.clone() },
+                expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![],
+            });
+        } else if candidate.kind == "mcp" {
+            let metadata: serde_json::Value = serde_json::from_slice(library.bytes.as_deref().ok_or_else(AppError::precondition_failed)?).map_err(|_| AppError::invalid_request())?;
+            let connection = metadata.get("spec").and_then(|v| v.get("connection")).ok_or_else(AppError::precondition_failed)?;
+            if value.as_ref() != Some(connection) || metadata.get("name").and_then(|v| v.as_str()) != Some(candidate.name.as_str()) { return Err(AppError::precondition_failed()); }
+            let key = boundary(&request.agent_id)?.mcp_config_key.as_ref().ok_or_else(AppError::unsupported)?.clone();
+            let key_path = vec![key, candidate.name.clone()];
+            let index = outputs.iter().position(|output| output.path == candidate.path);
+            let index = if let Some(index) = index { index } else {
+                outputs.push(ProjectOutput { path: candidate.path.clone(), mode: None, target: None, hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] });
+                outputs.len() - 1
+            };
+            let output = &mut outputs[index];
+            if output.entries.iter().any(|entry| entry.key_path == key_path) || output.owned_keys.contains(&candidate.name) { return Err(AppError::precondition_failed()); }
+            output.entries.push(ConfigurationEntryBaseline { resource_id: candidate.resource_id.clone(), key_path, value: connection.clone() });
+            output.owned_keys.push(candidate.name.clone());
+        } else { return Err(AppError::invalid_request()); }
+        resources.push(crate::models::preset::PresetResourceReference { resource_id: candidate.resource_id.clone(), order: None, version: None });
+        added += 1;
+    }
+    if added == 0 { return Ok(0); }
+    // 写入前重查实体、Library 和 Lock；全局写锁由命令层持有。 / Recheck sources, Library and lock while the command holds the global write lock.
+    if encode(&before)? != encode(&existing::inspect(home, &request.path, &request.agent_id)?)? || read_file(&root, &lock_path)?.hash != lock_file.hash {
+        return Err(failure("previewExpired", &request.path));
+    }
+    if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
+    let info = identity(home, &root, true)?.ok_or_else(AppError::precondition_failed)?;
+    let mut lock = before.lock.unwrap_or(ProjectLock {
+        schema_version: "1.0".into(), project_id: info.project_id.clone(), agent_id: request.agent_id.clone(), updated_at: String::new(),
+        resources: vec![], outputs: vec![], git_ignore_mode: None, git_ignore_entries: vec![],
+    });
+    if lock.project_id != info.project_id || lock.agent_id != request.agent_id { return Err(AppError::precondition_failed()); }
+    lock.resources = resources;
+    lock.outputs = outputs;
+    lock.updated_at = chrono::Utc::now().to_rfc3339();
+    if let Some(bytes) = lock_file.bytes.as_ref() {
+        let backup = format!(".ageneat/backups/project-auto-manage/{}/project-lock.json", uuid::Uuid::new_v4());
+        store(home, &backup, bytes)?;
+        if read_file(home, &backup)?.bytes.as_ref() != Some(bytes) { return Err(AppError::precondition_failed()); }
+    }
+    if read_file(&root, &lock_path)?.hash != lock_file.hash { return Err(failure("previewExpired", &request.path)); }
+    let bytes = encode(&lock)?;
+    if lock_file.bytes.is_some() { store(&root, &lock_path, &bytes)?; }
+    else {
+        let path = guard(&root, &lock_path)?;
+        fs::create_dir_all(path.parent().unwrap()).map_err(|_| AppError::operation_failed())?;
+        let path = guard(&root, &lock_path)?;
+        super::super::filesystem::write_file_if_absent(&path, &bytes)?;
+        sync_parent(&path)?;
+    }
+    if read_file(&root, &lock_path)?.bytes.as_ref() != Some(&bytes) { return Err(failure("previewExpired", &request.path)); }
+    Ok(added)
+}
+
+// 按原生完整标识登记归属，保持启用状态及配置内容。 / Adopt full native identities without changing state or configuration.
+fn adopt_plugin(root: &Path, agent: &str, candidate: &ExistingResourceDraft, resource: &ProjectResource, outputs: &mut Vec<ProjectOutput>) -> Result<(), AppError> {
+    let rules = boundary(agent)?;
+    super::super::resource_policy::ensure_managed(agent, "plugin", &candidate.name)?;
+    if rules.plugin_config_path.as_deref() != Some(&candidate.path) || !candidate.resource_id.starts_with(&format!("plugin/{agent}/"))
+        || candidate.name.is_empty() || candidate.name.len() > 2048 || candidate.content_hash.is_some() { return Err(AppError::invalid_request()); }
+    let metadata = resource.files.iter().find(|file| file.path == "resource-meta.json").and_then(|file| file.bytes.as_deref()).ok_or_else(AppError::precondition_failed)?;
+    let metadata: serde_json::Value = serde_json::from_slice(metadata).map_err(|_| AppError::invalid_request())?;
+    if metadata.get("spec").and_then(|spec| spec.get("identifier")).and_then(|value| value.as_str()) != Some(&candidate.name) { return Err(AppError::precondition_failed()); }
+    let file = read_file(root, &candidate.path)?;
+    if file.hash.as_deref() != Some(&candidate.expected_hash) { return Err(failure("previewExpired", &candidate.path)); }
+    let document = entry_document(&candidate.path, file.bytes.as_deref())?;
+    let key = rules.plugin_config_key.as_deref().ok_or_else(AppError::unsupported)?;
+    let mut state = document.get(key).and_then(|group| group.get(&candidate.name)).ok_or_else(AppError::precondition_failed)?;
+    for field in &rules.plugin_enabled_path { state = state.get(field).ok_or_else(AppError::precondition_failed)?; }
+    if !state.is_boolean() { return Err(AppError::precondition_failed()); }
+    let index = if let Some(index) = outputs.iter().position(|output| output.path == candidate.path) { index } else {
+        outputs.push(ProjectOutput { path: candidate.path.clone(), mode: None, target: None, hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] });
+        outputs.len() - 1
+    };
+    let output = &mut outputs[index];
+    let keys = if rules.mcp_config_paths.contains(&candidate.path) { &mut output.plugin_keys } else { &mut output.owned_keys };
+    if keys.contains(&candidate.name) { return Err(AppError::precondition_failed()); }
+    keys.push(candidate.name.clone());
+    Ok(())
+}

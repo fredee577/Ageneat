@@ -282,7 +282,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           activeId={galleryListActive} label={t('resourceList.categories')} onSelect={setGalleryListActive}
           items={[{ id: 'instruction', label: t('newProject.categories.instruction') }, { id: 'skill', label: t('newProject.categories.skill'), trailing: <span>× 6</span> }, { id: 'plugin', label: t('newProject.categories.plugin'), disabled: true }]}
         /></div></ComponentRow>
-        <ComponentRow name="ResourceList"><div style={{ height: 320, width: '100%', maxWidth: 560 }}><ResourceList
+        <ComponentRow name="ResourceList"><div className="component-gallery__resource-list-demo"><ResourceList
           pinnedIds={resourcePins} onTogglePin={id => setResourcePins(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           title="Choose Resource" subtitle="Ageneat Library"
           categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
@@ -294,7 +294,13 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         /></div></ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
-        <ComponentRow name="ApiKeyValue"><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} loadValue={async () => 'sk_demo_1234567890abcdefghijkl'} /><ApiKeyValueInputDemo /><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} /><ApiKeyValue value={null} /></ComponentRow>
+        <ComponentRow name="ApiKeyValue"><div className="component-gallery__api-key-value-examples">
+          <ApiKeyValueExample label="Masked · reveal available"><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} loadValue={async () => 'sk_demo_1234567890abcdefghijkl'} /></ApiKeyValueExample>
+          <ApiKeyValueInputDemo />
+          <ApiKeyValueExample label="Full value"><ApiKeyValue value="sk_demo_1234567890abcdefghijkl" /></ApiKeyValueExample>
+          <ApiKeyValueExample label="Masked · unavailable"><ApiKeyValue maskedValue="sk_d••••••mnop" value={null} /></ApiKeyValueExample>
+          <ApiKeyValueExample label="Unavailable"><ApiKeyValue value={null} /></ApiKeyValueExample>
+        </div></ComponentRow>
         <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
       </GallerySection>
@@ -399,5 +405,9 @@ function ExistingScrollDemo() {
 function ApiKeyValueInputDemo() {
   const [value, setValue] = useState('sk_demo_1234567890abcdefghijkl')
   const [emptyValue, setEmptyValue] = useState('')
-  return <><ApiKeyValue value={emptyValue} onValueChange={setEmptyValue} inputProps={{ density: 'compact', placeholder: 'Enter API key', 'aria-label': 'Empty API key' }} /><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', 'aria-label': 'Editable API key' }} /><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', disabled: true, 'aria-label': 'Disabled API key' }} /></>
+  return <><ApiKeyValueExample label="Editable · empty"><ApiKeyValue value={emptyValue} onValueChange={setEmptyValue} inputProps={{ density: 'compact', placeholder: 'Enter API key', 'aria-label': 'Empty API key' }} /></ApiKeyValueExample><ApiKeyValueExample label="Editable"><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', 'aria-label': 'Editable API key' }} /></ApiKeyValueExample><ApiKeyValueExample label="Editable · disabled"><ApiKeyValue value={value} onValueChange={setValue} inputProps={{ density: 'compact', disabled: true, 'aria-label': 'Disabled API key' }} /></ApiKeyValueExample></>
+}
+
+function ApiKeyValueExample({ children, label }: { children: ReactNode, label: string }) {
+  return <div className="component-gallery__api-key-value-example"><span>{label}</span>{children}</div>
 }

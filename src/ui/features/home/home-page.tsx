@@ -7,7 +7,6 @@ import type { AgentConfig } from '../../../contracts/agent-config'
 import appConfig from '../../../../src-tauri/tauri.conf.json'
 
 const quickAccessIcons = {
-  maintenance: new URL('../../../../asset/scan-text.svg', import.meta.url).href,
   project: new URL('../../../../asset/plus.svg', import.meta.url).href,
   library: new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href,
   settings: new URL('../../../../asset/settings.svg', import.meta.url).href,
@@ -41,7 +40,6 @@ export function HomePage({ onAddApiKey, agentConfig, onNewProject, onLibrary, on
         <ul>{Object.entries(agentConfig.agents).map(([id, entry]) => entry && <li key={id}><HoverInfo content={<>{entry.info.name}<br />{entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}</>}><span className="home-version__agent" tabIndex={0} aria-label={`${entry.info.name}: ${entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}`}><img src={entry.info.logo} alt="" /></span></HoverInfo></li>)}</ul></div>
       </section>
       <section className="home-quick" aria-label={t('homePage.quickAccess')}><h2>{t('homePage.quickAccess')}</h2><div className="home-quick__links">
-        <button type="button" disabled title={t('homePage.comingSoon')}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.maintenance)} />{t('homePage.maintenanceScan')}</span></button>
         <button type="button" onClick={onNewProject}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.project)} />{t('homePage.newProject')}</span></button>
         <button type="button" onClick={onLibrary}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.library)} />{t('homePage.resourceLibrary')}</span></button>
         <button type="button" onClick={onAgents}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.settings)} />{t('homePage.agentSettings')}</span></button>

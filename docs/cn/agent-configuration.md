@@ -175,6 +175,14 @@ Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写
 - 调整规则时运行 `agent-rules.test.ts`、`skill-metadata.test.ts`、对应 Adapter 测试和 Rust 测试。一致性检查覆盖扫描范围、默认目标、兼容目录隔离与实际写入计划；既有测试继续约束 Codex override 优先级和原生文件格式。
 - Agent 发现规则、界面策略、Provider 目录和 Ageneat 自身存储布局保持各自职责，不合并成通用规则引擎。本轮不改变扫描读取深度，也未增加 Quick Scan。
 
+### 安装发现与新增 Adapter
+
+安装检测候选统一维护在 `src/adapters/agent-discovery.json`。官方渠道、来源和新增 Adapter 必填数据见 [新增 Adapter 个性化数据清单](new-adapter-list.md)。Quick Scan 独立功能已取消；启动检测、资源刷新及写入校验按各自日常操作接入。日常模式启动后后台检测，卡片下方的刷新图标可手动重试；有效 Agent 必须同时满足安装有效与默认配置目录存在。卡片资源及项目列表共用有效范围，范围变化时清理展示缓存。检测失败保留上次结果，明确移除只退出读取范围，不删除用户文件。
+
+### 项目自动管理
+
+Settings 可独立开启项目自动管理，默认关闭。加载项目时，将内容与 Library 一致的未纳管 Skill、MCP 追加到 project-lock；缺少 lock 且存在匹配资源时创建。只写 Ageneat 元数据，不改原生配置或资源。匹配边界、备份和错误处理见 [项目自动管理](project-auto-manage.md)。
+
 ### 项目移除
 
 Project Overview 的删除弹窗默认选择“仅删除 Ageneat 管理记录”：移除当前 Agent 的项目 Lock，保留已写入资源。选择另一选项则删除 Lock 纳管的 Skill 及 Plugin/MCP 配置条目，再删除管理记录；共享配置中的其他内容、其他 Agent 的 Lock 和 Library 原件保留。当前 Agent 的空元数据目录随之清理，最后一个 Lock 删除后移除项目登记及空 `.ageneat` 目录。

@@ -30,7 +30,7 @@
 .form-control:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
 .form-field { display: grid; gap: 7px; min-width: 0; }
 .form-field__label { color: var(--foreground-secondary); font-size: 12px; }
-.form-input, .form-textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; font-size: 14px; min-width: 0; padding: 8px 10px; width: 100%; }
+.form-input, .form-textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; font-size: 14px; font-weight: 300; min-width: 0; padding: 8px 10px; width: 100%; }
 .form-input { height: 29px; max-height: 29px; min-height: 29px; }
 .form-input--compact { height: 26px; min-height: 26px; max-height: 26px; padding: 4px 10px; font-size: 12px; }
 .form-textarea { min-height: 76px; resize: vertical; }
@@ -192,6 +192,11 @@
 .component-gallery__text-display-multiline { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .component-gallery__form-showcase { display: grid; gap: 14px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 720px; width: 100%; }
 .component-gallery__form-showcase .form-textarea { grid-column: 1 / -1; }
+.component-gallery__resource-list-demo { height: 320px; max-width: 560px; width: 100%; }
+.component-gallery__resource-list-demo > .resource-list { height: 100%; }
+.component-gallery__api-key-value-examples { display: grid; gap: 8px; max-width: 560px; width: 100%; }
+.component-gallery__api-key-value-example { align-items: center; border: 1px solid var(--border-subtle); border-radius: 7px; display: grid; gap: 14px; grid-template-columns: 156px minmax(0, 1fr); min-height: 48px; padding: 8px 10px; }
+.component-gallery__api-key-value-example > span { color: var(--foreground-secondary); font-size: 11px; font-weight: var(--font-weight-small); }
 .component-gallery__preview > * { max-width: 100%; }
 .component-gallery__preview .app-top-bar { min-width: 620px; width: 100%; }
 .component-gallery__preview .action-dialog { position: static; }
@@ -201,7 +206,7 @@
 .component-gallery__preview .collapsible-stage { width: 100%; }
 .component-gallery__preview .conflict-check { width: 100%; }
 .component-gallery__preview .conflict-card__actions input { min-width: 160px; }
-@media (max-width: 780px) { .component-gallery { padding: 24px; } .component-gallery__close { right: 24px; top: 24px; } .component-gallery__text-display-multiline { grid-template-columns: 1fr; } }
+@media (max-width: 780px) { .component-gallery { padding: 24px; } .component-gallery__close { right: 24px; top: 24px; } .component-gallery__text-display-multiline, .component-gallery__api-key-value-example { grid-template-columns: 1fr; } }
 
 /* 分栏资源容器只处理展示与交互，资源来源由调用方提供。 / The split list owns presentation and interaction; callers supply resources. */
 .resource-list { position: relative; border: 1px solid var(--border); border-radius: 13px; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }

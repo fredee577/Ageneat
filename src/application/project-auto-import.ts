@@ -24,18 +24,16 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
   let lastProject: { path: string; agent: AgentId } | undefined
   const revisions = new Map<string, number>()
   const cache = new Map<string, AutoImportView>()
-  const running = new Set<string>()
+  const running = new Map<string, { id: string; promise: Promise<void> }>()
   const imports = new Map<string, Promise<GatewayResult<boolean>>>()
   const listeners = new Map<string, Set<(view: AutoImportView) => void>>()
   const key = (path: string, agent: AgentId) => JSON.stringify([agent, path])
   const emit = (id: string, view: AutoImportView) => { cache.set(id, view); listeners.get(id)?.forEach(listener => listener({ rows: [...view.rows], issues: [...view.issues] })) }
   const reason = (error: import('../contracts/app-error').AppError) => String(error.params.reason ?? error.code)
-  async function discover(path: string, agent: AgentId) {
-    const id = key(path, agent), generation = epoch, revision = revisions.get(id) ?? 0, task = `${generation}:${revision}:${id}`
-    if (!enabled || cache.has(id) || running.has(task)) return
+  async function perform(path: string, agent: AgentId) {
+    const id = key(path, agent), generation = epoch, revision = revisions.get(id) ?? 0
     const rules = rulesFor(agent)
     if (!rules) return
-    running.add(task)
     const current = () => enabled && epoch === generation && (revisions.get(id) ?? 0) === revision
     try {
       const scan = await gateway.scan({ path, agentId: agent, ...rules.paths })
@@ -66,9 +64,28 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
         emit(id, view)
       }
     } catch { if (current()) emit(id, { rows: [], issues: [{ kind: 'project', path, reason: 'readFailed' }] }) }
-    finally { running.delete(task) }
+  }
+  function discover(path: string, agent: AgentId): Promise<void> {
+    const id = key(path, agent), task = `${epoch}:${revisions.get(id) ?? 0}:${id}`
+    const active = running.get(task)
+    if (active) return active.promise
+    if (!enabled || cache.has(id)) return Promise.resolve()
+    const promise = perform(path, agent).finally(() => { running.delete(task) })
+    running.set(task, { id, promise })
+    return promise
+  }
+  // 中间进度缓存不代表完成；纳管等待整轮及失效轮次的在途写入。 / Progress caches are not completion; await the full batch and stale in-flight writes.
+  async function run(path: string, agent: AgentId): Promise<void> {
+    const id = key(path, agent)
+    while (true) {
+      const generation = epoch, revision = revisions.get(id) ?? 0
+      await discover(path, agent)
+      await Promise.all([...running.values()].filter(task => task.id === id).map(task => task.promise))
+      if (generation === epoch && revision === (revisions.get(id) ?? 0)) return
+    }
   }
   return {
+    run,
     setEnabled(value: boolean) {
       if (enabled === value) return
       enabled = value; epoch++; cache.clear()

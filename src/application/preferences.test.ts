@@ -13,3 +13,8 @@ it('默认开启自动发现并使用软链接写入 Skill', () => {
   expect(defaultPreferences.autoImportProjectResources).toBe(true)
   expect(defaultPreferences.skillWriteMode).toBe('symlink')
 })
+
+it('自动管理默认关闭且与自动入库独立', () => {
+  expect(defaultPreferences.autoManageProjectResources).toBe(false)
+  expect(defaultPreferences.autoImportProjectResources).toBe(true)
+})

@@ -1,7 +1,7 @@
 use super::*;
 
 // 原生资源只在 Apply 时入库；预览使用受校验的虚拟资源快照。 / Import on Apply only; previews use validated virtual snapshots.
-fn source(home: &Path, root: &Path, agent: &str, draft: &ExistingResourceDraft, scope: WriteScope) -> Result<(ProjectFile, Option<serde_json::Value>), AppError> {
+pub(super) fn source(home: &Path, root: &Path, agent: &str, draft: &ExistingResourceDraft, scope: WriteScope) -> Result<(ProjectFile, Option<serde_json::Value>), AppError> {
     super::super::resource_policy::ensure_managed(agent, &draft.kind, &draft.name)?;
     if !["retain", "remove", "library"].contains(&draft.action.as_str()) || draft.resource_id != if draft.kind == "mcp" { super::super::resource::mcp_resource_id(&draft.name, "") } else { format!("skill/{}", draft.name) } || !is_safe_relative_path(&draft.name) || draft.name.contains('/') { return Err(AppError::invalid_request()); }
     let boundary = boundary(agent)?;
@@ -65,7 +65,7 @@ pub(super) fn inspect_in(home: &Path, path: &str, agent: &str, scope: WriteScope
     }
     let catalog = read_library_at_home(home)?;
     let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
-        resources: catalog.resources.iter().filter(|r| ((scope != WriteScope::Shared && r.kind == "mcp") || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
+        resources: catalog.resources.iter().filter(|r| ((scope == WriteScope::Project && r.kind == "plugin" && r.id.starts_with(&format!("plugin/{agent}/"))) || (scope != WriteScope::Shared && r.kind == "mcp") || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
     let snapshot = configuration_snapshot(home, &input, scope, true)?;
     let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();
     let mut skill_metrics = BTreeMap::new();

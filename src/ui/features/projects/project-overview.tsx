@@ -44,6 +44,9 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
     return service.open(project.path, project.agentId, view => setImports({ key: importKey, view }))
   }, [autoImportEnabled, importKey, project.isHomeDirectory, project.pathStatus, services.autoImport])
 
+  const importedKey = importView?.rows.filter(row => row.status === 'added').map(row => row.resourceId).sort().join(',') ?? ''
+  const savedCallback = useRef(onSaved)
+  savedCallback.current = onSaved
   const [pluginBusy, setPluginBusy] = useState(false)
   const pluginSaving = useRef(false)
   const generation = useRef(0)
@@ -59,9 +62,10 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
     void loadProjectOverview(project, services).then((result) => {
       if (!active) return
       setState(result.ok ? { status: 'ready', data: result.value } : { status: 'error' })
+      if (result.ok && result.value.managedChanged) savedCallback.current()
     }).catch(() => { if (active) setState({ status: 'error' }) })
     return () => { active = false; if (generation.current === currentGeneration) generation.current++ }
-  }, [project, services])
+  }, [project, services, importedKey, importRound])
 
   const presets = useMemo(() => state.status === 'ready'
     ? state.data.catalog.resources.filter((resource) => resource.kind === 'preset' && resource.preset?.agentId === project.agentId)
@@ -106,9 +110,11 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
-  if (project.managed) return <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions />
+  const managementNotice = state.data.managementError ? <p role="status">{t('projects.autoManageFailed')}</p> : null
+  if (project.managed) return <>{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
 
   return <div className="projects-overview-unmanaged">
+    {managementNotice}
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       <div className="projects-overview-create">

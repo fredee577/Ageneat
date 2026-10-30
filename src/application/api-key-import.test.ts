@@ -1,9 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createApiKeyImportServices } from './api-key-import'
+import { createApiKeyImportServices, nextApiKeyDisplayName } from './api-key-import'
 import { apiServices, selectApiService } from '../domain/providers/catalog'
 
 const request = { providerId: 'kimi', serviceId: 'kimi-payg-china', displayName: '', note: ' note ', value: ' test-key ' }
 describe('API key 添加', () => {
+  it('新增名称默认使用未占用的两位序号', () => {
+    expect(nextApiKeyDisplayName('Kimi', [])).toBe('Kimi-01')
+    expect(nextApiKeyDisplayName('Kimi', ['Kimi', 'Kimi-01'])).toBe('Kimi-02')
+    expect(nextApiKeyDisplayName('Kimi', ['kimi-01', 'Kimi-02'])).toBe('Kimi-03')
+  })
+  it('通过注册表生成服务商的建议名称', async () => {
+    const listApiKeys = vi.fn().mockResolvedValue({ ok: true, value: [{ displayName: 'Kimi' }, { displayName: 'Kimi-01' }] })
+    const services = createApiKeyImportServices({ listApiKeys }, async () => {})
+    await expect(services.suggestName!('kimi')).resolves.toEqual({ ok: true, value: 'Kimi-02' })
+  })
   it('模型请求失败不阻止保存，默认名称和字段独立规范化', async () => {
     const save = vi.fn().mockResolvedValue({ ok: true, value: { recordId: '1', displayName: 'Kimi', maskedValue: '••••' } })
     const services = createApiKeyImportServices({ createManualApiKey: save, fetchApiModels: vi.fn().mockRejectedValue(new Error('network')) }, async () => {})

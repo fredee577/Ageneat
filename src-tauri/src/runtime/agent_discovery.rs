@@ -311,6 +311,19 @@ mod tests {
         home
     }
 
+    #[test]
+    fn claude_version_cache_is_not_an_installation_entry() {
+        let home = fixture();
+        let cached = home.join(".local/share/claude/versions/2.1.89");
+        fs::create_dir_all(cached.parent().unwrap()).unwrap();
+        fs::write(&cached, b"cached executable").unwrap();
+        let paths = &rules().get("claude").unwrap().cli_paths;
+        let candidates = crate::platform::discovery::cli_candidates(paths, &home);
+        assert!(!candidates.contains(&cached));
+        assert!(candidates.contains(&home.join(".local/bin/claude")));
+        fs::remove_dir_all(home).unwrap();
+    }
+
     fn settings(home: &Path) -> BTreeMap<String, SavedAgentInstallation> {
         BTreeMap::from([(
             "codex".into(),

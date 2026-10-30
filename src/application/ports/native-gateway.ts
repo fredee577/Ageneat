@@ -104,6 +104,7 @@ export interface NativeGateway {
   discardPreparedBackup?(request: NativeDiscardPreparedBackupRequest): Promise<GatewayResult<NativeInitializationStatus>>
   recoverInterruptedInitialization?(): Promise<GatewayResult<NativeInitializationStatus>>
   completeInitialization?(): Promise<GatewayResult<void>>
+  autoManageProject?(request: import('../../contracts/project-auto-manage').AutoManageRequest): Promise<GatewayResult<number>>
   readAgentInstallations?(): Promise<GatewayResult<import('../../contracts/agent-discovery').AgentInstallations>>
   saveAgentInstallations?(settings: import('../../contracts/agent-discovery').AgentInstallations): Promise<GatewayResult<void>>
   checkLatestVersion?(source: LatestVersionSource): Promise<GatewayResult<LatestVersionCheck>>

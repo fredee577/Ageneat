@@ -220,3 +220,11 @@ pub async fn read_agent_settings(agent_id: String) -> Result<ProjectFile, AppErr
         crate::runtime::with_write_lock(|| crate::runtime::agent_settings::read(&crate::platform::current_user_home()?, &agent_id))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn auto_manage_project(request: crate::runtime::project::auto_manage::Request) -> Result<usize, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::auto_manage::apply(&home, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

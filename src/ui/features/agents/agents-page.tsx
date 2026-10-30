@@ -23,6 +23,10 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  activeAgentIds?: import('../../../domain/agent').ExecutableAgentId[]
+  refreshAgents?: () => Promise<GatewayResult<AgentInstallations>>
+  discoveryBusy?: boolean
+  discoveryError?: AppError | null
   navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>
   pinSettings?: import('../../../application/library-browser').LibraryPinSettings
   autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices
@@ -42,11 +46,13 @@ export interface AgentsPageProps {
   onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
-export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
-  const agents = executableAgentIds.filter(id => config.agents[id])
-  const [selected, setSelected] = useState(initialAgentId ?? agents[0])
-  const plugins = useMemo(() => pluginServices?.(selected), [pluginServices, selected])
+  const agents = executableAgentIds.filter(id => config.agents[id] && (!activeAgentIds || activeAgentIds.includes(id)))
+  const [selected, setSelected] = useState(initialAgentId ?? agents[0] ?? executableAgentIds[0])
+  const selectedAvailable = agents.includes(selected)
+  useEffect(() => { if (!selectedAvailable && agents[0]) setSelected(agents[0]) }, [selectedAvailable, agents.join(',')])
+  const plugins = useMemo(() => selectedAvailable ? pluginServices?.(selected) : undefined, [pluginServices, selected, selectedAvailable])
   // 卡片与详情共享本次页面生命周期的读取，重新进入页面时重新加载。 / Cards and details share reads until the page is remounted.
   const overviewRequests = useMemo(() => new Map<string, Promise<GatewayResult<LibraryResource[]>>>(), [])
   const loadCachedOverview = useMemo(() => {
@@ -57,7 +63,7 @@ export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoIm
       if (!request) { request = loadOverview(id); requests.set(id, request) }
       return request
     } : undefined
-  }, [loadOverview, overviewRequests])
+  }, [loadOverview, overviewRequests, load])
   const [installations, setInstallations] = useState<AgentInstallations>({})
   const [latestVersion, setLatestVersion] = useState<LatestVersionCheck | null>(null)
   const [versionRefresh, setVersionRefresh] = useState<{ agentId: string; count: number } | null>(null)
@@ -68,7 +74,7 @@ export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoIm
   const [launchRefresh, setLaunchRefresh] = useState<{ agentId: string; count: number } | null>(null)
   const [installationsReady, setInstallationsReady] = useState(false)
   const [cardPlugins, setCardPlugins] = useState<Record<string, import('../../../application/user-plugin').UserPluginOverview>>({})
-  const importView = useResourceAutoImport(autoImport, autoImportEnabled, selected)
+  const importView = useResourceAutoImport(selectedAvailable ? autoImport : undefined, autoImportEnabled, selected)
   useEffect(() => () => { autoImport?.clearCurrent(); autoImport?.invalidate() }, [autoImport])
   const [sharedActive, setSharedActive] = useState(false)
   const [sharedCount, setSharedCount] = useState<number | null>(null)
@@ -95,48 +101,55 @@ export function AgentsPage({ navigationGuardRef, pinSettings, autoImport, autoIm
   }, [load])
   useEffect(() => {
     let active = true
-    if (!selected || !loadCachedOverview) return
+    if (!selectedAvailable || !loadCachedOverview) return
     void loadCachedOverview(selected).then(result => {
       if (!active) return
       if (result.ok) setOverview({ agentId: selected, resources: result.value })
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
-  }, [selected, loadCachedOverview])
+  }, [selected, selectedAvailable, loadCachedOverview])
   useEffect(() => {
     let active = true
     setLaunchCheck(null)
     setRepairOpen(false)
-    if (!selected || !checkLaunchCommand || !installationsReady) return
+    if (!selectedAvailable || !checkLaunchCommand || !installationsReady) return
     void checkLaunchCommand(selected, currentCliVersion, launchRefresh?.agentId === selected).then(result => {
       if (active) setLaunchCheck({ agentId: selected, result })
     }).catch(() => { if (active) setLaunchCheck({ agentId: selected, result: { command: selected, commandPath: null, status: 'executionFailed' } }) })
     return () => { active = false }
-  }, [selected, checkLaunchCommand, launchRefresh, currentCliVersion, installationsReady])
+  }, [selected, selectedAvailable, checkLaunchCommand, launchRefresh, currentCliVersion, installationsReady])
   const refreshLatestVersion = () => {
     // 重试复用 effect 的过期保护。 / Retry shares the effect's stale-result guard.
     setVersionRefresh(value => ({ agentId: selected, count: (value?.count ?? 0) + 1 }))
   }
   useEffect(() => {
     let active = true
-    if (!selected) return
+    if (!selectedAvailable) return
     setLatestVersion(null)
     void (versionRefresh?.agentId === selected ? checkLatestVersion(selected, true) : checkLatestVersion(selected)).then((result) => { if (active) setLatestVersion(result) }).catch(() => { if (active) setLatestVersion({ status: 'failed' }) })
     return () => { active = false }
-  }, [checkLatestVersion, selected, versionRefresh])
-  const info = selected && config.agents[selected]?.info
+  }, [checkLatestVersion, selected, selectedAvailable, versionRefresh])
+  const info = selectedAvailable && config.agents[selected]?.info
   const installation = selected ? installations[selected] : undefined
   const launch = launchCheck?.agentId === selected ? launchCheck.result : null
   return <section aria-label={t('agentsPage.title')} className="agents-layout">
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <AgentCard key={id} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
+        return <AgentCard key={`${id}:${JSON.stringify(installations[id])}`} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
+      {refreshAgents && <button type="button" className="agents-details__refresh agents-sidebar__refresh" aria-label={t('agentsPage.refreshDetection')} title={t('agentsPage.refreshDetection')} disabled={discoveryBusy} aria-busy={discoveryBusy} onClick={() => {
+        const refresh = () => { void refreshAgents().then(result => { if (!result.ok) setError(result.error) }) }
+        if (navigationGuardRef?.current) navigationGuardRef.current(refresh)
+        else refresh()
+      }}><span aria-hidden="true" className={`agents-details__refresh-icon${discoveryBusy ? ' is-checking' : ''}`} /></button>}
+      {discoveryError && <span role="status">{t('agentsPage.discoveryFailed')}</span>}
       {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => { notification?.acknowledge(); setSharedUnread(false); setSharedActive(true) }}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedUnread && <span className="agents-shared-entry__new" role="img" aria-label={t('sharedSkills.newSkillsDetected')} />}<span>{sharedCount === null ? '—' : `× ${sharedCount}`}</span></span></button>}
     </nav>
     {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={updateSharedCount} defaultMode={defaultSkillMode} />}
-    {!sharedActive && <>
+    {!sharedActive && !selectedAvailable && <section className="agents-details" role="status">{t(discoveryBusy ? 'agentsPage.detecting' : 'agentsPage.noneDetected')}</section>}
+    {!sharedActive && selectedAvailable && <>
     <section aria-label={t('agentsPage.details')} className="agents-details">
       {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span>—</span>}</div>
         <dl className="agents-details__versions">

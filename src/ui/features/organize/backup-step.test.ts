@@ -64,6 +64,7 @@ describe('getOrganizeHeaderStatus', () => {
     [{ ...base, backupStatus: 'running' as const }, 'creatingBackup'],
     [{ ...base, hasUnresolvedConflicts: true }, 'resolvingConflicts'],
     [{ ...base, isOrganizeRunning: true }, 'organizing'],
+    [{ ...base, backupStatus: 'skipped' as const, isOrganizeRunning: true }, 'finalCheck'],
     [{ ...base, finished: true }, 'complete'],
     [{ ...base, finished: true, hasIssues: true }, 'completeWithIssues'],
   ] as const)('按工作流阶段返回 %s', (input, expected) => {
