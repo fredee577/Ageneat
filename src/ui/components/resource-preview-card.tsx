@@ -39,27 +39,45 @@ export function ResourcePreview({ item, showStatus = false, children }: { item: 
   const [content, setContent] = useState<{ key: string; document?: ResourcePreviewDocument; error?: string } | null>(null)
   const pending = useRef<{ key: string; promise: Promise<ResourcePreviewDocument> } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const dragging = useRef(false)
   const key = JSON.stringify([item.source, item.revision, scope])
   const clear = () => { clearTimeout(timer.current) }
-  const close = () => { clear(); setOpen(false) }
-  const scheduleClose = () => { clear(); timer.current = setTimeout(() => setOpen(false), 200) }
-  const show = () => { clear(); timer.current = setTimeout(() => { window.dispatchEvent(new CustomEvent('resource-preview-open', { detail: id })); setOpen(true) }, 400) }
+  const close = () => { clear(); dragging.current = false; setOpen(false) }
+  const scheduleClose = () => { clear(); if (!dragging.current) timer.current = setTimeout(() => setOpen(false), 200) }
+  const show = () => {
+    clear()
+    timer.current = setTimeout(() => {
+      const bounds = anchor.current?.getBoundingClientRect()
+      if (!bounds) return
+      const width = Math.min(360, window.innerWidth - 24)
+      // 首次挂载即使用最终宽度，避免滚动条测量未定位的浮窗。 / Position before mounting so scrollbars measure the final width.
+      setPosition({ width, left: Math.max(12, bounds.right + width + 12 <= window.innerWidth ? bounds.right + 8 : bounds.left - width - 8), top: Math.max(12, Math.min(bounds.top, window.innerHeight - 432)) })
+      window.dispatchEvent(new CustomEvent('resource-preview-open', { detail: id }))
+      setOpen(true)
+    }, 400)
+  }
   useEffect(() => {
     setOpen(false)
     return () => clearTimeout(timer.current)
   }, [key])
   useEffect(() => {
     if (!open) return
-    const bounds = anchor.current?.getBoundingClientRect()
-    if (bounds) {
-      const width = Math.min(360, window.innerWidth - 24)
-      setPosition({ width, left: Math.max(12, bounds.right + width + 12 <= window.innerWidth ? bounds.right + 8 : bounds.left - width - 8), top: Math.max(12, Math.min(bounds.top, window.innerHeight - 432)) })
-    }
     const outside = (event: Event) => { if (!card.current?.contains(event.target as Node) && !anchor.current?.contains(event.target as Node)) close() }
     const scroll = (event: Event) => { if (!card.current?.contains(event.target as Node)) close() }
     const keyboard = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    // 拖动滚动条时允许指针离开浮窗，松开后恢复关闭判断。 / Keep scrollbar drags open outside the popover until release.
+    const release = (event: PointerEvent) => {
+      if (!dragging.current) return
+      dragging.current = false
+      const inside = [card.current, anchor.current].some(element => {
+        const rect = element?.getBoundingClientRect()
+        return rect && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom
+      })
+      if (!inside || event.type === 'pointercancel') scheduleClose()
+    }
     window.addEventListener('pointerdown', outside); window.addEventListener('scroll', scroll, true); window.addEventListener('resize', close); window.addEventListener('keydown', keyboard)
-    return () => { window.removeEventListener('pointerdown', outside); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', keyboard) }
+    window.addEventListener('pointerup', release, true); window.addEventListener('pointercancel', release, true)
+    return () => { window.removeEventListener('pointerdown', outside); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', close); window.removeEventListener('keydown', keyboard); window.removeEventListener('pointerup', release, true); window.removeEventListener('pointercancel', release, true); dragging.current = false }
   }, [open])
   useEffect(() => {
     const other = (event: Event) => { if ((event as CustomEvent).detail !== id) close() }
@@ -74,10 +92,13 @@ export function ResourcePreview({ item, showStatus = false, children }: { item: 
     void pending.current.promise.then(document => { if (active) setContent({ key, document }) }).catch(error => { if (active) setContent({ key, error: error instanceof Error ? error.message : t('resourcePreview.readFailed') }) })
     return () => { active = false }
   }, [open, key, reader])
+  const loading = Boolean(reader && item.source && content?.key !== key)
   const blur = (event: React.FocusEvent) => { if (!card.current?.contains(event.relatedTarget as Node) && !anchor.current?.contains(event.relatedTarget as Node)) scheduleClose() }
   return <><span className="resource-preview-trigger" title="" ref={anchor} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={scheduleClose} onFocus={show} onBlur={blur}>{children ?? item.name}</span>
-    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={t('resourcePreview.dialogLabel', { name: item.name })} tabIndex={0} className="resource-preview-card" style={position} onClick={event => event.stopPropagation()} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
-      <ResourcePreviewCard item={item} showStatus={showStatus} document={content?.key === key ? content.document : undefined} error={content?.key === key ? content.error : undefined} loading={Boolean(reader && item.source && content?.key !== key)} />
+    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={t('resourcePreview.dialogLabel', { name: item.name })} tabIndex={0} className="resource-preview-popover" style={position} onClick={event => event.stopPropagation()} onPointerDownCapture={() => { clear(); dragging.current = true }} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
+      {/* 滚动区与其兄弟滚动条共享定位和交互边界。 / Share positioning and interaction bounds with the sibling scrollbar layer. */}
+      {/* 正文就绪后才初始化滚动条，避免复用加载占位的滚动测量。 / Initialize scrollbars after content loads, never against placeholder geometry. */}
+      <div className="resource-preview-card" aria-busy={loading}><ResourcePreviewCard item={item} showStatus={showStatus} document={content?.key === key ? content.document : undefined} error={content?.key === key ? content.error : undefined} loading={loading} /></div>
     </div>, document.body)}
   </>
 }

@@ -443,6 +443,8 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .resource-lock-indicator__hint { white-space: pre-line; }
 
 .resource-preview-trigger { cursor: help; }
+.resource-preview-popover { position: fixed; z-index: 1200; }
+.resource-preview-popover > .resource-preview-card { position: relative; width: 100%; }
 .resource-preview-card { position: fixed; z-index: 1200; max-height: min(420px, calc(100vh - 24px)); overflow: auto; box-sizing: border-box; background: var(--background); color: var(--foreground); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: 0 12px 36px rgb(0 0 0 / 22%), 0 3px 10px rgb(0 0 0 / 12%); font-size: 12px; line-height: 1.5; text-align: left; user-select: text; animation: resource-preview-in 120ms ease-out; }
 .resource-preview-card header { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
 .resource-preview-card__type { text-transform: uppercase; color: var(--placeholder); font-size: 10px; font-weight: var(--font-weight-small); }

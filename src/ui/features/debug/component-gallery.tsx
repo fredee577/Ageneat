@@ -16,7 +16,7 @@ import { UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { ResourceUsageSection } from '../../components/resource-usage-section'
 import { FieldError } from '../../components/field-error'
 import { SkillCopyDialog } from '../library/skill-copy-dialog'
-import { ResourcePreview, ResourcePreviewCard } from '../../components/resource-preview-card'
+import { ResourcePreview, ResourcePreviewCard, ResourcePreviewReaderContext } from '../../components/resource-preview-card'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import { orderPinnedResources } from '../../../application/library-browser'
 import { BookmarkButton } from '../../components/bookmark-button'
@@ -264,6 +264,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="ResourcePreviewCard"><div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
           <ResourcePreview item={{ name: 'example-skill', kind: 'skill', description: 'Choose Resource / Edit: basic information only.', body: '# Example\nRead-only preview.' }}>Hover or focus for basic preview</ResourcePreview>
           <ResourcePreview showStatus item={{ name: 'example-mcp', kind: 'mcp', description: 'Overview: status and basic information.', body: '{"command":"node","env":{"TOKEN":"demo-value"}}', status: [['Current status', 'Modified'], ['Configuration path', '.mcp.json']] }}>Hover or focus for Overview preview</ResourcePreview>
+          <ResourcePreview item={{ name: 'long-preview', kind: 'skill', description: '滚动验证：移入滚动条并拖动，拖动中移出浮窗，松开后检查关闭；也可用滚轮、键盘和 Escape。', body: Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行：预览长内容，检查滚动条定位与拖动交互。`).join('\n') }}>长内容预览：悬停或聚焦后拖动滚动条</ResourcePreview>
+          <AsyncResourcePreviewDemo />
           <div className="resource-preview-card" style={{ position: 'relative', width: 360, zIndex: 'auto' }}><ResourcePreviewCard showStatus item={{ name: 'example-skill', kind: 'skill', status: [['Write mode', 'Symlink'], ['Link target', '/library/skills/example']], description: 'Static visual reference; hover examples above use the same component.' }} /></div>
         </div></ComponentRow>
         <ComponentRow name="ResourceLockIndicator"><div style={{ maxWidth: 280, width: '100%' }}><ListContainer
@@ -393,6 +395,18 @@ function ApiKeyDemo() {
     },
   }
   return <><label><Checkbox checked={fail} onChange={event => setFail(event.target.checked)} />模拟模型获取失败</label><Button onClick={() => setOpen(true)}>Preview API key</Button>{open && <ApiKeyDialog services={services} onClose={() => setOpen(false)} onSaved={() => {}} />}</>
+}
+
+const readPreviewDemo = async () => {
+  await new Promise(resolve => setTimeout(resolve, 800))
+  return { text: Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行：首次异步加载后向下滚动，滑块应向下移动。`).join('\n'), truncated: false }
+}
+
+function AsyncResourcePreviewDemo() {
+  const [revision, setRevision] = useState(0)
+  return <div><ResourcePreviewReaderContext.Provider value={readPreviewDemo}>
+    <ResourcePreview key={revision} item={{ name: 'async-preview', kind: 'skill', source: { path: 'gallery/async-preview', resourceId: 'skill/async-preview', native: true } }}>异步预览：比较首次加载与再次打开的滚动方向</ResourcePreview>
+  </ResourcePreviewReaderContext.Provider><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>重置首次加载</Button></div>
 }
 
 function ExistingScrollDemo() {
