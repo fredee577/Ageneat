@@ -10,6 +10,7 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  createProjectClearWrites?(check: import('../../contracts/project-write').ProjectClearCheck): import('../../contracts/project-write').ProjectClearWrite[]
   readonly userSettingsPath?: string
   readAgentSettings?(file: import('../../contracts/project-write').ProjectFile): import('../../contracts/agent-settings').AgentSetting[]
   changeAgentSetting?(file: import('../../contracts/project-write').ProjectFile, id: string, value: boolean | string): import('../../contracts/agent-settings').AgentSettingChange[]

@@ -211,11 +211,20 @@ pub struct ProjectClearRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectClearCheck {
     pub modified_paths: Vec<String>,
+    pub lock_hash: String,
+    pub outputs: Vec<ProjectOutput>,
+    pub files: Vec<ProjectFile>,
 }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectClearWrite { pub path: String, pub expected_hash: String, pub bytes: Vec<u8> }
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectClearPlan { pub lock_hash: String, pub writes: Vec<ProjectClearWrite> }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProjectClearMode {
-    KeepModified,
+    RecordsOnly,
     DeleteAll,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]

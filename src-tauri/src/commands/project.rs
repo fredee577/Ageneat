@@ -79,10 +79,10 @@ pub async fn inspect_project_clear(request: ProjectClearRequest) -> Result<Proje
 }
 
 #[tauri::command]
-pub async fn clear_project(request: ProjectClearRequest, mode: ProjectClearMode) -> Result<ProjectClearResult, AppError> {
+pub async fn clear_project(request: ProjectClearRequest, mode: ProjectClearMode, plan: Option<crate::models::project::ProjectClearPlan>) -> Result<ProjectClearResult, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
-        crate::runtime::with_write_lock(|| crate::runtime::project::clear(&home, &request, mode))
+        crate::runtime::with_write_lock(|| crate::runtime::project::clear_with_plan(&home, &request, mode, plan.as_ref()))
     })
     .await
     .map_err(|_| AppError::operation_failed())?

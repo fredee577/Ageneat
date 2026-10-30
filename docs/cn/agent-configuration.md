@@ -174,3 +174,9 @@ Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写
 - `src/adapters/skill-metadata.ts` 共用扫描展示用的 Skill 描述提取。保持原有简单 frontmatter 解析口径，不增加完整 YAML 支持，不替代 Rust 的入库校验。两端通过 `src/adapters/fixtures/skill-metadata.json` 检查共同支持的展示样例。
 - 调整规则时运行 `agent-rules.test.ts`、`skill-metadata.test.ts`、对应 Adapter 测试和 Rust 测试。一致性检查覆盖扫描范围、默认目标、兼容目录隔离与实际写入计划；既有测试继续约束 Codex override 优先级和原生文件格式。
 - Agent 发现规则、界面策略、Provider 目录和 Ageneat 自身存储布局保持各自职责，不合并成通用规则引擎。本轮不改变扫描读取深度，也未增加 Quick Scan。
+
+### 项目移除
+
+Project Overview 的删除弹窗默认选择“仅删除 Ageneat 管理记录”：移除当前 Agent 的项目 Lock，保留已写入资源。选择另一选项则删除 Lock 纳管的 Skill 及 Plugin/MCP 配置条目，再删除管理记录；共享配置中的其他内容、其他 Agent 的 Lock 和 Library 原件保留。当前 Agent 的空元数据目录随之清理，最后一个 Lock 删除后移除项目登记及空 `.ageneat` 目录。
+
+完整清理由 application 获取快照、Adapter 生成配置变更，Rust 独立校验 Lock/文件哈希和条目归属后执行。资源清理失败时保留 Lock，允许重试；未纳管的 Instruction 等资源不受影响。仅删除记录不解析资源配置，配置损坏也可解除管理。

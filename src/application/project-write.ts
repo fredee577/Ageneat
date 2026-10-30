@@ -9,7 +9,7 @@ export interface ProjectWriteGateway {
   pendingProject(path: string): Promise<GatewayResult<PendingProject | null>>
   resumeProject(path: string): Promise<GatewayResult<ProjectWriteResult>>
   inspectProjectClear(request: ProjectClearRequest): Promise<GatewayResult<ProjectClearCheck>>
-  clearProject(request: ProjectClearRequest, mode: ProjectClearMode): Promise<GatewayResult<ProjectClearResult>>
+  clearProject(request: ProjectClearRequest, mode: ProjectClearMode, plan?: import('../contracts/project-write').ProjectClearPlan): Promise<GatewayResult<ProjectClearResult>>
 }
 export interface ProjectWriteServices {
   prepareProject(input: ProjectInput): Promise<GatewayResult<ProjectPlan>>
@@ -27,7 +27,17 @@ export function createProjectWriteServices(adapters: AdapterRegistry, gateway: P
   return {
     ...createConfigurationWriteServices(adapters, gateway),
     inspectProjectClear: request => gateway.inspectProjectClear(request),
-    clearProject: (request, mode) => gateway.clearProject(request, mode),
+    async clearProject(request, mode) {
+      if (mode === 'recordsOnly') return gateway.clearProject(request, mode)
+      try {
+        const adapter = adapters.get(request.agentId)
+        if (!adapter?.createProjectClearWrites) return { ok: false, error: { code: 'unsupported', params: {} } }
+        const check = await gateway.inspectProjectClear(request)
+        if (!check.ok) return check
+        const writes = adapter.createProjectClearWrites(check.value)
+        return await gateway.clearProject(request, mode, { lockHash: check.value.lockHash, writes })
+      } catch (error) { return planFailure(error) }
+    },
   }
 }
 

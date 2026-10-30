@@ -77,8 +77,10 @@ export interface ProjectPlan {
 export interface PendingProject { projectId: string; agentId: AgentId; paths: string[] }
 export interface ProjectWriteResult { projectId: string; path: string; skippedSkills: string[] }
 export interface ProjectClearRequest { path: string; agentId: AgentId }
-export interface ProjectClearCheck { modifiedPaths: string[] }
-export type ProjectClearMode = 'keepModified' | 'deleteAll'
+export interface ProjectClearCheck { modifiedPaths: string[]; lockHash: string; outputs: ProjectOutput[]; files: ProjectFile[] }
+export interface ProjectClearWrite { path: string; expectedHash: string; bytes: number[] }
+export interface ProjectClearPlan { lockHash: string; writes: ProjectClearWrite[] }
+export type ProjectClearMode = 'recordsOnly' | 'deleteAll'
 export interface ProjectClearResult { failedPaths: string[] }
 
 // Scope 仅区分写入目标，不计算继承。 / Scope selects write targets without resolving inheritance.

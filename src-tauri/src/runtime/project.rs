@@ -796,23 +796,78 @@ pub(crate) fn inspect_clear(home: &Path, request: &ProjectClearRequest) -> Resul
         }
     }
     modified_paths.sort();
-    Ok(ProjectClearCheck { modified_paths })
+    let lock_hash = read_file(&root, &lock_path(&request.agent_id)?)?.hash.ok_or_else(AppError::not_found)?;
+    let scope = boundary(&request.agent_id)?;
+    let mut files = Vec::new();
+    for output in &lock.outputs {
+        if output.hash.is_none() && (scope.plugin_config_path.as_deref() == Some(&output.path) || scope.mcp_config_paths.contains(&output.path)) {
+            files.push(read_file(&root, &output.path)?);
+        }
+    }
+    Ok(ProjectClearCheck { modified_paths, lock_hash, outputs: lock.outputs, files })
 }
 
+#[cfg(test)]
 pub(crate) fn clear(home: &Path, request: &ProjectClearRequest, mode: ProjectClearMode) -> Result<ProjectClearResult, AppError> {
+    clear_with_plan(home, request, mode, None)
+}
+
+// 原生端独立验证条目归属及快照，禁止删除共享文件中的未纳管配置。 / Independently validate ownership and snapshots; preserve unmanaged shared configuration.
+fn validate_clear_writes(root: &Path, agent: &str, lock: &ProjectLock, plan: Option<&ProjectClearPlan>) -> Result<Vec<ProjectClearWrite>, AppError> {
+    let scope = boundary(agent)?;
+    if let Some(plan) = plan {
+        if read_file(root, &lock_path(agent)?)?.hash.as_deref() != Some(&plan.lock_hash) { return Err(failure("previewExpired", &lock_path(agent)?)); }
+    }
+    let writes = plan.map(|p| p.writes.as_slice()).unwrap_or_default();
+    let mut checked = BTreeSet::new();
+    for output in &lock.outputs {
+        if output.hash.is_some() { continue; }
+        let is_mcp = scope.mcp_config_paths.contains(&output.path);
+        let is_plugin = scope.plugin_config_path.as_deref() == Some(&output.path);
+        if !is_mcp && !is_plugin { continue; }
+        let plugin_keys = if is_plugin { if is_mcp { &output.plugin_keys } else { &output.owned_keys } } else { &output.plugin_keys[..0] };
+        if output.entries.is_empty() && plugin_keys.is_empty() { continue; }
+        let current = read_file(root, &output.path)?;
+        if current.bytes.is_none() { continue; }
+        let write = writes.iter().find(|w| w.path == output.path).ok_or_else(AppError::invalid_request)?;
+        if current.hash.as_deref() != Some(&write.expected_hash) { return Err(failure("previewExpired", &output.path)); }
+        if write.bytes.len() > MAX_BYTES { return Err(AppError::invalid_request()); }
+        let mut expected = entry_document(&output.path, current.bytes.as_deref())?;
+        let mut keys: Vec<Vec<String>> = output.entries.iter().map(|entry| entry.key_path.clone()).collect();
+        for key in plugin_keys {
+            keys.push(vec![scope.plugin_config_key.clone().ok_or_else(AppError::invalid_request)?, key.clone()]);
+        }
+        for key in keys {
+            if key.len() != 2 || key[1].is_empty() || !(is_mcp && scope.mcp_config_key.as_ref() == Some(&key[0]) || is_plugin && scope.plugin_config_key.as_ref() == Some(&key[0])) { return Err(AppError::invalid_request()); }
+            if let Some(group) = expected.get_mut(&key[0]) {
+                group.as_object_mut().ok_or_else(AppError::invalid_request)?.remove(&key[1]);
+            }
+        }
+        if entry_document(&output.path, Some(&write.bytes))? != expected { return Err(AppError::invalid_request()); }
+        super::resource_policy::ensure_config_unchanged(&output.path, current.bytes.as_deref(), Some(&write.bytes))?;
+        checked.insert(output.path.clone());
+    }
+    if writes.len() != checked.len() || writes.iter().any(|w| !checked.contains(&w.path)) { return Err(AppError::invalid_request()); }
+    Ok(writes.to_vec())
+}
+
+pub(crate) fn clear_with_plan(home: &Path, request: &ProjectClearRequest, mode: ProjectClearMode, plan: Option<&ProjectClearPlan>) -> Result<ProjectClearResult, AppError> {
     let root = project_root(home, &request.path)?;
     let path = root.to_string_lossy().into_owned();
     let lock = read_lock(&path, &request.agent_id)?.ok_or_else(AppError::not_found)?;
     let mut failed_paths = Vec::new();
-    for output in &lock.outputs {
-        let changed = output_changed(home, &root, &request.agent_id, output)?;
-        if changed && matches!(mode, ProjectClearMode::KeepModified) {
-            continue;
+    if !matches!(mode, ProjectClearMode::RecordsOnly) {
+        let writes = validate_clear_writes(&root, &request.agent_id, &lock, plan)?;
+        for write in writes {
+            let destination = guard(&root, &write.path)?;
+            if replace_file_atomically_with_mode(&destination, &write.bytes, None).is_err() { failed_paths.push(write.path); }
         }
-        if remove_output(&root, &request.agent_id, output).is_err() {
-            failed_paths.push(output.path.clone());
+        for output in &lock.outputs {
+            if remove_output(&root, &request.agent_id, output).is_err() { failed_paths.push(output.path.clone()); }
         }
     }
+    // 清理失败时保留管理记录，便于重试剩余资源。 / Keep ownership records on partial failure so cleanup can be retried.
+    if !failed_paths.is_empty() { failed_paths.sort(); failed_paths.dedup(); return Ok(ProjectClearResult { failed_paths }); }
     let lock_relative = lock_path(&request.agent_id)?;
     if remove_lock(&root, &request.agent_id).is_err() {
         failed_paths.push(lock_relative.clone());
@@ -830,6 +885,14 @@ pub(crate) fn clear(home: &Path, request: &ProjectClearRequest, mode: ProjectCle
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err(failure("writeFailed", &directory.to_string_lossy())),
         }
+    }
+    if !failed_paths.iter().any(|path| path == &lock_relative) {
+        let lock_file = guard(&root, &lock_relative)?;
+        if let Some(parent) = lock_file.parent() {
+            if parent.read_dir().is_ok_and(|mut entries| entries.next().is_none()) { fs::remove_dir(parent).map_err(|_| failure("writeFailed", &lock_relative))?; }
+        }
+        let metadata_root = guard(&root, ".ageneat")?;
+        if metadata_root.read_dir().is_ok_and(|mut entries| entries.next().is_none()) { fs::remove_dir(&metadata_root).map_err(|_| failure("writeFailed", ".ageneat"))?; }
     }
     failed_paths.sort();
     failed_paths.dedup();

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectDiscoveryResult, ProjectDiscoveryServices, ProjectListItem } from '../../../contracts/project-discovery'
 import { Button } from '../../components/button'
 import { AgentPickerMini } from '../../components/agent-picker-mini'
-import { Checkbox } from '../../components/form-controls'
+import { Checkbox, Radio } from '../../components/form-controls'
 import { ListContainer } from '../../components/list-container'
 import { ProjectManagementIndicator } from '../../components/project-management-indicator'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -35,7 +35,7 @@ const filterIcon = new URL('../../../../asset/funnel-plus.svg', import.meta.url)
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 
-type ClearDialog = { project: ProjectListItem; modifiedPaths: string[] }
+type ClearDialog = { project: ProjectListItem; recordsOnly: boolean }
 type ClearFailures = { project: ProjectListItem; paths: string[]; generic: boolean }
 
 function localDate(value?: number): string {
@@ -174,12 +174,7 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
   const activeFilterCount = selectableFilters.filter((definition) => filterStates[definition.id] ?? definition.defaultEnabled).length
   const inspectProjectClear = async (project: ProjectListItem) => {
     if (!project.path || !projectLibrary || clearBusy) return
-    setClearBusy(true)
-    try {
-      const result = await projectLibrary.inspectProjectClear({ path: project.path, agentId: project.agentId })
-      if (!result.ok) { showToast(t('projects.clearInspectFailed')); return }
-      setClearDialog({ project, modifiedPaths: result.value.modifiedPaths })
-    } finally { setClearBusy(false) }
+    setClearDialog({ project, recordsOnly: true })
   }
   const clearProject = async (mode: import('../../../contracts/project-write').ProjectClearMode) => {
     const path = clearDialog?.project.path
@@ -259,7 +254,11 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
         </div>}
       </section>
     </div>
-    {clearDialog && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('projects.clearWarning')}</span>} busy={clearBusy} onClose={() => setClearDialog(null)} footer={<><Button disabled={clearBusy} onClick={() => setClearDialog(null)} variant="secondary">{t('projects.clearCancel')}</Button>{clearDialog.modifiedPaths.length > 0 && <Button disabled={clearBusy} onClick={() => void clearProject('keepModified')} variant="secondary">{t('projects.keepAndDelete')}</Button>}<Button className="projects-clear-confirm" disabled={clearBusy} onClick={() => void clearProject('deleteAll')}>{clearDialog.modifiedPaths.length > 0 ? t('projects.deleteAll') : t('projects.clearDelete')}</Button></>}><p>{t('projects.clearDescription')}<br />{t('projects.clearIrreversible')}</p>{clearDialog.modifiedPaths.length > 0 && <><h3 className="projects-clear-dialog__subtitle">{t('projects.modifiedFiles')}</h3><p>{t('projects.modifiedFilesHint')}</p><ul className="projects-clear-dialog__paths">{clearDialog.modifiedPaths.map((path) => <li key={path}><button onClick={() => void onRevealProjectFolder(`${clearDialog.project.path ?? ''}/${path}`).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} type="button">{path}</button></li>)}</ul></>}</ActionDialog>}
+    {clearDialog && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('projects.clearWarning')}</span>} busy={clearBusy} onClose={() => setClearDialog(null)} footer={<><Button disabled={clearBusy} onClick={() => setClearDialog(null)} variant="secondary">{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={clearBusy} onClick={() => void clearProject(clearDialog.recordsOnly ? 'recordsOnly' : 'deleteAll')}>{t('projects.clearDelete')}</Button></>}><p>{t('projects.clearIrreversible')}</p>
+      <div className="projects-clear-dialog__options">
+        <label><Radio name="project-clear-mode" checked={clearDialog.recordsOnly} disabled={clearBusy} onChange={() => setClearDialog(current => current ? { ...current, recordsOnly: true } : current)} /><span>{t('projects.clearRecordsOnly')}<br /><span>{t('projects.clearRecordsHint')}</span></span></label>
+        <label><Radio name="project-clear-mode" checked={!clearDialog.recordsOnly} disabled={clearBusy} onChange={() => setClearDialog(current => current ? { ...current, recordsOnly: false } : current)} /><span>{t('projects.clearResourcesHint')}</span></label>
+      </div></ActionDialog>}
     {clearFailures && <ActionDialog title={t('projects.clearFailed')} onClose={() => setClearFailures(null)} footer={<Button onClick={() => setClearFailures(null)}>{t('operationError.close')}</Button>}>{clearFailures.generic ? <p>{t('projects.clearGenericFailed')}</p> : <><ul className="projects-clear-dialog__paths">{clearFailures.paths.map((path) => <li key={path}><button onClick={() => void onRevealProjectFolder(`${clearFailures.project.path}/${path}`).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} type="button">{path}</button></li>)}</ul><p>{t('projects.clearFailedHint')}</p></>}</ActionDialog>}
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </section>

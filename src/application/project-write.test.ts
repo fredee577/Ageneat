@@ -23,8 +23,8 @@ it('forwards project clear inspection and the selected delete mode', async () =>
   const service = createProjectWriteServices(createAdapterRegistry(), gateway)
   const request = { path: '/project', agentId: 'claude' as const }
   await expect(service.inspectProjectClear(request)).resolves.toEqual({ ok: true, value: check })
-  await expect(service.clearProject(request, 'keepModified')).resolves.toEqual({ ok: true, value: cleared })
-  expect(gateway.clearProject).toHaveBeenCalledWith(request, 'keepModified')
+  await expect(service.clearProject(request, 'recordsOnly')).resolves.toEqual({ ok: true, value: cleared })
+  expect(gateway.clearProject).toHaveBeenCalledWith(request, 'recordsOnly')
 })
 
 it('类实例接口保留恢复检查、执行和恢复方法及其接收者', async () => {
@@ -34,7 +34,7 @@ it('类实例接口保留恢复检查、执行和恢复方法及其接收者', a
     async pendingProject(path: string) { this.calls.push(`pending:${path}`); return { ok: true as const, value: null } }
     async applyProject(_plan: import('../contracts/project-write').ProjectPlan) { this.calls.push('apply'); return { ok: true as const, value: { projectId: 'test', path: '/project', skippedSkills: [] } } }
     async resumeProject(path: string) { this.calls.push(`resume:${path}`); return { ok: true as const, value: { projectId: 'test', path: '/project', skippedSkills: [] } } }
-    async inspectProjectClear() { return { ok: true as const, value: { modifiedPaths: [] } } }
+    async inspectProjectClear() { return { ok: true as const, value: { modifiedPaths: [], lockHash: 'lock', outputs: [], files: [] } } }
     async clearProject() { return { ok: true as const, value: { failedPaths: [] } } }
   }
   const gateway = new Gateway()
@@ -43,4 +43,18 @@ it('类实例接口保留恢复检查、执行和恢复方法及其接收者', a
   await expect(service.applyProject({} as import('../contracts/project-write').ProjectPlan)).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
   await expect(service.resumeProject('/project')).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
   expect(gateway.calls).toEqual(['pending:/project', 'apply', 'resume:/project'])
+})
+
+it('仅删除记录不预读资源，完整清理才生成带快照的原生配置补丁', async () => {
+  const check = { modifiedPaths: [], lockHash: 'lock-hash', outputs: [{ path: '.claude/settings.json', ownedKeys: ['managed'] }], files: [{ path: '.claude/settings.json', hash: 'file-hash', bytes: [...new TextEncoder().encode('{"enabledPlugins":{"managed":true,"other":false}}')] }] }
+  const gateway: ProjectWriteGateway = { prepareProject: vi.fn(), applyProject: vi.fn(), pendingProject: vi.fn(), resumeProject: vi.fn(), inspectProjectClear: vi.fn().mockResolvedValue({ ok: true, value: check }), clearProject: vi.fn().mockResolvedValue({ ok: true, value: { failedPaths: [] } }) }
+  const services = createProjectWriteServices(createAdapterRegistry(), gateway)
+  const request = { path: '/project', agentId: 'claude' as const }
+  await services.clearProject(request, 'recordsOnly')
+  expect(gateway.inspectProjectClear).not.toHaveBeenCalled()
+  await services.clearProject(request, 'deleteAll')
+  expect(gateway.clearProject).toHaveBeenLastCalledWith(request, 'deleteAll', { lockHash: 'lock-hash', writes: [expect.objectContaining({ path: '.claude/settings.json', expectedHash: 'file-hash' })] })
+  check.files[0].bytes = [255]
+  expect((await services.clearProject(request, 'deleteAll')).ok).toBe(false)
+  expect(gateway.clearProject).toHaveBeenCalledTimes(2)
 })

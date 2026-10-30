@@ -116,7 +116,7 @@ fn keeps_modified_project_outputs_when_requested() {
             .is_empty()
     );
     assert!(
-        clear(&f.home, &request, ProjectClearMode::KeepModified)
+        clear(&f.home, &request, ProjectClearMode::RecordsOnly)
             .unwrap()
             .failed_paths
             .is_empty()
@@ -2595,4 +2595,106 @@ fn existing_inspection_still_rejects_managed_skill_without_entry_file() {
     create_initial_agent_lock(&f.home, &InitialAgentLockRequest { agent_id: "claude".into(), plans: vec![plan] }).unwrap();
     fs::remove_file(f.home.join(".claude/skills/demo/SKILL.md")).unwrap();
     assert!(existing::inspect_in(&f.home, &f.home.to_string_lossy(), "claude", WriteScope::User).is_err());
+}
+
+fn project_clear_fixture(agent: &str) -> (Fixture, ProjectClearRequest, ProjectClearPlan, Vec<(String, Vec<u8>)>) {
+    let f = Fixture::new();
+    apply(&f.home, &f.plan()).unwrap();
+    let root = f.root.to_string_lossy().into_owned();
+    let mut lock = read_lock(&root, "claude").unwrap().unwrap();
+    if agent != "claude" {
+        fs::remove_file(f.root.join(lock_path("claude").unwrap())).unwrap();
+        fs::remove_dir(f.root.join(".ageneat/claude")).unwrap();
+    }
+    lock.agent_id = agent.into();
+    let scope = boundary(agent).unwrap();
+    let skill = format!("{}/demo", scope.project_skill_root.as_ref().unwrap());
+    fs::create_dir_all(f.root.join(&skill)).unwrap();
+    fs::write(f.root.join(&skill).join("SKILL.md"), "Keep or delete this skill").unwrap();
+    lock.outputs = vec![serde_json::from_value(serde_json::json!({"path":skill,"ownedKeys":[],"mode":"copy"})).unwrap()];
+    let cases: Vec<(&str, &str, &str, serde_json::Value)> = if agent == "codex" {
+        vec![(".codex/config.toml", "model='keep'\n[plugins.managed]\nenabled=true\n[plugins.other]\nenabled=false\n[mcp_servers.managed]\ncommand='remove'\n[mcp_servers.other]\ncommand='keep'\n", "model='keep'\n[plugins.other]\nenabled=false\n[mcp_servers.other]\ncommand='keep'\n", serde_json::json!({"path":".codex/config.toml","ownedKeys":["managed"],"pluginKeys":["managed"],"entries":[{"resourceId":"mcp/managed","keyPath":["mcp_servers","managed"],"value":{"command":"remove"}}]}))]
+    } else {
+        vec![
+            (".claude/settings.json", r#"{"enabledPlugins":{"managed":true,"other":false},"extra":42}"#, r#"{"enabledPlugins":{"other":false},"extra":42}"#, serde_json::json!({"path":".claude/settings.json","ownedKeys":["managed"]})),
+            (".mcp.json", r#"{"mcpServers":{"managed":{"command":"remove"},"other":{"command":"keep"}}}"#, r#"{"mcpServers":{"other":{"command":"keep"}}}"#, serde_json::json!({"path":".mcp.json","ownedKeys":["managed"],"entries":[{"resourceId":"mcp/managed","keyPath":["mcpServers","managed"],"value":{"command":"remove"}}]})),
+        ]
+    };
+    let mut originals = Vec::new();
+    let mut writes = Vec::new();
+    for (path, before, after, output) in cases {
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+        fs::write(f.root.join(path), before).unwrap();
+        originals.push((path.to_owned(), before.as_bytes().to_vec()));
+        writes.push(ProjectClearWrite { path: path.into(), expected_hash: read_file(&f.root, path).unwrap().hash.unwrap(), bytes: after.as_bytes().to_vec() });
+        lock.outputs.push(serde_json::from_value(output).unwrap());
+    }
+    let relative = lock_path(agent).unwrap();
+    fs::create_dir_all(f.root.join(&relative).parent().unwrap()).unwrap();
+    fs::write(f.root.join(&relative), encode(&lock).unwrap()).unwrap();
+    let plan = ProjectClearPlan { lock_hash: read_file(&f.root, &relative).unwrap().hash.unwrap(), writes };
+    (f, ProjectClearRequest { path: root, agent_id: agent.into() }, plan, originals)
+}
+
+#[test]
+fn records_only_keeps_resources_even_when_configuration_is_invalid() {
+    for agent in ["claude", "codex"] {
+        let (f, request, _plan, originals) = project_clear_fixture(agent);
+        fs::write(f.root.join(&originals[0].0), "invalid config").unwrap();
+        assert!(clear_with_plan(&f.home, &request, ProjectClearMode::RecordsOnly, None).unwrap().failed_paths.is_empty());
+        assert_eq!(fs::read_to_string(f.root.join(&originals[0].0)).unwrap(), "invalid config");
+        assert!(f.root.join(boundary(agent).unwrap().project_skill_root.as_ref().unwrap()).join("demo/SKILL.md").exists());
+        assert!(!f.root.join(".ageneat").exists());
+        assert!(f.root.join(".claude/CLAUDE.md").exists());
+    }
+}
+
+#[test]
+fn full_clear_removes_owned_entries_and_skills_but_preserves_other_configuration() {
+    for agent in ["claude", "codex"] {
+        let (f, request, plan, _) = project_clear_fixture(agent);
+        let check = inspect_clear(&f.home, &request).unwrap();
+        assert_eq!(check.lock_hash, plan.lock_hash);
+        assert_eq!(check.files.len(), plan.writes.len());
+        assert!(clear_with_plan(&f.home, &request, ProjectClearMode::DeleteAll, Some(&plan)).unwrap().failed_paths.is_empty());
+        for write in &plan.writes { assert_eq!(fs::read(f.root.join(&write.path)).unwrap(), write.bytes); }
+        assert!(!f.root.join(boundary(agent).unwrap().project_skill_root.as_ref().unwrap()).join("demo").exists());
+        assert!(f.root.join(".claude/CLAUDE.md").exists());
+        assert!(!f.root.join(".ageneat").exists());
+    }
+}
+
+#[test]
+fn clear_rejects_stale_or_unowned_config_changes_before_removing_resources() {
+    let (f, request, mut plan, originals) = project_clear_fixture("claude");
+    let correct = plan.clone();
+    for variant in 0..4 {
+        plan = correct.clone();
+        match variant {
+            0 => plan.lock_hash = "stale".into(),
+            1 => plan.writes[0].expected_hash = "stale".into(),
+            2 => plan.writes[0].bytes = br#"{"enabledPlugins":{},"extra":42}"#.to_vec(),
+            _ => { plan.writes.pop(); },
+        }
+        assert!(clear_with_plan(&f.home, &request, ProjectClearMode::DeleteAll, Some(&plan)).is_err());
+        for (path, content) in &originals { assert_eq!(fs::read(f.root.join(path)).unwrap(), *content); }
+        assert!(f.root.join(".claude/skills/demo/SKILL.md").exists());
+        assert!(read_lock(&request.path, "claude").unwrap().is_some());
+    }
+}
+
+#[test]
+fn records_only_preserves_other_agent_lock_and_shared_project_registration() {
+    let (f, request, _, _) = project_clear_fixture("claude");
+    let mut other = read_lock(&request.path, "claude").unwrap().unwrap();
+    other.agent_id = "codex".into();
+    other.outputs.clear();
+    let path = f.root.join(lock_path("codex").unwrap());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let bytes = encode(&other).unwrap();
+    fs::write(&path, &bytes).unwrap();
+    clear_with_plan(&f.home, &request, ProjectClearMode::RecordsOnly, None).unwrap();
+    assert_eq!(fs::read(path).unwrap(), bytes);
+    assert!(f.home.join(info_path(&other.project_id).unwrap()).exists());
+    assert!(!f.root.join(".ageneat/claude").exists());
 }

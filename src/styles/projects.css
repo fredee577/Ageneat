@@ -50,6 +50,9 @@
 .projects-clear-confirm { background: var(--danger); }
 .projects-clear-confirm:hover:not(:disabled) { background: var(--danger); }
 .projects-clear-dialog__warning { color: var(--danger); }
+.projects-clear-dialog__options { display: grid; gap: 22px; margin: 36px 0 20px; }
+.preset-dialog .projects-clear-dialog__options label { align-items: flex-start; cursor: pointer; display: flex; flex-direction: row; gap: 8px; line-height: 1.5; }
+.projects-clear-dialog__options .form-radio { flex-shrink: 0; font-size: inherit; margin-top: calc(.75em - 6px); }
 .projects-clear-dialog__subtitle { font-size: 15px; font-weight: 500; margin: 22px 0 5px; }
 .projects-clear-dialog__paths { border-left: 1px solid var(--border); color: var(--danger); font-size: 14px; line-height: 1.75; list-style: none; margin: 10px 0 0 24px; padding-left: 12px; }
 .projects-clear-dialog__paths button { background: transparent; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }

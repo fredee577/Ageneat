@@ -260,6 +260,7 @@ export const zhCn = {
     }
   },
   projects: {
+    clearRecordsOnly: '仅删除 Ageneat 管理记录', clearRecordsHint: '保留所有已写入资源。', clearResourcesHint: '删除 Ageneat 管理记录及所有已写入资源。',
     resourceNotLockedEdit: '尚未由 Ageneat 管理。\n点击 Edit，再点击 Apply。',
     resourceNotLockedCreate: '尚未由 Ageneat 管理。\n点击 + New Custom，再点击 Apply。', pluginEnabled: 'Plugin：{{name}} 已开启', pluginDisabled: 'Plugin：{{name}} 已关闭', notManagedYet: '尚未由 Ageneat 管理' },
   agentWrite: { noChangesTitle: '没有配置变更', noChanges: '当前配置没有任何变更。' },

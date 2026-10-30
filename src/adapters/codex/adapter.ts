@@ -1,3 +1,4 @@
+import { projectClearWrites } from '../project-clear'
 import { skillDescription } from '../skill-metadata'
 import { codexRules, pathSuffixPattern, escapePathPattern } from '../agent-rules'
 import { discoverProjectImports } from '../project-auto-import'
@@ -7,7 +8,7 @@ import { pluginManifestPaths, readPluginManifest } from './plugin-manifest'
 import { validatePluginAvailability } from './plugin-validation'
 import { projectPlugins, toggleProjectPlugin, managedProjectPluginIdentifiers } from './project-plugin'
 import { discovery, parseDiscoveryVersion } from './discovery'
-import { parse } from 'smol-toml'
+import { parse, stringify } from 'smol-toml'
 import { projectHistoryRequest, projectListFilters, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand, sessionActions } from './project-session'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
@@ -32,6 +33,7 @@ const configPath = codexRules.pluginConfigPath
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  createProjectClearWrites(check: import('../../contracts/project-write').ProjectClearCheck) { return projectClearWrites(check, codexRules, parse, value => stringify(value as Parameters<typeof stringify>[0])) }
   readonly pluginConfigurationPath = codexRules.pluginConfigPath
   readonly discovery = discovery
   readonly parseDiscoveryVersion = parseDiscoveryVersion

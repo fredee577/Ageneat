@@ -91,7 +91,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   }
   const knownReasons = ['unauthorized', 'forbidden', 'rateLimited', 'timeout', 'network', 'unsupported', 'server', 'invalidResponse']
 
-  return createPortal(<ActionDialog className="api-key-dialog" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
+  return createPortal(<ActionDialog closeOnBackdrop className="api-key-dialog" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
     <div className="api-key-dialog__layout">
       <aside className="api-key-dialog__providers" aria-label={t('apiKeyImport.chooseProvider')}>
         <h3><img src={providerIcon} alt="" />{t('apiKeyImport.chooseProvider')}</h3>
