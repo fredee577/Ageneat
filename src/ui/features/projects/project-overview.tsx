@@ -111,7 +111,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
   const managementNotice = state.data.managementError ? <p role="status">{t('projects.autoManageFailed')}</p> : null
-  if (project.managed) return <>{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
+  if (project.managed) return <>{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
 
   return <div className="projects-overview-unmanaged">
     {managementNotice}
@@ -128,7 +128,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
             disabled={fastPresetBusy || !fastPreset || !fastPresetReferences.ok}
             gitIgnoreMode={null}
             onBusyChange={() => undefined}
-            onSaved={onSaved}
+            onSaved={() => { services.modifiedCache?.invalidate(project.path!, project.agentId); onSaved() }}
             path={project.path ?? ''}
             resources={fastPresetReferences.ok ? fastPresetReferences.value : []}
             services={services}
@@ -141,7 +141,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
       </div>
 
     </div>
-    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
+    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
   </div>
 }
 

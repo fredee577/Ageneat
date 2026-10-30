@@ -102,6 +102,7 @@ pub fn run() {
             commands::project::scan_project_imports,
             commands::project::import_project_resource,
             commands::project::auto_manage_project,
+            commands::project::auto_manage_user,
             commands::project::write_project_plugin,
             commands::project::read_user_plugin_configuration,
             commands::project::write_user_plugin,

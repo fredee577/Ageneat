@@ -278,7 +278,7 @@ export const zhCn = {
     refreshDetection: '刷新 Agent 检测',
     discoveryFailed: '检测失败，已保留上次结果。', configurationTitle: 'Agent 配置', backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
-    autoManageResources: '自动管理', autoManageResourcesHint: '打开 Overview 时，将匹配的 Library Skill、MCP 和 Plugin 加入项目 lock；原生文件不变。',
+    autoManageResources: '自动接管资源', autoManageResourcesHint: '自动接管匹配的 Library 资源。', managementScope: '范围',
     autoImportResources: '自动收录资源', autoImportResourcesHint: '自动将 Project 和 Agent 中新的 Skill 与 MCP 导入 Ageneat Library。',
     highlightTitle: '项目名称高亮',
     projectTimeRange: '项目列表时间范围', projectTimeRangeHint: '基于最新会话活动时间。', projectTimeRanges: { all: '全部', oneMonth: '近 1 个月', threeMonths: '近 3 个月', sixMonths: '近 6 个月', oneYear: '近 1 年' },

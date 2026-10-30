@@ -249,7 +249,7 @@ export const enUs = {
     }
   },
   settingsPage: {
-    autoManageResources: 'Auto manage', autoManageResourcesHint: 'On Overview, add matching Library Skills, MCPs, and Plugins to the project lock—native files stay unchanged.',
+    autoManageResources: 'Auto-manage resource', autoManageResourcesHint: 'Auto manage matching Library resources.', managementScope: 'Scope',
     autoImportResources: 'Auto-import resources', autoImportResourcesHint: 'Auto import new Skills and MCP from Projects and Agents to Ageneat Library.',
     highlightTitle: 'Project name highlights',
     projectTimeRange: 'Project list time range', projectTimeRangeHint: 'Based on latest session activity.', projectTimeRanges: { all: 'All time', oneMonth: 'Last month', threeMonths: 'Last 3 months', sixMonths: 'Last 6 months', oneYear: 'Last year' },

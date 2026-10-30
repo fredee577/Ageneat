@@ -47,8 +47,14 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
         </section>
         <section id="settings-management" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.management')} />
-          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoImportResources')}</span><p>{t('settingsPage.autoImportResourcesHint')}</p></div><Switch label={t('settingsPage.autoImportResources')} checked={preferences.autoImportProjectResources} disabled={saving} onCheckedChange={value => void update({ autoImportProjectResources: value })} /></div>
-          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoManageResources')}</span><p>{t('settingsPage.autoManageResourcesHint')}</p></div><Switch label={t('settingsPage.autoManageResources')} checked={preferences.autoManageProjectResources} disabled={saving} onCheckedChange={value => void update({ autoManageProjectResources: value })} /></div>
+          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoImportResources')}</span><p>{t('settingsPage.autoImportResourcesHint')}</p><table className="settings-management-scope">
+            <thead><tr><th scope="col">{t('settingsPage.managementScope')}</th><th scope="col">Auto import</th></tr></thead>
+            <tbody><tr><td>Project</td><td>Skill、MCP</td></tr><tr><td>Agent</td><td>Skill、MCP</td></tr><tr><td>.agents/skills</td><td>Skill</td></tr></tbody>
+          </table></div><Switch label={t('settingsPage.autoImportResources')} checked={preferences.autoImportProjectResources} disabled={saving} onCheckedChange={value => void update({ autoImportProjectResources: value })} /></div>
+          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoManageResources')}</span><p>{t('settingsPage.autoManageResourcesHint')}</p><table className="settings-management-scope">
+            <thead><tr><th scope="col">{t('settingsPage.managementScope')}</th><th scope="col">Auto manage</th></tr></thead>
+            <tbody><tr><td>Project</td><td>Skill、MCP、Plugin</td></tr><tr><td>Agent</td><td>Skill、MCP</td></tr><tr><td>.agents/skills</td><td>Skill</td></tr></tbody>
+          </table></div><Switch label={t('settingsPage.autoManageResources')} checked={preferences.autoManageProjectResources} disabled={saving} onCheckedChange={value => void update({ autoManageProjectResources: value })} /></div>
         </section>
         <section id="settings-project" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.project')} />

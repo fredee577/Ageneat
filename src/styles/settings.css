@@ -11,7 +11,7 @@
 .settings-row { margin-left: 30px; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--border-subtle); }
 .settings-row > div { min-width: 0; }
 .settings-row__label { font-size: 14px; font-weight: 400; }
-.settings-row p { color: var(--foreground-muted); font-size: 12px; line-height: 1   ; margin: 8px 0 0; }
+.settings-row p, .settings-management-scope { color: color-mix(in srgb, var(--foreground-placeholder) 70%, var(--background)); font-size: 12px; font-weight: 300; line-height: 1.5; margin: 8px 0 0; }
 .settings-status { font-size: 13px; color: var(--foreground-muted); min-height: 20px; }
 @media (max-width: 1100px) { .settings-layout { grid-template-columns: 190px minmax(0, 1fr); } .settings-content { padding: 24px; } .settings-row { gap: 16px; } }
 
@@ -34,3 +34,9 @@
 .settings-highlight-preview.is-light { background: var(--background); color: var(--foreground); }
 .settings-highlight-preview.is-dark .project-highlight--blink { animation-name: project-highlight-blink-inverted; }
 @media (max-width: 1100px) { .settings-highlight-row { grid-template-columns: minmax(0, 1fr); } .settings-highlight-control { justify-self: end; } .settings-highlight-previews { gap: 12px; } }
+
+.settings-management-scope { border-collapse: collapse; text-align: left; }
+.settings-management-scope thead { border-bottom: 1px solid var(--border-subtle); }
+.settings-management-scope th { font-weight: inherit; }
+.settings-management-scope th, .settings-management-scope td { padding: 3px 24px 3px 0; }
+.settings-management-scope th:last-child, .settings-management-scope td:last-child { padding-right: 0; }

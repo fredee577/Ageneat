@@ -30,7 +30,7 @@ const supportedAgents = [
   { name: 'Codex', logo: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href, primary: '~/.codex/skills/' },
   { name: 'Pi Agent', logo: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href, primary: '~/.pi/agent/skills/' },
 ]
-export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, autoImportEnabled = false, services, active, onCount, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null, acknowledged?: boolean) => void; defaultMode?: SkillWriteMode }) {
+export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, maintenance, maintenanceRound = 0, autoImportEnabled = false, services, active, onCount, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; maintenanceRound?: number; maintenance?: ReturnType<typeof import('../../../application/project-resource-maintenance').createProjectResourceMaintenance>; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null, acknowledged?: boolean) => void; defaultMode?: SkillWriteMode }) {
   const { t } = useTranslation()
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<SharedSkillsView | null>(null)
@@ -98,10 +98,20 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     }).catch(() => { if (alive) { onCount(null); setError({ code: 'operationFailed', params: {} }) } })
     return () => { alive = false }
   }, [services, onCount])
-  useEffect(() => { if (active && !view) void load().catch(() => setError({ code: 'operationFailed', params: {} })) }, [active, load])
+  useEffect(() => {
+    if (!active) return
+    let alive = true
+    void (async () => {
+      const result = await maintenance?.run('', 'agentsSharedSkills')
+      if (!alive) return
+      if (result && !result.ok) setError(result.error)
+      await load()
+    })().catch(() => { if (alive) setError({ code: 'operationFailed', params: {} }) })
+    return () => { alive = false }
+  }, [active, load, maintenance, maintenanceRound])
   const [importRound, setImportRound] = useState(0)
   const refreshImports = () => { autoImport?.invalidate('', 'agentsSharedSkills'); setImportRound(value => value + 1) }
-  const importView = useResourceAutoImport(autoImport, autoImportEnabled, 'agentsSharedSkills', importRound * 2 + Number(active))
+  const importView = useResourceAutoImport(active ? autoImport : undefined, autoImportEnabled, 'agentsSharedSkills', importRound * 2 + Number(active))
   const imported = importView?.rows.filter(row => row.status === 'added').map(row => row.resourceId).join(',')
   useEffect(() => { if (imported) void discover() }, [imported, discover])
   const run = async (operation: () => Promise<void>) => { setBusy(true); try { await operation() } catch { setError({ code: 'operationFailed', params: {} }) } finally { setBusy(false) } }

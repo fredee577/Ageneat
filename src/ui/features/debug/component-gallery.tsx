@@ -351,7 +351,7 @@ function LinkedRemovalDemo() {
 
 function ConfigurationOverviewDemo() {
   const [status, setStatus] = useState<'notInLibrary' | 'importing' | 'added' | 'failed'>('notInLibrary')
-  return <div style={{ width: '100%' }}><Button onClick={() => setStatus(current => current === 'notInLibrary' ? 'importing' : current === 'importing' ? 'added' : current === 'added' ? 'failed' : 'notInLibrary')}>Change status</Button><ManagedResources hideEmpty showLockIndicators hasProjectLock resources={[{ id: 'skill/managed', kind: 'skill', name: 'Managed skill', description: '', path: '', tags: [], estimatedTokens: 0 }]} autoImports={{ rows: [{ resourceId: 'skill/native', kind: 'skill', name: 'Native skill', path: 'skills/native', status, ...(status === 'failed' ? { error: 'permissionDenied' } : {}) }], issues: [] }} /></div>
+  return <div style={{ width: '100%' }}><Button onClick={() => setStatus(current => current === 'notInLibrary' ? 'importing' : current === 'importing' ? 'added' : current === 'added' ? 'failed' : 'notInLibrary')}>Change status</Button><ManagedResources hideEmpty showLockIndicators hasProjectLock modifiedResources={[{ id: 'skill/modified', kind: 'skill', name: 'Modified native skill', description: '', path: '', previewPath: '.claude/skills/modified', tags: [], estimatedTokens: 0, modified: true, skillMode: 'copy' }]} resources={[{ id: 'skill/managed', kind: 'skill', name: 'Managed skill', description: '', path: '', tags: [], estimatedTokens: 0 }]} autoImports={{ rows: [{ resourceId: 'skill/native', kind: 'skill', name: 'Native skill', path: 'skills/native', status, ...(status === 'failed' ? { error: 'permissionDenied' } : {}) }], issues: [] }} /></div>
 }
 
 

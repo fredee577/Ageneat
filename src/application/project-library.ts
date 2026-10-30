@@ -7,6 +7,7 @@ import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
   resetAutoMaintenance?: () => void
+  modifiedCache?: ReturnType<typeof import('./project-modified-cache').createProjectModifiedCache>
   autoManage?: (path: string, agentId: AgentId) => Promise<GatewayResult<number>>
   autoImport?: import('./project-auto-import').ProjectAutoImportServices
   loadExistingProjectResources?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ExistingProjectResource[]>>

@@ -124,6 +124,10 @@ export class TauriNativeGateway implements NativeGateway {
   async resumeSharedSkills(): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
     try { return { ok: true, value: await invoke('resume_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async autoManageUser(request: import('../contracts/project-auto-manage').AutoManageRequest): Promise<GatewayResult<number>> {
+    try { return { ok: true, value: await invoke('auto_manage_user', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async autoManageProject(request: import('../contracts/project-auto-manage').AutoManageRequest): Promise<GatewayResult<number>> {
     try { return { ok: true, value: await invoke('auto_manage_project', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }

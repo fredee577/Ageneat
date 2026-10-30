@@ -10,13 +10,24 @@ pub struct Request {
 
 // 仅登记匹配的现有资源，不调用原生配置写入或资源复制。 / Register matching existing resources without native writes or copying.
 pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
+    apply_in(home, request, WriteScope::Project)
+}
+
+pub fn apply_user(home: &Path, request: &Request) -> Result<usize, AppError> {
+    // 用户与共享范围固定为真实 Home，禁止请求选择任意根目录。 / User/shared roots are fixed to Home, never supplied by the caller.
+    if !request.path.is_empty() { return Err(AppError::invalid_request()); }
+    let scope = if boundary(&request.agent_id)?.shared_lock_path.is_some() { WriteScope::Shared } else { WriteScope::User };
+    let request = Request { path: fs::canonicalize(home).map_err(|_| AppError::operation_failed())?.to_string_lossy().into_owned(), agent_id: request.agent_id.clone(), candidates: request.candidates.clone() };
+    apply_in(home, &request, scope)
+}
+
+fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, AppError> {
     if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
     if request.candidates.len() > MAX_FILES { return Err(AppError::invalid_request()); }
     if request.candidates.is_empty() { return Ok(0); }
-    let scope = WriteScope::Project;
     let root = scope.root(home, &request.path)?;
-    if pending(home, &request.path)?.is_some() { return Err(failure("pendingOperation", &request.path)); }
-    let before = existing::inspect(home, &request.path, &request.agent_id)?;
+    if operation_in(home, &root, &request.agent_id, scope)?.is_some() { return Err(failure("pendingOperation", &request.path)); }
+    let before = existing::inspect_in(home, &request.path, &request.agent_id, scope)?;
     let lock_path = scope.lock_path(&request.agent_id)?;
     let lock_file = read_file(&root, &lock_path)?;
     let mut resources = before.lock.as_ref().map(|lock| lock.resources.clone()).unwrap_or_default();
@@ -24,6 +35,7 @@ pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
     if outputs.iter().any(|output| !scope.allowed(&request.agent_id, &output.path)) { return Err(AppError::path_out_of_bounds()); }
     let mut added = 0;
     for candidate in &request.candidates {
+        if scope != WriteScope::Project && candidate.kind == "plugin" || scope == WriteScope::Shared && candidate.kind != "skill" { return Err(AppError::invalid_request()); }
         if candidate.action != "retain" { return Err(AppError::invalid_request()); }
         if resources.iter().any(|r| r.resource_id == candidate.resource_id) { continue; }
         let resource = before.resources.iter().find(|r| r.resource_id == candidate.resource_id && r.kind == candidate.kind).ok_or_else(AppError::precondition_failed)?;
@@ -34,22 +46,23 @@ pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
             added += 1;
             continue;
         }
-        let (file, value) = existing::source(home, &root, &request.agent_id, candidate, scope)?;
+        let (file, _value) = existing::source(home, &root, &request.agent_id, candidate, scope)?;
+        // 基线固定为本次 Library 内容，保留本地差异且继续显示 Modified。 / Pin the current Library baseline while preserving local differences.
         if candidate.kind == "skill" {
             if candidate.path != format!("{}/{}", scope.skill_prefix(&request.agent_id)?, candidate.name) { return Err(AppError::path_out_of_bounds()); }
-            if file.content_hash.is_none() || file.content_hash != library.hash { return Err(AppError::precondition_failed()); }
+            if file.content_hash.is_none() || library.hash.is_none() { return Err(AppError::precondition_failed()); }
             if file.target.is_some() && !before.library_linked_skills.contains(&candidate.path) { return Err(AppError::precondition_failed()); }
             if outputs.iter().any(|output| output.path == candidate.path) { return Err(AppError::precondition_failed()); }
             outputs.push(ProjectOutput {
                 path: candidate.path.clone(), mode: Some(if file.target.is_some() { SkillWriteMode::Symlink } else { SkillWriteMode::Copy }),
                 target: file.target.as_ref().map(|_| library.path.clone()),
-                hash: if file.target.is_some() { None } else { file.hash.clone() },
+                hash: if file.target.is_some() { None } else { library.hash.clone() },
                 expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![],
             });
         } else if candidate.kind == "mcp" {
             let metadata: serde_json::Value = serde_json::from_slice(library.bytes.as_deref().ok_or_else(AppError::precondition_failed)?).map_err(|_| AppError::invalid_request())?;
             let connection = metadata.get("spec").and_then(|v| v.get("connection")).ok_or_else(AppError::precondition_failed)?;
-            if value.as_ref() != Some(connection) || metadata.get("name").and_then(|v| v.as_str()) != Some(candidate.name.as_str()) { return Err(AppError::precondition_failed()); }
+            if !connection.is_object() || metadata.get("name").and_then(|v| v.as_str()) != Some(candidate.name.as_str()) { return Err(AppError::precondition_failed()); }
             let key = boundary(&request.agent_id)?.mcp_config_key.as_ref().ok_or_else(AppError::unsupported)?.clone();
             let key_path = vec![key, candidate.name.clone()];
             let index = outputs.iter().position(|output| output.path == candidate.path);
@@ -67,11 +80,11 @@ pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
     }
     if added == 0 { return Ok(0); }
     // 写入前重查实体、Library 和 Lock；全局写锁由命令层持有。 / Recheck sources, Library and lock while the command holds the global write lock.
-    if encode(&before)? != encode(&existing::inspect(home, &request.path, &request.agent_id)?)? || read_file(&root, &lock_path)?.hash != lock_file.hash {
+    if encode(&before)? != encode(&existing::inspect_in(home, &request.path, &request.agent_id, scope)?)? || read_file(&root, &lock_path)?.hash != lock_file.hash {
         return Err(failure("previewExpired", &request.path));
     }
     if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
-    let info = identity(home, &root, true)?.ok_or_else(AppError::precondition_failed)?;
+    let info = scope.identity(home, &root, &request.agent_id, true)?.ok_or_else(AppError::precondition_failed)?;
     let mut lock = before.lock.unwrap_or(ProjectLock {
         schema_version: "1.0".into(), project_id: info.project_id.clone(), agent_id: request.agent_id.clone(), updated_at: String::new(),
         resources: vec![], outputs: vec![], git_ignore_mode: None, git_ignore_entries: vec![],
@@ -86,7 +99,7 @@ pub fn apply(home: &Path, request: &Request) -> Result<usize, AppError> {
         if read_file(home, &backup)?.bytes.as_ref() != Some(bytes) { return Err(AppError::precondition_failed()); }
     }
     if read_file(&root, &lock_path)?.hash != lock_file.hash { return Err(failure("previewExpired", &request.path)); }
-    let bytes = encode(&lock)?;
+    let bytes = scope.encode_lock(&lock)?;
     if lock_file.bytes.is_some() { store(&root, &lock_path, &bytes)?; }
     else {
         let path = guard(&root, &lock_path)?;

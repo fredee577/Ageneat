@@ -1,3 +1,4 @@
+import { createProjectModifiedCache } from './project-modified-cache'
 import { describe, expect, it, vi } from 'vitest'
 import type { ProjectListItem } from '../contracts/project-discovery'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
@@ -68,4 +69,53 @@ it('复用纳管成功结果时，已更新管理状态的项目不再次请求�
   const result = await loadProjectOverview({ ...unmanaged, managed: true }, projectServices as unknown as ProjectLibraryServices)
   expect(result).toMatchObject({ ok: true, value: { managedChanged: false } })
   expect(projectServices.prepareFolder).toHaveBeenCalled()
+})
+
+it.each([false, true])('展示未纳管的 Library 差异，不将其误标为 Lock 资源：managed=%s', async managed => {
+  const nativeSkill = { ...resource('skill/demo', 'skill'), name: 'Library title' }
+  const projectServices = {
+    ...services({ ok: true, value: null }),
+    loadResources: async () => ({ ok: true as const, value: { ...catalog, resources: [...catalog.resources, nativeSkill] } }),
+    loadExistingProjectResources: async () => ({ ok: true as const, value: [
+      { kind: 'skill' as const, name: 'demo', resourceId: 'skill/demo', path: '.claude/skills/demo', expectedHash: 'hash', status: 'modified' as const, managed: false, symlink: true, target: '/external/demo', action: 'retain' as const },
+      { kind: 'skill' as const, name: 'owned', resourceId: 'skill/owned', path: '.claude/skills/owned', expectedHash: 'hash', status: 'modified' as const, managed: true, symlink: false, action: 'retain' as const },
+    ] }),
+  }
+  const result = await loadProjectOverview({ ...unmanaged, managed }, projectServices as unknown as ProjectLibraryServices)
+  expect(result).toMatchObject({ ok: true, value: { modifiedResources: [{ id: 'skill/demo', name: 'demo', modified: true, previewPath: '.claude/skills/demo', previewTarget: '/external/demo', skillMode: 'symlink' }] } })
+  expect(result.ok && result.value.modifiedResources).toHaveLength(1)
+})
+
+it('MCP 内容差异显示 Modified，内容相同和未入库项不误标', async () => {
+  const entries = ['modified', 'existing', 'notInLibrary'] as const
+  const projectServices = {
+    ...services({ ok: true, value: null }),
+    loadResources: async () => ({ ok: true as const, value: { ...catalog, resources: entries.map(name => resource(`mcp/${name}`, 'mcp')) } }),
+    loadExistingProjectResources: async () => ({ ok: true as const, value: entries.map(status => ({ kind: 'mcp' as const, name: status, resourceId: `mcp/${status}`, path: '.mcp.json', expectedHash: 'hash', status, managed: false, symlink: false, action: 'retain' as const })) }),
+  }
+  const result = await loadProjectOverview(unmanaged, projectServices as unknown as ProjectLibraryServices)
+  expect(result.ok && result.value.modifiedResources?.map(resource => resource.id)).toEqual(['mcp/modified'])
+})
+
+it('同轮切换只检测一次 Modified，原生 Instruction 与 Plugin 仍重新读取', async () => {
+  const projectServices = {
+    ...services({ ok: true, value: null }),
+    modifiedCache: createProjectModifiedCache(),
+    loadExistingProjectResources: vi.fn(async () => ({ ok: true as const, value: [] })),
+    loadProjectPlugins: vi.fn(async () => ({ ok: true as const, value: [] })),
+  }
+  const service = projectServices as unknown as ProjectLibraryServices
+  const project = { ...unmanaged, managed: true }
+  await Promise.all([loadProjectOverview(project, service), loadProjectOverview(project, service)])
+  await loadProjectOverview({ ...project, path: '/other' }, service)
+  await loadProjectOverview(project, service)
+  expect(projectServices.loadExistingProjectResources).toHaveBeenCalledTimes(2)
+  expect(projectServices.prepareFolder).toHaveBeenCalledTimes(2)
+  expect(projectServices.loadProjectPlugins).toHaveBeenCalledTimes(4)
+  projectServices.modifiedCache.invalidate('/project', 'claude')
+  await loadProjectOverview(project, service)
+  expect(projectServices.loadExistingProjectResources).toHaveBeenCalledTimes(3)
+  projectServices.modifiedCache.invalidate()
+  await loadProjectOverview(project, service)
+  expect(projectServices.loadExistingProjectResources).toHaveBeenCalledTimes(4)
 })

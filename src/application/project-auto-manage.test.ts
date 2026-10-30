@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { SharedSkillAdapter } from '../adapters/shared-skill-source/adapter'
 import { createProjectAutoManage } from './project-auto-manage'
 import { createScanAdapterRegistry } from '../app/adapter-registry'
 import { emptyResourcePolicies } from './resource-policy'
@@ -14,13 +15,14 @@ function fixture() {
   const service = createProjectAutoManage(createScanAdapterRegistry(), gateway, emptyResourcePolicies, () => enabled)
   return { inspection, gateway, service, disable: () => { enabled = false } }
 }
-it('仅提交 Library 内容相同且未纳管的资源', async () => {
+it('提交已入库的 Existing 和 Modified，跳过未入库项', async () => {
   const { service, gateway } = fixture()
   expect(await service.run('/project', 'claude')).toEqual({ ok: true, value: 1 })
-  expect(gateway.autoManageProject.mock.calls[0]).toEqual([{ path: '/project', agentId: 'claude', candidates: [{ kind: 'skill', name: 'same', resourceId: 'skill/same', path: '.claude/skills/same', expectedHash: 'same', contentHash: 'same', action: 'retain' }] }])
+  expect(gateway.autoManageProject.mock.calls[0]).toEqual([{ path: '/project', agentId: 'claude', candidates: [{ kind: 'skill', name: 'same', resourceId: 'skill/same', path: '.claude/skills/same', expectedHash: 'same', contentHash: 'same', action: 'retain' }, { kind: 'skill', name: 'changed', resourceId: 'skill/changed', path: '.claude/skills/changed', expectedHash: 'changed', contentHash: 'changed', action: 'retain' }] }])
 })
 it('已纳管和外部软链接跳过，不创建空 lock', async () => {
   const { inspection, service, gateway } = fixture()
+  inspection.files = inspection.files.slice(0, 1)
   inspection.files[0].target = '/outside'
   expect(await service.run('/project', 'claude')).toEqual({ ok: true, value: 0 })
   expect(gateway.autoManageProject).not.toHaveBeenCalled()
@@ -58,4 +60,30 @@ it.each(['claude', 'codex'] as const)('项目 Plugin 按完整标识纳管，保
   inspection.lock = { schemaVersion: '1.0', projectId: 'p', agentId, updatedAt: '', resources: [{ resourceId: `plugin/${agentId}/demo` }], outputs: [] }
   expect(await service.run('/project', agentId)).toEqual({ ok: true, value: 0 })
   expect(gateway.autoManageProject).toHaveBeenCalledTimes(1)
+})
+
+it.each(['claude', 'codex'] as const)('用户级使用用户路径和规则，排除 Plugin：%s', async agentId => {
+  const { inspection, gateway } = fixture()
+  const root = agentId === 'claude' ? '.claude/skills' : '.codex/skills'
+  inspection.files = [{ path: `${root}/same`, directory: true, hash: 'same', contentHash: 'same', bytes: null }]
+  const registry = createScanAdapterRegistry()
+  const adapter = registry.get(agentId)!
+  const plugins = vi.spyOn(adapter, 'projectPlugins').mockReturnValue([{ identifier: 'demo@market', name: 'demo', enabled: true, filePath: 'settings', hash: 'hash' }])
+  const service = createProjectAutoManage(registry, gateway, emptyResourcePolicies, () => true, { scope: 'user' })
+  await service.run('', agentId)
+  expect(plugins).not.toHaveBeenCalled()
+  expect(gateway.autoManageProject.mock.calls[0]).toEqual([{ path: '', agentId, candidates: [{ kind: 'skill', name: 'same', path: `${root}/same`, resourceId: 'skill/same', expectedHash: 'same', contentHash: 'same', action: 'retain' }] }])
+})
+
+it('共享 Skill 使用共享规则，只纳管 Library 目标链接，不重复归属 Agent', async () => {
+  const { inspection, gateway } = fixture()
+  const adapter = new SharedSkillAdapter()
+  const path = `${adapter.autoImportRules.paths.skillRoot}/same`
+  inspection.files = [{ path, directory: true, hash: 'link', contentHash: 'same', target: '/outside/same', bytes: null }]
+  const service = createProjectAutoManage(createScanAdapterRegistry(), gateway, emptyResourcePolicies, () => true, { scope: 'user', shared: { skillRoot: adapter.autoImportRules.paths.skillRoot, inspect: adapter.rules.inspect } })
+  expect(await service.run('', 'agentsSharedSkills')).toEqual({ ok: true, value: 0 })
+  expect(gateway.autoManageProject).not.toHaveBeenCalled()
+  inspection.libraryLinkedSkills = [path]
+  await service.run('', 'agentsSharedSkills')
+  expect(gateway.autoManageProject.mock.calls[0]).toEqual([{ path: '', agentId: 'agentsSharedSkills', candidates: [{ kind: 'skill', name: 'same', path, resourceId: 'skill/same', expectedHash: 'link', contentHash: 'same', action: 'retain' }] }])
 })

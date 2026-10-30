@@ -1,3 +1,4 @@
+import { createProjectModifiedCache } from '../application/project-modified-cache'
 import { createProjectResourceMaintenance } from '../application/project-resource-maintenance'
 import { createProjectAutoManage } from '../application/project-auto-manage'
 import { activeAgentIds, createDailyAgentDiscovery } from '../application/daily-agent-discovery'
@@ -271,11 +272,22 @@ export function AppShell() {
     const adapter = adapterRegistry.get(agent)
     return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
   }), [adapterRegistry, nativeGateway, resourcePolicies])
+  const userAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, {
+    inspectProjectResources: async (_path, agent) => {
+      if (agent !== 'agentsSharedSkills') return nativeGateway.inspectAgentResources(agent)
+      const result = await nativeGateway.readSharedSkills()
+      return result.ok ? { ok: true as const, value: result.value.inspection } : result
+    },
+    autoManageProject: request => nativeGateway.autoManageUser(request),
+  }, resourcePolicies, () => autoManageEnabled.current, { scope: 'user', shared: { skillRoot: new SharedSkillAdapter().autoImportRules.paths.skillRoot, inspect: new SharedSkillAdapter().rules.inspect } }), [adapterRegistry, nativeGateway, resourcePolicies])
+  const userMaintenance = useMemo(() => createProjectResourceMaintenance(userAutoImport, userAutoManage, () => ({ autoImport: autoImportEnabled.current, autoManage: autoManageEnabled.current })), [userAutoImport, userAutoManage])
   useEffect(() => { userAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => userAutoImport.setEnabled(false) }, [userAutoImport, preferences?.autoImportProjectResources])
   useEffect(() => { projectAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => projectAutoImport.setEnabled(false) }, [projectAutoImport, preferences?.autoImportProjectResources])
+  const projectModifiedCache = useMemo(() => createProjectModifiedCache(), [projectMaintenance])
   const projectLibrary = useMemo(() => ({
     autoManage: projectMaintenance.run,
-    resetAutoMaintenance: projectMaintenance.reset,
+    resetAutoMaintenance: () => { projectMaintenance.reset(); projectModifiedCache.invalidate() },
+    modifiedCache: projectModifiedCache,
     autoImport: projectAutoImport,
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createExistingProjectServices(adapterRegistry, (path, agent) => nativeGateway.inspectProjectResources(path, agent), resourcePolicies),
@@ -293,7 +305,7 @@ export function AppShell() {
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
     pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),
     loadResources: (agentId: import('../domain/agent').AgentId) => loadProjectLibrary(agentId, adapterRegistry, () => nativeGateway.readLibrary(), (id, path) => nativeGateway.readPluginSource!(id, path)),
-  }), [adapterRegistry, nativeGateway, resourcePolicies, projectAutoImport, projectMaintenance, preferences?.autoManageProjectResources, preferences?.autoImportProjectResources])
+  }), [adapterRegistry, nativeGateway, resourcePolicies, projectAutoImport, projectMaintenance, projectModifiedCache, preferences?.autoManageProjectResources, preferences?.autoImportProjectResources])
   const resourceSourceRegistry = useMemo(() => createResourceSourceRegistry(), [])
 
   useEffect(() => {
@@ -579,7 +591,7 @@ export function AppShell() {
     onEnterDaily={() => setApplicationMode('daily')} onReturnToInitialization={returnToInitializationStep} />
 
   if (applicationMode === 'checking') return <><div className="application-loading" aria-busy="true" />{developmentTools}</>
-  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell apiKeyImport={apiKeyImport} skillImport={skillImportServices} userAutoImport={userAutoImport} sharedSkills={sharedSkills} backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={loadDailyInstallations} activeAgentIds={dailyAgentIds} refreshAgents={refreshAgents} discoveryBusy={discoveryBusy} discoveryError={discoveryError} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
+  if (applicationMode === 'daily') return <ResourcePreviewReaderContext.Provider value={previewReader}><NativeInstructionContext.Provider value={nativeInstructionServices}><EditorSaveProvider><DailyShell apiKeyImport={apiKeyImport} skillImport={skillImportServices} userAutoImport={userAutoImport} userMaintenance={userMaintenance} sharedSkills={sharedSkills} backupDirectory={backupDirectory} onOpenBackupDirectory={path => openLocalFile({ boundary: 'ageneatBackup', path }, nativeGateway)} copySkill={(resource, name) => copyLibrarySkill(resource, name, request => nativeGateway.copyLibrarySkill!(request))} checkLaunchCommand={checkLaunchCommand} libraryPinSettings={libraryPinSettings} settingsPageProps={settingsPageProps} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} agentConfiguration={agentConfiguration} agentConfig={agentConfig} loadAgentInstallations={loadDailyInstallations} activeAgentIds={dailyAgentIds} refreshAgents={refreshAgents} discoveryBusy={discoveryBusy} discoveryError={discoveryError} checkLatestVersion={checkLatestVersion} onChooseProjectFolder={chooseProjectFolder} projectLibrary={projectLibrary} projectDiscovery={projectDiscovery} projectSessions={projectSessions} initialSessions={initialSessions} projectFilterSettings={projectFilterSettings} projectUiStateSettings={projectUiStateSettings} loadLibrary={loadLibrary} readLibraryTree={readLibraryTree} saveLibraryTags={(resource, tags) => saveLibraryResourceTags(resource, tags, request => nativeGateway.saveLibraryTags(request))} onRevealLibraryPath={(path) => revealLocalFile({ boundary: path.startsWith('~/.ageneat/library/') ? 'ageneatLibrary' : 'userScan', path }, nativeGateway)} onRevealProjectFolder={async (path) => (await revealLocalFile({ boundary: 'projectFolder', path }, nativeGateway)).ok} onRevealAgentConfigRoot={async (path) => (await revealLocalFile({ boundary: 'userScan', path }, nativeGateway)).ok} /></EditorSaveProvider></NativeInstructionContext.Provider>{developmentTools}</ResourcePreviewReaderContext.Provider>
 
   return (
     <div className="initialization-shell">
