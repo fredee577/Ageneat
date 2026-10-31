@@ -56,9 +56,10 @@ export function AgentsPage({ activeAgentIds, refreshAgents, discoveryBusy = fals
   const plugins = useMemo(() => selectedAvailable ? pluginServices?.(selected) : undefined, [pluginServices, selected, selectedAvailable])
   // 卡片与详情共享本次页面生命周期的读取，重新进入页面时重新加载。 / Cards and details share reads until the page is remounted.
   const overviewRequests = useMemo(() => new Map<string, Promise<GatewayResult<LibraryResource[]>>>(), [])
+  const maintainedOverviews = useMemo(() => new Set<string>(), [])
   const loadCachedOverview = useMemo(() => {
     const requests = overviewRequests
-    requests.clear()
+    requests.clear(); maintainedOverviews.clear()
     return loadOverview ? (id: import('../../../domain/agent').ExecutableAgentId) => {
       let request = requests.get(id)
       if (!request) { request = loadOverview(id); requests.set(id, request) }
@@ -107,7 +108,8 @@ export function AgentsPage({ activeAgentIds, refreshAgents, discoveryBusy = fals
     void (async () => {
       const result = await maintenance?.run('', selected)
       if (result && !result.ok && active) setError(result.error)
-      if (result?.ok && result.value) overviewRequests.delete(selected)
+      const maintainedKey = JSON.stringify([selected, maintenanceRound])
+      if (!maintainedOverviews.has(maintainedKey)) { overviewRequests.delete(selected); maintainedOverviews.add(maintainedKey) }
       return loadCachedOverview(selected)
     })().then(result => {
       if (!active) return

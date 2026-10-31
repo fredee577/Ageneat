@@ -20,7 +20,7 @@ pub(crate) fn read(home: &Path, agent: &str) -> Result<ProjectFile, AppError> {
     let config = boundary(agent)?;
     let path = config.user_settings_path.as_deref().ok_or_else(AppError::unsupported)?;
     if !config.user_files.iter().any(|file| file == path) { return Err(AppError::invalid_request()); }
-    project::read_file(home, path)
+    project::read_native_file(home, path, agent, project::WriteScope::User)
 }
 
 pub(crate) fn write(home: &Path, request: &AgentSettingsWrite) -> Result<ProjectFile, AppError> {
@@ -28,7 +28,7 @@ pub(crate) fn write(home: &Path, request: &AgentSettingsWrite) -> Result<Project
     let path = config.user_settings_path.as_deref().ok_or_else(AppError::unsupported)?;
     if !config.user_files.iter().any(|file| file == path) || request.changes.is_empty() || request.changes.len() > config.user_setting_fields.len() { return Err(AppError::invalid_request()); }
     if project::pending_agent(home, &request.agent_id)?.is_some() { return Err(AppError::precondition_failed()); }
-    let before = read(home, &request.agent_id)?;
+    let before = project::read_file(home, path)?;
     if before.hash != request.expected_hash { return Err(AppError::precondition_failed()); }
     let mut value = project::entry_document(path, before.bytes.as_deref())?;
     let mut seen = BTreeSet::new();
@@ -114,4 +114,19 @@ mod tests {
         assert_eq!(fs::read(&outside).unwrap(), b"{}");
         fs::remove_dir_all(home).unwrap();
     }
+    #[test]
+    #[cfg(unix)]
+    fn reads_external_settings_but_rejects_writes() {
+        let home = fixture();
+        let outside = home.join("outside.json");
+        fs::write(&outside, "{}").unwrap();
+        std::os::unix::fs::symlink(&outside, home.join(".claude/settings.json")).unwrap();
+        let before = read(&home, "claude").unwrap();
+        assert!(before.bytes.is_some());
+        assert!(super::super::project_plugin::read_user(&home, "claude").is_ok());
+        assert!(write(&home, &request(before.hash, json!([{"path":["autoUpdatesChannel"],"value":"stable"}]))).is_err());
+        assert_eq!(fs::read_to_string(&outside).unwrap(), "{}");
+        fs::remove_dir_all(home).unwrap();
+    }
+
 }

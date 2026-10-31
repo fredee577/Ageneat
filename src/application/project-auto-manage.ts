@@ -17,7 +17,8 @@ export function createProjectAutoManage(registry: AdapterRegistry, gateway: Pick
       const inspection = await gateway.inspectProjectResources(path, agentId)
       if (!inspection.ok) return inspection
       if (!enabled()) return { ok: true, value: 0 }
-      const candidates: AutoManageCandidate[] = (shared ? shared.inspect(inspection.value) : adapter!.existingProjectResources!(inspection.value, options ? 'user' : 'project')).filter(resource => {
+      const unowned = { ...inspection.value, unmanagedOnly: true }
+      const candidates: AutoManageCandidate[] = (shared ? shared.inspect(unowned) : adapter!.existingProjectResources!(unowned, options ? 'user' : 'project')).filter(resource => {
         const policy = resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: `${resource.kind}:${resource.name}` }, policies)
         return !resource.managed && (resource.status === 'existing' || resource.status === 'modified') && policy.scan && policy.access !== 'readOnly'
           && (resource.kind !== 'skill' || resource.path === `${shared?.skillRoot ?? paths!.skillRoot}/${resource.name}` && (!resource.symlink || resource.linkedToLibrary))

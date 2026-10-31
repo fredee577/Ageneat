@@ -87,3 +87,14 @@ it('共享 Skill 使用共享规则，只纳管 Library 目标链接，不重复
   await service.run('', 'agentsSharedSkills')
   expect(gateway.autoManageProject.mock.calls[0]).toEqual([{ path: '', agentId: 'agentsSharedSkills', candidates: [{ kind: 'skill', name: 'same', path, resourceId: 'skill/same', expectedHash: 'link', contentHash: 'same', action: 'retain' }] }])
 })
+
+it.each(['claude', 'codex'] as const)('自动纳管不解析已纳管 MCP 值，继续处理同配置新增条目：%s', agentId => {
+  const registry = createScanAdapterRegistry()
+  const adapter = registry.get(agentId)!
+  const path = adapter.projectImportPaths!.mcpPaths[0]
+  const key = agentId === 'claude' ? 'mcpServers' : 'mcp_servers'
+  const text = agentId === 'claude' ? '{"mcpServers":{"owned":false,"fresh":{"command":"demo"}}}' : '[mcp_servers]\nowned=false\n[mcp_servers.fresh]\ncommand="demo"'
+  const inspection: ProjectResourceInspection = { unmanagedOnly: true, lock: { schemaVersion: '1.0', projectId: 'p', agentId, updatedAt: '', resources: [], outputs: [{ path, ownedKeys: [], entries: [{ resourceId: 'mcp/owned', keyPath: [key, 'owned'], value: {} }] }] }, files: [{ path, hash: 'config', bytes: [...new TextEncoder().encode(text)] }], resources: [] }
+  expect(adapter.existingProjectResources!(inspection, 'project').map(row => row.name)).toEqual(['fresh'])
+  expect(() => adapter.existingProjectResources!({ ...inspection, unmanagedOnly: false }, 'project')).toThrow()
+})

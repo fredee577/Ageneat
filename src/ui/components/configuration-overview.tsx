@@ -40,21 +40,21 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
     }} />}
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
-      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0 || modifiedResources.some(resource => resource.kind === 'skill') || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <SkillMetricsHeader overview />}
-      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('skill')}
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
         <span className="project-preview-resource__name"><ResourcePreview showStatus item={{ ...nativePluginPreview(plugin, catalogResources), status: [[t('projects.management'), plugin.managed === undefined ? undefined : plugin.managed ? t('projects.managed') : t('projects.unmanaged')], [t('projects.configurationPath'), plugin.filePath]] }} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
         <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
-      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
+      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || modifiedResources.some(resource => resource.kind === 'mcp') || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
-      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('mcp')}
     </ResourcePreviewSection>}
   </div>

@@ -1004,7 +1004,7 @@ fn configuration_inspection_is_read_only_and_does_not_require_library_resources(
                 "claude",
                 WriteScope::Project
             )
-            .is_err()
+            .is_ok()
         );
     }
 }
@@ -1193,7 +1193,7 @@ fn user_configuration_inspection_uses_home_when_frontend_path_is_empty() {
         {
             fs::remove_file(f.home.join(target)).unwrap();
             std::os::unix::fs::symlink("/etc/hosts", f.home.join(target)).unwrap();
-            assert!(inspect_configuration(&f.home, "", agent, WriteScope::User).is_err());
+            assert!(inspect_configuration(&f.home, "", agent, WriteScope::User).is_ok());
         }
     }
 }
@@ -2177,7 +2177,7 @@ fn auto_import_copies_new_resources_without_project_or_lock_changes() {
         fs::write(skill.join("SKILL.md"), "---\nname: demo\ndescription: test\n---\nContent").unwrap();
         fs::create_dir_all(f.root.join(config).parent().unwrap()).unwrap(); fs::write(f.root.join(config), contents).unwrap();
         for managed in [false, true] {
-            if managed { fs::create_dir_all(f.root.join(".ageneat").join(agent)).unwrap(); fs::write(f.root.join(".ageneat").join(agent).join("project-lock.json"), "existing lock unchanged").unwrap(); }
+            if managed { fs::create_dir_all(f.root.join(".ageneat").join(agent)).unwrap(); fs::write(f.root.join(".ageneat").join(agent).join("project-lock.json"), r#"{"schemaVersion":"1.0","projectId":"test","agentId":"AGENT","updatedAt":"","resources":[],"outputs":[]}"#.replace("AGENT", agent)).unwrap(); }
             let request = auto_import::AutoImportRequest { path: f.root.to_string_lossy().into_owned(), agent_id: agent.into(), skill_root: skills.into(), mcp_paths: vec![config.into()] };
             let scan = auto_import::scan(&f.home, &request).unwrap(); assert_eq!(scan.skills.len(), 1); assert!(scan.issues.is_empty());
             assert_eq!(auto_import::import_resource(&f.home, &request.path, agent, &scan.skills[0]).unwrap(), !managed);
@@ -2185,7 +2185,7 @@ fn auto_import_copies_new_resources_without_project_or_lock_changes() {
             assert_eq!(auto_import::import_resource(&f.home, &request.path, agent, &mcp).unwrap(), !managed);
             assert_eq!(fs::read_to_string(f.root.join(config)).unwrap(), contents);
             assert!(skill.is_dir()); assert!(!fs::symlink_metadata(&skill).unwrap().file_type().is_symlink());
-            if managed { assert_eq!(fs::read_to_string(f.root.join(".ageneat").join(agent).join("project-lock.json")).unwrap(), "existing lock unchanged"); }
+            if managed { assert_eq!(fs::read_to_string(f.root.join(".ageneat").join(agent).join("project-lock.json")).unwrap(), r#"{"schemaVersion":"1.0","projectId":"test","agentId":"AGENT","updatedAt":"","resources":[],"outputs":[]}"#.replace("AGENT", agent)); }
             else { assert!(!f.root.join(".ageneat").exists()); }
         }
         let catalog = read_library_at_home(&f.home).unwrap();
@@ -2928,4 +2928,169 @@ fn auto_manage_user_mcp_preserves_plugin_settings_and_rejects_plugin_adoption() 
         assert_eq!(read_file(&f.home, &WriteScope::User.lock_path(agent).unwrap()).unwrap().bytes, before);
         assert_eq!(fs::read_to_string(f.home.join(path)).unwrap(), content);
     }
+}
+
+#[test]
+#[cfg(unix)]
+fn auto_maintenance_skips_owned_skill_contents_in_all_scopes() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("codex", WriteScope::Project), ("claude", WriteScope::User), ("codex", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let (f, _) = auto_manage_fixture("claude");
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        let prefix = scope.skill_prefix(agent).unwrap();
+        let path = format!("{prefix}/owned");
+        fs::create_dir_all(root.join(&path)).unwrap();
+        fs::write(root.join(&path).join("SKILL.md"), "---\nname: owned\n---\nOwned").unwrap();
+        std::os::unix::fs::symlink("/missing-outside-skill", root.join(&path).join("invalid-link")).unwrap();
+        let info = scope.identity(&f.home, root, agent, true).unwrap().unwrap();
+        let lock = ProjectLock { schema_version: "1.0".into(), project_id: info.project_id, agent_id: agent.into(), updated_at: String::new(), resources: vec![PresetResourceReference { resource_id: "skill/owned".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), hash: Some("baseline".into()), mode: Some(SkillWriteMode::Copy), target: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
+        store(root, &scope.lock_path(agent).unwrap(), &scope.encode_lock(&lock).unwrap()).unwrap();
+        let fresh = format!("{prefix}/fresh");
+        fs::create_dir_all(root.join(&fresh)).unwrap();
+        fs::write(root.join(&fresh).join("SKILL.md"), "---\nname: fresh\n---\nFresh").unwrap();
+        let request = auto_import::AutoImportRequest { path: root.to_string_lossy().into_owned(), agent_id: agent.into(), skill_root: prefix.into(), mcp_paths: vec![] };
+        let discovery_request = auto_import::AutoImportRequest { path: if scope == WriteScope::Project { request.path.clone() } else { String::new() }, agent_id: agent.into(), skill_root: prefix.into(), mcp_paths: vec![] };
+        let discovery = resource_discovery::discover(&f.home, &discovery_request, scope != WriteScope::Project, false).unwrap();
+        assert!(discovery.skills.iter().any(|skill| skill.name == "owned"));
+        assert!(discovery.skills.iter().any(|skill| skill.name == "fresh"));
+        assert!(discovery.issues.is_empty());
+        let scan = auto_import::scan_in(&f.home, &request, scope).unwrap();
+        assert!(!scan.skills.iter().any(|skill| skill.name == "owned"));
+        let fresh = scan.skills.iter().find(|skill| skill.name == "fresh").unwrap();
+        assert!(auto_import::import_in(&f.home, &request.path, agent, fresh, scope).unwrap());
+        let inspected = auto_manage::inspect(&f.home, if scope == WriteScope::Project { &request.path } else { "" }, agent, scope != WriteScope::Project).unwrap();
+        assert!(!inspected.files.iter().any(|file| file.path == path));
+        assert!(!inspected.resources.iter().any(|resource| resource.resource_id == "skill/owned"));
+        let file = inspected.files.iter().find(|file| file.path == fresh.path).unwrap();
+        let manage = auto_manage::Request { path: if scope == WriteScope::Project { request.path.clone() } else { String::new() }, agent_id: agent.into(), candidates: vec![ExistingResourceDraft { kind: "skill".into(), name: "fresh".into(), path: fresh.path.clone(), resource_id: "skill/fresh".into(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), action: "retain".into() }] };
+        assert_eq!(if scope == WriteScope::Project { auto_manage::apply(&f.home, &manage) } else { auto_manage::apply_user(&f.home, &manage) }.unwrap(), 1);
+        assert!(existing::inspect_in(&f.home, &request.path, agent, scope).is_err());
+        assert!(inspect_configuration_filtered(&f.home, &request.path, agent, scope, false).unwrap().iter().all(|file| !file.directory));
+        let stale = auto_import::AutoImportCandidate { kind: "skill".into(), name: "owned".into(), resource_id: "skill/owned".into(), path, target: None, error: None };
+        assert!(!auto_import::import_in(&f.home, &request.path, agent, &stale, scope).unwrap());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn skill_read_follows_linked_roots_without_relaxing_writes() {
+    for parent_link in [false, true] {
+        for (agent, prefix) in [("claude", ".claude/skills"), ("codex", ".codex/skills"), ("codex", ".agents/skills")] {
+            let f = Fixture::new();
+            let external = f.home.join("external-skills");
+            fs::create_dir_all(external.join("demo")).unwrap();
+            fs::write(external.join("demo/SKILL.md"), "---\nname: demo\ndescription: test\n---\nDemo").unwrap();
+            if parent_link {
+                let external_parent = f.home.join("external-agent");
+                fs::create_dir_all(&external_parent).unwrap();
+                std::os::unix::fs::symlink(&external, external_parent.join("skills")).unwrap();
+                std::os::unix::fs::symlink(&external_parent, f.root.join(prefix.split('/').next().unwrap())).unwrap();
+            } else {
+                fs::create_dir_all(f.root.join(prefix).parent().unwrap()).unwrap();
+                std::os::unix::fs::symlink(&external, f.root.join(prefix)).unwrap();
+            }
+            let request = auto_import::AutoImportRequest { path: f.root.to_string_lossy().into_owned(), agent_id: agent.into(), skill_root: WriteScope::Project.skill_prefix(agent).unwrap().into(), mcp_paths: vec![] };
+            let scan = auto_import::scan(&f.home, &request).unwrap();
+            assert_eq!(scan.skills.len(), 1);
+            assert!(scan.issues.is_empty());
+            let relative = format!("{prefix}/demo");
+            let file = skill_read::inspected(&f.home, &f.root, &relative).unwrap();
+            assert!(file.hash.is_some());
+            assert!(file.content_hash.is_some());
+            assert!(file.target.is_none());
+            let inspection = existing::inspect(&f.home, &request.path, agent).unwrap();
+            assert!(inspection.files.iter().any(|file| file.path == relative));
+            let preview = preview::read(&f.home, &preview::PreviewRequest { scope: "project".into(), agent_id: agent.into(), project_path: request.path.clone(), path: relative.clone(), kind: "skill".into(), resource_id: "skill/demo".into(), name: "demo".into() }).unwrap();
+            assert!(serde_json::to_value(preview).unwrap()["text"].as_str().unwrap().contains("Demo"));
+            assert!(skill_leaf(&f.root, &relative).is_err());
+            assert!(auto_import::import_resource(&f.home, &request.path, agent, &scan.skills[0]).unwrap());
+            assert!(remove_skill_node(&f.root, &relative).is_err());
+            assert!(external.join("demo/SKILL.md").is_file());
+        }
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn skill_read_keeps_leaf_link_identity_and_rejects_traversal() {
+    let f = Fixture::new();
+    let external = f.home.join("external-skills");
+    fs::create_dir_all(external.join("demo")).unwrap();
+    fs::write(external.join("demo/SKILL.md"), "Demo").unwrap();
+    std::os::unix::fs::symlink("demo", external.join("alias")).unwrap();
+    fs::create_dir_all(f.root.join(".claude")).unwrap();
+    std::os::unix::fs::symlink(&external, f.root.join(".claude/skills")).unwrap();
+    let file = skill_read::inspected(&f.home, &f.root, ".claude/skills/alias").unwrap();
+    assert_eq!(file.target, Some(external.join("demo").to_string_lossy().into_owned()));
+    assert_eq!(file.hash, Some(sha256(b"symlink:demo")));
+    assert!(skill_read::path(&f.root, "../external-skills/demo").is_err());
+    assert!(skill_read::path(&f.root, "/tmp/demo").is_err());
+    std::os::unix::fs::symlink("loop", external.join("loop")).unwrap();
+    assert!(skill_read::inspected(&f.home, &f.root, ".claude/skills/loop").is_err());
+}
+
+#[test]
+#[cfg(unix)]
+fn linked_user_skill_roots_can_be_copied_without_changing_source() {
+    for agent in ["claude", "codex", "agentsSharedSkills"] {
+        let f = Fixture::new();
+        let scope = if agent == "agentsSharedSkills" { WriteScope::Shared } else { WriteScope::User };
+        let prefix = scope.skill_prefix(agent).unwrap();
+        let external = f.root.join("external-skills");
+        fs::create_dir_all(external.join("demo")).unwrap();
+        fs::write(external.join("demo/SKILL.md"), "---\nname: demo\n---\nExternal source").unwrap();
+        fs::create_dir_all(f.home.join(prefix).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&external, f.home.join(prefix)).unwrap();
+        let request = auto_import::AutoImportRequest { path: String::new(), agent_id: agent.into(), skill_root: prefix.into(), mcp_paths: vec![] };
+        let scan = auto_import::scan_user(&f.home, &request).unwrap();
+        assert_eq!(scan.skills.len(), 1);
+        assert!(auto_import::import_user(&f.home, agent, &scan.skills[0]).unwrap());
+        assert_eq!(fs::read(external.join("demo/SKILL.md")).unwrap(), fs::read(f.home.join(".ageneat/library/skills/demo/SKILL.md")).unwrap());
+        assert!(fs::symlink_metadata(f.home.join(prefix)).unwrap().file_type().is_symlink());
+        assert!(!f.home.join(scope.lock_path(agent).unwrap()).exists());
+        assert!(remove_skill_node(&f.home, &format!("{prefix}/demo")).is_err());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn linked_mcp_source_can_be_read_and_imported_but_not_written() {
+    for agent in ["claude", "codex"] {
+        let f = Fixture::new();
+        let (path, body) = if agent == "claude" { (".mcp.json", "{\"mcpServers\":{\"external\":{\"command\":\"demo\"}}}") } else { (".codex/config.toml", "[mcp_servers.external]\ncommand='demo'\n") };
+        let external = f.home.join("external-config");
+        fs::write(&external, body).unwrap();
+        fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&external, f.root.join(path)).unwrap();
+        let candidate = auto_import::AutoImportCandidate { kind: "mcp".into(), name: "external".into(), resource_id: "mcp/external".into(), path: path.into(), target: None, error: None };
+        assert!(auto_import::import_resource(&f.home, &f.root.to_string_lossy(), agent, &candidate).unwrap());
+        assert!(read_native_file(&f.root, path, agent, WriteScope::Project).unwrap().bytes.is_some());
+        assert!(read_file(&f.root, path).is_err());
+        assert_eq!(fs::read_to_string(&external).unwrap(), body);
+        assert!(!f.root.join(lock_path(agent).unwrap()).exists());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn lightweight_discovery_skips_broken_links_and_never_reads_skill_packages() {
+    let f = Fixture::new();
+    let external = f.home.join("light-skills");
+    fs::create_dir_all(external.join("demo")).unwrap();
+    fs::write(external.join("demo/SKILL.md"), [0xff, 0xfe]).unwrap();
+    std::os::unix::fs::symlink("cycle", external.join("cycle")).unwrap();
+    std::os::unix::fs::symlink("/missing-skill", external.join("broken")).unwrap();
+    std::os::unix::fs::symlink("/missing-attachment", external.join("demo/attachment")).unwrap();
+    fs::create_dir_all(f.root.join(".codex")).unwrap();
+    fs::create_dir_all(f.root.join(".agents")).unwrap();
+    std::os::unix::fs::symlink(&external, f.root.join(".codex/skills")).unwrap();
+    std::os::unix::fs::symlink(&external, f.root.join(".agents/skills")).unwrap();
+    let request = auto_import::AutoImportRequest { path: f.root.to_string_lossy().into_owned(), agent_id: "codex".into(), skill_root: WriteScope::Project.skill_prefix("codex").unwrap().into(), mcp_paths: vec![] };
+    let scan = resource_discovery::discover(&f.home, &request, false, false).unwrap();
+    assert_eq!(scan.skills.len(), 1);
+    assert_eq!(scan.skills[0].name, "demo");
+    assert!(scan.issues.is_empty());
+    assert!(scan.files.is_empty());
+    assert_eq!(scan.resolved_paths.get(&scan.skills[0].path).unwrap(), &external.join("demo").to_string_lossy());
+    let lock_only = resource_discovery::discover(&f.home, &request, false, true).unwrap();
+    assert!(lock_only.skills.is_empty());
 }

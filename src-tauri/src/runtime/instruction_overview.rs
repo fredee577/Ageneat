@@ -2,7 +2,8 @@ use super::{
     constants::MAX_TEXT_FILE_BYTES,
     library::read_text,
     path_guard::boundary,
-    project::{guard, project_root},
+    project::project_root,
+    path_guard::read_only_path as guard,
 };
 use crate::errors::AppError;
 use std::{collections::BTreeSet, fs, path::Path};
@@ -152,7 +153,7 @@ mod tests {
             fs::remove_file(project.join("AGENTS.md")).unwrap();
             std::os::unix::fs::symlink(home.join(".claude/CLAUDE.md"), project.join("AGENTS.md"))
                 .unwrap();
-            assert!(read(&home, &request).is_err());
+            assert_eq!(read(&home, &request).unwrap().len(), 1);
         }
         fs::remove_dir_all(base).unwrap();
     }
@@ -192,6 +193,7 @@ pub(crate) fn read_document(home: &Path, target: &InstructionTarget) -> Result<s
 pub(crate) fn save_document(home: &Path, request: &InstructionSave) -> Result<super::library_instruction::InstructionDocument, AppError> {
     let target = &request.target;
     let (root, relative) = editor_target(home, target)?;
+    super::project::guard(&root, &relative)?;
     if request.body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
     let pending = if target.scope == "user" { super::project::pending_agent(home, &target.agent_id)? } else { super::project::pending(home, &target.path)? };
     if pending.is_some() { return Err(AppError::precondition_failed()); }
@@ -231,13 +233,16 @@ mod editor_tests {
         fs::remove_dir_all(base).unwrap();
     }
     #[test]
-    fn rejects_non_instruction_and_symlink_targets() {
+    fn reads_linked_instruction_but_rejects_linked_writes() {
         let home = std::env::temp_dir().join(format!("instruction-editor-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(home.join(".claude")).unwrap();
         let path = home.join(".claude/settings.json"); fs::write(&path, "{}").unwrap();
         let mut target = InstructionTarget { agent_id: "claude".into(), scope: "user".into(), path: String::new(), file_path: path.to_string_lossy().into_owned() };
         assert!(read_document(&home, &target).is_err());
-        #[cfg(unix)] { let link = home.join(".claude/CLAUDE.md"); std::os::unix::fs::symlink(&path, &link).unwrap(); target.file_path = link.to_string_lossy().into_owned(); assert!(read_document(&home, &target).is_err()); }
+        #[cfg(unix)] { let link = home.join(".claude/CLAUDE.md"); std::os::unix::fs::symlink(&path, &link).unwrap(); target.file_path = link.to_string_lossy().into_owned();
+            let document = read_document(&home, &target).unwrap();
+            let request: InstructionSave = serde_json::from_value(serde_json::json!({"agentId":"claude","scope":"user","path":"","filePath":link,"body":"changed","expectedChecksum":document.checksum})).unwrap();
+            assert!(save_document(&home, &request).is_err()); }
         assert_eq!(fs::read_to_string(path).unwrap(), "{}");
         fs::remove_dir_all(home).unwrap();
     }

@@ -26,7 +26,7 @@ fn home_path(home: &Path) -> Result<String, AppError> {
 pub(crate) fn read(home: &Path) -> Result<SharedSkillsOverview, AppError> {
     let root = home_path(home)?;
     let relative = SCOPE.skill_prefix(SOURCE)?;
-    let directory = guard(home, relative)?;
+    let directory = skill_read::path(home, relative)?;
     let exists = match fs::metadata(&directory) {
         Ok(meta) if meta.is_dir() => true,
         Ok(_) => return Err(failure("notDirectory", relative)),
@@ -412,8 +412,8 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn rejects_broken_links_and_directory_aliases() {
+    fn rejects_broken_links_but_reads_directory_aliases() {
         let f=Fixture::new(); fs::create_dir_all(f.0.join(".agents/skills")).unwrap(); std::os::unix::fs::symlink("/nonexistent-shared-skill",f.0.join(".agents/skills/demo")).unwrap(); assert!(read(&f.0).is_err());
-        fs::remove_dir_all(f.0.join(".agents/skills")).unwrap(); f.skill("outside","test"); std::os::unix::fs::symlink(f.0.join("outside"),f.0.join(".agents/skills")).unwrap(); assert!(read(&f.0).is_err());
+        fs::remove_dir_all(f.0.join(".agents/skills")).unwrap(); f.skill("outside","test"); std::os::unix::fs::symlink(f.0.join("outside"),f.0.join(".agents/skills")).unwrap(); assert!(read(&f.0).is_ok());
     }
 }

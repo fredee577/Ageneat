@@ -41,7 +41,7 @@ pub struct LaunchSession {
     pub terminal_id: String,
 }
 
-fn session_path(home: &Path, reference: &SessionReference) -> Result<PathBuf, AppError> {
+fn session_path(home: &Path, reference: &SessionReference, read_only: bool) -> Result<PathBuf, AppError> {
     let scope = boundary(&reference.agent_id)?;
     let root = scope
         .project_history_root
@@ -59,7 +59,7 @@ fn session_path(home: &Path, reference: &SessionReference) -> Result<PathBuf, Ap
     {
         return Err(AppError::path_out_of_bounds());
     }
-    let path = guarded_source(home, &reference.agent_id, &reference.path)?;
+    let path = if read_only { super::path_guard::guarded_read_only_source(home, &reference.agent_id, &reference.path)? } else { guarded_source(home, &reference.agent_id, &reference.path)? };
     if !fs::symlink_metadata(&path)
         .map_err(|_| AppError::not_found())?
         .is_file()
@@ -84,7 +84,7 @@ pub fn read_at_home(
     home: &Path,
     reference: &SessionReference,
 ) -> Result<SessionSnapshot, AppError> {
-    let path = session_path(home, reference)?;
+    let path = session_path(home, reference, true)?;
     const MAX_BYTES: u64 = 64 * 1024 * 1024;
     let file = fs::File::open(&path).map_err(|_| AppError::scan_failed())?;
     if file.metadata().map_err(|_| AppError::scan_failed())?.len() > MAX_BYTES {
@@ -151,7 +151,7 @@ fn project_session_access(home: &Path, reference: &SessionReference) -> Result<(
 }
 
 pub fn validate_session_link(home: &Path, request: &OpenSessionLink) -> Result<(), AppError> {
-    session_path(home, &request.reference)?;
+    session_path(home, &request.reference, false)?;
     let scope = boundary(&request.reference.agent_id)?;
     let policy = scope.session_policy.as_ref().ok_or_else(AppError::unsupported)?;
     let id = session_file_id(scope, request.reference.path.rsplit('/').next().unwrap_or_default()).ok_or_else(AppError::invalid_request)?;
@@ -160,17 +160,17 @@ pub fn validate_session_link(home: &Path, request: &OpenSessionLink) -> Result<(
 }
 
 pub fn delete_at_home(home: &Path, request: &DeleteSession) -> Result<(), AppError> {
-    let path = session_path(home, &request.reference)?;
+    let path = session_path(home, &request.reference, false)?;
     if !project_session_access(home, &request.reference)?.1 { return Err(AppError::precondition_failed()); }
     if read_at_home(home, &request.reference)?.checksum != request.checksum {
         return Err(AppError::precondition_failed());
     }
-    session_path(home, &request.reference)?;
+    session_path(home, &request.reference, false)?;
     fs::remove_file(path).map_err(|_| AppError::operation_failed())
 }
 
 pub fn validate_launch(home: &Path, request: &LaunchSession) -> Result<(), AppError> {
-    let path = session_path(home, &request.reference)?;
+    let path = session_path(home, &request.reference, false)?;
     let scope = boundary(&request.reference.agent_id)?;
     let id = session_file_id(
         scope,
@@ -362,12 +362,12 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn rejects_symlink_transcripts() {
+    fn reads_symlink_transcripts_but_rejects_deletion() {
         let (home, reference) = fixture();
         fs::remove_file(home.join(&reference.path)).unwrap();
         fs::write(home.join("private"), "private").unwrap();
         std::os::unix::fs::symlink(home.join("private"), home.join(&reference.path)).unwrap();
-        assert!(read_at_home(&home, &reference).is_err());
+        assert!(read_at_home(&home, &reference).is_ok());
         assert!(delete_at_home(
             &home,
             &DeleteSession {

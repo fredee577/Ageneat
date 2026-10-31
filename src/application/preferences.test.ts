@@ -16,5 +16,6 @@ it('默认开启自动发现并使用软链接写入 Skill', () => {
 
 it('自动管理默认关闭且与自动入库独立', () => {
   expect(defaultPreferences.autoManageProjectResources).toBe(false)
+  expect(defaultPreferences.showModifiedStatusInOverview).toBe(false)
   expect(defaultPreferences.autoImportProjectResources).toBe(true)
 })

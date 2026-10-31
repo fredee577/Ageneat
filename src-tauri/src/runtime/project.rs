@@ -1,7 +1,11 @@
+#[path = "project_skill_read.rs"]
+mod skill_read;
 #[path = "project_auto_manage.rs"]
 pub(crate) mod auto_manage;
 #[path = "project_preview.rs"]
 pub(crate) mod preview;
+#[path = "project_resource_discovery.rs"]
+pub(crate) mod resource_discovery;
 #[path = "project_auto_import.rs"]
 pub(crate) mod auto_import;
 #[path = "project_existing.rs"]
@@ -143,7 +147,16 @@ pub(crate) fn clear_all_project_ageneat(
 }
 
 pub(super) fn read_file(root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
-    let path = guard(root, relative)?;
+    read_file_at(guard(root, relative)?, relative)
+}
+
+// 原生只读配置可沿链接读取，Ageneat 元数据与写入仍走严格校验。 / Native read-only configs may follow links; metadata and mutations stay guarded.
+pub(super) fn read_native_file(root: &Path, relative: &str, agent: &str, scope: WriteScope) -> Result<ProjectFile, AppError> {
+    if !scope.allowed(agent, relative) { return Err(AppError::path_out_of_bounds()); }
+    read_file_at(super::path_guard::read_only_path(root, relative)?, relative)
+}
+
+fn read_file_at(path: PathBuf, relative: &str) -> Result<ProjectFile, AppError> {
     match fs::metadata(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile { content_hash: None,
             target: None,
@@ -647,6 +660,11 @@ pub(crate) fn read_lock(path: &str, agent_id: &str) -> Result<Option<ProjectLock
 
 // 展示检查只读目标，不创建项目身份、不清理暂存目录。 / Display inspection reads targets without creating identity or cleaning staging directories.
 pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<Vec<ProjectFile>, AppError> {
+    inspect_configuration_filtered(home, path, agent, scope, true)
+}
+
+// Plugin 展示不读取 Skill 内容；编辑器仍使用完整检查。 / Plugin display skips Skill content; editors retain full inspection.
+pub(crate) fn inspect_configuration_filtered(home: &Path, path: &str, agent: &str, scope: WriteScope, include_skills: bool) -> Result<Vec<ProjectFile>, AppError> {
     // 用户级检查固定使用系统 Home，不接受前端指定根目录。 / User inspection uses the system home, never a frontend-supplied root.
     let root = match scope {
         WriteScope::User | WriteScope::Shared => fs::canonicalize(home).map_err(|_| AppError::operation_failed())?,
@@ -688,14 +706,15 @@ pub(crate) fn inspect_configuration(home: &Path, path: &str, agent: &str, scope:
 
     paths
         .iter()
+        .filter(|path| include_skills || !scope.is_skill(agent, path))
         .map(|path| {
             if !scope.allowed(agent, path) {
                 return Err(AppError::path_out_of_bounds());
             }
             if scope.is_skill(agent, path) {
-                skill_file(home, &root, path)
+                skill_read::file(home, &root, path)
             } else {
-                let file = read_file(&root, path)?;
+                let file = read_native_file(&root, path, agent, scope)?;
                 let has_entries = lock.as_ref().is_some_and(|lock| {
                     lock.outputs
                         .iter()
@@ -1208,6 +1227,10 @@ fn snapshot_in(home: &Path, input: &ProjectInput, write_scope: WriteScope) -> Re
 }
 
 fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteScope, read_only: bool) -> Result<ProjectSnapshot, AppError> {
+    configuration_snapshot_filtered(home, input, write_scope, read_only, false)
+}
+
+fn configuration_snapshot_filtered(home: &Path, input: &ProjectInput, write_scope: WriteScope, read_only: bool, unmanaged_only: bool) -> Result<ProjectSnapshot, AppError> {
     let scope = boundary(&input.agent_id)?;
     if write_scope == WriteScope::Shared { shared_skills::validate_input(input)?; }
     if write_scope == WriteScope::User && input.git_ignore_mode.is_some() { return Err(AppError::invalid_request()); }
@@ -1350,7 +1373,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
                 return Err(AppError::path_out_of_bounds());
             }
             if let Some(root) = write_scope.skill_root(&input.agent_id, &output.path) {
-                skill_directories.insert(root);
+                if !unmanaged_only { skill_directories.insert(root); }
             } else {
                 paths.insert(output.path.clone());
             }
@@ -1380,7 +1403,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
     }
     let mut files = Vec::new();
     for path in paths {
-        let file = read_file(&root, &path)?;
+        let file = if read_only && write_scope.allowed(&input.agent_id, &path) { read_native_file(&root, &path, &input.agent_id, write_scope)? } else { read_file(&root, &path)? };
         budget = budget
             .checked_sub(file.bytes.as_ref().map_or(0, Vec::len))
             .ok_or_else(|| failure("tooLarge", &path))?;
@@ -1388,7 +1411,7 @@ fn configuration_snapshot(home: &Path, input: &ProjectInput, write_scope: WriteS
     }
     skill_directories.extend(input.existing_resources.iter().filter(|d| d.kind == "skill").map(|d| d.path.clone()));
     for directory in skill_directories {
-        files.push(skill_file(home, &root, &directory)?);
+        files.push(if read_only { skill_read::file(home, &root, &directory)? } else { skill_file(home, &root, &directory)? });
     }
     if files.len() > MAX_FILES {
         return Err(AppError::invalid_request());

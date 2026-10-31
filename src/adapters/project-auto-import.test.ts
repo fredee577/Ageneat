@@ -30,3 +30,13 @@ it('同名 Skill 自动入库只采用原生目录候选', () => {
   const result = adapter.discoverProjectImports({ skills: [{ name: 'demo', path: '.codex/skills/demo' }, { name: 'demo', path: '.agents/skills/demo' }], files: [], issues: [] })
   expect(result.candidates.map(row => row.path)).toEqual(['.codex/skills/demo'])
 })
+
+it.each([new ClaudeAdapter(), new CodexAdapter()])('自动入库跳过 lock 中的条目，保留同配置新增 MCP：$agentId', adapter => {
+  const path = adapter.projectImportPaths.mcpPaths[0]
+  const key = adapter.agentId === 'claude' ? 'mcpServers' : 'mcp_servers'
+  const text = adapter.agentId === 'claude' ? '{"mcpServers":{"owned":false,"fresh":{"command":"demo"}}}' : '[mcp_servers]\nowned=false\n[mcp_servers.fresh]\ncommand="demo"'
+  const lock = { schemaVersion: '1.0', projectId: 'p', agentId: adapter.agentId, updatedAt: '', resources: [], outputs: [{ path, ownedKeys: [], entries: [{ resourceId: 'mcp/owned', keyPath: [key, 'owned'], value: {} }] }] }
+  const result = adapter.discoverProjectImports({ lock, skills: [], files: [{ path, bytes: bytes(text), hash: 'config' }], issues: [] })
+  expect(result.candidates.map(item => item.name)).toEqual(['fresh'])
+  expect(result.issues).toEqual([])
+})

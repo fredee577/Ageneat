@@ -1,3 +1,4 @@
+import { overlayDiscoveredResources } from './resource-discovery'
 import type { ProjectListItem } from '../contracts/project-discovery'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
@@ -17,6 +18,7 @@ export interface ProjectOverviewData {
 export async function loadProjectOverview(project: ProjectListItem, services: ProjectLibraryServices): Promise<GatewayResult<ProjectOverviewData>> {
   const agentId = project.agentId
   if (!project.path || !isExecutableAgent(agentId)) return { ok: false, error: { code: 'unsupported', params: {} } }
+  await services.discovery?.scan(project.path, agentId)
   if (!project.isHomeDirectory && (!project.pathStatus || project.pathStatus === 'available')) await services.autoImport?.run(project.path, agentId)
   const management = !project.isHomeDirectory && (!project.pathStatus || project.pathStatus === 'available') ? await services.autoManage?.(project.path, agentId) : undefined
   const managedChanged = !project.managed && Boolean(management?.ok && management.value > 0)
@@ -24,7 +26,8 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
   const catalog = await services.loadResources(agentId)
   if (!catalog.ok) return catalog
   const detect = async () => {
-    const existing = services.loadExistingProjectResources ? await services.loadExistingProjectResources(project.path!, agentId) : { ok: true as const, value: [] }
+    if (services.discovery && !services.showModifiedStatusInOverview) return { ok: true as const, value: { modifiedResources: [], resources: [] } }
+    const existing = services.showModifiedStatusInOverview && services.loadExistingProjectResources ? await services.loadExistingProjectResources(project.path!, agentId) : { ok: true as const, value: [] }
     if (!existing.ok) return existing
     // 未纳管差异与已纳管的 Lock 差异分开展示，避免误标为已管理。 / Keep unowned Library differences separate from managed lock differences.
     const modifiedResources = existing.value.filter(row => !row.managed && row.status === 'modified').flatMap(row => {
@@ -36,13 +39,16 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
     if (!folder.ok) return folder
     return { ok: true as const, value: { modifiedResources, resources: (folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && (!services.loadProjectPlugins || resource.kind !== 'plugin')) } }
   }
-  const detected = services.modifiedCache ? await services.modifiedCache.read(project.path, agentId, detect) : await detect()
+  const detected = services.showModifiedStatusInOverview && services.modifiedCache ? await services.modifiedCache.read(project.path, agentId, detect) : await detect()
   if (!detected.ok) return detected
+  const discovered = services.discovery ? await services.discovery.load(project.path, agentId) : undefined
+  if (discovered && !discovered.ok) return discovered
+  const resources = discovered?.ok ? overlayDiscoveredResources(discovered.value, [...detected.value.resources, ...detected.value.modifiedResources]) : detected.value.resources
   const instructions = services.loadInstructionOverview ? await services.loadInstructionOverview(project.path, agentId) : { ok: true as const, value: [] }
   if (!instructions.ok) return instructions
   const plugins = services.loadProjectPlugins ? await services.loadProjectPlugins(project.path, agentId) : { ok: true as const, value: [] }
   if (!plugins.ok) return plugins
-  return { ok: true, value: { ...(management ? { managedChanged, managementError } : {}), modifiedResources: detected.value.modifiedResources, catalog: catalog.value, plugins: plugins.value, resources: [...instructions.value, ...detected.value.resources] } }
+  return { ok: true, value: { ...(management ? { managedChanged, managementError } : {}), modifiedResources: discovered ? [] : detected.value.modifiedResources, catalog: catalog.value, plugins: plugins.value, resources: [...instructions.value, ...resources] } }
 }
 
 function isExecutableAgent(agentId: ProjectListItem['agentId']): agentId is ExecutableAgentId {

@@ -249,6 +249,7 @@ export const enUs = {
     }
   },
   settingsPage: {
+    showModifiedStatusInOverview: 'Show modified status in Overview', showModifiedStatusInOverviewHint: 'Check against lock or Library baselines. When off, modified status remains available in the editor. May increase loading time.',
     autoManageResources: 'Auto-manage resource', autoManageResourcesHint: 'Auto manage matching Library resources.', managementScope: 'Scope',
     autoImportResources: 'Auto-import resources', autoImportResourcesHint: 'Auto import new Skills and MCP from Projects and Agents to Ageneat Library.',
     highlightTitle: 'Project name highlights',
@@ -393,6 +394,7 @@ export const enUs = {
     categories: 'Resource categories', tags: 'Filter by tag', allTags: 'All tags', search: 'Search resources', chooseCategory: 'Choose a resource category.',
   },
   newProject: {
+    inLibrary: 'In library',
     folderConfigTitle: 'Ageneat configuration found',
     folderConfigQuestion: 'This folder already contains an Ageneat configuration. How would you like to combine it with your current resource selections?',
     merge: 'Merge',

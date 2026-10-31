@@ -166,30 +166,26 @@ pub(crate) fn guarded_source(
     Ok(current)
 }
 
-/// 只读缓存可经由版本别名软链接解析，但最终实体仍须留在声明的 Agent 根目录内。 / Read-only caches may resolve version-alias links, but their final entity must remain inside the declared Agent root.
-pub(crate) fn guarded_read_only_source(
-    user_home: &Path,
-    agent_id: &str,
-    path: &str,
-) -> Result<PathBuf, AppError> {
-    if !is_allowed_backup_path(agent_id, path) {
-        return Err(AppError::path_out_of_bounds());
-    }
-    let scope = boundary(agent_id)?;
-    let source = user_home.join(path);
-    let resolved = std::fs::canonicalize(&source).map_err(|_| AppError::precondition_failed())?;
-    let allowed = scope
-        .roots
-        .iter()
-        .filter(|root| is_within(path, root))
-        .any(|root| {
-            std::fs::canonicalize(user_home.join(root))
-                .is_ok_and(|resolved_root| resolved.starts_with(resolved_root))
-        });
-    if !allowed {
-        return Err(AppError::path_out_of_bounds());
-    }
-    Ok(resolved)
+// 只读入口先由调用方按 Adapter 验证；允许父目录链接，不用于写入或删除。 / Adapter-validated read entries may traverse ancestor links; never use for mutation.
+pub(crate) fn read_only_path(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
+    if !is_safe_relative_path(relative) || relative.chars().any(char::is_control) { return Err(AppError::path_out_of_bounds()); }
+    Ok(root.join(relative))
+}
+
+pub(crate) fn resolve_read_only_path(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
+    let source = read_only_path(root, relative)?;
+    std::fs::canonicalize(&source).map_err(|error| AppError::filesystem(crate::errors::FilesystemOperation::Read, &source, &error))
+}
+
+// 限制逻辑入口而非最终位置，支持外置磁盘与共享目录。 / Bound logical entries, not resolved targets, for external and shared storage.
+pub(crate) fn read_only_source_path(user_home: &Path, agent_id: &str, path: &str) -> Result<PathBuf, AppError> {
+    if !is_allowed_backup_path(agent_id, path) { return Err(AppError::path_out_of_bounds()); }
+    read_only_path(user_home, path)
+}
+
+pub(crate) fn guarded_read_only_source(user_home: &Path, agent_id: &str, path: &str) -> Result<PathBuf, AppError> {
+    if !is_allowed_backup_path(agent_id, path) { return Err(AppError::path_out_of_bounds()); }
+    resolve_read_only_path(user_home, path)
 }
 
 #[cfg(test)]
@@ -224,5 +220,31 @@ mod declaration_tests {
         for id in ["claude", "codex"] {
             assert!(!is_allowed_backup_path(id, &format!("{}/demo", shared.skill_root)));
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod read_only_link_tests {
+    use super::*;
+    #[test]
+    fn allows_external_roots_but_rejects_traversal_and_unresolvable_links() {
+        let base = std::env::temp_dir().join(format!("read-only-links-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("settings.json"), "{}").unwrap();
+        std::os::unix::fs::symlink("../outside", home.join(".claude")).unwrap();
+        let resolved = guarded_read_only_source(&home, "claude", ".claude/settings.json").unwrap();
+        assert_eq!(resolved, std::fs::canonicalize(outside.join("settings.json")).unwrap());
+        assert!(guarded_source(&home, "claude", ".claude/settings.json").is_err());
+        for invalid in ["../outside/settings.json", ".claude/../../outside/settings.json", "/etc/hosts", ".other/settings.json"] {
+            assert!(guarded_read_only_source(&home, "claude", invalid).is_err());
+        }
+        std::os::unix::fs::symlink("loop", outside.join("loop")).unwrap();
+        std::os::unix::fs::symlink("missing", outside.join("broken")).unwrap();
+        assert!(guarded_read_only_source(&home, "claude", ".claude/loop").is_err());
+        assert!(guarded_read_only_source(&home, "claude", ".claude/broken").is_err());
+        std::fs::remove_dir_all(base).unwrap();
     }
 }

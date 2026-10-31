@@ -25,7 +25,7 @@ pub(crate) fn read_user(home: &Path, agent: &str) -> Result<UserPluginConfigurat
     let config = boundary(agent)?;
     let path = config.plugin_config_path.as_deref().ok_or_else(AppError::unsupported)?;
     if !config.user_files.contains(&path.to_string()) { return Err(AppError::invalid_request()); }
-    let file = project::read_file(home, path)?;
+    let file = project::read_native_file(home, path, agent, project::WriteScope::User)?;
     Ok(UserPluginConfiguration {
         home: home.to_string_lossy().into_owned(),
         config_root: home.join(path).parent().ok_or_else(AppError::invalid_request)?.to_string_lossy().into_owned(),

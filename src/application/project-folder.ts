@@ -16,7 +16,7 @@ export async function prepareProjectFolder(
   agentId: AgentId,
   catalog: LibraryCatalog,
   readLock: (path: string, agentId: AgentId) => Promise<GatewayResult<ProjectLock | null>>,
-  inspection?: { files: () => Promise<GatewayResult<ProjectFile[]>>; adapter: import('./ports/agent-adapter').AgentAdapter | undefined; scope: ConfigurationScope; omitInstructions?: boolean },
+  inspection?: { files: () => Promise<GatewayResult<ProjectFile[]>>; adapter: import('./ports/agent-adapter').AgentAdapter | undefined; scope: ConfigurationScope; omitInstructions?: boolean; checkModified?: boolean },
 ): Promise<GatewayResult<PreparedProjectFolder | null>> {
   try {
     const result = await readLock(path, agentId)
@@ -25,7 +25,7 @@ export async function prepareProjectFolder(
     if (!lock || lock.agentId !== agentId) return { ok: true, value: null }
     const modifiedIds = new Set<string>()
     let files: ProjectFile[] | undefined
-    if (lock.outputs.length && inspection?.adapter?.configurationModifiedResources) {
+    if (inspection?.checkModified !== false && lock.outputs.length && inspection?.adapter?.configurationModifiedResources) {
       const result = await inspection.files()
       if (!result.ok) return result
       files = result.value

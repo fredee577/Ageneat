@@ -1,90 +1,9 @@
 use super::*;
+pub use super::resource_discovery::{AutoImportRequest, AutoImportCandidate, AutoImportScan};
+pub(super) use super::resource_discovery::scan_in;
+use super::resource_discovery::{user_scope, validate_import_lock};
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AutoImportRequest { pub path: String, pub agent_id: String, pub skill_root: String, pub mcp_paths: Vec<String> }
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct AutoImportCandidate { pub kind: String, pub name: String, pub path: String, pub resource_id: String, #[serde(default, skip_serializing_if = "Option::is_none")] pub target: Option<String>, #[serde(skip_serializing_if = "Option::is_none")] pub error: Option<String> }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AutoImportIssue { pub kind: String, pub path: String, pub reason: String }
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AutoImportScan { pub skills: Vec<AutoImportCandidate>, pub files: Vec<ProjectFile>, pub issues: Vec<AutoImportIssue> }
-fn io_reason(error: &std::io::Error) -> &'static str {
-    match error.kind() { std::io::ErrorKind::NotFound => "sourceMissing", std::io::ErrorKind::PermissionDenied => "permissionDenied", std::io::ErrorKind::NotADirectory => "notDirectory", _ => "readFailed" }
-}
-fn issue(kind: &str, path: &str, reason: &str) -> AutoImportIssue { AutoImportIssue { kind: kind.into(), path: path.into(), reason: reason.into() } }
 pub fn scan(home: &Path, request: &AutoImportRequest) -> Result<AutoImportScan, AppError> { scan_in(home, request, WriteScope::Project) }
-pub(super) fn scan_in(home: &Path, request: &AutoImportRequest, scope: WriteScope) -> Result<AutoImportScan, AppError> {
-    let meta = fs::metadata(&request.path).map_err(|error| failure(io_reason(&error), &request.path))?;
-    if !meta.is_dir() { return Err(failure("notDirectory", &request.path)); }
-    let root = scope.root(home, &request.path)?;
-    let boundary = boundary(&request.agent_id)?;
-    let allowed_files = scope.files(&request.agent_id)?;
-    if request.mcp_paths.len() > boundary.mcp_config_paths.len() || request.skill_root != scope.skill_prefix(&request.agent_id)? || request.mcp_paths.iter().any(|path| !boundary.mcp_config_paths.contains(path) || !allowed_files.contains(path)) { return Err(AppError::path_out_of_bounds()); }
-    let mut result = AutoImportScan { skills: vec![], files: vec![], issues: vec![] };
-    for skill_root in scope.discovery_skill_roots(&request.agent_id)? {
-        let directory = match guard(&root, skill_root) { Ok(path) => Some(path), Err(error) => { result.issues.push(issue("skill", skill_root, error.params.get("reason").and_then(serde_json::Value::as_str).unwrap_or("readFailed"))); None } };
-        if let Some(directory) = directory {
-            match fs::metadata(&directory) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {},
-                Err(error) => result.issues.push(issue("skill", skill_root, io_reason(&error))),
-                Ok(meta) if !meta.is_dir() => result.issues.push(issue("skill", skill_root, "notDirectory")),
-                Ok(_) => match fs::read_dir(&directory) {
-                    Err(error) => result.issues.push(issue("skill", skill_root, io_reason(&error))),
-                    Ok(entries) => for entry in entries {
-                        if result.skills.len() >= MAX_FILES { result.issues.push(issue("skill", skill_root, "tooManyResources")); break; }
-                        let entry = match entry { Ok(entry) => entry, Err(error) => { result.issues.push(issue("skill", skill_root, io_reason(&error))); continue; } };
-                        let name = entry.file_name().to_string_lossy().into_owned();
-                        if name.starts_with('.') { continue; }
-                        let path = format!("{}/{name}", skill_root);
-                        let link = fs::symlink_metadata(entry.path()).is_ok_and(|meta| meta.file_type().is_symlink());
-                        let mut error = match fs::metadata(entry.path()) {
-                            Err(error) => Some(io_reason(&error).to_owned()),
-                            Ok(meta) if !meta.is_dir() => if link { Some("notDirectory".into()) } else { continue },
-                            Ok(_) => match fs::File::open(entry.path().join("SKILL.md")) {
-                                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                                Err(error) => Some(io_reason(&error).into()),
-                                Ok(file) => if file.metadata().is_ok_and(|meta| meta.is_file()) { None } else { Some("invalidSkill".into()) },
-                            },
-                        };
-                        let target = if link {
-                            match resolved_skill_target(home, &entry.path()) {
-                                Ok(target) => Some(target),
-                                Err(reason) => { if error.is_none() { error = Some(io_reason(&reason).into()); } None },
-                            }
-                        } else { None };
-                        result.skills.push(AutoImportCandidate { kind: "skill".into(), resource_id: format!("skill/{name}"), name, path, error, target });
-                    }
-                }
-            }
-        }
-    }
-    for path in &request.mcp_paths {
-        let read = (|| {
-            let absolute = guard(&root, path)?;
-            let metadata = match fs::metadata(&absolute) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-                Err(error) => return Err(failure(io_reason(&error), path)),
-                Ok(metadata) => metadata,
-            };
-            if !metadata.is_file() { return Err(failure("invalidConfigFile", path)); }
-            if metadata.len() > MAX_BYTES as u64 { return Err(failure("tooLarge", path)); }
-            let file = fs::File::open(absolute).map_err(|error| failure(io_reason(&error), path))?;
-            let mut bytes = Vec::new();
-            file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|error| failure(io_reason(&error), path))?;
-            if bytes.len() > MAX_BYTES { return Err(failure("tooLarge", path)); }
-            Ok(Some(ProjectFile { path: path.clone(), bytes: Some(bytes), hash: None, content_hash: None, directory: false, target: None }))
-        })();
-        match read {
-            Ok(Some(file)) => result.files.push(file), Ok(None) => {},
-            Err(error) => result.issues.push(issue("mcp", path, error.params.get("reason").and_then(serde_json::Value::as_str).unwrap_or("readFailed"))),
-        }
-    }
-    Ok(result)
-}
 
 // 自动入库仅发布 Library 副本，不写项目、Lock 或原链接。 / Publish Library copies only; never change project files, locks or source links.
 pub fn import_resource(home: &Path, path: &str, agent: &str, candidate: &AutoImportCandidate) -> Result<bool, AppError> { import_in(home, path, agent, candidate, WriteScope::Project) }
@@ -94,6 +13,10 @@ pub(super) fn import_in(home: &Path, path: &str, agent: &str, candidate: &AutoIm
     super::super::resource_policy::ensure_managed(agent, &candidate.kind, &candidate.name)?;
     let expected = if candidate.kind == "skill" { format!("skill/{}", candidate.name) } else { super::super::resource::mcp_resource_id(&candidate.name, "") };
     if expected != candidate.resource_id { return Err(AppError::invalid_request()); }
+    let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
+    let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
+    validate_import_lock(lock.as_ref(), agent, scope)?;
+    if lock.as_ref().is_some_and(|lock| lock.resources.iter().any(|r| r.resource_id == expected) || lock.outputs.iter().any(|output| output.path == candidate.path && (candidate.kind == "skill" || output.entries.iter().any(|entry| entry.resource_id == expected) || output.owned_keys.contains(&candidate.name)))) { return Ok(false); }
     let catalog = read_library_at_home(home)?;
     if catalog.resources.iter().any(|resource| resource.id == expected) { return Ok(false); }
     let boundary = boundary(agent)?;
@@ -101,17 +24,18 @@ pub(super) fn import_in(home: &Path, path: &str, agent: &str, candidate: &AutoIm
     let mut connection = None;
     if candidate.kind == "skill" {
         if !is_safe_relative_path(&candidate.name) || candidate.name.contains('/') || !scope.discovery_skill_roots(agent)?.iter().any(|root| candidate.path == format!("{root}/{}", candidate.name)) { return Err(AppError::path_out_of_bounds()); }
-        let leaf = skill_leaf(&root, &candidate.path)?;
-        let resolved = fs::canonicalize(&leaf).map_err(|e| failure(io_reason(&e), &candidate.path))?;
+        let resolved = skill_read::entity(&root, &candidate.path)?;
         if !resolved.is_dir() || !resolved.join("SKILL.md").is_file() { return Err(failure("invalidSkill", &candidate.path)); }
         skill_source = Some(resolved);
     } else {
         if !boundary.mcp_config_paths.contains(&candidate.path) || !scope.files(agent)?.contains(&candidate.path) { return Err(AppError::path_out_of_bounds()); }
-        let file = read_file(&root, &candidate.path)?;
+        let file = read_native_file(&root, &candidate.path, agent, scope)?;
         let doc = entry_document(&candidate.path, file.bytes.as_deref())?;
         let value = doc.get(boundary.mcp_config_key.as_deref().ok_or_else(AppError::unsupported)?).and_then(|entries| entries.get(&candidate.name)).filter(|value| value.is_object()).ok_or_else(|| failure("invalidEntry", &candidate.path))?;
         connection = Some(value.clone());
     }
+    let source_target = super::super::path_guard::resolve_read_only_path(&root, &candidate.path)?;
+    if skill_source.as_ref().is_some_and(|source| source != &source_target) { return Err(failure("sourceChanged", &candidate.path)); }
     let relative = if candidate.kind == "skill" { format!("skills/{}", candidate.name) } else { super::super::resource::mcp_library_path(&candidate.resource_id) };
     let target = guarded_library_path(home, &relative)?;
     if fs::symlink_metadata(&target).is_ok() { return Err(failure("resourceConflict", &relative)); }
@@ -139,6 +63,18 @@ pub(super) fn import_in(home: &Path, path: &str, agent: &str, candidate: &AutoIm
         fs::write(stage.join("resource-meta.json"), encode(&metadata)?).map_err(|_| failure("writeFailed", &relative))?;
         fs::create_dir_all(target.parent().unwrap()).map_err(|_| failure("writeFailed", &relative))?;
         if fs::symlink_metadata(&target).is_ok() { return Err(failure("resourceConflict", &relative)); }
+        if super::super::path_guard::resolve_read_only_path(&root, &candidate.path)? != source_target { return Err(failure("sourceChanged", &candidate.path)); }
+        if candidate.kind == "skill" {
+            let current = skill_read::entity(&root, &candidate.path)?;
+            let parent = current.parent().ok_or_else(AppError::path_out_of_bounds)?;
+            let name = current.file_name().and_then(|value| value.to_str()).ok_or_else(AppError::invalid_request)?;
+            if skill_source_hash(parent, name)? != skill_source_hash(stage.parent().unwrap(), stage.file_name().unwrap().to_str().unwrap())? { return Err(failure("sourceChanged", &candidate.path)); }
+        } else {
+            let current = read_native_file(&root, &candidate.path, agent, scope)?;
+            let doc = entry_document(&candidate.path, current.bytes.as_deref())?;
+            let key = boundary.mcp_config_key.as_deref().ok_or_else(AppError::unsupported)?;
+            if doc.get(key).and_then(|entries| entries.get(&candidate.name)) != metadata.get("spec").and_then(|spec| spec.get("connection")) { return Err(failure("sourceChanged", &candidate.path)); }
+        }
         fs::rename(&stage, &target).map_err(|_| failure("writeFailed", &relative))?;
         Ok(true)
     })();
@@ -156,8 +92,4 @@ pub fn scan_user(home: &Path, request: &AutoImportRequest) -> Result<AutoImportS
 pub fn import_user(home: &Path, agent: &str, candidate: &AutoImportCandidate) -> Result<bool, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     import_in(home, &root.to_string_lossy(), agent, candidate, user_scope(agent)?)
-}
-fn user_scope(agent: &str) -> Result<WriteScope, AppError> {
-    let b = boundary(agent)?;
-    if b.shared_lock_path.is_some() { Ok(WriteScope::Shared) } else if b.native_agent { Ok(WriteScope::User) } else { Err(AppError::unsupported()) }
 }

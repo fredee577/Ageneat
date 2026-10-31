@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { combineProjectResources, prepareProjectFolder } from './project-folder'
 import type { LibraryResource } from '../contracts/library'
 import type { ProjectLock } from '../contracts/project-write'
@@ -65,4 +65,20 @@ it('概览忽略 Instruction 引用校验但不改变编辑流程或原始 Lock'
   expect(result).toMatchObject({ ok: true, value: { selection: [] } })
   expect(invalid.resources).toEqual([{ resourceId: a.id }])
   expect((await prepare(invalid)).ok).toBe(false)
+})
+
+
+it('关闭概览差异检测仍读取 Lock 资源，编辑器默认继续检查', async () => {
+  const { ClaudeAdapter } = await import('../adapters/claude/adapter')
+  const tracked = { ...lock, outputs: [{ path: '.claude/CLAUDE.md', hash: 'baseline', ownedKeys: [] }] }
+  const files = vi.fn(async () => ({ ok: true as const, value: [{ path: '.claude/CLAUDE.md', hash: 'changed', bytes: null }] }))
+  const inspection = { adapter: new ClaudeAdapter(), scope: 'project' as const, files }
+  const read = async () => ({ ok: true as const, value: tracked })
+  const overview = await prepareProjectFolder('/project', 'claude', catalog, read, { ...inspection, checkModified: false })
+  expect(overview.ok && overview.value?.selection).toHaveLength(2)
+  expect(overview.ok && overview.value?.selection.some(row => row.modified)).toBe(false)
+  expect(files).not.toHaveBeenCalled()
+  const editor = await prepareProjectFolder('/project', 'claude', catalog, read, inspection)
+  expect(editor.ok && editor.value?.selection.every(row => row.modified)).toBe(true)
+  expect(files).toHaveBeenCalledOnce()
 })

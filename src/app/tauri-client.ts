@@ -143,6 +143,9 @@ export class TauriNativeGateway implements NativeGateway {
   async readResourcePreview(request: import('../contracts/resource-preview').ResourcePreviewRequest): Promise<GatewayResult<import('../contracts/resource-preview').ResourcePreviewDocument>> {
     try { return { ok: true, value: await invoke('read_resource_preview', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async discoverConfigurationResources(request: import('../contracts/project-auto-import').AutoImportRequest, userScope: boolean, lockOnly = false): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
+    try { return { ok: true, value: await invoke('discover_configuration_resources', { request, userScope, lockOnly }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async scanProjectImports(request: import('../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
     try { return { ok: true, value: await invoke('scan_project_imports', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
@@ -161,12 +164,16 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('inspect_agent_resources', { agentId }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async inspectAutoManageResources(path: string, agentId: import('../domain/agent').AgentId, userScope = false): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>> {
+    try { return { ok: true, value: await invoke('inspect_auto_manage_resources', { path, agentId, userScope }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async inspectProjectResources(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>> {
     try { return { ok: true, value: await invoke('inspect_project_resources', { path, agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
-  async inspectConfiguration(path: string, agentId: import('../domain/agent').AgentId, scope: import('../contracts/project-write').ConfigurationScope): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>> {
-    try { return { ok: true, value: await invoke('inspect_configuration', { path, agentId, scope }) } }
+  async inspectConfiguration(path: string, agentId: import('../domain/agent').AgentId, scope: import('../contracts/project-write').ConfigurationScope, includeSkills = true): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>> {
+    try { return { ok: true, value: await invoke('inspect_configuration', { path, agentId, scope, includeSkills }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
   async prepareAgentConfiguration(request: import('../contracts/project-write').AgentConfigurationInput): Promise<GatewayResult<import('../contracts/project-write').ProjectSnapshot>> {

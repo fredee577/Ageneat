@@ -19,6 +19,8 @@ export interface ExistingProjectResource extends ExistingResourceDraft {
   managed: boolean
 }
 export interface ProjectResourceInspection {
+  /** 仅自动维护跳过已纳管条目；完整检查不设置。 / Skip owned entries only during automatic maintenance. */
+  unmanagedOnly?: boolean
   libraryLinkedSkills?: string[]
   skillMetrics?: Record<string, SkillMetrics>
   files: ProjectFile[]

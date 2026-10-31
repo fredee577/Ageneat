@@ -6,6 +6,8 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  discovery?: import('./resource-discovery').ResourceDiscovery
+  showModifiedStatusInOverview?: boolean
   resetAutoMaintenance?: () => void
   modifiedCache?: ReturnType<typeof import('./project-modified-cache').createProjectModifiedCache>
   autoManage?: (path: string, agentId: AgentId) => Promise<GatewayResult<number>>

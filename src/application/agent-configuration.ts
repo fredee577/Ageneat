@@ -1,3 +1,4 @@
+import { overlayDiscoveredResources, type ResourceDiscovery } from './resource-discovery'
 import { createAgentSettingsServices, type AgentSettingsServices } from './agent-settings'
 import { resolvePluginLibraryIdentity } from './plugin-library-identity'
 import type { UserPluginServices } from './user-plugin'
@@ -16,6 +17,7 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  inspectAgentResources?(agentId: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>>
   readAgentSettings?(agentId: ExecutableAgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   writeAgentSettings?(request: import('../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginSource>>
@@ -36,7 +38,7 @@ export interface AgentConfigurationServices extends ConfigurationLibraryServices
   loadOverview(): Promise<GatewayResult<LibraryResource[]>>
 }
 
-export function createAgentConfigurationServices(agentId: ExecutableAgentId, adapters: AdapterRegistry, gateway: AgentConfigurationGateway): AgentConfigurationServices {
+export function createAgentConfigurationServices(agentId: ExecutableAgentId, adapters: AdapterRegistry, gateway: AgentConfigurationGateway, showModifiedStatusInOverview = false, discovery?: ResourceDiscovery): AgentConfigurationServices {
   const adapter = adapters.get(agentId)
   const read = async (): Promise<GatewayResult<LibraryCatalog>> => {
     const result = await gateway.readLibrary()
@@ -65,17 +67,36 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     quickSettings: createAgentSettingsServices(agentId, adapters, gateway),
     loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {
+      const discovered = discovery ? await discovery.load('', agentId) : undefined
+      if (discovered && !discovered.ok) return discovered
       const lock = await gateway.ensureAgentLock(agentId)
       if (!lock.ok) return lock
       const files = gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
       if (!files.ok) return files
       const instructions = instructionOverviewResources(files.value)
-      if (!lock.value.resources.some(item => !/^(instruction|plugin)\//u.test(item.resourceId))) return { ok: true, value: instructions }
+      if (discovery && discovered?.ok) {
+        if (!showModifiedStatusInOverview) return { ok: true, value: [...instructions, ...discovered.value] }
+        const checked = await discovery.compare('', agentId, lock.value, async () => {
+          const inspected = gateway.inspectAgentResources ? await gateway.inspectAgentResources(agentId) : undefined
+          if (inspected && !inspected.ok) return inspected
+          const catalog = await read()
+          if (!catalog.ok) return catalog
+          const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value, projectId: agentId } }), {
+            ...inspection, omitInstructions: true, checkModified: true,
+            ...(inspected?.ok ? { files: async () => ({ ok: true as const, value: inspected.value.files }) } : {}),
+          })
+          if (!folder.ok) return folder
+          const native = inspected?.ok ? adapter?.existingProjectResources?.(inspected.value, 'user') ?? [] : []
+          return { ok: true, value: [...(folder.value?.selection ?? []), ...native.filter(row => !row.managed && row.status === 'modified').map(row => ({ id: row.resourceId, modified: true } as LibraryResource))] }
+        })
+        return checked.ok ? { ok: true, value: [...instructions, ...overlayDiscoveredResources(discovered.value, checked.value)] } : checked
+      }
+      if (!lock.value.resources.some(item => !/^(instruction|plugin)\//u.test(item.resourceId))) return { ok: true, value: [...instructions, ...(discovered?.ok ? discovered.value : [])] }
       const catalog = await read()
       if (!catalog.ok) return catalog
       // 其余资源沿用 Lock，Instruction 和 Plugin 从原生配置读取。 / Other resources use Lock; Instructions and Plugins use native files.
-      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, resources: lock.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } }), { ...inspection, omitInstructions: true })
-      return folder.ok ? { ok: true, value: [...instructions, ...(folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && resource.kind !== 'plugin')] } : folder
+      const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, resources: lock.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } }), { ...inspection, omitInstructions: true, checkModified: showModifiedStatusInOverview })
+      return folder.ok ? { ok: true, value: [...instructions, ...(discovered?.ok ? overlayDiscoveredResources(discovered.value, folder.value?.selection ?? []) : (folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && resource.kind !== 'plugin'))] } : folder
     },
     pluginConfigurationPath: () => adapter?.pluginConfigurationPath,
     instructionTarget: () => adapter?.userInstructionPath,

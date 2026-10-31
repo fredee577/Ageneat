@@ -27,6 +27,8 @@ pub(crate) struct Preferences {
     pub auto_import_project_resources: bool,
     #[serde(default)]
     pub auto_manage_project_resources: bool,
+    #[serde(default)]
+    pub show_modified_status_in_overview: bool,
 }
 fn default_auto_import_project_resources() -> bool { true }
 fn default_project_time_range() -> String { "all".into() }
@@ -42,6 +44,7 @@ impl Default for Preferences {
             project_time_range: default_project_time_range(),
             auto_import_project_resources: true,
             auto_manage_project_resources: false,
+            show_modified_status_in_overview: false,
         }
     }
 }
@@ -159,6 +162,7 @@ mod tests {
             project_time_range: "threeMonths".into(),
             auto_import_project_resources: true,
             auto_manage_project_resources: false,
+            show_modified_status_in_overview: true,
         };
         save(&home, &preferences).unwrap();
         assert_eq!(read(&home).unwrap(), preferences);

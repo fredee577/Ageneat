@@ -99,3 +99,33 @@ it('Agent Edit 转交未入库原生资源，拒绝没有来源草稿的引用',
   expect((await services.prepareProject({ path: '/home', agentId: 'codex', resources: [{ resourceId: 'skill/unknown' }] })).ok).toBe(false)
   expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
 })
+
+it('Agent Overview 默认不检测 Modified，开启及编辑器仍检查', async () => {
+  const { gateway } = fixture()
+  const lock = { schemaVersion: '1.0', agentId: 'codex' as const, updatedAt: '', resources: [{ resourceId: 'skill/demo' }], outputs: [{ path: '.codex/skills/demo', mode: 'copy' as const, hash: 'baseline', ownedKeys: [] }] }
+  vi.mocked(gateway.ensureAgentLock).mockResolvedValue({ ok: true, value: lock })
+  vi.mocked(gateway.readAgentLock).mockResolvedValue({ ok: true, value: lock })
+  vi.mocked(gateway.inspectConfiguration).mockResolvedValue({ ok: true, value: [{ path: '.codex/skills/demo', directory: true, hash: 'changed', bytes: null }] })
+  const registry = createAdapterRegistry()
+  const off = createAgentConfigurationServices('codex', registry, gateway)
+  const overview = await off.loadOverview()
+  expect(overview.ok && overview.value[0].modified).toBe(false)
+  expect(gateway.inspectConfiguration).not.toHaveBeenCalled()
+  const on = await createAgentConfigurationServices('codex', registry, gateway, true).loadOverview()
+  expect(on.ok && on.value[0].modified).toBe(true)
+  const catalog = await gateway.readLibrary()
+  if (!catalog.ok) throw Error('fixture')
+  const editor = await off.prepareFolder('', 'codex', catalog.value)
+  expect(editor.ok && editor.value?.selection[0].modified).toBe(true)
+})
+
+it('用户级无 Lock 资源时仍展示轻量发现，关闭 Modified 不读取完整资源', async () => {
+  const { gateway } = fixture()
+  const native = resource('skill/external')
+  const discovery = { load: vi.fn(async () => ({ ok: true as const, value: [{ ...native, discovery: { managed: false, status: 'notInLibrary' as const } }] })) } as unknown as import('./resource-discovery').ResourceDiscovery
+  const services = createAgentConfigurationServices('codex', createAdapterRegistry(), gateway, false, discovery)
+  const result = await services.loadOverview()
+  expect(result.ok && result.value.map(row => row.id)).toEqual(['skill/external'])
+  expect(gateway.inspectConfiguration).not.toHaveBeenCalled()
+  expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
+})

@@ -1,4 +1,4 @@
-use super::path_guard::{boundary, guarded_source};
+use super::path_guard::{boundary, read_only_source_path};
 use crate::errors::AppError;
 use serde::{Deserialize, Serialize};
 use std::{fs, io::{Read, Seek, SeekFrom}, path::Path};
@@ -40,7 +40,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
     if boundary(&request.agent_id)?.project_history_root.as_deref() != Some(request.root.as_str()) {
         return Err(AppError::path_out_of_bounds());
     }
-    let root = guarded_source(home, &request.agent_id, &request.root)?;
+    let root = read_only_source_path(home, &request.agent_id, &request.root)?;
     let mut snapshot = HistorySnapshot::default();
     let scope = boundary(&request.agent_id)?;
     let depth = scope.project_history_depth.unwrap_or(1);
@@ -64,7 +64,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                 .map_err(|_| AppError::path_out_of_bounds())?
                 .to_string_lossy()
                 .replace('\\', "/");
-            let parent = match guarded_source(home, &request.agent_id, &relative) {
+            let parent = match read_only_source_path(home, &request.agent_id, &relative) {
                 Ok(parent) => parent,
                 Err(_) => {
                     snapshot.incomplete = true;
@@ -97,7 +97,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
     }
     if let Some(index) = &scope.project_history_index {
         let read_index = (|| -> Result<Option<String>, AppError> {
-            let path = guarded_source(home, &request.agent_id, index)?;
+            let path = read_only_source_path(home, &request.agent_id, index)?;
             match fs::symlink_metadata(&path) {
                 Ok(metadata) if metadata.is_file() => (),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -132,7 +132,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
             .to_string_lossy()
             .replace('\\', "/");
         let relative = format!("{}/{}", request.root, directory);
-        let path = guarded_source(home, &request.agent_id, &relative)?;
+        let path = read_only_source_path(home, &request.agent_id, &relative)?;
         snapshot.directories.push(directory.clone());
         let files = match fs::read_dir(path) {
             Ok(files) => files,
@@ -158,7 +158,8 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                 {
                     return Ok(None);
                 }
-                let path = guarded_source(home, &request.agent_id, &format!("{relative}/{name}"))?;
+                let path = read_only_source_path(home, &request.agent_id, &format!("{relative}/{name}"))?;
+                if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) { snapshot.incomplete = true; return Ok(None); }
                 if !fs::symlink_metadata(&path)
                     .map_err(|_| AppError::scan_failed())?
                     .is_file()

@@ -99,3 +99,16 @@ it('共享目录定位保留具体错误，不压缩为布尔结果 / preserves 
   expect(await services.reveal('/home/.agents/skills')).toEqual(failure)
   expect(reveal).toHaveBeenCalledWith('/home/.agents/skills')
 })
+
+it('Shared 展示使用独立发现，进入编辑才读取完整快照', async () => {
+  const readSharedSkills = vi.fn(async () => ({ ok: false as const, error: { code: 'operationFailed' as const, params: {} } }))
+  const native = { id: 'skill/local', kind: 'skill' as const, name: 'local', path: '.agents/skills/local', tags: [], description: '', estimatedTokens: 0, discovery: { managed: false, status: 'notInLibrary' as const } }
+  const discovery = { load: async () => ({ ok: true as const, value: [native] }), ownership: async () => ({ ok: true as const, value: { skillDirectory: '/home/.agents/skills', directoryExists: true, lock: null } }) } as unknown as import('./resource-discovery').ResourceDiscovery
+  const services = createSharedSkillsServices({ readSharedSkills, readLibrary: async () => ({ ok: true, value: { resources: [], unavailableCount: 0 } }) } as unknown as SharedSkillsGateway, {} as import('../contracts/shared-skills').SharedSkillRules, async () => ({ ok: true, value: undefined }), discovery)
+  const result = await services.loadOverview!()
+  expect(result.ok && result.value.selection).toEqual([native])
+  expect(readSharedSkills).not.toHaveBeenCalled()
+  expect(await services.discover()).toEqual({ ok: true, value: { names: ['local'], newNames: ['local'] } })
+  await services.load()
+  expect(readSharedSkills).toHaveBeenCalledOnce()
+})

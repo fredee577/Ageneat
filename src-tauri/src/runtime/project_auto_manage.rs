@@ -27,7 +27,7 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
     if request.candidates.is_empty() { return Ok(0); }
     let root = scope.root(home, &request.path)?;
     if operation_in(home, &root, &request.agent_id, scope)?.is_some() { return Err(failure("pendingOperation", &request.path)); }
-    let before = existing::inspect_in(home, &request.path, &request.agent_id, scope)?;
+    let before = existing::inspect_filtered(home, &request.path, &request.agent_id, scope, true)?;
     let lock_path = scope.lock_path(&request.agent_id)?;
     let lock_file = read_file(&root, &lock_path)?;
     let mut resources = before.lock.as_ref().map(|lock| lock.resources.clone()).unwrap_or_default();
@@ -80,7 +80,7 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
     }
     if added == 0 { return Ok(0); }
     // 写入前重查实体、Library 和 Lock；全局写锁由命令层持有。 / Recheck sources, Library and lock while the command holds the global write lock.
-    if encode(&before)? != encode(&existing::inspect_in(home, &request.path, &request.agent_id, scope)?)? || read_file(&root, &lock_path)?.hash != lock_file.hash {
+    if encode(&before)? != encode(&existing::inspect_filtered(home, &request.path, &request.agent_id, scope, true)?)? || read_file(&root, &lock_path)?.hash != lock_file.hash {
         return Err(failure("previewExpired", &request.path));
     }
     if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
@@ -137,4 +137,13 @@ fn adopt_plugin(root: &Path, agent: &str, candidate: &ExistingResourceDraft, res
     if keys.contains(&candidate.name) { return Err(AppError::precondition_failed()); }
     keys.push(candidate.name.clone());
     Ok(())
+}
+
+// 自动纳管独立入口，用户与共享目录仍由后端限定。 / Dedicated maintenance inspection with backend-owned user/shared roots.
+pub fn inspect(home: &Path, path: &str, agent: &str, user_scope: bool) -> Result<ProjectResourceInspection, AppError> {
+    if !user_scope { return existing::inspect_filtered(home, path, agent, WriteScope::Project, true); }
+    if !path.is_empty() { return Err(AppError::path_out_of_bounds()); }
+    let scope = if boundary(agent)?.shared_lock_path.is_some() { WriteScope::Shared } else { WriteScope::User };
+    let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
+    existing::inspect_filtered(home, &root.to_string_lossy(), agent, scope, true)
 }

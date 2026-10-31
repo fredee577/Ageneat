@@ -320,13 +320,13 @@ fn unplanned_write_and_unknown_agent_cannot_expand_native_scope() {
 
 #[cfg(unix)]
 #[test]
-fn source_snapshots_reject_ancestor_symlink_escape() {
+fn source_snapshots_read_linked_sources_but_mutations_remain_guarded() {
     let fixture = fixture();
     let outside = fixture.home.join("private");
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("settings.json"), "{}").unwrap();
     std::os::unix::fs::symlink(&outside, fixture.home.join(".claude/linked")).unwrap();
-    let error = read_source_at_home(
+    let snapshot = read_source_at_home(
         &fixture.home,
         &SourceReference {
             agent_id: "claude".into(),
@@ -334,8 +334,9 @@ fn source_snapshots_reject_ancestor_symlink_escape() {
             path: ".claude/linked/settings.json".into(),
         },
     )
-    .unwrap_err();
-    assert_eq!(error.code, "pathOutOfBounds");
+    .unwrap();
+    assert_eq!(snapshot.content.as_deref(), Some("{}"));
+    assert!(super::path_guard::guarded_source(&fixture.home, "claude", ".claude/linked/settings.json").is_err());
 }
 
 #[cfg(unix)]

@@ -7,12 +7,13 @@ export function createProjectResourceMaintenance(
   importer: Pick<ProjectAutoImportServices, 'setEnabled' | 'run' | 'invalidate'>,
   manager: { run(path: string, agent: AgentId): Promise<GatewayResult<number>> },
   settings: () => { autoImport: boolean; autoManage: boolean },
+  discover?: (path: string, agent: AgentId) => Promise<unknown>,
 ) {
   const pending = new Map<string, Promise<GatewayResult<number>>>()
   let round = 0
   async function execute(path: string, agent: AgentId, generation: number): Promise<GatewayResult<number>> {
     try {
-      if (!settings().autoManage) return { ok: true, value: 0 }
+      await discover?.(path, agent)
       importer.setEnabled(settings().autoImport)
       await importer.run(path, agent)
       if (generation !== round || !settings().autoManage) return { ok: true, value: 0 }

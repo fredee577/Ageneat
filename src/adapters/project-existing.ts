@@ -1,5 +1,6 @@
 import type { ExistingProjectResource, ProjectResourceInspection } from '../contracts/project-existing'
 import type { ProjectFile, ProjectPlan } from '../contracts/project-write'
+import { isManagedMcp } from './project-auto-import'
 import { sameContent } from './configuration-conflicts'
 
 export function existingProjectResources(inspection: ProjectResourceInspection, skillRoots: string[], mcpPath: string, mcpKey: string, decode: (file: ProjectFile) => Record<string, unknown>): ExistingProjectResource[] {
@@ -11,6 +12,7 @@ export function existingProjectResources(inspection: ProjectResourceInspection, 
   if (entries === undefined) return result
   if (!entries || typeof entries !== 'object' || Array.isArray(entries)) throw Error('Invalid MCP configuration')
   for (const [name, value] of Object.entries(entries)) {
+    if (inspection.unmanagedOnly && isManagedMcp(inspection.lock, mcpPath, mcpKey, name, `mcp/${name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().replace(/^-+|-+$/g, '')}`)) continue
     const library = inspection.resources.find(r => r.kind === 'mcp' && JSON.parse(new TextDecoder().decode(new Uint8Array(r.files[0].bytes ?? []))).name === name)
     const resourceId = library?.resourceId ?? `mcp/${name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().replace(/^-+|-+$/g, '')}`
     if (!library && inspection.resources.some(r => r.resourceId === resourceId)) throw { code: 'preconditionFailed', params: { reason: 'resourceConflict', path: name } }
@@ -50,6 +52,7 @@ export function existingSkills(inspection: ProjectResourceInspection, skillRoots
   const owned = new Set(inspection.lock?.resources.map(r => r.resourceId))
   for (const skillRoot of skillRoots) for (const file of inspection.files.filter(f => f.directory && f.hash && f.path.startsWith(`${skillRoot}/`) && f.path.slice(skillRoot.length + 1).split('/').length === 1)) {
     const name = file.path.slice(skillRoot.length + 1), resourceId = `skill/${name}`
+    if (inspection.unmanagedOnly && (owned.has(resourceId) || inspection.lock?.outputs.some(output => output.path === file.path))) continue
     if (result.some(row => row.resourceId === resourceId)) continue
     const library = inspection.resources.find(r => r.resourceId === resourceId)
     result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), target: file.target, symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })

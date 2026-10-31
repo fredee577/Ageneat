@@ -104,13 +104,7 @@ pub(crate) fn native_plugin_tree(
         return Err(AppError::path_out_of_bounds());
     }
     let root = super::path_guard::guarded_read_only_source(home, agent_id, relative)?;
-    // 解析后的实体也必须留在插件目录中，树内软链接不递归。 / Resolved roots stay within plugin directories; nested links are not followed.
-    if !scope.plugin_roots.iter().any(|base| {
-        std::fs::canonicalize(home.join(base))
-            .is_ok_and(|base| root != base && root.starts_with(base))
-    }) {
-        return Err(AppError::path_out_of_bounds());
-    }
+    // 根目录允许外部目标，树内链接仍只列出而不递归。 / External roots are readable; nested links remain non-recursive.
     Ok(PluginFiles {
         path: root.to_string_lossy().into_owned(),
         nodes: walk(&root, 0, &mut 0)?,
@@ -189,7 +183,7 @@ mod tests {
                 .is_empty());
             assert!(
                 native_plugin_tree(&home, "claude", root.join("outside").to_str().unwrap())
-                    .is_err()
+                    .is_ok()
             );
         }
         fs::remove_dir_all(home).unwrap();

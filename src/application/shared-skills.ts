@@ -1,3 +1,4 @@
+import { overlayDiscoveredResources, type ResourceDiscovery } from './resource-discovery'
 import type { ExistingResourceDraft } from '../contracts/project-existing'
 import { createConfigurationPlanServices } from './project-write'
 import type { GatewayResult } from './ports/native-gateway'
@@ -19,6 +20,7 @@ export interface SharedSkillsGateway {
 export interface SharedSkillsServices {
   discover(): Promise<GatewayResult<SharedSkillDiscovery>>
   inspectLinks(plan: ProjectPlan): Promise<GatewayResult<SharedSkillLinkedRemoval[]>>
+  loadOverview?(): Promise<GatewayResult<SharedSkillsView>>
   load(): Promise<GatewayResult<SharedSkillsView>>
   prepare(view: SharedSkillsView, selected: string[], modes: Record<string, SkillWriteMode>, actions?: Record<string, ExistingResourceDraft['action']>): Promise<GatewayResult<ProjectPlan>>
   resolve(plan: ProjectPlan, decisions: Record<string, ProjectConflictResolution>): Promise<GatewayResult<ProjectPlan>>
@@ -27,7 +29,7 @@ export interface SharedSkillsServices {
   resume(): Promise<GatewayResult<ProjectWriteResult>>
   reveal(path: string): Promise<GatewayResult<void>>
 }
-export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: SharedSkillRules, reveal: SharedSkillsServices['reveal']): SharedSkillsServices {
+export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: SharedSkillRules, reveal: SharedSkillsServices['reveal'], discovery?: ResourceDiscovery, showModified = false): SharedSkillsServices {
   const writes = createConfigurationPlanServices({
     prepareProject: input => gateway.prepareSharedSkills(input),
     applyProject: plan => gateway.applySharedSkills(plan, []),
@@ -35,8 +37,29 @@ export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: 
     resumeProject: () => gateway.resumeSharedSkills(),
   }, rules.plan)
   return {
-    discover: () => gateway.discoverSharedSkills(),
+    async discover() {
+      if (!discovery) return gateway.discoverSharedSkills()
+      const result = await discovery.load('', 'agentsSharedSkills')
+      return result.ok ? { ok: true, value: { names: result.value.map(row => row.name).sort(), newNames: result.value.filter(row => !row.discovery?.managed && row.discovery?.status === 'notInLibrary').map(row => row.name).sort() } } : result
+    },
     inspectLinks: plan => gateway.inspectSharedSkillLinks(plan),
+    async loadOverview() {
+      if (!discovery) return this.load()
+      const found = await discovery.load('', 'agentsSharedSkills')
+      if (!found.ok) return found
+      const scan = await discovery.ownership('', 'agentsSharedSkills')
+      if (!scan.ok) return scan
+      let selection = found.value
+      if (showModified) {
+        const checked = await discovery.compare('', 'agentsSharedSkills', scan.value.lock, async () => {
+          const full = await this.load()
+          return full.ok ? { ok: true, value: full.value.selection.concat(full.value.rows.filter(row => !row.managed && row.status === 'modified').map(row => ({ id: row.resourceId, modified: true } as import('../contracts/library').LibraryResource))) } : full
+        })
+        if (!checked.ok) return checked
+        selection = overlayDiscoveredResources(selection, checked.value)
+      }
+      return { ok: true, value: { path: scan.value.skillDirectory ?? '', directoryExists: scan.value.directoryExists ?? found.value.length > 0, inspection: { lock: scan.value.lock ?? null, files: [], resources: [] }, rows: [], modifiedIds: [], library: [], selection } }
+    },
     async load() {
       const [overview, catalog] = await Promise.all([gateway.readSharedSkills(), gateway.readLibrary()])
       if (!overview.ok) return overview

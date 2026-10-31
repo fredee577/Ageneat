@@ -1,3 +1,4 @@
+import { createResourceDiscovery } from '../application/resource-discovery'
 import { createProjectModifiedCache } from '../application/project-modified-cache'
 import { createProjectResourceMaintenance } from '../application/project-resource-maintenance'
 import { createProjectAutoManage } from '../application/project-auto-manage'
@@ -147,8 +148,6 @@ export function AppShell() {
   const scanRunId = useRef(0)
   const completionWriteStarted = useRef(false)
   const nativeGateway = useMemo(() => new TauriNativeGateway(), [])
-  const apiKeyImport = useMemo(() => createApiKeyImportServices(nativeGateway, openUrl), [nativeGateway])
-  const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, path => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway)), [nativeGateway])
   const [backupDirectory, setBackupDirectory] = useState<string | null>(null)
   useEffect(() => {
     if (applicationMode !== 'daily') return
@@ -221,8 +220,27 @@ export function AppShell() {
     launchInitialSession: (request) => nativeGateway.launchInitialSession?.(request) ?? Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),
     readProjectHistory: (request) => nativeGateway.readProjectHistory(request),
   }), [adapterRegistry, nativeGateway])
+  const projectResources = useMemo(() => createResourceDiscovery({
+    scan: (request, lockOnly) => nativeGateway.discoverConfigurationResources(request, false, lockOnly),
+    readLibrary: () => nativeGateway.readLibrary(),
+  }, agent => {
+    const adapter = adapterRegistry.get(agent)
+    return adapter?.projectImportPaths && adapter.discoverProjectImports ? { paths: adapter.projectImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
+  }), [adapterRegistry, nativeGateway])
+  const userResources = useMemo(() => createResourceDiscovery({
+    scan: (request, lockOnly) => nativeGateway.discoverConfigurationResources(request, true, lockOnly),
+    readLibrary: () => nativeGateway.readLibrary(),
+  }, agent => {
+    if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
+    const adapter = adapterRegistry.get(agent)
+    return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
+  }), [adapterRegistry, nativeGateway])
+  const apiKeyImport = useMemo(() => createApiKeyImportServices(nativeGateway, openUrl), [nativeGateway])
+  const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, path => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway), userResources, preferences?.showModifiedStatusInOverview ?? false), [nativeGateway, userResources, preferences?.showModifiedStatusInOverview])
   const projectAutoImport = useMemo(() => createProjectAutoImport(adapterRegistry, {
-    scan: request => nativeGateway.scanProjectImports!(request),
+    scan: request => projectResources.scan(request.path, request.agentId),
+    invalidateDiscovery: projectResources.invalidate,
+    silentDiscoveryErrors: true,
     readLibrary: () => nativeGateway.readLibrary(),
     importResource: (path, agent, candidate) => nativeGateway.importProjectResource!(path, agent, candidate),
   }, resourcePolicies), [adapterRegistry, nativeGateway, resourcePolicies])
@@ -230,8 +248,8 @@ export function AppShell() {
   autoImportEnabled.current = preferences?.autoImportProjectResources ?? false
   const autoManageEnabled = useRef(false)
   autoManageEnabled.current = preferences?.autoManageProjectResources ?? false
-  const projectAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, nativeGateway, resourcePolicies, () => autoManageEnabled.current), [adapterRegistry, nativeGateway, resourcePolicies])
-  const projectMaintenance = useMemo(() => createProjectResourceMaintenance(projectAutoImport, projectAutoManage, () => ({ autoImport: autoImportEnabled.current, autoManage: autoManageEnabled.current })), [projectAutoImport, projectAutoManage])
+  const projectAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, { inspectProjectResources: (path, agent) => nativeGateway.inspectAutoManageResources(path, agent), autoManageProject: request => nativeGateway.autoManageProject(request) }, resourcePolicies, () => autoManageEnabled.current), [adapterRegistry, nativeGateway, resourcePolicies])
+  const projectMaintenance = useMemo(() => createProjectResourceMaintenance(projectAutoImport, projectAutoManage, () => ({ autoImport: autoImportEnabled.current, autoManage: autoManageEnabled.current }), projectResources.scan), [projectAutoImport, projectAutoManage, projectResources])
   const projectDiscovery = useMemo(() => createProjectDiscoveryServices(
     dailyAgentIds.flatMap((id) => { const adapter = adapterRegistry.get(id); return adapter ? [adapter] : [] }),
     (request) => nativeGateway.readProjectHistory(request),
@@ -251,7 +269,7 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, preferences?.showModifiedStatusInOverview ?? false, userResources), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies, preferences?.showModifiedStatusInOverview, userResources])
   const mcpServices = useMemo(() => createInstructionServices({ readLibraryInstruction: (id, path) => nativeGateway.readLibraryMcp(id, path), saveLibraryInstruction: request => nativeGateway.saveLibraryMcp(request) }), [nativeGateway])
   const nativeInstructionServices = useMemo(() => createNativeInstructionServices(nativeGateway, target => revealLocalFile({ boundary: target.scope === 'user' ? 'userScan' : 'projectFolder', path: target.filePath }, nativeGateway)), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
@@ -264,7 +282,9 @@ export function AppShell() {
   }, [nativeGateway, adapterRegistry])
   const previewReader = useMemo(() => createResourcePreviewReader(adapterRegistry, request => nativeGateway.readResourcePreview!(request)), [adapterRegistry, nativeGateway])
   const userAutoImport = useMemo(() => createProjectAutoImport(adapterRegistry, {
-    scan: request => nativeGateway.scanUserImports(request),
+    scan: request => userResources.scan(request.path, request.agentId),
+    invalidateDiscovery: userResources.invalidate,
+    silentDiscoveryErrors: true,
     readLibrary: () => nativeGateway.readLibrary(),
     importResource: (_path, agent, candidate) => nativeGateway.importUserResource(agent, candidate),
   }, resourcePolicies, agent => {
@@ -273,27 +293,25 @@ export function AppShell() {
     return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
   }), [adapterRegistry, nativeGateway, resourcePolicies])
   const userAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, {
-    inspectProjectResources: async (_path, agent) => {
-      if (agent !== 'agentsSharedSkills') return nativeGateway.inspectAgentResources(agent)
-      const result = await nativeGateway.readSharedSkills()
-      return result.ok ? { ok: true as const, value: result.value.inspection } : result
-    },
+    inspectProjectResources: (_path, agent) => nativeGateway.inspectAutoManageResources('', agent, true),
     autoManageProject: request => nativeGateway.autoManageUser(request),
   }, resourcePolicies, () => autoManageEnabled.current, { scope: 'user', shared: { skillRoot: new SharedSkillAdapter().autoImportRules.paths.skillRoot, inspect: new SharedSkillAdapter().rules.inspect } }), [adapterRegistry, nativeGateway, resourcePolicies])
-  const userMaintenance = useMemo(() => createProjectResourceMaintenance(userAutoImport, userAutoManage, () => ({ autoImport: autoImportEnabled.current, autoManage: autoManageEnabled.current })), [userAutoImport, userAutoManage])
+  const userMaintenance = useMemo(() => createProjectResourceMaintenance(userAutoImport, userAutoManage, () => ({ autoImport: autoImportEnabled.current, autoManage: autoManageEnabled.current }), userResources.scan), [userAutoImport, userAutoManage, userResources])
   useEffect(() => { userAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => userAutoImport.setEnabled(false) }, [userAutoImport, preferences?.autoImportProjectResources])
   useEffect(() => { projectAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => projectAutoImport.setEnabled(false) }, [projectAutoImport, preferences?.autoImportProjectResources])
-  const projectModifiedCache = useMemo(() => createProjectModifiedCache(), [projectMaintenance])
+  const projectModifiedCache = useMemo(() => createProjectModifiedCache(), [projectMaintenance, preferences?.showModifiedStatusInOverview])
   const projectLibrary = useMemo(() => ({
+    discovery: projectResources,
     autoManage: projectMaintenance.run,
     resetAutoMaintenance: () => { projectMaintenance.reset(); projectModifiedCache.invalidate() },
     modifiedCache: projectModifiedCache,
+    showModifiedStatusInOverview: preferences?.showModifiedStatusInOverview ?? false,
     autoImport: projectAutoImport,
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createExistingProjectServices(adapterRegistry, (path, agent) => nativeGateway.inspectProjectResources(path, agent), resourcePolicies),
-    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project'), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies, (path, agent) => nativeGateway.readProjectLock(path, agent)),
+    ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project', false), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies, (path, agent) => nativeGateway.readProjectLock(path, agent)),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
-    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
+    prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog, overviewOnly = false) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, checkModified: !overviewOnly || (preferences?.showModifiedStatusInOverview ?? false), files: () => nativeGateway.inspectConfiguration(path, agentId, 'project') }),
     gitInfoExcludeAvailable: (path: string) => nativeGateway.projectGitInfoExcludeAvailable(path),
     loadInstructionOverview: async (path: string, agentId: import('../domain/agent').AgentId) => {
       const result = await nativeGateway.readInstructionOverview({ path, agentId, scope: 'project' })

@@ -21,9 +21,9 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
         match request.kind.as_str() {
             "skill" => {
                 if !scope.is_skill(&request.agent_id, relative) { return Err(AppError::path_out_of_bounds()); }
-                let leaf = skill_leaf(&root, relative)?;
+                let leaf = skill_read::path(&root, relative)?;
                 let linked = fs::symlink_metadata(&leaf).map_err(|_| failure("readFailed", relative))?.file_type().is_symlink();
-                let resolved = fs::canonicalize(&leaf).map_err(|_| failure("readFailed", relative))?;
+                let resolved = skill_read::entity(&root, relative)?;
                 let file = guard(&resolved, "SKILL.md")?;
                 (file, linked.then(|| resolved.to_string_lossy().into_owned()))
             },
@@ -31,11 +31,11 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
                 let paths = if scope == WriteScope::User { &b.instruction_files } else { &b.project_instruction_files };
                 let roots = if scope == WriteScope::User { &b.instruction_roots } else { &b.project_instruction_roots };
                 if !paths.iter().any(|p| p == relative) && !roots.iter().any(|p| relative.starts_with(&format!("{p}/")) && relative.ends_with(".md")) { return Err(AppError::path_out_of_bounds()); }
-                (guard(&root, relative)?, None)
+                (super::super::path_guard::resolve_read_only_path(&root, relative)?, None)
             },
             "mcp" => {
                 if !b.mcp_config_paths.iter().any(|p| p == relative) || !scope.files(&request.agent_id)?.iter().any(|p| p == relative) { return Err(AppError::path_out_of_bounds()); }
-                (guard(&root, relative)?, None)
+                (super::super::path_guard::resolve_read_only_path(&root, relative)?, None)
             },
             _ => return Err(AppError::unsupported()),
         }

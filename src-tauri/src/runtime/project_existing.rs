@@ -38,19 +38,36 @@ pub(super) fn inspect(home: &Path, path: &str, agent: &str) -> Result<ProjectRes
     inspect_in(home, path, agent, WriteScope::Project)
 }
 pub(super) fn inspect_in(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<ProjectResourceInspection, AppError> {
+    inspect_filtered(home, path, agent, scope, false)
+}
+pub(super) fn managed_skill(lock: Option<&ProjectLock>, path: &str, name: &str) -> bool {
+    lock.is_some_and(|lock| lock.outputs.iter().any(|output| output.path == path) || lock.resources.iter().any(|resource| resource.resource_id == format!("skill/{name}")))
+}
+
+// 自动维护在读取内容前排除已纳管资源；常规 Overview 保持完整检查。 / Exclude owned resources before content reads only for automatic maintenance.
+pub(super) fn inspect_filtered(home: &Path, path: &str, agent: &str, scope: WriteScope, unmanaged_only: bool) -> Result<ProjectResourceInspection, AppError> {
     let root = scope.root(home, path)?;
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
     let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
     let mut skill_names = BTreeMap::new();
     for prefix in scope.discovery_skill_roots(agent)? {
-        let directory = guard(&root, prefix)?;
-        if directory.exists() {
+        let directory = skill_read::path(&root, prefix)?;
+        match fs::metadata(&directory) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(_) if unmanaged_only => continue,
+            Err(_) => return Err(failure("readFailed", prefix)),
+            Ok(metadata) if !metadata.is_dir() && unmanaged_only => continue,
+            Ok(metadata) if !metadata.is_dir() => return Err(failure("notDirectory", prefix)),
+            Ok(_) => {},
+        }
+        {
             for entry in fs::read_dir(&directory).map_err(|_| failure("readFailed", prefix))? {
                 let entry = entry.map_err(|_| failure("readFailed", prefix))?;
                 let name = entry.file_name().to_str().ok_or_else(AppError::invalid_request)?.to_owned();
                 let path = format!("{prefix}/{name}");
-                let managed = lock.as_ref().is_some_and(|lock| lock.outputs.iter().any(|output| output.path == path)
-                    || lock.resources.iter().any(|resource| resource.resource_id == format!("skill/{name}")));
+                let managed = managed_skill(lock.as_ref(), &path, &name);
+                if unmanaged_only && managed { continue; }
+                if unmanaged_only && (!entry.path().is_dir() || !fs::File::open(entry.path().join("SKILL.md")).is_ok_and(|file| file.metadata().is_ok_and(|meta| meta.is_file()))) { continue; }
                 // 未管理的普通目录不视为 Skill；已纳管或读取异常仍按原规则校验。 / Skip non-skill directories only when unmanaged; preserve managed and read-error checks.
                 if !managed && entry.path().is_dir() {
                     match fs::metadata(entry.path().join("SKILL.md")) {
@@ -65,16 +82,16 @@ pub(super) fn inspect_in(home: &Path, path: &str, agent: &str, scope: WriteScope
     }
     let catalog = read_library_at_home(home)?;
     let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
-        resources: catalog.resources.iter().filter(|r| ((scope == WriteScope::Project && r.kind == "plugin" && r.id.starts_with(&format!("plugin/{agent}/"))) || (scope != WriteScope::Shared && r.kind == "mcp") || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && r.access != "readOnly").map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
-    let snapshot = configuration_snapshot(home, &input, scope, true)?;
+        resources: catalog.resources.iter().filter(|r| ((scope == WriteScope::Project && r.kind == "plugin" && r.id.starts_with(&format!("plugin/{agent}/"))) || (scope != WriteScope::Shared && r.kind == "mcp") || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && r.access != "readOnly" && (!unmanaged_only || !lock.as_ref().is_some_and(|lock| lock.resources.iter().any(|owned| owned.resource_id == r.id) || lock.outputs.iter().any(|output| output.entries.iter().any(|entry| entry.resource_id == r.id))))).map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
+    let snapshot = configuration_snapshot_filtered(home, &input, scope, true, unmanaged_only)?;
     let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();
     let mut skill_metrics = BTreeMap::new();
     let mut library_linked_skills = Vec::new();
     for (name, path) in skill_names {
         if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
-        files.insert(path.clone(), inspected_skill(home, &root, &path)?);
+        files.insert(path.clone(), skill_read::inspected(home, &root, &path)?);
         // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.
-        let resolved = entity(&root, &path)?;
+        let resolved = skill_read::entity(&root, &path)?;
         // 比较解析后的实体路径，兼容相对链接；内容相同不代表指向相同。 / Compare canonical paths, including relative links; equal content does not imply equal targets.
         if files[&path].target.is_some() {
             if let Some(resource) = snapshot.resources.iter().find(|resource| resource.resource_id == format!("skill/{name}")) {

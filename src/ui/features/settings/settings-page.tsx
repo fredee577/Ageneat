@@ -47,6 +47,7 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
         </section>
         <section id="settings-management" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.management')} />
+          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.showModifiedStatusInOverview')}</span><p>{t('settingsPage.showModifiedStatusInOverviewHint')}</p></div><Switch label={t('settingsPage.showModifiedStatusInOverview')} checked={preferences.showModifiedStatusInOverview} disabled={saving} onCheckedChange={value => void update({ showModifiedStatusInOverview: value })} /></div>
           <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.autoImportResources')}</span><p>{t('settingsPage.autoImportResourcesHint')}</p><table className="settings-management-scope">
             <thead><tr><th scope="col">{t('settingsPage.managementScope')}</th><th scope="col">Auto import</th></tr></thead>
             <tbody><tr><td>Project</td><td>Skill、MCP</td></tr><tr><td>Agent</td><td>Skill、MCP</td></tr><tr><td>.agents/skills</td><td>Skill</td></tr></tbody>

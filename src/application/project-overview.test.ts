@@ -12,6 +12,7 @@ const unmanaged: ProjectListItem = { id: 'project', agentId: 'claude', name: 'pr
 
 function services(folder: Awaited<ReturnType<ProjectLibraryServices['prepareFolder']>>) {
   return {
+    showModifiedStatusInOverview: true,
     loadInstructionOverview: vi.fn(async () => ({ ok: true as const, value: [] as LibraryResource[] })),
     loadResources: vi.fn(async () => ({ ok: true as const, value: catalog })),
     prepareFolder: vi.fn(async () => folder),
@@ -118,4 +119,32 @@ it('同轮切换只检测一次 Modified，原生 Instruction 与 Plugin 仍重�
   projectServices.modifiedCache.invalidate()
   await loadProjectOverview(project, service)
   expect(projectServices.loadExistingProjectResources).toHaveBeenCalledTimes(4)
+})
+
+
+it('关闭 Overview 检测时不扫描未纳管资源，也不读取旧检测缓存', async () => {
+  const modifiedCache = createProjectModifiedCache()
+  await modifiedCache.read('/project', 'claude', async () => ({ ok: true, value: { resources: [], modifiedResources: [resource('skill/stale', 'skill')] } }))
+  const projectServices = { ...services({ ok: true, value: null }), showModifiedStatusInOverview: false, modifiedCache, loadExistingProjectResources: vi.fn(), autoManage: vi.fn(async () => ({ ok: true as const, value: 0 })) }
+  const result = await loadProjectOverview(unmanaged, projectServices as unknown as ProjectLibraryServices)
+  expect(result).toMatchObject({ ok: true, value: { modifiedResources: [] } })
+  expect(projectServices.loadExistingProjectResources).not.toHaveBeenCalled()
+  expect(projectServices.autoManage).toHaveBeenCalledOnce()
+})
+
+it('独立轻量发现不依赖自动开关，关闭 Modified 时不准备完整快照', async () => {
+  const calls: string[] = []
+  const native = { id: 'skill/native', name: 'native', kind: 'skill', path: '.claude/skills/native', tags: [], description: '', estimatedTokens: 0, discovery: { managed: false, status: 'notInLibrary' } }
+  const services = {
+    discovery: { scan: async () => { calls.push('discover'); return { ok: true, value: {} } }, load: async () => { calls.push('ownership'); return { ok: true, value: [native] } } },
+    autoImport: { run: async () => { calls.push('import') } },
+    autoManage: async () => { calls.push('manage'); return { ok: true, value: 0 } },
+    loadResources: async () => ({ ok: true, value: { resources: [], unavailableCount: 0 } }),
+    prepareFolder: vi.fn(), loadExistingProjectResources: vi.fn(),
+  }
+  const result = await loadProjectOverview(unmanaged, services as unknown as ProjectLibraryServices)
+  expect(result.ok && result.value.resources).toEqual([native])
+  expect(calls).toEqual(['discover', 'import', 'manage', 'ownership'])
+  expect(services.prepareFolder).not.toHaveBeenCalled()
+  expect(services.loadExistingProjectResources).not.toHaveBeenCalled()
 })

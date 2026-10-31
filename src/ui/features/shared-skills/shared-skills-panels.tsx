@@ -80,11 +80,11 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     if (result.ok) { onCount(result.value.names.length, acknowledged) }
     else { onCount(null); setError(result.error) }
   }, [services, onCount])
-  const load = useCallback(async () => {
+  const load = useCallback(async (editing = false) => {
     const recovery = await services.pending()
     if (!recovery.ok) { setLoaded(true); setError(recovery.error); onCount(null); return null }
     if (recovery.value) { setPending(true); onCount(null); return null }
-    const result = await services.load()
+    const result = await (editing || !services.loadOverview ? services.load() : services.loadOverview())
     if (!result.ok) { setLoaded(true); setError(result.error); onCount(null); return null }
     setPending(false); setView(result.value); setLoaded(true); await discover()
     return result.value
@@ -116,7 +116,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
   useEffect(() => { if (imported) void discover() }, [imported, discover])
   const run = async (operation: () => Promise<void>) => { setBusy(true); try { await operation() } catch { setError({ code: 'operationFailed', params: {} }) } finally { setBusy(false) } }
   const edit = () => void run(async () => {
-    const fresh = await load()
+    const fresh = await load(true)
     if (!fresh) return
     const ids = [...new Set([...fresh.selection.map(resource => resource.id), ...fresh.rows.map(row => row.resourceId)])]
     const nextModes = Object.fromEntries([...fresh.rows.map(row => [row.resourceId, row.symlink ? 'symlink' : 'copy']), ...fresh.selection.map(resource => [resource.id, resource.skillMode ?? defaultMode])]) as Record<string, SkillWriteMode>
@@ -138,10 +138,10 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
   const discardEditing = () => {
     const navigate = pendingNavigation.current
     pendingNavigation.current = null
-    setConfirmClose(false); setEditing(false)
+    setConfirmClose(false); setEditing(false); void load()
     navigate?.()
   }
-  const close = () => { if (busy) return; if (dirty) setConfirmClose(true); else setEditing(false) }
+  const close = () => { if (busy) return; if (dirty) setConfirmClose(true); else { setEditing(false); void load() } }
   const writeServices = useMemo<ConfigurationWriteServices>(() => ({
     prepareProject: () => services.prepare(view!, selected, Object.fromEntries(selected.map(id => [id, modes[id] ?? defaultMode])), nativeActions),
     resolveProjectConflicts: (plan, decisions) => services.resolve(plan, decisions),
@@ -211,7 +211,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
           </ResourcePreviewSection>
         </div></div>
         <footer className="project-preview__footer"><div className="project-preview__footer-row"><div className="project-preview__actions">
-          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => setEditing(false)} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover(true).catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
+          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => { setEditing(false); void load() }} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover(true).catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
         </div></div></footer>
       </section>
     </div>}

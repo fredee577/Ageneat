@@ -7,6 +7,8 @@ import type { ResourcePolicies } from '../contracts/resource-policy'
 import { resolveResourcePolicy } from './resource-policy'
 
 export interface ProjectAutoImportGateway {
+  silentDiscoveryErrors?: boolean
+  invalidateDiscovery?(path?: string, agent?: AgentId): void;
   scan(request: AutoImportRequest): Promise<GatewayResult<AutoImportScan>>
   readLibrary(): Promise<GatewayResult<LibraryCatalog>>
   importResource(path: string, agentId: AgentId, candidate: AutoImportCandidate): Promise<GatewayResult<boolean>>
@@ -40,6 +42,10 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       if (!current()) return
       if (!scan.ok) { emit(id, { rows: [], issues: [{ kind: 'project', path, reason: reason(scan.error) }] }); return }
       const parsed = rules.discover(scan.value)
+      if (gateway.silentDiscoveryErrors) {
+        parsed.candidates = parsed.candidates.filter(row => !row.error)
+        parsed.issues = []
+      }
       const catalog = await gateway.readLibrary()
       if (!current()) return
       if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
@@ -99,6 +105,7 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       }
     },
     invalidate(path?: string, agent?: AgentId) {
+      gateway.invalidateDiscovery?.(path, agent)
       if (path !== undefined && agent) { const id = key(path, agent); revisions.set(id, (revisions.get(id) ?? 0) + 1); cache.delete(id) }
       else { epoch++; cache.clear(); revisions.clear() }
     },

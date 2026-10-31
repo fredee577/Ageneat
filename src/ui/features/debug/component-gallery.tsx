@@ -336,6 +336,9 @@ function ConfigurationRowsDemo() {
   const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', description: 'Preview example', path: '~/.ageneat/library/skills/demo', tags: [], estimatedTokens: 20, skillMode: mode, skillMetrics: { skillTotalBytes: 4096, preloadBytes: 80, fullLoadBytes: 1024, extraFileCount: 1 } }
   return <div style={{ width: '100%' }}><ResourcePreviewSection title="SKILL"><SkillMetricsHeader overview />
     <ReadonlyResource resource={resource} showStatus managed />
+    <ReadonlyResource resource={{ ...resource, skillMetrics: undefined, discovery: { managed: false, status: 'inLibrary' } }} showStatus />
+    <ReadonlyResource resource={{ ...resource, skillMetrics: undefined, discovery: { managed: false, status: 'notInLibrary' } }} showStatus />
+    <ReadonlyResource resource={{ ...resource, modified: true }} showStatus managed />
     <ReadonlyResource resource={{ ...resource, skillMode: 'symlink', modified: true }} showStatus managed={false} />
     <span>Library link<ResourceLinkIndicator target=".ageneat/library/skills/demo" /></span>
     <span>External link<ResourceLinkIndicator target="/home/demo/.agents/skills/demo" /></span>

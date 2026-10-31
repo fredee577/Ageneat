@@ -19,6 +19,8 @@ export interface ResourceSource {
   repository?: { ref?: { type: 'branch' | 'tag'; name: string }; provider: string; url: string; path: string; commitSha?: string; verification: 'verified' | 'detected' }
 }
 export interface LibraryResource {
+  // 轻量发现的身份匹配，不表示内容一致；仅用于 Overview。 / Identity match only, not content equality; Overview-only.
+  discovery?: { managed: boolean; status: 'inLibrary' | 'notInLibrary'; resolvedPath?: string }
   source?: ResourceSource
   // 当前配置的实际路径，仅供预览，不持久化。 / Actual configuration paths for previews only; never persisted.
   previewPath?: string

@@ -128,7 +128,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
             disabled={fastPresetBusy || !fastPreset || !fastPresetReferences.ok}
             gitIgnoreMode={null}
             onBusyChange={() => undefined}
-            onSaved={() => { services.modifiedCache?.invalidate(project.path!, project.agentId); onSaved() }}
+            onSaved={() => { services.discovery?.invalidate(project.path!, project.agentId); services.modifiedCache?.invalidate(project.path!, project.agentId); onSaved() }}
             path={project.path ?? ''}
             resources={fastPresetReferences.ok ? fastPresetReferences.value : []}
             services={services}

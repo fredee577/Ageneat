@@ -121,7 +121,7 @@ pub async fn launch_new_project_session(request: ProjectNewSessionRequest) -> Re
 }
 
 #[tauri::command]
-pub async fn inspect_configuration(path: String, agent_id: String, scope: String) -> Result<Vec<ProjectFile>, AppError> {
+pub async fn inspect_configuration(path: String, agent_id: String, scope: String, include_skills: Option<bool>) -> Result<Vec<ProjectFile>, AppError> {
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
         let scope = match scope.as_str() {
@@ -129,7 +129,7 @@ pub async fn inspect_configuration(path: String, agent_id: String, scope: String
             "user" => crate::runtime::project::WriteScope::User,
             _ => return Err(AppError::invalid_request()),
         };
-        crate::runtime::with_write_lock(|| crate::runtime::project::inspect_configuration(&home, &path, &agent_id, scope))
+        crate::runtime::with_write_lock(|| crate::runtime::project::inspect_configuration_filtered(&home, &path, &agent_id, scope, include_skills.unwrap_or(true)))
     }).await.map_err(|_| AppError::operation_failed())?
 }
 
@@ -234,5 +234,22 @@ pub async fn auto_manage_user(request: crate::runtime::project::auto_manage::Req
     tauri::async_runtime::spawn_blocking(move || {
         let home = crate::platform::current_user_home()?;
         crate::runtime::with_write_lock(|| crate::runtime::project::auto_manage::apply_user(&home, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn inspect_auto_manage_resources(path: String, agent_id: String, user_scope: bool) -> Result<ProjectResourceInspection, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::auto_manage::inspect(&home, &path, &agent_id, user_scope))
+    }).await.map_err(|_| AppError::operation_failed())?
+}
+
+
+#[tauri::command]
+pub async fn discover_configuration_resources(request: crate::runtime::project::auto_import::AutoImportRequest, user_scope: bool, lock_only: bool) -> Result<crate::runtime::project::auto_import::AutoImportScan, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::resource_discovery::discover(&home, &request, user_scope, lock_only)
     }).await.map_err(|_| AppError::operation_failed())?
 }
