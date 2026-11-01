@@ -12,6 +12,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   modifiedCache?: ReturnType<typeof import('./project-modified-cache').createProjectModifiedCache>
   autoManage?: (path: string, agentId: AgentId) => Promise<GatewayResult<number>>
   autoImport?: import('./project-auto-import').ProjectAutoImportServices
+  loadExistingProjectInspection?: ReturnType<typeof import('./project-existing').createExistingProjectServices>['loadExistingProjectInspection']
   loadExistingProjectResources?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ExistingProjectResource[]>>
   loadUserPlugins?: import('./user-plugin').UserPluginServices['loadUserPlugins']
   pluginConfigurationPath?(agentId: AgentId): string | undefined
@@ -22,7 +23,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>
-  prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
+  prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean, inspection?: import('../contracts/project-existing').ProjectResourceInspection): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined
   loadResources(agentId: AgentId): Promise<GatewayResult<LibraryCatalog>>

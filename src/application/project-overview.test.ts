@@ -148,3 +148,17 @@ it('独立轻量发现不依赖自动开关，关闭 Modified 时不准备完整
   expect(services.prepareFolder).not.toHaveBeenCalled()
   expect(services.loadExistingProjectResources).not.toHaveBeenCalled()
 })
+
+it('Library 与 Lock 比较复用本次 inspection，关闭 Modified 不采集', async () => {
+  const inspection = { lock: null, files: [], resources: [] }
+  const loadExistingProjectInspection = vi.fn(async () => ({ ok: true as const, value: { rows: [], inspection } }))
+  const loadExistingProjectResources = vi.fn()
+  const projectServices = { ...services({ ok: true, value: null }), loadExistingProjectInspection, loadExistingProjectResources }
+  await loadProjectOverview({ ...unmanaged, managed: true }, projectServices as unknown as ProjectLibraryServices)
+  expect(loadExistingProjectInspection).toHaveBeenCalledOnce()
+  expect(loadExistingProjectResources).not.toHaveBeenCalled()
+  expect(projectServices.prepareFolder).toHaveBeenCalledWith('/project', 'claude', catalog, true, inspection)
+  loadExistingProjectInspection.mockClear()
+  await loadProjectOverview({ ...unmanaged, managed: true }, { ...projectServices, showModifiedStatusInOverview: false } as unknown as ProjectLibraryServices)
+  expect(loadExistingProjectInspection).not.toHaveBeenCalled()
+})

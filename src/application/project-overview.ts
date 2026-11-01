@@ -27,7 +27,11 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
   if (!catalog.ok) return catalog
   const detect = async () => {
     if (services.discovery && !services.showModifiedStatusInOverview) return { ok: true as const, value: { modifiedResources: [], resources: [] } }
-    const existing = services.showModifiedStatusInOverview && services.loadExistingProjectResources ? await services.loadExistingProjectResources(project.path!, agentId) : { ok: true as const, value: [] }
+    // 仅复用本次 Overview 的采集；编辑入口仍独立重新读取。 / Reuse this Overview observation only; editors still read afresh.
+    const checked = services.showModifiedStatusInOverview && services.loadExistingProjectInspection ? await services.loadExistingProjectInspection(project.path!, agentId) : undefined
+    if (checked && !checked.ok) return checked
+    const inspection = checked?.ok ? checked.value.inspection : undefined
+    const existing = checked?.ok ? { ok: true as const, value: checked.value.rows } : services.showModifiedStatusInOverview && services.loadExistingProjectResources ? await services.loadExistingProjectResources(project.path!, agentId) : { ok: true as const, value: [] }
     if (!existing.ok) return existing
     // 未纳管差异与已纳管的 Lock 差异分开展示，避免误标为已管理。 / Keep unowned Library differences separate from managed lock differences.
     const modifiedResources = existing.value.filter(row => !row.managed && row.status === 'modified').flatMap(row => {
@@ -35,7 +39,7 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
       return resource ? [{ ...resource, name: row.name, modified: true, previewPath: row.path, previewTarget: row.target,
         ...(row.kind === 'skill' ? { skillMode: row.symlink ? 'symlink' as const : 'copy' as const, skillMetrics: row.skillMetrics } : {}) }] : []
     })
-    const folder = project.managed || managedChanged ? await services.prepareFolder(project.path!, agentId, catalog.value, true) : { ok: true as const, value: null }
+    const folder = project.managed || managedChanged ? await services.prepareFolder(project.path!, agentId, catalog.value, true, ...(inspection ? [inspection] as const : [])) : { ok: true as const, value: null }
     if (!folder.ok) return folder
     return { ok: true as const, value: { modifiedResources, resources: (folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && (!services.loadProjectPlugins || resource.kind !== 'plugin')) } }
   }

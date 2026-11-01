@@ -100,8 +100,11 @@ pub(super) fn inspect_filtered(home: &Path, path: &str, agent: &str, scope: Writ
                 }
             }
         }
-        let (title, description) = super::super::skill::read_skill_frontmatter(&resolved.join("SKILL.md")).unwrap_or((name.clone(), String::new()));
-        skill_metrics.insert(path.clone(), super::super::skill::skill_package_metrics(&resolved, &title, &description)?);
+        // 自动纳管不使用展示指标；内容哈希和写入前复核仍保留。 / Maintenance needs no display metrics; retain hashes and pre-write checks.
+        if !unmanaged_only {
+            let (title, description) = super::super::skill::read_skill_frontmatter(&resolved.join("SKILL.md")).unwrap_or((name.clone(), String::new()));
+            skill_metrics.insert(path.clone(), super::super::skill::skill_package_metrics(&resolved, &title, &description)?);
+        }
         if files.len() > MAX_FILES { return Err(AppError::invalid_request()); }
     }
     Ok(ProjectResourceInspection { library_linked_skills, skill_metrics, files: files.into_values().collect(), resources: snapshot.resources, lock: snapshot.lock })

@@ -2958,9 +2958,12 @@ fn auto_maintenance_skips_owned_skill_contents_in_all_scopes() {
         let fresh = scan.skills.iter().find(|skill| skill.name == "fresh").unwrap();
         assert!(auto_import::import_in(&f.home, &request.path, agent, fresh, scope).unwrap());
         let inspected = auto_manage::inspect(&f.home, if scope == WriteScope::Project { &request.path } else { "" }, agent, scope != WriteScope::Project).unwrap();
+        assert!(inspected.skill_metrics.is_empty());
         assert!(!inspected.files.iter().any(|file| file.path == path));
         assert!(!inspected.resources.iter().any(|resource| resource.resource_id == "skill/owned"));
         let file = inspected.files.iter().find(|file| file.path == fresh.path).unwrap();
+        assert!(file.hash.is_some());
+        assert!(file.content_hash.is_some());
         let manage = auto_manage::Request { path: if scope == WriteScope::Project { request.path.clone() } else { String::new() }, agent_id: agent.into(), candidates: vec![ExistingResourceDraft { kind: "skill".into(), name: "fresh".into(), path: fresh.path.clone(), resource_id: "skill/fresh".into(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), action: "retain".into() }] };
         assert_eq!(if scope == WriteScope::Project { auto_manage::apply(&f.home, &manage) } else { auto_manage::apply_user(&f.home, &manage) }.unwrap(), 1);
         assert!(existing::inspect_in(&f.home, &request.path, agent, scope).is_err());

@@ -19,3 +19,15 @@ it('用户级发现使用用户配置路径并沿用只读过滤，不读取项�
   const service = createExistingProjectServices(createAdapterRegistry(), inspect, emptyResourcePolicies, 'user')
   expect(await service.loadExistingProjectResources('/home', 'claude')).toMatchObject({ ok: true, value: [{ name: 'demo', path: '.claude.json', status: 'notInLibrary' }] })
 })
+
+it('Overview 返回本次原始采集，编辑每次调用仍重新读取', async () => {
+  const inspection = { lock: null, resources: [], files: [] }
+  const inspect = vi.fn(async () => ({ ok: true as const, value: inspection }))
+  const service = createExistingProjectServices(createAdapterRegistry(), inspect, emptyResourcePolicies)
+  const overview = await service.loadExistingProjectInspection('/p', 'claude')
+  expect(overview.ok && overview.value.inspection).toBe(inspection)
+  expect(inspect).toHaveBeenCalledOnce()
+  await service.loadExistingProjectResources('/p', 'claude')
+  await service.loadExistingProjectResources('/p', 'claude')
+  expect(inspect).toHaveBeenCalledTimes(3)
+})
