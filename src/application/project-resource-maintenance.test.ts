@@ -140,3 +140,20 @@ it('旧轮入库尚未完成时刷新，只有新轮执行纳管', async () => {
   await service.run('/a', 'claude')
   expect(manager.run).toHaveBeenCalledTimes(1)
 })
+
+it('发现、入库、改指、纳管依次执行；独立开启改指不启用纳管', async () => {
+  const events: string[] = []
+  const importer = { setEnabled: vi.fn(), invalidate: vi.fn(), run: vi.fn(async () => { events.push('import') }) }
+  const manager = { run: vi.fn(async () => { events.push('manage'); return { ok: true as const, value: 2 } }) }
+  const relinker = { run: vi.fn(async () => { events.push('relink'); return { ok: true as const, value: 3 } }) }
+  const settings = { autoImport: true, autoRelink: true, autoManage: true }
+  const service = createProjectResourceMaintenance(importer, manager, () => settings, async () => { events.push('discover') }, relinker)
+  expect(await service.run('/p', 'claude')).toEqual({ ok: true, value: 2 })
+  expect(events).toEqual(['discover', 'import', 'relink', 'manage'])
+  await service.run('/p', 'claude')
+  expect(relinker.run).toHaveBeenCalledOnce()
+  service.reset(); events.length = 0; settings.autoManage = false; settings.autoImport = false
+  expect(await service.run('/p', 'claude')).toEqual({ ok: true, value: 0 })
+  expect(events).toEqual(['discover', 'import', 'relink'])
+  expect(importer.setEnabled).toHaveBeenLastCalledWith(false)
+})

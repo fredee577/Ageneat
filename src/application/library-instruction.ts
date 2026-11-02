@@ -20,6 +20,10 @@ export function createInstructionServices(gateway: Pick<NativeGateway, 'readLibr
       catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     } : undefined,
     read: (id, path) => run(() => gateway.readLibraryInstruction!(id, path)),
-    save: request => run(() => gateway.saveLibraryInstruction!({ ...request, ...(request.tags ? { tags: [...new Set(request.tags.map(tag => tag.trim()).filter(Boolean))] } : {}) })),
+    save: request => {
+      const description = request.description?.trim()
+      if (description !== undefined && (new TextEncoder().encode(description).length > 2000 || /[\r\n\0]/.test(description))) return Promise.resolve({ ok: false, error: { code: 'invalidRequest', params: {} } })
+      return run(() => gateway.saveLibraryInstruction!({ ...request, ...(description !== undefined ? { description } : {}), ...(request.tags ? { tags: [...new Set(request.tags.map(tag => tag.trim()).filter(Boolean))] } : {}) }))
+    },
   }
 }

@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
 export interface DevtoolProps {
+  onToggleLocale: () => Promise<boolean>
   gateway: NativeGateway
   backupId: string | null
   windowSize: { width: number; height: number }

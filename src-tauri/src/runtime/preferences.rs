@@ -15,6 +15,8 @@ impl Default for ProjectHighlightStyles {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Preferences {
+    #[serde(default = "default_markdown_preview_mode")]
+    pub markdown_preview_mode: String,
     pub locale: String,
     pub cli_version_frequency: String,
     pub terminal_id: String,
@@ -28,14 +30,18 @@ pub(crate) struct Preferences {
     #[serde(default)]
     pub auto_manage_project_resources: bool,
     #[serde(default)]
+    pub auto_relink_skills: bool,
+    #[serde(default)]
     pub show_modified_status_in_overview: bool,
 }
+fn default_markdown_preview_mode() -> String { "source".into() }
 fn default_auto_import_project_resources() -> bool { true }
 fn default_project_time_range() -> String { "all".into() }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
+            markdown_preview_mode: "source".into(),
             locale: "en-US".into(),
             cli_version_frequency: "daily".into(),
             terminal_id: "system".into(),
@@ -44,6 +50,7 @@ impl Default for Preferences {
             project_time_range: default_project_time_range(),
             auto_import_project_resources: true,
             auto_manage_project_resources: false,
+            auto_relink_skills: false,
             show_modified_status_in_overview: false,
         }
     }
@@ -53,6 +60,7 @@ fn validate(value: &Preferences) -> Result<(), AppError> {
         || [&value.project_highlight_styles.highlight1, &value.project_highlight_styles.highlight2].iter().any(|style| !["bold", "green", "red", "rainbow", "shimmer", "gradient", "blink"].contains(&style.as_str()))
         || !["en-US", "zh-CN"].contains(&value.locale.as_str())
         || !["daily", "weekly", "never"].contains(&value.cli_version_frequency.as_str())
+        || !["source", "rendered"].contains(&value.markdown_preview_mode.as_str())
         || value.terminal_id != "system"
         || !["copy", "symlink"].contains(&value.skill_write_mode.as_str())
     {
@@ -144,6 +152,17 @@ pub(crate) fn save(home: &Path, preferences: &Preferences) -> Result<Preferences
 mod tests {
     use super::*;
     #[test]
+    fn validates_markdown_preview_mode() {
+        let mut preferences = Preferences::default();
+        assert_eq!(preferences.markdown_preview_mode, "source");
+        for mode in ["source", "rendered"] {
+            preferences.markdown_preview_mode = mode.into();
+            assert!(validate(&preferences).is_ok());
+        }
+        preferences.markdown_preview_mode = "invalid".into();
+        assert!(validate(&preferences).is_err());
+    }
+    #[test]
     fn persists_preferences_without_replacing_other_settings() {
         let home = std::env::temp_dir().join(format!("preferences-{}", uuid::Uuid::new_v4()));
         assert_eq!(read(&home).unwrap(), Preferences::default());
@@ -154,6 +173,7 @@ mod tests {
         )
         .unwrap();
         let preferences = Preferences {
+            markdown_preview_mode: "rendered".into(),
             locale: "zh-CN".into(),
             cli_version_frequency: "weekly".into(),
             terminal_id: "system".into(),
@@ -162,6 +182,7 @@ mod tests {
             project_time_range: "threeMonths".into(),
             auto_import_project_resources: true,
             auto_manage_project_resources: false,
+            auto_relink_skills: false,
             show_modified_status_in_overview: true,
         };
         save(&home, &preferences).unwrap();

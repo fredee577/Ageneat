@@ -1,3 +1,5 @@
+#[path = "project_auto_relink.rs"]
+pub(crate) mod auto_relink;
 #[path = "project_skill_read.rs"]
 mod skill_read;
 #[path = "project_auto_manage.rs"]

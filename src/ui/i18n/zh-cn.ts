@@ -12,6 +12,7 @@ export const zhCn = {
   },
 
   skillImport: {
+    closeTitle: '关闭 Skill 导入？', closeBody: '临时文件将被清理，已导入的 Skill 会保留在 Library 中。', keepWorking: '继续操作', close: '关闭',
     npxHint: "step1. Download → step2. Select → step3.Import",
     phases: { installing: "通过 npx 下载中", resolving: "解析版本中", downloading: "下载中", cloning: "通过 Git 下载中", extracting: "解压中", checking: "扫描中" },
     "provisionalName": "当前显示目录名，下载后校验正式技能名称。",
@@ -278,7 +279,9 @@ export const zhCn = {
     refreshDetection: '刷新 Agent 检测',
     discoveryFailed: '检测失败，已保留上次结果。', configurationTitle: 'Agent 配置', backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
+    markdownPreviewMode: '卡片 Markdown 预览模式', markdownSource: 'MD 原文', markdownRendered: 'MD 渲染',
     showModifiedStatusInOverview: '在 Overview 中显示 Modified 状态', showModifiedStatusInOverviewHint: '与 lock 或 Library 基线比较。关闭后，编辑器仍可显示 Modified 状态。开启可能增加加载时间。',
+    autoRelinkSkills: '自动改指 Skill 链接', autoRelinkSkillsHint: '仅在内容一致时，将单个 Skill 软链接改指到对应 Library 资源。在自动入库后、自动纳管前执行。', autoRelinkSkillsScope: '范围：Project、Agent、.agents/skills。跳过已正确指向 Library 的链接、实体目录和失效链接。',
     autoManageResources: '自动接管资源', autoManageResourcesHint: '自动接管匹配的 Library 资源。', managementScope: '范围',
     autoImportResources: '自动收录资源', autoImportResourcesHint: '自动将 Project 和 Agent 中新的 Skill 与 MCP 导入 Ageneat Library。',
     highlightTitle: '项目名称高亮',

@@ -6,8 +6,9 @@ import type { ProjectAutoImportServices } from './project-auto-import'
 export function createProjectResourceMaintenance(
   importer: Pick<ProjectAutoImportServices, 'setEnabled' | 'run' | 'invalidate'>,
   manager: { run(path: string, agent: AgentId): Promise<GatewayResult<number>> },
-  settings: () => { autoImport: boolean; autoManage: boolean },
+  settings: () => { autoImport: boolean; autoManage: boolean; autoRelink?: boolean },
   discover?: (path: string, agent: AgentId) => Promise<unknown>,
+  relinker?: { run(path: string, agent: AgentId): Promise<GatewayResult<number>> },
 ) {
   const pending = new Map<string, Promise<GatewayResult<number>>>()
   let round = 0
@@ -16,6 +17,11 @@ export function createProjectResourceMaintenance(
       await discover?.(path, agent)
       importer.setEnabled(settings().autoImport)
       await importer.run(path, agent)
+      if (generation !== round) return { ok: true, value: 0 }
+      if (settings().autoRelink && relinker) {
+        const result = await relinker.run(path, agent)
+        if (!result.ok) return result
+      }
       if (generation !== round || !settings().autoManage) return { ok: true, value: 0 }
       return await manager.run(path, agent)
     } catch { return { ok: false, error: { code: 'operationFailed', params: { reason: 'autoManageFailed' } } } }

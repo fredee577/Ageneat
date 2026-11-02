@@ -15,7 +15,7 @@ interface ProjectAgeneatCleanupResult {
   removedPaths: string[]
 }
 
-export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRestored, onEnterDaily, onReturnToInitialization }: DevtoolProps) {
+export default function DevtoolPanel({ gateway, backupId, windowSize, onToggleLocale, onBackupRestored, onEnterDaily, onReturnToInitialization }: DevtoolProps) {
   const { t } = useTranslation()
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [restoring, setRestoring] = useState(false)
@@ -25,6 +25,15 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
   const [projectAgeneatCleanupResult, setProjectAgeneatCleanupResult] = useState<ProjectAgeneatCleanupResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [, setOriginalBrandLogo] = useState(false)
+  const languageBusy = useRef(false)
+  const toggleLocale = async () => {
+    if (languageBusy.current) return
+    languageBusy.current = true
+    setError(null)
+    try { if (!await onToggleLocale()) setError(t('errors.operationFailed')) }
+    catch { setError(t('errors.operationFailed')) }
+    finally { languageBusy.current = false }
+  }
   const busy = useRef(false)
   const restore = async () => {
     if (busy.current || !backupId) return
@@ -70,7 +79,7 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onBackupRe
       {projectAgeneatCleanupError && <p role="alert">{projectAgeneatCleanupError}</p>}
     </ActionDialog>}
     {galleryOpen && <div data-custom-scrollbar style={{ position: 'fixed', inset: 0, overflow: 'auto', background: 'var(--background)', zIndex: 29 }}><ComponentGallery onClose={() => setGalleryOpen(false)} /></div>}
-    <DevelopmentTools errorMessage={error} hasBackup={backupId !== null} isRestoring={restoring}
+    <DevelopmentTools onToggleLocale={toggleLocale} errorMessage={error} hasBackup={backupId !== null} isRestoring={restoring}
       onClearProjectAgeneat={() => { setProjectAgeneatCleanupError(null); setProjectAgeneatCleanupResult(null); setProjectAgeneatCleanupDialog(true) }}
       onToggleBrandLogo={toggleBrandLogo}
       onOpenComponentGallery={() => setGalleryOpen(true)} onResetWindowSize={() => void resetWindow()}

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SkillImportTask, type SkillImportCandidate, type SkillImportPort } from './skill-import'
+import { SkillImportTask, needsSkillImportCloseConfirmation, type SkillImportCandidate, type SkillImportPort } from './skill-import'
 const candidate = (id: string, name = id, checksum = id): SkillImportCandidate => ({ id, name, checksum, source: `/input/${id}`, description: '', status: 'ready' })
 function setup(items: SkillImportCandidate[]) {
   const port: SkillImportPort = { begin: vi.fn(async () => 'session'), discard: vi.fn(async () => {}), prepare: vi.fn(async () => items), commit: vi.fn(async () => 'imported' as const), clear: vi.fn(async () => {}), cancel: vi.fn(async () => {}) }
@@ -147,4 +147,16 @@ describe('candidate recovery and staging cleanup', () => {
     await task.addNpx('url')
     expect(task.snapshot().rows.map(row => [row.name, row.status])).toEqual([['two', 'invalid'], ['one', 'ready']])
   })
+})
+
+it('关闭导入：空任务和全部导入不确认，待处理、失败或运行中需确认', async () => {
+  const { task } = setup([candidate('one')])
+  expect(needsSkillImportCloseConfirmation(task.snapshot())).toBe(false)
+  await task.add(['/input/one'])
+  expect(needsSkillImportCloseConfirmation(task.snapshot())).toBe(true)
+  await task.importSelected()
+  expect(needsSkillImportCloseConfirmation(task.snapshot())).toBe(false)
+  expect(needsSkillImportCloseConfirmation({ ...task.snapshot(), busy: true })).toBe(true)
+  expect(needsSkillImportCloseConfirmation({ ...task.snapshot(), rows: [] })).toBe(true)
+  expect(needsSkillImportCloseConfirmation({ ...task.snapshot(), rows: task.snapshot().rows.map(row => ({ ...row, status: 'failed' })) })).toBe(true)
 })

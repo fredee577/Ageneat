@@ -23,3 +23,17 @@ it('项目自动入库使用 Switch，默认开启', () => {
   expect(html).toContain('role="switch"')
   expect(html).toContain('aria-checked="true"')
 })
+
+it.each(['source', 'rendered'] as const)('设置展示已保存的 Markdown 预览模式：%s', markdownPreviewMode => {
+  const html = renderToStaticMarkup(<SettingsPage preferences={{ ...defaultPreferences, markdownPreviewMode }} error={false} onRetry={() => {}} onSave={vi.fn()} />)
+  expect(html).toContain('settingsPage.markdownPreviewMode')
+  expect(html).toContain(markdownPreviewMode === 'source' ? 'settingsPage.markdownSource' : 'settingsPage.markdownRendered')
+  expect(defaultPreferences.markdownPreviewMode).toBe('source')
+})
+
+it('Auto relink 独立展示且默认关闭', () => {
+  const html = renderToStaticMarkup(<SettingsPage preferences={defaultPreferences} error={false} onRetry={() => {}} onSave={vi.fn()} />)
+  expect(defaultPreferences.autoRelinkSkills).toBe(false)
+  expect(html).toContain('settingsPage.autoRelinkSkillsHint')
+  expect(html).toMatch(/aria-label="settingsPage.autoRelinkSkills"/)
+})

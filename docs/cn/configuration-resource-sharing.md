@@ -69,3 +69,11 @@ Project、Agent、Shared skills 的 Overview 与 Edit 共用最终目标解析�
 ## 非技能目录
 
 Project、Agent、Shared skills 的 Edit 检查统一跳过未纳管且缺少 `SKILL.md` 的目录（包括指向此类目录的软链接），不修改其内容或链接。已在 Lock 中登记的资源继续进行完整性校验；权限错误、失效链接及 `SKILL.md` 不是普通文件等异常不作为普通目录忽略。
+
+## 卡片基础信息
+
+- `EditResourcePreviewCard` 是唯一基础卡片；`OverviewResourcePreviewCard` 直接复用，仅追加 Status。页头、Information、只读正文、滚动和调宽样式全局共享，Overview 仅在弹出时优先选择左侧。
+- `application/resource-preview.ts` 的 `createResourcePreviewLoader` 统一加载基础信息与正文，`resourcePreviewInformation` 统一生成字段。页面提供资源身份、读取来源和 Status，不为 Information 增加页面专属规则。
+- 已入库资源按资源 ID 匹配，Plugin 按完整原生标识匹配；基础描述、版本、来源和统计使用 Library 元数据。实际配置路径放在 Status，原生正文仍通过受限读取获取，不以 Library 副本冒充现场内容。
+- 原生 Instruction 是完整文件，不按文件名匹配 Library 指令模块；Tokens 根据读取的文件内容估算。未入库原生资源无权威元数据时，两种卡片统一隐藏未知属性，不使用某个页面单独补充的值。
+- 重新触发卡片时刷新元数据；读取错误明确显示。Gallery 使用本地示例数据和同一基础字段生成函数，不访问真实 Library。

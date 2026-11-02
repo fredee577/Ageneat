@@ -104,6 +104,7 @@ pub fn run() {
             commands::project::discover_configuration_resources,
             commands::project::import_project_resource,
             commands::project::auto_manage_project,
+            commands::project::auto_relink_skills,
             commands::project::auto_manage_user,
             commands::project::write_project_plugin,
             commands::project::read_user_plugin_configuration,

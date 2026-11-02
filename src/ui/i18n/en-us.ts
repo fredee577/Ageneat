@@ -1,5 +1,6 @@
 export const enUs = {
   skillImport: {
+    closeTitle: 'Close skill import?', closeBody: 'Temporary files will be removed. Imported skills will remain in your Library.', keepWorking: 'Keep working', close: 'Close',
     npxHint: "step1. Download → step2. Select → step3.Import",
     phases: { installing: "Downloading via npx", resolving: "Resolving version", downloading: "Downloading", cloning: "Downloading via Git", extracting: "Extracting", checking: "Scanning" },
     "provisionalName": "Directory name; the skill name will be verified after download.",
@@ -249,7 +250,9 @@ export const enUs = {
     }
   },
   settingsPage: {
+    markdownPreviewMode: 'Card Markdown preview', markdownSource: 'MD source', markdownRendered: 'MD rendered',
     showModifiedStatusInOverview: 'Show modified status in Overview', showModifiedStatusInOverviewHint: 'Check against lock or Library baselines. When off, modified status remains available in the editor. May increase loading time.',
+    autoRelinkSkills: 'Auto relink Skills', autoRelinkSkillsHint: 'Point individual Skill symlinks to matching Library resources only when contents are identical. Runs after Auto import and before Auto manage.', autoRelinkSkillsScope: 'Project · Agent · .agents/skills. Existing Library links, folders and broken links are skipped.',
     autoManageResources: 'Auto-manage resource', autoManageResourcesHint: 'Auto manage matching Library resources.', managementScope: 'Scope',
     autoImportResources: 'Auto-import resources', autoImportResourcesHint: 'Auto import new Skills and MCP from Projects and Agents to Ageneat Library.',
     highlightTitle: 'Project name highlights',
@@ -945,7 +948,8 @@ export const enUs = {
     writeMode: 'Write mode',
     access: 'Access',
     currentStatus: 'Current status',
-    configurationPath: 'Configuration path',
+    configurationPath: 'Path',
+    revealFailed: 'Could not reveal this path.',
     management: 'Management',
     reason: 'Reason',
     validation: 'Validation',
@@ -989,6 +993,8 @@ export const enUs = {
 
     saved: 'Saved',
     revealInFinder: 'Reveal in Finder',
+    editDescription: 'Edit description',
+    descriptionFailed: 'Could not save description. Use a single line of up to 2000 bytes, or reload and retry.',
     name: 'Name',
     description: 'Description',
     tags: 'Tags',

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { SkillImportTask, selectable, importable, importError, type SkillImportServices } from '../../../application/skill-import'
+import { SkillImportTask, needsSkillImportCloseConfirmation, selectable, importable, importError, type SkillImportServices } from '../../../application/skill-import'
 import { ActionDialog } from '../../components/action-dialog'
 import { CloseButton } from '../../components/close-button'
 import { Button } from '../../components/button'
@@ -50,7 +50,7 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
     try { paths = await services.choose(kind) } catch (e) { setUiError(importError(e)); return } finally { setPicker(false) }
     await task.add(paths)
   }
-  const close = () => { if (picker || tagTarget || renameTarget || state.cancelling) return; if (Boolean(state.mode)) setConfirm('close'); else onClose() }
+  const close = () => { if (picker || tagTarget || renameTarget || state.cancelling) return; if (needsSkillImportCloseConfirmation(state)) setConfirm('close'); else if (state.mode) void clear(true); else onClose() }
   const clear = async (closing: boolean) => { if (await task.clear()) { setConfirm(null); setUiError(null); if (closing) onClose() } }
   const selected = state.rows.filter(row => row.selected && selectable(row))
   const selectedImports = selected.filter(importable)
@@ -89,7 +89,7 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
         </section>
       </div>
     </ActionDialog>
-    {confirm && <ActionDialog title={t('skillImport.discardTitle')} onClose={() => { if (!state.cancelling) setConfirm(null) }} busy={state.cancelling} footer={<><Button variant="secondary" disabled={state.cancelling} onClick={() => setConfirm(null)}>{t('skillImport.keep')}</Button><Button disabled={state.cancelling} onClick={() => void clear(confirm === 'close')}>{t('skillImport.discard')}</Button></>}><p>{t('skillImport.discardBody')}</p></ActionDialog>}
+    {confirm && <ActionDialog initialFocus={confirm === 'close' ? 'container' : 'first'} title={t(confirm === 'close' ? 'skillImport.closeTitle' : 'skillImport.discardTitle')} onClose={() => { if (!state.cancelling) setConfirm(null) }} busy={state.cancelling} footer={<><Button variant="secondary" disabled={state.cancelling} onClick={() => setConfirm(null)}>{t(confirm === 'close' ? 'skillImport.keepWorking' : 'skillImport.keep')}</Button><Button disabled={state.cancelling} onClick={() => void clear(confirm === 'close')}>{t(confirm === 'close' ? 'skillImport.close' : 'skillImport.discard')}</Button></>}><p>{t(confirm === 'close' ? 'skillImport.closeBody' : 'skillImport.discardBody')}</p></ActionDialog>}
     {renameTarget && <ActionDialog title={t('skillImport.rename')} onClose={() => setRenameTarget(null)} footer={<Button onClick={() => { const error = task.rename(renameTarget, name); if (error) setNameError(reason(error)); else setRenameTarget(null) }}>{t('skillImport.apply')}</Button>}><Input density="compact" aria-label={t('skillImport.name')} value={name} onChange={e => setName(e.target.value)} />{nameError && <p role="alert">{nameError}</p>}</ActionDialog>}
     {tagRow && <TagPicker availableTags={tags} selectedTags={tagRow.tags} onApply={tags => task.tags(tagRow.id, tags)} onClose={() => setTagTarget(null)} />}
   </>, document.body)

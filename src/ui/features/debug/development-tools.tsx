@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 
 export function DevelopmentTools({
+  onToggleLocale,
   errorMessage,
   hasBackup,
   isRestoring,
@@ -14,6 +15,7 @@ export function DevelopmentTools({
   onReturnToInitialization,
   windowSize,
 }: {
+  onToggleLocale: () => Promise<void>
   errorMessage: string | null
   hasBackup: boolean
   isRestoring: boolean
@@ -49,6 +51,9 @@ export function DevelopmentTools({
     >
       {t('debug.windowSize', windowSize)}
     </button>
+    <div style={{ textAlign: 'right', lineHeight: 1, marginTop: 3 }}>
+      <button type="button" style={triggerStyle} onClick={() => void onToggleLocale()}>EN / CN</button>
+    </div>
     {isOpen && <div style={menuStyle}>
       <button onClick={onResetWindowSize} style={menuButtonStyle} type="button">{t('debug.resetWindowSize')}</button>
       <button onClick={onToggleBrandLogo} style={menuButtonStyle} type="button">{t('debug.toggleBrandLogo')}</button>

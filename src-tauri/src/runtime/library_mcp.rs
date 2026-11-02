@@ -34,6 +34,7 @@ fn source(
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
     let (_, text, meta, tags) = source(home, id, path)?;
     Ok(InstructionDocument {
+        description: None,
         body: serde_json::to_string_pretty(&meta["spec"]["connection"])
             .map_err(|_| AppError::operation_failed())?,
         tags,
@@ -50,7 +51,7 @@ pub(crate) fn save(
         return Err(AppError::precondition_failed());
     }
     // MCP 配置只读；仅允许更新标签。 / MCP configuration is read-only; only tags may change.
-    if request.body.is_some() {
+    if request.body.is_some() || request.description.is_some() {
         return Err(AppError::invalid_request());
     }
     if let Some(tags) = &request.tags {
@@ -84,7 +85,7 @@ mod tests {
         let doc = read(&home, "mcp/demo", path).unwrap();
         assert!(!doc.body.contains("resourceId"));
         let mut request = SaveInstructionRequest {
-            resource_id: "mcp/demo".into(),
+            description: None,            resource_id: "mcp/demo".into(),
             path: path.into(),
             expected_checksum: doc.checksum,
             body: Some(r#"{"command":"new","env":{"EXAMPLE":"value"}}"#.into()),

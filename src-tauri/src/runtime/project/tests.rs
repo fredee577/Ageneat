@@ -3097,3 +3097,77 @@ fn lightweight_discovery_skips_broken_links_and_never_reads_skill_packages() {
     let lock_only = resource_discovery::discover(&f.home, &request, false, true).unwrap();
     assert!(lock_only.skills.is_empty());
 }
+
+#[test]
+#[cfg(unix)]
+fn auto_relink_only_identical_leaf_links_in_all_scopes() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("codex", WriteScope::Project), ("claude", WriteScope::User), ("codex", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let (f, original) = auto_manage_fixture("claude");
+        let external = f.home.join("external-demo");
+        fs::rename(f.root.join(&original.candidates[0].path), &external).unwrap();
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        let path = format!("{}/demo", scope.skill_prefix(agent).unwrap());
+        let leaf = root.join(&path);
+        fs::create_dir_all(leaf.parent().unwrap()).unwrap();
+        crate::platform::create_directory_symlink(&external, &leaf).unwrap();
+        let mut preferences = super::super::preferences::Preferences::default();
+        preferences.auto_import_project_resources = false;
+        preferences.auto_manage_project_resources = false;
+        super::super::preferences::save(&f.home, &preferences).unwrap();
+        let mut request = auto_relink::Request { path: if scope == WriteScope::Project { f.root.to_string_lossy().into_owned() } else { String::new() }, agent_id: agent.into(), user_scope: scope != WriteScope::Project, candidates: vec![auto_relink::Candidate { name: "demo".into(), path: path.clone(), expected_target: external.to_string_lossy().into_owned(), expected_link: external.to_string_lossy().into_owned() }] };
+        assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
+        preferences.auto_relink_skills = true;
+        super::super::preferences::save(&f.home, &preferences).unwrap();
+        let original_body = fs::read(external.join("SKILL.md")).unwrap();
+        fs::write(external.join("SKILL.md"), "different").unwrap();
+        assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
+        assert_eq!(fs::read_link(&leaf).unwrap(), external);
+        fs::write(external.join("SKILL.md"), &original_body).unwrap();
+        let library = f.home.join(".ageneat/library/skills/demo");
+        let library_meta = fs::read(library.join("resource-meta.json")).unwrap();
+        assert_eq!(auto_relink::apply(&f.home, &request).unwrap().len(), 1);
+        assert_eq!(fs::canonicalize(&leaf).unwrap(), library);
+        assert_eq!(fs::read(external.join("SKILL.md")).unwrap(), original_body);
+        assert_eq!(fs::read(library.join("resource-meta.json")).unwrap(), library_meta);
+        assert!(!root.join(scope.lock_path(agent).unwrap()).exists());
+        request.candidates[0].expected_link = library.to_string_lossy().into_owned();
+        request.candidates[0].expected_target = ".ageneat/library/skills/demo".into();
+        assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
+        assert!(!root.join(Path::new(&scope.lock_path(agent).unwrap()).parent().unwrap().join("auto-relink.json")).exists());
+        preferences.auto_manage_project_resources = true;
+        super::super::preferences::save(&f.home, &preferences).unwrap();
+        let inspected = auto_manage::inspect(&f.home, &request.path, agent, request.user_scope).unwrap();
+        assert!(inspected.library_linked_skills.contains(&path));
+        let file = inspected.files.iter().find(|file| file.path == path).unwrap();
+        let manage = auto_manage::Request { path: request.path.clone(), agent_id: agent.into(), candidates: vec![ExistingResourceDraft { kind: "skill".into(), name: "demo".into(), path: path.clone(), resource_id: "skill/demo".into(), expected_hash: file.hash.clone().unwrap(), content_hash: file.content_hash.clone(), action: "retain".into() }] };
+        assert_eq!(if request.user_scope { auto_manage::apply_user(&f.home, &manage) } else { auto_manage::apply(&f.home, &manage) }.unwrap(), 1);
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn auto_relink_updates_owned_link_lock_and_rejects_stale_or_parent_links() {
+    let (f, original) = auto_manage_fixture("claude");
+    let path = original.candidates[0].path.clone();
+    let external = f.home.join("external-demo");
+    fs::rename(f.root.join(&path), &external).unwrap();
+    crate::platform::create_directory_symlink(&external, &f.root.join(&path)).unwrap();
+    let mut preferences = super::super::preferences::Preferences::default();
+    preferences.auto_relink_skills = true;
+    super::super::preferences::save(&f.home, &preferences).unwrap();
+    let info = WriteScope::Project.identity(&f.home, &f.root, "claude", true).unwrap().unwrap();
+    let lock = ProjectLock { schema_version: "1.0".into(), project_id: info.project_id, agent_id: "claude".into(), updated_at: "old".into(), resources: vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), mode: Some(SkillWriteMode::Symlink), target: Some(external.to_string_lossy().into_owned()), hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
+    store(&f.root, &lock_path("claude").unwrap(), &encode(&lock).unwrap()).unwrap();
+    let mut request = auto_relink::Request { path: f.root.to_string_lossy().into_owned(), agent_id: "claude".into(), user_scope: false, candidates: vec![auto_relink::Candidate { name: "demo".into(), path: path.clone(), expected_target: external.to_string_lossy().into_owned(), expected_link: "stale".into() }] };
+    assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
+    request.candidates[0].expected_link = external.to_string_lossy().into_owned();
+    assert_eq!(auto_relink::apply(&f.home, &request).unwrap().len(), 1);
+    assert_eq!(read_lock(&request.path, "claude").unwrap().unwrap().outputs[0].target.as_deref(), Some(".ageneat/library/skills/demo"));
+    let relocated = f.home.join("external-root");
+    fs::rename(f.root.join(".claude/skills"), &relocated).unwrap();
+    crate::platform::create_directory_symlink(&relocated, &f.root.join(".claude/skills")).unwrap();
+    crate::platform::remove_directory_symlink(&relocated.join("demo")).unwrap();
+    crate::platform::create_directory_symlink(&external, &relocated.join("demo")).unwrap();
+    assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
+    assert_eq!(fs::read_link(relocated.join("demo")).unwrap(), external);
+}

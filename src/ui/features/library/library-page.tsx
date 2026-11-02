@@ -29,7 +29,10 @@ const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('s
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
+const addApiKeyIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
+const importSkillIcon = new URL('../../../../asset/download.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
+const actionMask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 
 export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValue, onAddApiKey, onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
@@ -134,7 +137,7 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
-        <h2>{t('libraryPage.import')}</h2><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}>{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}>{t('libraryPage.importSkill')}</Button>
+        <h2>{t('libraryPage.import')}</h2><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}><i className="library-actions__button-icon" style={actionMask(addApiKeyIcon)} aria-hidden="true" />{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}><i className="library-actions__button-icon" style={actionMask(importSkillIcon)} aria-hidden="true" />{t('libraryPage.importSkill')}</Button>
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>
@@ -160,7 +163,7 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
         {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
         <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
       </>}
-      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail usage={data.usage} agentConfig={agentConfig} key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
+      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail onDescriptionSaved={description => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, description } : item) }))} usage={data.usage} agentConfig={agentConfig} key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
       {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail onResourceRead={updateResource} usage={data.usage} agentConfig={agentConfig} readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
         const result = await saveLibraryTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))

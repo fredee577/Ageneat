@@ -39,3 +39,15 @@ it('删除预览保留引用名单与基准，读取失败不继续删除', asyn
   const failed = createInstructionServices({ prepareDeleteLibraryInstruction: async () => { throw Error('failed') } })
   expect(await failed.prepareRemove!('instruction/demo', 'path')).toMatchObject({ ok: false, error: { code: 'operationFailed' } })
 })
+
+it('描述单独保存并保留基线，拒绝换行和超长输入', async () => {
+  const save = vi.fn(async () => ({ ok: true as const, value: { body: 'keep', tags: [], checksum: 'next', description: '描述' } }))
+  const services = createInstructionServices({ saveLibraryInstruction: save })
+  const base = { resourceId: 'instruction/demo', path: '~/.ageneat/library/instructions/demo.md', expectedChecksum: 'before' }
+  await services.save({ ...base, description: ' 描述 ' })
+  expect(save).toHaveBeenLastCalledWith({ ...base, description: '描述' })
+  for (const description of ['bad\nvalue', '中'.repeat(667)]) expect((await services.save({ ...base, description })).ok).toBe(false)
+  expect(save).toHaveBeenCalledTimes(1)
+  await services.save({ ...base, description: '' })
+  expect(save).toHaveBeenLastCalledWith({ ...base, description: '' })
+})

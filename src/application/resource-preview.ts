@@ -1,5 +1,9 @@
-import type { ResourcePreviewRequest, ResourcePreviewDocument, ResourcePreviewItem } from '../contracts/resource-preview'
-import type { LibraryResource } from '../contracts/library'
+import type { ProjectFile } from '../contracts/project-write'
+import type { ReadPluginSource } from './plugin-library-identity'
+import { estimateTokensFromBytes } from '../domain/token-estimate'
+import type { LocalFileReference } from '../contracts/local-file-action'
+import type { ResourcePreviewRequest, ResourcePreviewDocument, ResourcePreviewItem, ResourcePreviewRevealRequest, ResourcePreviewInformation, ResourcePreviewContent, ResourcePreviewLocation } from '../contracts/resource-preview'
+import type { LibraryResource, LibraryCatalog } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry } from './ports/adapter-registry'
 export function createResourcePreviewReader(adapters: AdapterRegistry, read: (request: ResourcePreviewRequest) => Promise<GatewayResult<ResourcePreviewDocument>>) {
@@ -16,12 +20,12 @@ export function createResourcePreviewReader(adapters: AdapterRegistry, read: (re
       text = JSON.stringify(meta.spec?.plugin ?? {}, null, 2)
     }
     const limit = 8000
-    return { ...result.value, text: text.slice(0, limit), truncated: text.length > limit }
+    return { ...result.value, ...(request.kind === 'instruction' ? { tokens: estimateTokensFromBytes(new TextEncoder().encode(text).length) } : {}), text: text.slice(0, limit), truncated: result.value.truncated || text.length > limit }
   }
 }
 export function libraryPreview(resource: LibraryResource): ResourcePreviewItem {
   const native = resource.previewPath ?? (resource.instructionFile ? resource.path : undefined)
-  return { name: resource.name, kind: resource.kind, description: resource.description, version: resource.version, path: native ?? resource.path, identifier: resource.pluginIdentifier,
+  return { resourceId: resource.id, name: resource.name, kind: resource.kind, description: resource.description, version: resource.version, path: native ?? resource.path, identifier: resource.pluginIdentifier,
     metrics: resource.skillMetrics, tokens: resource.kind === 'instruction' ? resource.estimatedTokens : undefined,
     body: resource.preset ? `Agent: ${resource.preset.agentId}\nResources: ${resource.preset.resources.length}\n${resource.preset.resources.map(item => item.resourceId).join('\n')}` : undefined,
     revision: resource.checksum,
@@ -30,7 +34,76 @@ export function libraryPreview(resource: LibraryResource): ResourcePreviewItem {
   }
 }
 
+export function nativeInstructionPreview(name: string, path: string | undefined, file?: ProjectFile | null): ResourcePreviewItem {
+  // 新建草稿没有磁盘实体，不能发起原生文件读取。 / New drafts have no on-disk file to read.
+  path ??= file?.path
+  const exists = Boolean(path) && file?.hash != null
+  return { name, kind: 'instruction', path,
+    source: exists && path ? { path, resourceId: `nativeInstruction/${path}`, native: true } : undefined,
+    body: file?.bytes ? new TextDecoder().decode(new Uint8Array(file.bytes)) : undefined,
+    revision: file?.hash ?? undefined }
+}
+
 export function nativePluginPreview(plugin: { name: string; identifier: string; filePath: string }, resources: readonly LibraryResource[]): ResourcePreviewItem {
   const resource = resources.find(item => item.kind === 'plugin' && item.pluginIdentifier === plugin.identifier)
   return { ...(resource ? libraryPreview(resource) : {}), name: plugin.name, kind: 'plugin', identifier: plugin.identifier, path: plugin.filePath }
+}
+
+export function createResourcePreviewRevealer(reveal: (reference: LocalFileReference) => Promise<GatewayResult<void>>) {
+  return (request: ResourcePreviewRevealRequest): Promise<GatewayResult<void>> => {
+    const absolute = /^(?:\/|[a-zA-Z]:[\\/])/.test(request.path)
+    // 项目相对路径基于项目目录定位，最终访问仍由原生边界校验。 / Resolve project-relative paths; native boundaries still validate access.
+    const path = !absolute && request.scope === 'project' ? `${request.projectPath.replace(/[\\/]$/, '')}/${request.path}` : request.path
+    return reveal({ boundary: request.scope === 'library' ? 'ageneatLibrary' : request.scope === 'project' ? 'projectFolder' : 'userScan', path })
+  }
+}
+
+// 同一资源的基础属性只从一个入口生成，原生位置留给 Status 和正文读取。 / Build shared information once; native locations belong to status and content reads.
+function previewLibraryResource(item: ResourcePreviewItem, resources: readonly LibraryResource[]) {
+  const id = item.resourceId ?? item.source?.resourceId
+  return resources.find(resource => resource.kind === item.kind && (item.kind === 'plugin' && item.identifier ? resource.pluginIdentifier === item.identifier : Boolean(id) && resource.id === id))
+}
+
+export function resourcePreviewInformation(item: ResourcePreviewItem, resources: readonly LibraryResource[] = []): ResourcePreviewInformation {
+  const resource = previewLibraryResource(item, resources)
+  // 未入库的原生文件不采信页面零散补充的元数据，缺失信息统一留空。 / Uncatalogued native files never inherit page-specific metadata.
+  const base = resource ? libraryPreview({ ...resource, previewPath: undefined, instructionFile: undefined }) : item.source?.native
+    ? { name: item.kind === 'instruction' ? item.source.path.split(/[\\/]/).at(-1) ?? item.name : item.name, kind: item.kind, path: item.source.path, identifier: item.identifier, body: item.body } as ResourcePreviewInformation
+    : item
+  return { name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, identifier: base.identifier, metrics: base.metrics,
+    tokens: base.kind === 'instruction' && base.body !== undefined ? estimateTokensFromBytes(new TextEncoder().encode(base.body).length) : base.tokens, body: base.body }
+}
+
+export function createResourcePreviewLoader(loadCatalog: () => Promise<GatewayResult<LibraryCatalog>>, read: (request: ResourcePreviewRequest) => Promise<ResourcePreviewDocument>, readPluginSource?: ReadPluginSource) {
+  return async (item: ResourcePreviewItem, location: ResourcePreviewLocation): Promise<ResourcePreviewContent> => {
+    const catalog = await loadCatalog()
+    if (!catalog.ok) throw new Error(catalog.error.code)
+    let resources = catalog.value.resources
+    if (item.kind === 'plugin' && readPluginSource) {
+      const results = await Promise.allSettled(resources.map(async resource => {
+        if (resource.kind !== 'plugin' || resource.access === 'readOnly' || resource.pluginIdentifier) return resource
+        const source = await readPluginSource(resource.id, resource.path)
+        if (!source.ok) throw new Error(source.error.code)
+        return { ...resource, pluginIdentifier: source.value.agentId === location.agentId ? source.value.identifier : undefined }
+      }))
+      resources = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])
+      // 已匹配的插件不受其他插件损坏影响；未匹配且读取失败时仍明确报错。 / Unrelated failures never block a match; failed lookups remain explicit.
+      const failed = results.find(result => result.status === 'rejected')
+      if (!previewLibraryResource(item, resources) && failed?.status === 'rejected') throw failed.reason
+    }
+    const information = resourcePreviewInformation(item, resources)
+    const resource = previewLibraryResource(item, resources)
+    const source = item.source ?? (resource ? libraryPreview(resource).source : undefined)
+    if (!source) return { information }
+    try {
+      // 只发送执行契约字段，界面的 revision 等刷新标记不得透传。 / Send contract fields only, never UI revision markers.
+      const document = await read({ agentId: location.agentId, projectPath: location.projectPath, scope: source.native ? location.scope : 'library', path: source.path, resourceId: source.resourceId, kind: item.kind, name: item.name })
+      information.body = document.text
+      // 原生指令是完整文件，不能借用某个 Library 模块的描述或 token。 / Native instructions are whole files, not individual Library modules.
+      if (item.kind === 'instruction' && source.native) information.tokens = document.tokens ?? estimateTokensFromBytes(new TextEncoder().encode(document.text).length)
+      return { information, document }
+    } catch (error) {
+      return { information, error: error instanceof Error ? error.message : 'readFailed' }
+    }
+  }
 }

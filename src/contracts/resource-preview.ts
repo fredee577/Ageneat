@@ -9,8 +9,9 @@ export interface ResourcePreviewRequest {
   resourceId: string
   name: string
 }
-export interface ResourcePreviewDocument { text: string; target?: string; truncated: boolean }
+export interface ResourcePreviewDocument { tokens?: number; text: string; target?: string; truncated: boolean }
 export interface ResourcePreviewItem {
+  resourceId?: string
   name: string
   kind: LibraryResource['kind']
   description?: string
@@ -23,4 +24,14 @@ export interface ResourcePreviewItem {
   status?: Array<[string, string | undefined]>
   source?: { path: string; resourceId: string; native?: boolean }
   revision?: string
+}
+
+export type ResourcePreviewRevealRequest = Pick<ResourcePreviewRequest, 'path' | 'scope' | 'projectPath'>
+
+export type ResourcePreviewInformation = Pick<ResourcePreviewItem, 'name' | 'kind' | 'description' | 'path' | 'version' | 'identifier' | 'metrics' | 'tokens' | 'body'>
+export type ResourcePreviewLocation = Pick<ResourcePreviewRequest, 'agentId' | 'scope' | 'projectPath'>
+export interface ResourcePreviewContent {
+  information: ResourcePreviewInformation
+  document?: ResourcePreviewDocument
+  error?: string
 }

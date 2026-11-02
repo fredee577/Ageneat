@@ -1,9 +1,11 @@
-export interface InstructionDocument { body: string; tags: string[]; checksum: string }
+export interface InstructionDocument { body: string; description?: string; tags: string[]; checksum: string }
 export interface SaveInstructionRequest {
   resourceId: string
   path: string
   expectedChecksum: string
   // 省略的字段保持磁盘原值。 / Omitted fields retain their stored values.
+  // 仅 Library Instruction 支持单独编辑描述。 / Only Library Instructions support description edits.
+  description?: string
   body?: string
   tags?: string[]
 }

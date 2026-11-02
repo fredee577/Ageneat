@@ -31,6 +31,21 @@ export function createResourceDiscovery(gateway: ResourceDiscoveryGateway, rules
   }
   return {
     scan,
+    async updateLinks(path: string, agent: AgentId, changes: import('../contracts/auto-relink').RelinkedSkill[]) {
+      const pending = cache.get(key(path, agent))
+      if (!pending || !changes.length) return
+      const result = await pending
+      if (!result.ok || cache.get(key(path, agent)) !== pending) return
+      for (const change of changes) {
+        const row = result.value.skills.find(row => row.path === change.path)
+        if (row) row.target = change.target
+        result.value.resolvedPaths ??= {}
+        result.value.linkTargets ??= {}
+        result.value.resolvedPaths[change.path] = change.resolvedPath
+        result.value.linkTargets[change.path] = change.linkTarget
+      }
+      for (const id of comparisons.keys()) if (id.startsWith(key(path, agent) + ':')) comparisons.delete(id)
+    },
     async ownership(path: string, agent: AgentId) {
       const input = request(path, agent)
       return input ? gateway.scan(input, true) : scan(path, agent)

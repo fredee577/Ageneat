@@ -146,6 +146,9 @@ export class TauriNativeGateway implements NativeGateway {
   async discoverConfigurationResources(request: import('../contracts/project-auto-import').AutoImportRequest, userScope: boolean, lockOnly = false): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
     try { return { ok: true, value: await invoke('discover_configuration_resources', { request, userScope, lockOnly }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async autoRelinkSkills(request: import('../contracts/auto-relink').AutoRelinkRequest): Promise<GatewayResult<import('../contracts/auto-relink').RelinkedSkill[]>> {
+    try { return { ok: true, value: await invoke('auto_relink_skills', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async scanProjectImports(request: import('../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
     try { return { ok: true, value: await invoke('scan_project_imports', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }

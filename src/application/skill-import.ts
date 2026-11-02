@@ -20,6 +20,12 @@ export interface SkillImportServices extends SkillImportPort {
   listenDrop(handler: (event: { type: 'enter' | 'over' | 'leave' | 'drop'; x?: number; y?: number; paths?: string[] }) => void): Promise<() => void>
 }
 export interface ImportState { rows: SkillImportRow[]; busy: boolean; cancelling: boolean; mode?: 'local' | 'github' | 'npx'; error: string | null; progress?: DownloadProgress | null }
+
+// 已完成批次可直接关闭，进行中或未完成批次仍需确认清理。 / Completed batches close directly; pending work still needs confirmation.
+export function needsSkillImportCloseConfirmation(state: ImportState): boolean {
+  return Boolean(state.busy || state.mode && !(state.rows.length > 0 && state.rows.every(row => row.status === 'imported')))
+}
+
 export function importError(error: unknown): string { const e = error as { params?: { reason?: string }; message?: string }; return e?.params?.reason ?? e?.message ?? 'operationFailed' }
 export function importable(row: SkillImportRow): boolean { return ['ready', 'failed'].includes(row.status) }
 export function selectable(row: SkillImportRow): boolean { return importable(row) }

@@ -12,6 +12,7 @@ use std::{io::Read, path::Path};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstructionDocument {
     pub body: String,
+    pub description: Option<String>,
     pub tags: Vec<String>,
     pub checksum: String,
 }
@@ -22,6 +23,7 @@ pub(crate) struct SaveInstructionRequest {
     pub path: String,
     pub expected_checksum: String,
     pub body: Option<String>,
+    pub description: Option<String>,
     pub tags: Option<Vec<String>>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -327,6 +329,7 @@ pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocum
     let (_, text, tags) = source(home, id, path)?;
     Ok(InstructionDocument {
         body: split_frontmatter(&text).1.to_owned(),
+        description: Some(frontmatter_value(split_frontmatter(&text).0, "description").unwrap_or_default()),
         tags,
         checksum: sha256(text.as_bytes()),
     })
@@ -376,6 +379,21 @@ pub(crate) fn save(
             serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?
         );
     }
+    if let Some(description) = &request.description {
+        let description = description.trim();
+        if description.len() > 2000 || description.contains(['\r', '\n', '\0']) {
+            return Err(AppError::invalid_request());
+        }
+        // 只更新描述，保留正文及身份字段；JSON 字符串兼容 YAML 行内标量。 / Update only description; JSON strings are valid YAML scalars.
+        let mut in_description = false;
+        let lines: Vec<_> = header.lines().filter(|line| {
+            if line.starts_with("description:") { in_description = true; return false; }
+            if in_description && (line.starts_with(' ') || line.starts_with('\t')) { return false; }
+            if !line.trim().is_empty() { in_description = false; }
+            true
+        }).collect();
+        header = format!("{}\ndescription: {}\n", lines.join("\n"), serde_json::to_string(description).map_err(|_| AppError::invalid_request())?);
+    }
     let output = format!(
         "---\n{}---\n{}",
         header,
@@ -391,6 +409,32 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn saves_description_preserving_body_and_rejects_stale_or_invalid_edits() {
+        let home = std::env::temp_dir().join(format!("instruction-description-{}", uuid::Uuid::new_v4()));
+        let root = home.join(".ageneat/library/instructions");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = "~/.ageneat/library/instructions/demo.md";
+        std::fs::write(root.join("demo.md"), "---\nresourceId: instruction/demo\ntype: instruction\nscope: project\ndescription: Old\ntags: [doc]\n---\n# 保留正文\n").unwrap();
+        let before = read(&home, "instruction/demo", path).unwrap();
+        let mut request = SaveInstructionRequest { resource_id: "instruction/demo".into(), path: path.into(), expected_checksum: before.checksum, body: None, tags: None, description: Some("含 \"引号\"、路径 C:\\demo 与冒号: 描述".into()) };
+        let saved = save(&home, &request).unwrap();
+        assert_eq!(saved.description, request.description);
+        assert_eq!(saved.body, before.body);
+        assert_eq!(saved.tags, before.tags);
+        assert!(save(&home, &request).is_err());
+        request.expected_checksum = saved.checksum;
+        for invalid in ["bad\nvalue".to_owned(), "x".repeat(2001)] {
+            request.description = Some(invalid);
+            assert!(save(&home, &request).is_err());
+        }
+        request.description = Some(String::new());
+        assert_eq!(save(&home, &request).unwrap().description.as_deref(), Some(""));
+        request.path = "~/.ageneat/library/../outside.md".into();
+        assert!(save(&home, &request).is_err());
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
     #[test]
     fn removes_references_preserves_empty_presets_and_recovers_interruption() {
         let home = std::env::temp_dir().join(format!("instruction-refs-{}", uuid::Uuid::new_v4()));
@@ -554,6 +598,7 @@ mod tests {
         let path = "~/.ageneat/library/instructions/user/demo.md";
         let original = read(&home, "instruction/demo", path).unwrap();
         let mut request = SaveInstructionRequest {
+            description: None,
             resource_id: "instruction/demo".into(),
             path: path.into(),
             expected_checksum: original.checksum,

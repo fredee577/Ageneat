@@ -1,4 +1,4 @@
-import { ResourcePreview } from './resource-preview-card'
+import { EditResourcePreview } from './resource-preview-card'
 import { BookmarkButton } from './bookmark-button'
 import { Tag } from './tag'
 import { useId, type ReactNode } from 'react'
@@ -53,7 +53,7 @@ export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, titl
             {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}><button type="button" disabled={item.disabled}
               aria-pressed={selectedIds.has(item.id)} title={item.preview ? undefined : item.description || item.label}
               className={`resource-list__item${selectedIds.has(item.id) ? ' is-selected' : ''}`} onClick={() => onToggleItem(item.id)}>
-              {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.preview ? <ResourcePreview item={item.preview}>{item.label}</ResourcePreview> : item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
+              {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.preview ? <EditResourcePreview item={item.preview}>{item.label}</EditResourcePreview> : item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
             </button>{onTogglePin && <span className="resource-list__bookmark"><BookmarkButton name={item.label} pinned={pinnedIds?.has(item.id) ?? false} disabled={pinDisabled} onClick={() => onTogglePin(item.id)} /></span>}</div>)}
             {!loading && !status && items.length === 0 && <p className="resource-list__message" role="status">{emptyMessage}</p>}
           </div>

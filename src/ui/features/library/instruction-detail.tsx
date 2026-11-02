@@ -1,3 +1,4 @@
+import { EditableDetailField } from './editable-detail-field'
 import { InstructionEditor } from '../../components/instruction-editor'
 import { EditorSaveContext, EditorSavedContext } from '../../components/unsaved-changes-dialog'
 import { ResourceUsageSection } from '../../components/resource-usage-section'
@@ -16,7 +17,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import { DottedDivider } from '../../components/dotted-divider'
 
 
-export function InstructionDetail({ resource, usage, agentConfig, services, availableTags, onTagsSaved, onReveal, onDirtyChange }: { resource: LibraryBrowserItem; usage?: ResourceUsage; agentConfig: AgentConfig; services: InstructionServices; availableTags: string[]; onTagsSaved: (tags: string[]) => void; onReveal: (path: string) => Promise<GatewayResult<void>>; onDirtyChange: (dirty: boolean) => void }) {
+export function InstructionDetail({ resource, usage, agentConfig, services, availableTags, onTagsSaved, onDescriptionSaved, onReveal, onDirtyChange }: { resource: LibraryBrowserItem; usage?: ResourceUsage; agentConfig: AgentConfig; services: InstructionServices; availableTags: string[]; onTagsSaved: (tags: string[]) => void; onDescriptionSaved?: (description: string) => void; onReveal: (path: string) => Promise<GatewayResult<void>>; onDirtyChange: (dirty: boolean) => void }) {
   const { t } = useTranslation()
   const editorSave = useContext(EditorSaveContext)
   const notifySaved = useContext(EditorSavedContext)
@@ -49,11 +50,26 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
     } catch { setError({ code: 'operationFailed', params: {} }); return false }
     finally { setBusy(false) }
   }
+  const saveDescription = async (description: string): Promise<GatewayResult<string>> => {
+    if (!document || busy || readOnly) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
+    setBusy(true)
+    try {
+      const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, description })
+      if (!result.ok) return result
+      setDocument(result.value)
+      const saved = result.value.description ?? description.trim()
+      onDescriptionSaved?.(saved)
+      return { ok: true, value: saved }
+    } finally { setBusy(false) }
+  }
   useLayoutEffect(() => { editorSave.current = () => save(); return () => { editorSave.current = null } })
   return <div className={`library-instruction-detail${readOnly ? ' library-mcp-detail' : ''}`}>
     <button className="library-skill-path" type="button" title={t('libraryDetail.revealInFinder')} onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
     <div className="library-instruction-summary"><span><b className="library-detail-label">{t('libraryDetail.name')}:</b> {resource.name}</span>
     <div className="library-instruction-tags"><b className="library-detail-label">{t('libraryDetail.tags')}:</b><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={!document || busy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></div></div>
+    {resource.kind === 'instruction' && <dl className="library-api-key-detail__fields library-instruction-description">
+      <EditableDetailField label={t('libraryDetail.description')} editLabel={t('libraryDetail.editDescription')} errorLabel={t('libraryDetail.descriptionFailed')} value={document?.description ?? resource.description} maxLength={2000} update={document && !busy && !readOnly ? saveDescription : undefined} />
+    </dl>}
     {resource.kind === 'mcp' && <><DottedDivider className="library-skill-usage-divider" />
       <div className="library-skill-usage"><ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} /></div>
       <DottedDivider className="library-skill-usage-divider" /></>}

@@ -14,6 +14,6 @@ it.each([
   const action = vi.fn()
   const gateway = new Proxy({}, { get: () => { throw new Error('不应访问业务接口') } }) as NativeGateway
   expect(devtoolEnabled).toBe(false)
-  expect(renderToStaticMarkup(<Devtool gateway={gateway} backupId={null} windowSize={{ width: 1080, height: 800 }} onBackupRestored={action} onEnterDaily={action} onReturnToInitialization={action} />)).toBe('')
+  expect(renderToStaticMarkup(<Devtool onToggleLocale={async () => true} gateway={gateway} backupId={null} windowSize={{ width: 1080, height: 800 }} onBackupRestored={action} onEnterDaily={action} onReturnToInitialization={action} />)).toBe('')
   expect(action).not.toHaveBeenCalled()
 })

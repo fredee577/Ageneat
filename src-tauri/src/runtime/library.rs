@@ -463,7 +463,12 @@ pub(crate) fn frontmatter_value(frontmatter: &str, field: &str) -> Option<String
     let prefix = format!("{field}:");
     frontmatter.lines().find_map(|line| {
         line.strip_prefix(&prefix)
-            .map(super::skill::trim_frontmatter_value)
+            .map(|value| {
+                if field == "description" {
+                    if let Ok(decoded) = serde_json::from_str::<String>(value.trim()) { return decoded; }
+                }
+                super::skill::trim_frontmatter_value(value)
+            })
     })
 }
 

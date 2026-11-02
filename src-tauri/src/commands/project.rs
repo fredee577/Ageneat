@@ -253,3 +253,11 @@ pub async fn discover_configuration_resources(request: crate::runtime::project::
         crate::runtime::project::resource_discovery::discover(&home, &request, user_scope, lock_only)
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn auto_relink_skills(request: crate::runtime::project::auto_relink::Request) -> Result<Vec<crate::runtime::project::auto_relink::Changed>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| crate::runtime::project::auto_relink::apply(&home, &request))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

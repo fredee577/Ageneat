@@ -127,7 +127,8 @@
 .api-key-dialog__options { display: flex; gap: 8px; flex-wrap: wrap; }
 .api-key-dialog__options button { font: inherit; border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; color: var(--foreground); background: var(--background); cursor: pointer; }
 .api-key-dialog__options button[aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
-.api-key-dialog__link { background: none; border: 0; color: var(--foreground); font: inherit; cursor: pointer; padding: 0; overflow-wrap: anywhere; text-align: left; }
+.api-key-dialog__link { align-items: center; background: none; border: 0; color: var(--foreground); cursor: pointer; display: inline-flex; font: inherit; gap: 4px; overflow-wrap: anywhere; padding: 0; text-align: left; }
+.api-key-dialog__external-icon { flex: 0 0 12px; height: 12px; opacity: .25; width: 12px; }
 .api-key-dialog__link:hover { text-decoration: underline; }
 .api-key-dialog__capabilities .api-key-dialog__row > div { display: flex; gap: 8px 14px; flex-wrap: wrap; }
 .api-key-dialog__fields { padding-top: 16px; }
