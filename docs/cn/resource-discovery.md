@@ -25,3 +25,14 @@ Project、Agent 用户级和 Shared 共用独立的 resource-discovery 应用服
 按范围、Agent、项目路径缓存本轮目录发现，并合并并发请求。刷新列表、手动刷新和现有应用内保存的失效入口清理缓存；切换回来复用目录结果。外部新增文件在下一次刷新后出现。
 
 Shared 的 Overview 与编辑读取分别提供接口。进入编辑仍读取完整快照，退出编辑重新使用轻量展示结果。Modified 开关只控制 Overview；编辑器保留原有完整检查。
+
+
+## Overview 展示统计
+
+轻量发现仍不读取正文和附件。Overview 在自动维护完成后，通过独立只读接口获取最终路径的展示指标；三个范围复用同一应用服务，按现有整批加载方式返回。
+
+- Copy：读取原生 SKILL.md 的 name、description，并复用目录文件大小累计函数；不计算内容哈希。
+- Link：读取实际目标的 SKILL.md 计算 Preload，不遍历附件，Size 显示 `—`。
+- Preload 沿用 name 与 description 拼接后的 UTF-8 字节数估算 token。统计与 Modified 开关独立，Library 同名资源不作为原生统计的替代来源。
+- 统计按范围、Agent、项目路径缓存同轮请求，含失败结果；接入现有发现缓存失效入口，列表刷新、相关保存或重连后重新读取。
+- 单项读取失败不阻断列表，Size／Preload 保留占位，Mode 不随统计缺失移位。Rust 独立校验 Agent 原生目录边界、请求数量及读取大小限制。

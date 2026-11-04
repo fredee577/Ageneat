@@ -36,13 +36,14 @@ export function parseUserResourcePolicy(value: unknown): UserResourcePolicy {
 }
 
 export function resolveResourcePolicy(
-  target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
+  target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string; scope?: 'project' | 'user' },
   policies: ResourcePolicies,
 ): ResolvedResourcePolicy {
   return {
     scan: resolveField('scan', target, policies),
     import: resolveField('import', target, policies),
-    access: [...policies.builtIn.topRules, ...policies.builtIn.agentRules, ...policies.builtIn.globalRules, ...policies.user.rules].some(rule => matches(rule, target) && rule.access === 'readOnly') ? 'readOnly' : 'managed',
+    // 只读只保护用户级 MCP/Plugin；扫描及入库开关仍独立生效。 / Protect user MCP/plugins only; scan/import switches remain independent.
+    access: target.scope !== 'project' && target.agentId !== 'agentsSharedSkills' && ['mcp', 'plugin'].includes(target.kind) && [...policies.builtIn.topRules, ...policies.builtIn.agentRules, ...policies.builtIn.globalRules, ...policies.user.rules].some(rule => matches(rule, target) && rule.access === 'readOnly') ? 'readOnly' : 'managed',
   }
 }
 
@@ -76,7 +77,7 @@ export function filterOrganizeDisabledSharedSkillReport(report: SharedSkillScanR
 
 function resolveField(
   field: 'scan' | 'import',
-  target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string },
+  target: { agentId: AgentId; kind: ScanResourceKind; resourceId?: string; scope?: 'project' | 'user' },
   policies: ResourcePolicies,
 ): boolean {
   return findField(policies.user.rules, field, target)

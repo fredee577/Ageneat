@@ -223,6 +223,7 @@ export function AppShell() {
   }), [adapterRegistry, nativeGateway])
   const projectResources = useMemo(() => createResourceDiscovery({
     scan: (request, lockOnly) => nativeGateway.discoverConfigurationResources(request, false, lockOnly),
+    readMetrics: (request, paths) => nativeGateway.readSkillDisplayMetrics(request, false, paths),
     readLibrary: () => nativeGateway.readLibrary(),
   }, agent => {
     const adapter = adapterRegistry.get(agent)
@@ -230,12 +231,13 @@ export function AppShell() {
   }), [adapterRegistry, nativeGateway])
   const userResources = useMemo(() => createResourceDiscovery({
     scan: (request, lockOnly) => nativeGateway.discoverConfigurationResources(request, true, lockOnly),
+    readMetrics: (request, paths) => nativeGateway.readSkillDisplayMetrics(request, true, paths),
     readLibrary: () => nativeGateway.readLibrary(),
   }, agent => {
     if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
     const adapter = adapterRegistry.get(agent)
     return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
-  }), [adapterRegistry, nativeGateway])
+  }, resourcePolicies, true), [adapterRegistry, nativeGateway, resourcePolicies])
   const apiKeyImport = useMemo(() => createApiKeyImportServices(nativeGateway, openUrl), [nativeGateway])
   const sharedSkills = useMemo(() => createSharedSkillsServices(nativeGateway, new SharedSkillAdapter().rules, path => revealLocalFile({ boundary: 'sharedSkillSource', path }, nativeGateway), userResources, preferences?.showModifiedStatusInOverview ?? false), [nativeGateway, userResources, preferences?.showModifiedStatusInOverview])
   const projectAutoImport = useMemo(() => createProjectAutoImport(adapterRegistry, {
@@ -298,7 +300,7 @@ export function AppShell() {
     if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
     const adapter = adapterRegistry.get(agent)
     return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
-  }), [adapterRegistry, nativeGateway, resourcePolicies])
+  }, 'user'), [adapterRegistry, nativeGateway, resourcePolicies])
   const userAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, {
     inspectProjectResources: (_path, agent) => nativeGateway.inspectAutoManageResources('', agent, true),
     autoManageProject: request => nativeGateway.autoManageUser(request),

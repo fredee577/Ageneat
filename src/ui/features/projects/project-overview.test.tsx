@@ -25,12 +25,14 @@ it('Skill 概览回显只读 Symlink 状态', async () => {
   expect(html).toContain('project-preview-resource__symlink">Link</span>')
   expect(html).not.toContain('<input')
   expect(html).toContain('≈ 5 tokens')
-  expect(html).toContain('project-preview-resource__size">-</span>')
+  expect(html).toContain('project-preview-resource__size">—</span>')
   expect(html).not.toContain('｜')
   const copyHtml = renderToStaticMarkup(<ManagedResources resources={[{
     id: 'skill/copy', kind: 'skill', name: 'Copy demo', path: '', description: '', tags: [], estimatedTokens: 0, skillMode: 'copy',
   }]} />)
   expect(copyHtml).toContain('project-preview-resource__symlink">Copy</span>')
+  expect(copyHtml).toContain('project-preview-resource__size">—</span>')
+  expect(copyHtml).toContain('project-preview-resource__preload">—</span>')
 })
 
 it('Preset 隐藏空分类，普通 Overview 保留空分类', async () => {

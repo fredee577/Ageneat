@@ -83,7 +83,7 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
       setRevealFailed(!result.ok)
     } catch { setRevealFailed(true) } finally { setRevealing(false) }
   }
-  const status = [...(item.status ?? [])]
+  const status = (item.status ?? []).map(([key, value]) => [key, value] as [string, string | undefined])
   const linkTarget = t('resourcePreview.linkTarget')
   const writeMode = t('resourcePreview.writeMode')
   if (document?.target) { const index = status.findIndex(([key]) => key === 'Link target' || key === linkTarget); if (index >= 0) status.splice(index, 1); status.push([linkTarget, document.target]) }
@@ -92,6 +92,19 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
     const value = document.target ? t('resourcePreview.symlink') : t('resourcePreview.copy')
     if (index < 0) status.push([writeMode, value])
     else if (!status[index][1]?.trim()) status[index] = [writeMode, value]
+  }
+  if (item.kind === 'skill') {
+    // 仅规范卡片展示名称，不改变底层 copy / symlink 写入契约。 / Normalize display labels without changing the write contract.
+    const mode = status.find(([key]) => key === 'Write mode' || key === writeMode)
+    if (mode?.[1]) {
+      const value = mode[1].toLowerCase()
+      if (['symlink', 'link', t('resourcePreview.symlink').toLowerCase()].includes(value)) mode[1] = 'link'
+      else if (['copy', t('resourcePreview.copy').toLowerCase()].includes(value)) mode[1] = 'copy'
+    }
+    for (let index = status.length - 1; index >= 0; index--) {
+      const key = status[index][0]
+      if (key === 'Access' || key === t('resourcePreview.access') || mode?.[1] === 'copy' && (key === 'Link target' || key === linkTarget)) status.splice(index, 1)
+    }
   }
   const displayStatus = status.map(([key, value]) => [(key === t('projects.configurationPath') ? t('resourcePreview.configurationPath') : previewText(key, t)), value?.trim() ? previewText(value, t) : undefined] as [string, string | undefined])
   return <>

@@ -149,3 +149,26 @@ it('Add 成功后关闭弹窗并原位回显', async () => {
   expect(rows(render())!.props.blocked).toBe(false)
   cleanup?.()
 })
+
+it('只读插件保留开关状态且禁用 Switch', () => {
+  for (const enabled of [false, true]) {
+    const plugin = { ...data.plugins[0], readOnly: true, enabled, validation: { ...data.plugins[0].validation, configuration: { ...data.plugins[0].validation.configuration, status: enabled ? 'enabled' as const : 'disabled' as const } } }
+    const tree = UserPluginRows({ data: { ...data, plugins: [plugin] }, busy: false, onToggle: vi.fn() })
+    const row = tree.props.children[0]
+    expect(row.props.className).toContain('is-read-only')
+    const control = row.props.children[1]
+    expect(control.props.disabled).toBe(true)
+    expect(control.props.checked).toBe(enabled)
+  }
+})
+
+it('其他插件切换时只读开关不应用等待样式', () => {
+  const plugin = { ...data.plugins[0], readOnly: true }
+  for (const busy of [false, true]) {
+    const tree = UserPluginRows({ data: { ...data, plugins: [plugin] }, busy, pending: 'other@market', onToggle: vi.fn() })
+    const control = tree.props.children[0].props.children[1]
+    expect(control.props.disabled).toBe(true)
+    expect(control.props.className).toBeUndefined()
+    expect(control.props.checked).toBe(false)
+  }
+})

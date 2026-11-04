@@ -50,15 +50,16 @@ export function PreviewResource({ status, operationHint, removed = false, revers
   </div>
 }
 export function ReadonlyResource({ resource, showStatus, onEdit, managed, hasLock = true }: { resource: LibraryResource; showStatus: boolean; onEdit?: () => void; managed?: boolean; hasLock?: boolean }) {
+  const protectedResource = resource.access === 'readOnly'
   const Preview = showStatus ? OverviewResourcePreview : EditResourcePreview
   managed ??= resource.discovery?.managed
   const { i18n, t } = useTranslation()
-  const metrics = resource.kind === 'skill' ? resource.skillMetrics : undefined
-  return <div className="project-preview-resource projects-overview-resource">
-    <span className="project-preview-resource__name"><Preview item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), resource.kind === 'instruction' ? undefined : t(managed === false ? 'projects.unmanaged' : 'projects.managed')]] }} /><ResourceLinkIndicator target={resource.previewTarget} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{managed !== undefined && <ResourceLockIndicator locked={managed} hasProjectLock={hasLock} />}{!resource.modified && resource.discovery && !resource.discovery.managed && <ResourceStatus status={resource.discovery.status} kind={resource.kind} />}{resource.modified && <ResourceStatus status="modified" kind={resource.kind} />}</span>
+  const metrics = resource.kind === 'skill' ? resource.skillDisplayMetrics ?? resource.skillMetrics : undefined
+  return <div className={`project-preview-resource projects-overview-resource${protectedResource ? ' is-read-only' : ''}`}>
+    <span className="project-preview-resource__name"><Preview item={{ ...libraryPreview(resource), status: [...(libraryPreview(resource).status ?? []), [t('projects.management'), protectedResource || resource.kind === 'instruction' ? undefined : t(managed === false ? 'projects.unmanaged' : 'projects.managed')]] }} /><ResourceLinkIndicator target={resource.previewTarget} />{resource.instructionFile && <IconButton className="overview-instruction-edit" iconSrc={editIcon} disabled={!onEdit} onClick={onEdit} label={t('projects.editResource', { name: resource.name })} />}{protectedResource && <span className="resource-read-only-label">(Read-only)</span>}{!protectedResource && managed !== undefined && <ResourceLockIndicator locked={managed} hasProjectLock={hasLock} />}{!protectedResource && !resource.modified && resource.discovery && !resource.discovery.managed && <ResourceStatus status={resource.discovery.status} kind={resource.kind} />}{!protectedResource && resource.modified && <ResourceStatus status="modified" kind={resource.kind} />}</span>
     {resource.kind === 'instruction' && <span className="project-preview-resource__tokens">{resource.instructionFile?.empty ? t('projects.emptyInstruction') : `≈ ${formatNumber(resource.estimatedTokens, i18n.language)} ${t('newProject.tokens')}`}</span>}
     {resource.kind === 'skill' && <span className="project-preview-resource__symlink">{t(resource.skillMode === 'symlink' ? 'resourceMode.link' : 'resourceMode.copy')}</span>}
-    {metrics && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' ? '-' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">≈ {formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} {t('newProject.tokens')}</span></>}
+    {resource.kind === 'skill' && <><span className="project-preview-resource__size">{resource.skillMode === 'symlink' || metrics?.skillTotalBytes === undefined ? '—' : formatFileSize(metrics.skillTotalBytes)}</span><span className="project-preview-resource__preload">{metrics ? `≈ ${formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language)} ${t('newProject.tokens')}` : '—'}</span></>}
   </div>
 }
 

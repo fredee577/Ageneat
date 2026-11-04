@@ -97,3 +97,14 @@ it('保存后出现外部改动时不确认成功；更新同步所有行的文�
   expect(result.plugins.map(item => item.hash)).toEqual(['new', 'new'])
   expect(result.plugins[1].validation).toEqual(second.validation)
 })
+
+it('用户级只读插件保留真实状态，拒绝直接调用启停', async () => {
+  const { gateway } = fixture('codex')
+  const { emptyResourcePolicies } = await import('./resource-policy')
+  const services = createUserPluginServices('codex', createAdapterRegistry(), gateway, { ...emptyResourcePolicies, builtIn: { ...emptyResourcePolicies.builtIn, topRules: [{ agentId: 'codex', kind: 'plugin', resourceId: 'plugin:demo@market', access: 'readOnly' }] } })
+  const result = await services.loadUserPlugins()
+  expect(result).toMatchObject({ ok: true, value: { plugins: [{ identifier: 'demo@market', enabled: false, readOnly: true }] } })
+  if (!result.ok) throw Error('Load failed')
+  expect((await services.setUserPluginEnabled(result.value.plugins[0], true)).ok).toBe(false)
+  expect(gateway.writeUserPlugin).not.toHaveBeenCalled()
+})

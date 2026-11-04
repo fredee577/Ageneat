@@ -21,7 +21,7 @@ export type ProjectAutoImportServices = ReturnType<typeof createProjectAutoImpor
 export function createProjectAutoImport(adapters: AdapterRegistry, gateway: ProjectAutoImportGateway, policies: ResourcePolicies, rulesFor: (agent: AgentId) => AutoImportRules | undefined = agent => {
   const adapter = adapters.get(agent)
   return adapter?.projectImportPaths && adapter.discoverProjectImports ? { paths: adapter.projectImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
-}) {
+}, scope: 'project' | 'user' = 'project') {
   let enabled = false, epoch = 0
   let lastProject: { path: string; agent: AgentId } | undefined
   const revisions = new Map<string, number>()
@@ -50,7 +50,7 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       if (!current()) return
       if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
       const known = new Set(catalog.value.resources.map(resource => resource.id))
-      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
+      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, scope, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
       emit(id, view)
       for (const row of view.rows) {
         if (!current()) return

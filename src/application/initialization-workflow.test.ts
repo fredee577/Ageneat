@@ -67,7 +67,7 @@ describe('初始化恢复边界', () => {
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })
   })
 
-  it('readOnly 仍展示资源，但不会进入整理预检候选', async () => {
+  it('Instruction 不应用只读规则', async () => {
     const prepareInstructions = vi.fn(async () => ok({ candidates: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined),
@@ -88,11 +88,8 @@ describe('初始化恢复边界', () => {
     })
 
     await options.onPrepareInstructions?.()
-    expect(prepareInstructions).not.toHaveBeenCalled()
-    expect(options.protectedResources).toEqual([{
-      agentId: 'claude',
-      resource: expect.objectContaining({ id: 'instruction:main', kind: 'instruction' }),
-    }])
+    expect(prepareInstructions).toHaveBeenCalled()
+    expect(options.protectedResources).toEqual([])
   })
 })
 

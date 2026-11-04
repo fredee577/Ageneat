@@ -136,7 +136,7 @@ it('独立轻量发现不依赖自动开关，关闭 Modified 时不准备完整
   const calls: string[] = []
   const native = { id: 'skill/native', name: 'native', kind: 'skill', path: '.claude/skills/native', tags: [], description: '', estimatedTokens: 0, discovery: { managed: false, status: 'notInLibrary' } }
   const services = {
-    discovery: { scan: async () => { calls.push('discover'); return { ok: true, value: {} } }, load: async () => { calls.push('ownership'); return { ok: true, value: [native] } } },
+    discovery: { withMetrics: async (_path: string, _agent: string, rows: unknown[]) => { calls.push('metrics'); return rows }, scan: async () => { calls.push('discover'); return { ok: true, value: {} } }, load: async () => { calls.push('ownership'); return { ok: true, value: [native] } } },
     autoImport: { run: async () => { calls.push('import') } },
     autoManage: async () => { calls.push('manage'); return { ok: true, value: 0 } },
     loadResources: async () => ({ ok: true, value: { resources: [], unavailableCount: 0 } }),
@@ -144,7 +144,7 @@ it('独立轻量发现不依赖自动开关，关闭 Modified 时不准备完整
   }
   const result = await loadProjectOverview(unmanaged, services as unknown as ProjectLibraryServices)
   expect(result.ok && result.value.resources).toEqual([native])
-  expect(calls).toEqual(['discover', 'import', 'manage', 'ownership'])
+  expect(calls).toEqual(['discover', 'import', 'manage', 'ownership', 'metrics'])
   expect(services.prepareFolder).not.toHaveBeenCalled()
   expect(services.loadExistingProjectResources).not.toHaveBeenCalled()
 })

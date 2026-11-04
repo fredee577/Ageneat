@@ -54,8 +54,9 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
       </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || modifiedResources.some(resource => resource.kind === 'mcp') || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
-      {mcps.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {mcps.filter(resource => resource.access !== 'readOnly').map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('mcp')}
+      {mcps.filter(resource => resource.access === 'readOnly').map(resource => <ReadonlyResource key={resource.id} resource={resource} hasLock={hasProjectLock} showStatus={nativeInstructions} />)}
     </ResourcePreviewSection>}
   </div>
 }

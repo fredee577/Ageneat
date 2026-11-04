@@ -8,7 +8,7 @@ it('已有 MCP 发现遵守只读策略，读取失败不视为空列表', async
   const policies = { ...emptyResourcePolicies, builtIn: { ...emptyResourcePolicies.builtIn, topRules: [{ agentId: 'codex' as const, kind: 'mcp' as const, resourceId: 'mcp:node_repl', access: 'readOnly' as const }] } }
   const service = createExistingProjectServices(createAdapterRegistry(), inspect, policies)
   const result = await service.loadExistingProjectResources('/p', 'codex')
-  expect(result).toMatchObject({ ok: true, value: [{ name: 'demo', status: 'notInLibrary' }] })
+  expect(result).toMatchObject({ ok: true, value: [{ name: 'node_repl', status: 'notInLibrary' }, { name: 'demo', status: 'notInLibrary' }] })
   inspect.mockResolvedValue({ ok: false, error: { code: 'operationFailed', params: { reason: 'readFailed' } } })
   expect((await service.loadExistingProjectResources('/p', 'codex')).ok).toBe(false)
 })

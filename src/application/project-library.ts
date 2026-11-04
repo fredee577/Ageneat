@@ -42,7 +42,7 @@ export async function loadProjectLibrary(
   try {
     const result = await readLibrary()
     if (!result.ok) return result
-    const catalog = { ...result.value, resources: result.value.resources.filter((resource) => resource.access !== 'readOnly' && adapter.supportsLibraryResource!(resource)) }
+    const catalog = { ...result.value, resources: result.value.resources.filter((resource) => adapter.supportsLibraryResource!(resource)).map(resource => resource.access === 'readOnly' ? { ...resource, access: 'managed' as const } : resource) }
     return readPluginSource ? await resolvePluginLibraryIdentity(catalog, agentId, readPluginSource) : { ok: true, value: catalog }
   } catch {
     return { ok: false, error: { code: 'operationFailed', params: {} } }

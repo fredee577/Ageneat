@@ -261,3 +261,11 @@ pub async fn auto_relink_skills(request: crate::runtime::project::auto_relink::R
         crate::runtime::with_write_lock(|| crate::runtime::project::auto_relink::apply(&home, &request))
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_skill_display_metrics(request: crate::runtime::project::auto_import::AutoImportRequest, user_scope: bool, paths: Vec<String>) -> Result<std::collections::BTreeMap<String, crate::runtime::project::resource_discovery::SkillDisplayMetrics>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::project::resource_discovery::display_metrics(&home, &request, user_scope, &paths)
+    }).await.map_err(|_| AppError::operation_failed())?
+}

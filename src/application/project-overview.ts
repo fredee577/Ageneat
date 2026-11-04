@@ -47,7 +47,8 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
   if (!detected.ok) return detected
   const discovered = services.discovery ? await services.discovery.load(project.path, agentId) : undefined
   if (discovered && !discovered.ok) return discovered
-  const resources = discovered?.ok ? overlayDiscoveredResources(discovered.value, [...detected.value.resources, ...detected.value.modifiedResources]) : detected.value.resources
+  let resources = discovered?.ok ? overlayDiscoveredResources(discovered.value, [...detected.value.resources, ...detected.value.modifiedResources]) : detected.value.resources
+  if (services.discovery) resources = await services.discovery.withMetrics(project.path, agentId, resources)
   const instructions = services.loadInstructionOverview ? await services.loadInstructionOverview(project.path, agentId) : { ok: true as const, value: [] }
   if (!instructions.ok) return instructions
   const plugins = services.loadProjectPlugins ? await services.loadProjectPlugins(project.path, agentId) : { ok: true as const, value: [] }

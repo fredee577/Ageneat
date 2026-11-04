@@ -10,7 +10,7 @@ import type { GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry } from './ports/adapter-registry'
 
 export interface UserPluginConfiguration { home: string; configRoot: string; file: ProjectFile }
-export interface UserPlugin extends ProjectPlugin { validation: PluginValidationItem }
+export interface UserPlugin extends ProjectPlugin { readOnly?: boolean; validation: PluginValidationItem }
 export interface UserPluginOverview { missingPlugins?: MissingUserPlugin[]; promptPlugins?: MissingUserPlugin[]; plugins: UserPlugin[]; issues: PluginValidationResult['issues']; incomplete: boolean }
 export interface UserPluginGateway {
   addMissingUserPlugins?(request: AddMissingUserPluginsRequest): Promise<GatewayResult<void>>
@@ -44,7 +44,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       const snapshot = await gateway.readUserPluginConfiguration(agentId)
       if (!snapshot.ok) return snapshot
       const { home, configRoot, file } = snapshot.value
-      const plugins = adapter.projectPlugins([file]).filter(plugin => !isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies))
+      const plugins = adapter.projectPlugins([file]).map(plugin => ({ ...plugin, readOnly: isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies) }))
       if (!plugins.length && !adapter.missingUserPlugins) return { ok: true, value: { overview: { plugins: [], issues: [], incomplete: false }, file } }
       const request = adapter.createUserScanRequest('plugin')
       const first = await gateway.scanUserResources(request)

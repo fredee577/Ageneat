@@ -14,7 +14,7 @@ fn rules() -> &'static [Rule] {
     &POLICY.get_or_init(|| serde_json::from_str(include_str!("../../../src/app/resource-policy.json")).expect("valid built-in resource policy")).top_rules
 }
 pub(crate) fn is_read_only(agent: &str, kind: &str, identifier: &str) -> bool {
-    rules().iter().any(|r| r.agent_id == agent && r.kind == kind && r.resource_id == format!("{kind}:{identifier}") && r.access.as_deref() == Some("readOnly"))
+    matches!(kind, "mcp" | "plugin") && rules().iter().any(|r| r.agent_id == agent && r.kind == kind && r.resource_id == format!("{kind}:{identifier}") && r.access.as_deref() == Some("readOnly"))
 }
 pub(crate) fn ensure_managed(agent: &str, kind: &str, identifier: &str) -> Result<(), AppError> {
     if is_read_only(agent, kind, identifier) { Err(AppError::precondition_failed().with_reason("readOnlyResource")) } else { Ok(()) }

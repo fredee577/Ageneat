@@ -49,7 +49,7 @@ pub(crate) fn write(home: &Path, request: &ProjectPluginWrite) -> Result<(), App
 }
 
 fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<(), AppError> {
-    super::resource_policy::ensure_managed(&request.agent_id, "plugin", &request.identifier)?;
+    if request.path.is_empty() { super::resource_policy::ensure_managed(&request.agent_id, "plugin", &request.identifier)?; }
     let config = boundary(&request.agent_id)?;
     if config.plugin_config_path.as_deref() != Some(&request.file.path) || request.identifier.is_empty() || request.identifier.len() > 2048 {
         return Err(AppError::invalid_request());
@@ -70,7 +70,7 @@ fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<()
 
 pub(super) fn save_verified(home: &Path, root: &Path, agent: &str, before: &ProjectFile, file: &ProjectFile, backup_directory: &str) -> Result<(), AppError> {
     let bytes = file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
-    super::resource_policy::ensure_config_unchanged(&file.path, before.bytes.as_deref(), file.bytes.as_deref())?;
+    if root == home { super::resource_policy::ensure_config_unchanged(&file.path, before.bytes.as_deref(), file.bytes.as_deref())?; }
     // 写入前备份并重新检查基准，新增条目与开关共享同一安全边界。 / Additions and switches share backup and freshness safeguards.
     let backup_relative = format!("{backup_directory}/{}.json", sha256(format!("{}:{}", root.display(), agent).as_bytes()));
     let backup = guard(home, &backup_relative)?;

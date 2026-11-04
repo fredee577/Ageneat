@@ -12,6 +12,7 @@ function fixture() {
   ], files: [{ path: '.mcp.json', bytes: [...new TextEncoder().encode('{"mcpServers":{"demo":{"command":"demo"},"invalid":null}}')], hash: null }], issues: [] }
   const gateway = {
     scan: vi.fn(async (_request: unknown, lockOnly?: boolean) => ({ ok: true as const, value: lockOnly ? { ...scan, skills: [], files: [] } : scan })),
+    readMetrics: vi.fn(async () => ({ ok: true as const, value: { '.claude/skills/local': { skillTotalBytes: 120, preloadBytes: 20 }, '.claude/skills/linked': { preloadBytes: 24 } } })),
     readLibrary: vi.fn(async () => ({ ok: true as const, value: { resources: [{ id: 'skill/linked' } as import('../contracts/library').LibraryResource], unavailableCount: 0 } })),
   }
   const adapter = createAdapterRegistry().get('claude')!
@@ -46,4 +47,34 @@ it('过滤失效 Lock 项，差异叠加不改变发现身份', async () => {
   const result = overlayDiscoveredResources(found.value, [{ ...found.value[0], modified: true }, { ...found.value[0], id: 'skill/missing' }])
   expect(result).toHaveLength(3)
   expect(result[0]).toMatchObject({ modified: true, discovery: { managed: false } })
+})
+
+it('展示统计独立读取，同轮并发复用，刷新和重连后失效', async () => {
+  const { service, gateway } = fixture()
+  const found = await service.load('/project', 'claude')
+  if (!found.ok) throw Error()
+  expect(gateway.readMetrics).not.toHaveBeenCalled()
+  const [rows] = await Promise.all([service.withMetrics('/project', 'claude', found.value), service.withMetrics('/project', 'claude', found.value)])
+  expect(rows[0].skillDisplayMetrics).toEqual({ skillTotalBytes: 120, preloadBytes: 20 })
+  expect(rows[1].skillDisplayMetrics).toEqual({ preloadBytes: 24 })
+  expect(gateway.readMetrics).toHaveBeenCalledTimes(1)
+  service.invalidate('/project', 'claude')
+  await service.load('/project', 'claude')
+  await service.withMetrics('/project', 'claude', found.value)
+  expect(gateway.readMetrics).toHaveBeenCalledTimes(2)
+  await service.updateLinks('/project', 'claude', [{ path: '.claude/skills/linked', target: '/new', resolvedPath: '/new', linkTarget: '/new' }])
+  await service.withMetrics('/project', 'claude', found.value)
+  expect(gateway.readMetrics).toHaveBeenCalledTimes(3)
+})
+
+it('统计失败不阻断发现结果，失败结果在刷新前复用', async () => {
+  const { service, gateway } = fixture()
+  const found = await service.load('/project', 'claude')
+  if (!found.ok) throw Error()
+  gateway.readMetrics.mockRejectedValue(new Error('unavailable'))
+  const rows = await service.withMetrics('/project', 'claude', found.value)
+  expect(rows.map(row => row.id)).toEqual(found.value.map(row => row.id))
+  expect(rows.every(row => !row.skillDisplayMetrics)).toBe(true)
+  await service.withMetrics('/project', 'claude', found.value)
+  expect(gateway.readMetrics).toHaveBeenCalledOnce()
 })

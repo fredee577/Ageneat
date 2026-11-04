@@ -143,6 +143,9 @@ export class TauriNativeGateway implements NativeGateway {
   async readResourcePreview(request: import('../contracts/resource-preview').ResourcePreviewRequest): Promise<GatewayResult<import('../contracts/resource-preview').ResourcePreviewDocument>> {
     try { return { ok: true, value: await invoke('read_resource_preview', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async readSkillDisplayMetrics(request: import('../contracts/project-auto-import').AutoImportRequest, userScope: boolean, paths: string[]): Promise<GatewayResult<Record<string, import('../contracts/library').SkillDisplayMetrics>>> {
+    try { return { ok: true, value: await invoke('read_skill_display_metrics', { request, userScope, paths }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async discoverConfigurationResources(request: import('../contracts/project-auto-import').AutoImportRequest, userScope: boolean, lockOnly = false): Promise<GatewayResult<import('../contracts/project-auto-import').AutoImportScan>> {
     try { return { ok: true, value: await invoke('discover_configuration_resources', { request, userScope, lockOnly }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }

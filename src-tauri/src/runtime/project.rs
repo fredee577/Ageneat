@@ -387,7 +387,29 @@ pub(crate) fn read_agent_lock(home: &Path, agent: &str) -> Result<Option<AgentLo
 }
 // 缺失时仅创建空 Lock，不扫描或接管原生资源。 / Create only a missing empty lock, without scanning or adopting native resources.
 pub(crate) fn ensure_agent_lock(home: &Path, agent: &str) -> Result<AgentLock, AppError> {
-    if let Some(lock) = read_agent_lock(home, agent)? {
+    if let Some(mut lock) = read_agent_lock(home, agent)? {
+        if pending_agent(home, agent)?.is_some() { return Ok(lock); }
+        let before = encode(&lock)?;
+        let mut removed = std::collections::HashSet::new();
+        // 仅清除用户级保护归属，不改原生配置。 / Clear protected user ownership only, preserving native files.
+        let mut empty_paths = std::collections::HashSet::new();
+        for output in &mut lock.outputs {
+            let before_count = output.entries.len() + output.owned_keys.len() + output.plugin_keys.len();
+            output.plugin_keys.clear();
+            output.entries.retain(|entry| {
+                let protected = entry.key_path.get(1).is_some_and(|name| super::resource_policy::is_read_only(agent, "mcp", name));
+                if protected { removed.insert(entry.resource_id.clone()); }
+                !protected
+            });
+            output.owned_keys.retain(|name| !super::resource_policy::is_read_only(agent, "mcp", name));
+            if before_count > 0 && output.entries.is_empty() && output.owned_keys.is_empty() && output.plugin_keys.is_empty() { empty_paths.insert(output.path.clone()); }
+        }
+        lock.resources.retain(|reference| !removed.contains(&reference.resource_id) && !reference.resource_id.starts_with("plugin/"));
+        lock.outputs.retain(|output| !empty_paths.contains(&output.path));
+        if encode(&lock)? != before {
+            lock.updated_at = chrono::Utc::now().to_rfc3339();
+            store(home, &WriteScope::User.lock_path(agent)?, &encode(&lock)?)?;
+        }
         return Ok(lock);
     }
     let relative = WriteScope::User.lock_path(agent)?;
@@ -489,7 +511,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             });
             if write.track_hash { output.hash = current.hash.clone(); }
             if output.hash.is_some() && output.hash != current.hash { return Err(AppError::precondition_failed()); }
-            validate_entry_write(&request.agent_id, current, write, None, &plan.resources)?;
+            validate_entry_write(true, &request.agent_id, current, write, None, &plan.resources)?;
             for entry in &write.entries {
                 if entry_at(&entry_document(&write.path, current.bytes.as_deref())?, &entry.key_path) != Some(&entry.value) { return Err(AppError::precondition_failed()); }
                 if !output.entries.iter().any(|existing| existing.resource_id == entry.resource_id) { output.entries.push(entry.clone()); }
@@ -867,7 +889,7 @@ fn validate_clear_writes(root: &Path, agent: &str, lock: &ProjectLock, plan: Opt
             }
         }
         if entry_document(&output.path, Some(&write.bytes))? != expected { return Err(AppError::invalid_request()); }
-        super::resource_policy::ensure_config_unchanged(&output.path, current.bytes.as_deref(), Some(&write.bytes))?;
+
         checked.insert(output.path.clone());
     }
     if writes.len() != checked.len() || writes.iter().any(|w| !checked.contains(&w.path)) { return Err(AppError::invalid_request()); }
@@ -1290,7 +1312,7 @@ fn configuration_snapshot_filtered(home: &Path, input: &ProjectInput, write_scop
             .iter()
             .find(|r| r.id == reference.resource_id)
             .ok_or_else(|| failure("missingResource", &reference.resource_id))?;
-        if resource.access == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
+        if write_scope == WriteScope::User && resource.access == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
         if write_scope == WriteScope::User && resource.kind == "instruction" && resource.scope.as_deref() == Some("project") { return Err(failure("missingResource", &resource.id)); }
         if !ids.insert(reference.resource_id.clone())
             || resource.kind == "preset"
@@ -1925,7 +1947,7 @@ fn remove_entry(document: &mut serde_json::Value, keys: &[String]) {
     } else { false };
     if empty { if let Some(object) = document.as_object_mut() { object.remove(&keys[0]); } }
 }
-fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, owned: Option<&ProjectOutput>, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
+fn validate_entry_write(user: bool, agent: &str, old: &ProjectFile, write: &ProjectWrite, owned: Option<&ProjectOutput>, resources: &[crate::models::preset::PresetResourceReference]) -> Result<(), AppError> {
     let boundary = boundaries().get(agent).ok_or_else(AppError::unsupported)?;
     let plugin_key = (boundary.plugin_config_path.as_deref() == Some(&write.path))
         .then(|| boundary.plugin_config_key.as_deref())
@@ -1941,7 +1963,7 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
         let after = entry_document(&write.path, write.bytes.as_deref())?;
         let mut seen = BTreeSet::new();
         for key in &write.plugin_keys {
-            super::resource_policy::ensure_managed(agent, "plugin", key)?;
+            if user { super::resource_policy::ensure_managed(agent, "plugin", key)?; }
             if key.is_empty()
                 || key.len() > 2048
                 || !seen.insert(key)
@@ -1966,7 +1988,7 @@ fn validate_entry_write(agent: &str, old: &ProjectFile, write: &ProjectWrite, ow
         }
     }
     for entry in &write.entries {
-        if let Some(key) = entry.key_path.get(1) { super::resource_policy::ensure_managed(agent, "mcp", key)?; }
+        if user { if let Some(key) = entry.key_path.get(1) { super::resource_policy::ensure_managed(agent, "mcp", key)?; } }
         if !previous.is_empty() && !previous.iter().any(|prior| prior.key_path[0] == entry.key_path[0]) { return Err(AppError::invalid_request()); }
         if !ids.insert(&entry.resource_id) || !keys.insert(&entry.key_path) || !resources.iter().any(|reference| reference.resource_id == entry.resource_id)
             || entry_at(&after, &entry.key_path).is_none() { return Err(AppError::invalid_request()); }
@@ -2015,7 +2037,7 @@ fn validate_project_plugin_removal(snapshot: &ProjectSnapshot, plan: &ProjectPla
     let next_keys = if shared { &write.plugin_keys } else { &write.owned_keys };
     let mut seen = BTreeSet::new();
     for id in &draft.identifiers {
-        super::resource_policy::ensure_managed(&snapshot.input.agent_id, "plugin", id)?;
+
         if id.is_empty() || id.len() > 2048 || !seen.insert(id) || next_keys.contains(id)
             || before.get(key).and_then(|plugins| plugins.get(id)).is_none() || after.get(key).and_then(|plugins| plugins.get(id)).is_some() { return Err(AppError::invalid_request()); }
     }
@@ -2025,7 +2047,7 @@ fn validate_project_plugin_removal(snapshot: &ProjectSnapshot, plan: &ProjectPla
         .filter_map(|file| serde_json::from_slice::<serde_json::Value>(file.bytes.as_deref()?).ok())
         .filter_map(|meta| meta.get("spec")?.get("identifier")?.as_str().map(str::to_owned)).collect();
     for id in &draft.retained_identifiers {
-        super::resource_policy::ensure_managed(&snapshot.input.agent_id, "plugin", id)?;
+
         let value = before.get(key).and_then(|plugins| plugins.get(id));
         if !library_plugins.contains(id) || id.is_empty() || id.len() > 2048 || !seen.insert(id) || !next_keys.contains(id)
             || value.is_none() || value != after.get(key).and_then(|plugins| plugins.get(id)) { return Err(AppError::invalid_request()); }
@@ -2098,7 +2120,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
     }
     let fresh = snapshot_in(home, &plan.snapshot.input, write_scope)?;
     let catalog = read_library_at_home(home)?;
-    if plan.resources.iter().any(|reference| catalog.resources.iter().any(|r| r.id == reference.resource_id && r.access == "readOnly")) { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
+    if write_scope == WriteScope::User && plan.resources.iter().any(|reference| catalog.resources.iter().any(|r| r.id == reference.resource_id && r.access == "readOnly")) { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     if encode(&fresh)? != encode(&plan.snapshot)? {
         return Err(failure("previewExpired", &fresh.input.path));
     }
@@ -2170,7 +2192,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
             .iter()
             .find(|f| f.path == write.path)
             .ok_or_else(AppError::invalid_request)?;
-        super::resource_policy::ensure_config_unchanged(&write.path, old.bytes.as_deref(), write.bytes.as_deref())?;
+        if write_scope == WriteScope::User { super::resource_policy::ensure_config_unchanged(&write.path, old.bytes.as_deref(), write.bytes.as_deref())?; }
         let owned = fresh
             .lock
             .as_ref()
@@ -2197,7 +2219,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
                 }
             }
         }
-        validate_entry_write(&fresh.input.agent_id, old, write, validation_owned.as_ref(), &plan.resources)?;
+        validate_entry_write(write_scope == WriteScope::User, &fresh.input.agent_id, old, write, validation_owned.as_ref(), &plan.resources)?;
         if let Some(owned) = owned.filter(|_| !instruction_paths.contains(&write.path)) {
             if owned.hash.is_some() && owned.entries.is_empty() && old.hash.as_ref() != owned.hash.as_ref() {
                 return Err(failure("fileChanged", &write.path));

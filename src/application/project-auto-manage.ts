@@ -19,14 +19,14 @@ export function createProjectAutoManage(registry: AdapterRegistry, gateway: Pick
       if (!enabled()) return { ok: true, value: 0 }
       const unowned = { ...inspection.value, unmanagedOnly: true }
       const candidates: AutoManageCandidate[] = (shared ? shared.inspect(unowned) : adapter!.existingProjectResources!(unowned, options ? 'user' : 'project')).filter(resource => {
-        const policy = resolveResourcePolicy({ agentId, kind: resource.kind, resourceId: `${resource.kind}:${resource.name}` }, policies)
+        const policy = resolveResourcePolicy({ agentId, scope: options ? 'user' : 'project', kind: resource.kind, resourceId: `${resource.kind}:${resource.name}` }, policies)
         return !resource.managed && (resource.status === 'existing' || resource.status === 'modified') && policy.scan && policy.access !== 'readOnly'
           && (resource.kind !== 'skill' || resource.path === `${shared?.skillRoot ?? paths!.skillRoot}/${resource.name}` && (!resource.symlink || resource.linkedToLibrary))
       }).map(({ kind, name, path, expectedHash, contentHash, resourceId }) => ({ kind, name, path, expectedHash, contentHash, resourceId, action: 'retain' as const }))
       const managedPlugins = new Set(adapter?.managedProjectPluginIdentifiers?.(inspection.value.lock) ?? [])
       for (const plugin of (!options ? adapter?.projectPlugins?.(inspection.value.files) : []) ?? []) {
         if (plugin.enabled === null || managedPlugins.has(plugin.identifier)) continue
-        const policy = resolveResourcePolicy({ agentId, kind: 'plugin', resourceId: `plugin:${plugin.identifier}` }, policies)
+        const policy = resolveResourcePolicy({ agentId, scope: options ? 'user' : 'project', kind: 'plugin', resourceId: `plugin:${plugin.identifier}` }, policies)
         if (!policy.scan || policy.access === 'readOnly') continue
         const matches = inspection.value.resources.filter(resource => {
           if (resource.kind !== 'plugin' || !resource.resourceId.startsWith(`plugin/${agentId}/`)) return false

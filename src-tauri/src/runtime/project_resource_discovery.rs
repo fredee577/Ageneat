@@ -131,3 +131,52 @@ pub(super) fn validate_import_lock(lock: Option<&ProjectLock>, agent: &str, scop
     }
     Ok(())
 }
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkillDisplayMetrics {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skill_total_bytes: Option<u64>,
+    pub preload_bytes: u64,
+}
+
+// 独立展示读取不计算哈希；逐项失败不阻断其余统计。 / Display reads skip hashes; individual failures do not block other metrics.
+pub fn display_metrics(home: &Path, request: &AutoImportRequest, user: bool, paths: &[String]) -> Result<std::collections::BTreeMap<String, SkillDisplayMetrics>, AppError> {
+    let scope = if user { user_scope(&request.agent_id)? } else { WriteScope::Project };
+    if user && !request.path.is_empty() || paths.len() > MAX_FILES { return Err(AppError::invalid_request()); }
+    let root = scope.root(home, if user { home.to_str().ok_or_else(AppError::invalid_request)? } else { &request.path })?;
+    if request.skill_root != scope.skill_prefix(&request.agent_id)? { return Err(AppError::path_out_of_bounds()); }
+    let roots = scope.discovery_skill_roots(&request.agent_id)?;
+    for path in paths {
+        if !roots.iter().any(|prefix| path.strip_prefix(&format!("{prefix}/")).is_some_and(|name| !name.is_empty() && name != "." && name != ".." && !name.contains('/') && !name.contains('\\'))) { return Err(AppError::path_out_of_bounds()); }
+    }
+    let mut result = std::collections::BTreeMap::new();
+    let mut measured: std::collections::BTreeMap<(PathBuf, bool), SkillDisplayMetrics> = std::collections::BTreeMap::new();
+    for path in paths {
+        let read = (|| -> Result<SkillDisplayMetrics, AppError> {
+            let leaf = skill_read::path(&root, path)?;
+            let linked = fs::symlink_metadata(&leaf).map_err(|_| failure("readFailed", path))?.file_type().is_symlink();
+            let entity = skill_read::entity(&root, path)?;
+            let key = (entity.clone(), linked);
+            if let Some(value) = measured.get(&key) { return Ok(value.clone()); }
+            let file = fs::File::open(entity.join("SKILL.md")).map_err(|_| failure("readFailed", path))?;
+            let mut text = String::new();
+            file.take(MAX_BYTES as u64 + 1).read_to_string(&mut text).map_err(|_| failure("readFailed", path))?;
+            if text.len() > MAX_BYTES { return Err(failure("tooLarge", path)); }
+            let (name, description) = super::super::skill::skill_frontmatter_fields(&text);
+            let name = name.filter(|name| !name.is_empty()).unwrap_or_else(|| path.rsplit('/').next().unwrap_or("").into());
+            let description = description.unwrap_or_default();
+            let value = if linked {
+                let preload = if description.is_empty() { name } else { format!("{name}\n{description}") };
+                SkillDisplayMetrics { skill_total_bytes: None, preload_bytes: preload.len() as u64 }
+            } else {
+                let metrics = super::super::skill::skill_package_metrics(&entity, &name, &description)?;
+                SkillDisplayMetrics { skill_total_bytes: Some(metrics.skill_total_bytes), preload_bytes: metrics.preload_bytes }
+            };
+            measured.insert(key, value.clone());
+            Ok(value)
+        })();
+        if let Ok(value) = read { result.insert(path.clone(), value); }
+    }
+    Ok(result)
+}

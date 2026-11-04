@@ -102,6 +102,7 @@ pub fn run() {
             commands::project::read_resource_preview,
             commands::project::scan_project_imports,
             commands::project::discover_configuration_resources,
+            commands::project::read_skill_display_metrics,
             commands::project::import_project_resource,
             commands::project::auto_manage_project,
             commands::project::auto_relink_skills,

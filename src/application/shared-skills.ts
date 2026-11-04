@@ -58,6 +58,7 @@ export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: 
         if (!checked.ok) return checked
         selection = overlayDiscoveredResources(selection, checked.value)
       }
+      selection = await discovery.withMetrics('', 'agentsSharedSkills', selection)
       return { ok: true, value: { path: scan.value.skillDirectory ?? '', directoryExists: scan.value.directoryExists ?? found.value.length > 0, inspection: { lock: scan.value.lock ?? null, files: [], resources: [] }, rows: [], modifiedIds: [], library: [], selection } }
     },
     async load() {

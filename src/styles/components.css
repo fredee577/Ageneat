@@ -64,7 +64,7 @@
 .toggle-switch__thumb { background: var(--background); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 16%); height: 12px; transform: translateX(0); transition: transform 160ms ease; width: 12px; }
 .toggle-switch.is-checked { background: var(--foreground); }
 .toggle-switch.is-checked .toggle-switch__thumb { transform: translateX(14px); }
-.toggle-switch:disabled { cursor: not-allowed; opacity: .38; }
+.toggle-switch:disabled { cursor: not-allowed; opacity: 1; }
 .toggle-switch:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
 
 .agent-picker { position: relative; }
@@ -652,3 +652,7 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .resource-preview-card__mode-switch .toggle-switch__thumb { width: 10px; height: 10px; background: #fff; }
 .resource-preview-card__mode-switch.is-checked { background: #b5b5b5; }
 .resource-preview-card__mode-switch.is-checked .toggle-switch__thumb { transform: translateX(10px); }
+
+.projects-overview-resource.is-read-only { color: var(--foreground-placeholder); }
+.projects-overview-resource.is-read-only .resource-preview-trigger { color: inherit; }
+.resource-read-only-label { color: inherit; font-size: 12px; font-weight: 300; }

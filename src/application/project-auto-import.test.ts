@@ -77,7 +77,7 @@ it('已入库资源不比较内容、不再次写入；Protected 不进入自动
   expect(view?.rows[0].status).toBeUndefined(); expect(gateway.importResource).not.toHaveBeenCalled()
   const protectedService = createProjectAutoImport(createAdapterRegistry(), gateway, { ...emptyResourcePolicies, builtIn: { ...emptyResourcePolicies.builtIn, topRules: [{ agentId: 'claude', kind: 'skill', resourceId: 'skill:demo', scan: true, import: true, access: 'readOnly' }] } })
   protectedService.setEnabled(true); protectedService.open('/p', 'claude', result => { view = result }); await flush()
-  expect(view?.rows).toEqual([])
+  expect(view?.rows).toHaveLength(1)
 })
 
 it('设置页开启后立即发现最近打开项目，无需等待 Overview 再次挂载', async () => {

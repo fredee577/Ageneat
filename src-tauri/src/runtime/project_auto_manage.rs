@@ -115,7 +115,7 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
 // 按原生完整标识登记归属，保持启用状态及配置内容。 / Adopt full native identities without changing state or configuration.
 fn adopt_plugin(root: &Path, agent: &str, candidate: &ExistingResourceDraft, resource: &ProjectResource, outputs: &mut Vec<ProjectOutput>) -> Result<(), AppError> {
     let rules = boundary(agent)?;
-    super::super::resource_policy::ensure_managed(agent, "plugin", &candidate.name)?;
+
     if rules.plugin_config_path.as_deref() != Some(&candidate.path) || !candidate.resource_id.starts_with(&format!("plugin/{agent}/"))
         || candidate.name.is_empty() || candidate.name.len() > 2048 || candidate.content_hash.is_some() { return Err(AppError::invalid_request()); }
     let metadata = resource.files.iter().find(|file| file.path == "resource-meta.json").and_then(|file| file.bytes.as_deref()).ok_or_else(AppError::precondition_failed)?;

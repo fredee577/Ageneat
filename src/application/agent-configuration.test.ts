@@ -122,7 +122,7 @@ it('Agent Overview 默认不检测 Modified，开启及编辑器仍检查', asyn
 it('用户级无 Lock 资源时仍展示轻量发现，关闭 Modified 不读取完整资源', async () => {
   const { gateway } = fixture()
   const native = resource('skill/external')
-  const discovery = { load: vi.fn(async () => ({ ok: true as const, value: [{ ...native, discovery: { managed: false, status: 'notInLibrary' as const } }] })) } as unknown as import('./resource-discovery').ResourceDiscovery
+  const discovery = { withMetrics: async (_path: string, _agent: string, rows: import('../contracts/library').LibraryResource[]) => rows, load: vi.fn(async () => ({ ok: true as const, value: [{ ...native, discovery: { managed: false, status: 'notInLibrary' as const } }] })) } as unknown as import('./resource-discovery').ResourceDiscovery
   const services = createAgentConfigurationServices('codex', createAdapterRegistry(), gateway, false, discovery)
   const result = await services.loadOverview()
   expect(result.ok && result.value.map(row => row.id)).toEqual(['skill/external'])

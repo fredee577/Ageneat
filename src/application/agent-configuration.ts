@@ -67,15 +67,15 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     quickSettings: createAgentSettingsServices(agentId, adapters, gateway),
     loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {
-      const discovered = discovery ? await discovery.load('', agentId) : undefined
-      if (discovered && !discovered.ok) return discovered
       const lock = await gateway.ensureAgentLock(agentId)
       if (!lock.ok) return lock
+      const discovered = discovery ? await discovery.load('', agentId) : undefined
+      if (discovered && !discovered.ok) return discovered
       const files = gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
       if (!files.ok) return files
       const instructions = instructionOverviewResources(files.value)
       if (discovery && discovered?.ok) {
-        if (!showModifiedStatusInOverview) return { ok: true, value: [...instructions, ...discovered.value] }
+        if (!showModifiedStatusInOverview) return { ok: true, value: [...instructions, ...await discovery.withMetrics('', agentId, discovered.value)] }
         const checked = await discovery.compare('', agentId, lock.value, async () => {
           const inspected = gateway.inspectAgentResources ? await gateway.inspectAgentResources(agentId) : undefined
           if (inspected && !inspected.ok) return inspected
@@ -89,7 +89,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
           const native = inspected?.ok ? adapter?.existingProjectResources?.(inspected.value, 'user') ?? [] : []
           return { ok: true, value: [...(folder.value?.selection ?? []), ...native.filter(row => !row.managed && row.status === 'modified').map(row => ({ id: row.resourceId, modified: true } as LibraryResource))] }
         })
-        return checked.ok ? { ok: true, value: [...instructions, ...overlayDiscoveredResources(discovered.value, checked.value)] } : checked
+        return checked.ok ? { ok: true, value: [...instructions, ...await discovery.withMetrics('', agentId, overlayDiscoveredResources(discovered.value, checked.value))] } : checked
       }
       if (!lock.value.resources.some(item => !/^(instruction|plugin)\//u.test(item.resourceId))) return { ok: true, value: [...instructions, ...(discovered?.ok ? discovered.value : [])] }
       const catalog = await read()

@@ -10,7 +10,7 @@ pub fn import_resource(home: &Path, path: &str, agent: &str, candidate: &AutoImp
 pub(super) fn import_in(home: &Path, path: &str, agent: &str, candidate: &AutoImportCandidate, scope: WriteScope) -> Result<bool, AppError> {
     let root = scope.root(home, path)?;
     if !["skill", "mcp"].contains(&candidate.kind.as_str()) || candidate.error.is_some() { return Err(AppError::invalid_request()); }
-    super::super::resource_policy::ensure_managed(agent, &candidate.kind, &candidate.name)?;
+    if scope == WriteScope::User { super::super::resource_policy::ensure_managed(agent, &candidate.kind, &candidate.name)?; }
     let expected = if candidate.kind == "skill" { format!("skill/{}", candidate.name) } else { super::super::resource::mcp_resource_id(&candidate.name, "") };
     if expected != candidate.resource_id { return Err(AppError::invalid_request()); }
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;

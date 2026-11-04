@@ -2,6 +2,9 @@ import type { PresetDefinition } from './preset'
 
 export type LibraryResourceKind = 'instruction' | 'skill' | 'plugin' | 'mcp' | 'preset'
 
+// Overview 只需要展示指标；链接不统计总大小。 / Links omit total size in Overview metrics.
+export interface SkillDisplayMetrics { skillTotalBytes?: number; preloadBytes: number }
+
 export interface SkillMetrics {
   skillTotalBytes: number
   preloadBytes: number
@@ -34,6 +37,7 @@ export interface LibraryResource {
   disabled?: boolean
   // 当前目标偏离 Lock 基线；仅用于配置视图，不持久化至 Library。 / Target differs from its lock baseline; view-only, never stored in Library.
   modified?: boolean
+  skillDisplayMetrics?: SkillDisplayMetrics
   skillMode?: import('./project-write').SkillWriteMode
   scope?: 'user' | 'project'
   kind: LibraryResourceKind

@@ -3171,3 +3171,55 @@ fn auto_relink_updates_owned_link_lock_and_rejects_stale_or_parent_links() {
     assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
     assert_eq!(fs::read_link(relocated.join("demo")).unwrap(), external);
 }
+
+#[test]
+#[cfg(unix)]
+fn skill_display_metrics_cover_scopes_copy_links_and_reject_escape() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("claude", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let f = Fixture::new();
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        let prefix = scope.skill_prefix(agent).unwrap();
+        let directory = root.join(prefix);
+        fs::create_dir_all(directory.join("copy")).unwrap();
+        let text = "---\nname: Demo\ndescription: Test\n---\nBody";
+        fs::write(directory.join("copy/SKILL.md"), text).unwrap();
+        fs::write(directory.join("copy/extra.txt"), "12345").unwrap();
+        let target = f.home.join("display-target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("SKILL.md"), text).unwrap();
+        // 循环附件不应影响链接 Preload，证明该路径不遍历附件。 / Link preload must not traverse cyclic attachments.
+        std::os::unix::fs::symlink(&target, target.join("cycle")).unwrap();
+        std::os::unix::fs::symlink(&target, directory.join("link")).unwrap();
+        let request = auto_import::AutoImportRequest { path: if scope == WriteScope::Project { f.root.to_string_lossy().into_owned() } else { String::new() }, agent_id: agent.into(), skill_root: prefix.into(), mcp_paths: vec![] };
+        let paths = vec![format!("{prefix}/copy"), format!("{prefix}/link"), format!("{prefix}/missing")];
+        let metrics = resource_discovery::display_metrics(&f.home, &request, scope != WriteScope::Project, &paths).unwrap();
+        assert_eq!(metrics.len(), 2);
+        assert_eq!(metrics[&paths[0]].skill_total_bytes, Some(text.len() as u64 + 5));
+        assert_eq!(metrics[&paths[1]].skill_total_bytes, None);
+        assert_eq!(metrics[&paths[0]].preload_bytes, 9);
+        assert_eq!(metrics[&paths[1]].preload_bytes, 9);
+        assert!(resource_discovery::display_metrics(&f.home, &request, scope != WriteScope::Project, &[format!("{prefix}/../outside")]).is_err());
+    }
+}
+
+#[test]
+fn user_lock_cleanup_preserves_native_mcp_and_other_baselines() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.home.join(".codex")).unwrap();
+    let native = b"[mcp_servers.node_repl]\ncommand='node'\n[mcp_servers.demo]\ncommand='demo'\n";
+    fs::write(f.home.join(".codex/config.toml"), native).unwrap();
+    let mut lock = ensure_agent_lock(&f.home, "codex").unwrap();
+    lock.resources = vec![PresetResourceReference { resource_id: "mcp/node-repl".into(), order: None, version: None }, PresetResourceReference { resource_id: "mcp/demo".into(), order: None, version: None }];
+    lock.outputs = vec![ProjectOutput { path: ".codex/config.toml".into(), mode: None, target: None, hash: None, expected_hash: None, plugin_keys: vec![], owned_keys: vec!["node_repl".into(), "demo".into()], entries: vec![
+        ConfigurationEntryBaseline { resource_id: "mcp/node-repl".into(), key_path: vec!["mcp_servers".into(), "node_repl".into()], value: serde_json::json!({"command":"node"}) },
+        ConfigurationEntryBaseline { resource_id: "mcp/demo".into(), key_path: vec!["mcp_servers".into(), "demo".into()], value: serde_json::json!({"command":"demo"}) },
+    ] }];
+    store(&f.home, &WriteScope::User.lock_path("codex").unwrap(), &encode(&lock).unwrap()).unwrap();
+    let cleaned = ensure_agent_lock(&f.home, "codex").unwrap();
+    assert_eq!(cleaned.resources.len(), 1);
+    assert_eq!(cleaned.resources[0].resource_id, "mcp/demo");
+    assert_eq!(cleaned.outputs[0].owned_keys, vec!["demo"]);
+    assert_eq!(cleaned.outputs[0].entries.len(), 1);
+    assert_eq!(fs::read(f.home.join(".codex/config.toml")).unwrap(), native);
+    assert_eq!(encode(&ensure_agent_lock(&f.home, "codex").unwrap()).unwrap(), encode(&cleaned).unwrap());
+}

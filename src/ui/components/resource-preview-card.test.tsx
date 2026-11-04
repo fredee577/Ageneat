@@ -138,3 +138,12 @@ it.each(['source', 'rendered'] as const)('文本区开关反映默认模式 %s�
     expect(json).not.toContain('role="switch"')
   }
 })
+
+it.each(['copy', 'symlink', 'link'])('Skill 状态隐藏 Access 并规范写入方式 %s', mode => {
+  const item = { name: 'demo', kind: 'skill' as const, status: [['Access', 'Protected · Read-only'], ['Write mode', mode], ['Link target', '/demo/target']] as Array<[string, string]> }
+  const html = renderToStaticMarkup(<OverviewResourcePreviewCard item={item} />)
+  expect(html).not.toContain('<dt>Access</dt>')
+  expect(html).toContain(`<dt>Write mode</dt><dd>${mode === 'copy' ? 'copy' : 'link'}</dd>`)
+  expect(html.includes('<dt>Link target</dt>')).toBe(mode !== 'copy')
+  expect(item.status[1][1]).toBe(mode)
+})
