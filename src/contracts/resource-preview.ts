@@ -22,7 +22,7 @@ export interface ResourcePreviewItem {
   tokens?: number
   preset?: { agent: string; note?: string; resources: Array<{ id: string; kind: string; name: string }> }
   body?: string
-  status?: Array<[string, string | undefined]>
+  status?: { path?: string; writeMode?: 'copy' | 'symlink' | 'link'; linkTarget?: string }
   source?: { path: string; resourceId: string; native?: boolean }
   revision?: string
 }

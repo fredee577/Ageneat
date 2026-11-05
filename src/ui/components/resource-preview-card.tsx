@@ -4,7 +4,7 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import type { Preferences } from '../../contracts/preferences'
-import { resourcePreviewInformation } from '../../application/resource-preview'
+import { resourcePreviewInformation, resourcePreviewStatusFields, resourcePreviewBody } from '../../application/resource-preview'
 import type { GatewayResult } from '../../application/ports/native-gateway'
 import { lazy, Suspense, createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
@@ -47,7 +47,7 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
   const [localMode, setLocalMode] = useState<Preferences['markdownPreviewMode'] | null>(null)
   const isMarkdown = item.kind !== 'mcp' && item.kind !== 'plugin'
   const renderMarkdown = (localMode ?? previewMode) === 'rendered' && isMarkdown
-  const body = document?.text ?? item.body
+  const body = resourcePreviewBody(item.kind, document?.text ?? item.body)
   const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), item.identifier], [t('resourcePreview.version'), item.version], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
   return <>
     <header><span className={`resource-preview-card__type resource-preview-card__type--${item.kind}`}>{item.kind}</span><strong>{item.name}</strong></header>
@@ -55,15 +55,15 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
     <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
       {item.kind === 'preset' && <PresetPreview item={item} />}
-      {item.kind !== 'preset' && body && <div className="resource-preview-card__text">
+      {item.kind !== 'preset' && Boolean(body?.trim()) && <div className="resource-preview-card__text">
         {isMarkdown && <div className="resource-preview-card__toolbar"><span>{t(renderMarkdown ? 'settingsPage.markdownRendered' : 'settingsPage.markdownSource')}</span><Switch className="resource-preview-card__mode-switch" checked={renderMarkdown} label={t('settingsPage.markdownPreviewMode')} onCheckedChange={checked => setLocalMode(checked ? 'rendered' : 'source')} /></div>}
         <div className={renderMarkdown ? "resource-preview-card__markdown" : "resource-preview-card__source"}>
         {renderMarkdown ? <><Markdown remarkPlugins={[remarkFrontmatter, remarkGfm]} remarkRehypeOptions={{ handlers: {
           // 信息头按纯文本展示，正文继续渲染。 / Show frontmatter literally while rendering the body.
           yaml: (_state, node) => ({ type: 'element', tagName: 'pre', properties: { className: ['resource-preview-card__frontmatter'] }, children: [{ type: 'text', value: `---\n${'value' in node ? String(node.value) : ''}\n---` }] }),
         } }}>{body}</Markdown>{document?.truncated && <p>…</p>}</> :
-        <Suspense fallback={<pre>{document?.text ?? item.body}{document?.truncated ? '\n…' : ''}</pre>}>
-          <CodeEditor value={`${document?.text ?? item.body}${document?.truncated ? '\n…' : ''}`} language={item.kind === 'mcp' || item.kind === 'plugin' ? 'json' : 'markdown'} disabled onChange={() => {}} />
+        <Suspense fallback={<pre>{body}{document?.truncated ? '\n…' : ''}</pre>}>
+          <CodeEditor value={`${body}${document?.truncated ? '\n…' : ''}`} language={item.kind === 'mcp' || item.kind === 'plugin' ? 'json' : 'markdown'} disabled onChange={() => {}} />
         </Suspense>}
       </div></div>}
     </section>
@@ -96,34 +96,11 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
       setRevealFailed(!result.ok)
     } catch { setRevealFailed(true) } finally { setRevealing(false) }
   }
-  const status = (item.status ?? []).map(([key, value]) => [key, value] as [string, string | undefined])
-  const linkTarget = t('resourcePreview.linkTarget')
-  const writeMode = t('resourcePreview.writeMode')
-  if (document?.target) { const index = status.findIndex(([key]) => key === 'Link target' || key === linkTarget); if (index >= 0) status.splice(index, 1); status.push([linkTarget, document.target]) }
-  if (item.kind === 'skill' && document) {
-    const index = status.findIndex(([key]) => key === 'Write mode' || key === writeMode)
-    const value = document.target ? t('resourcePreview.symlink') : t('resourcePreview.copy')
-    if (index < 0) status.push([writeMode, value])
-    else if (!status[index][1]?.trim()) status[index] = [writeMode, value]
-  }
-  if (item.kind === 'skill') {
-    // 仅规范卡片展示名称，不改变底层 copy / symlink 写入契约。 / Normalize display labels without changing the write contract.
-    const mode = status.find(([key]) => key === 'Write mode' || key === writeMode)
-    if (mode?.[1]) {
-      const value = mode[1].toLowerCase()
-      if (['symlink', 'link', t('resourcePreview.symlink').toLowerCase()].includes(value)) mode[1] = 'link'
-      else if (['copy', t('resourcePreview.copy').toLowerCase()].includes(value)) mode[1] = 'copy'
-    }
-    for (let index = status.length - 1; index >= 0; index--) {
-      const key = status[index][0]
-      if (key === 'Access' || key === t('resourcePreview.access') || mode?.[1] === 'copy' && (key === 'Link target' || key === linkTarget)) status.splice(index, 1)
-    }
-  }
-  const hiddenStatus = new Set(['Management', 'Current status', t('projects.management'), t('projects.currentStatus'), t('resourcePreview.management'), t('resourcePreview.currentStatus')])
-  const displayStatus = status.filter(([key]) => !hiddenStatus.has(key)).map(([key, value]) => [(key === t('projects.configurationPath') ? t('resourcePreview.configurationPath') : previewText(key, t)), value?.trim() ? previewText(value, t) : undefined] as [string, string | undefined]).filter(([key]) => !['mcp', 'instruction'].includes(item.kind) || key === t('resourcePreview.configurationPath'))
+  const displayStatus = resourcePreviewStatusFields(item, document)
+  if (!displayStatus.length) return null
   return <>
     <section className="resource-preview-card__status"><dl>{displayStatus.map(([key, value]) => {
-      const isPath = key === t('resourcePreview.configurationPath')
+      const isPath = key === 'configurationPath'
       const project = scope.projectPath.replace(/\\/g, '/').replace(/\/$/, '')
       let displayValue = value
       // 仅缩短显示路径；定位仍使用原始路径。 / Format the label only; reveal keeps the original path.
@@ -133,16 +110,12 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
         if (relative !== undefined) displayValue = `${project.split('/').at(-1)}/${relative}`
       }
       if (isPath && value && scope.scope === 'user' && !(item.source && !item.source.native) && !/^(?:\/|[a-zA-Z]:|~)/.test(value)) displayValue = `~/${value.replace(/^\.\//, '')}`
-      return <div key={key}><dt>{key}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue || '—'}</dd></div>
-    })}</dl>{displayStatus.length === 0 && <p>—</p>}</section>
+      return <div key={key}><dt>{t(`resourcePreview.${key}`)}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue?.trim() || '—'}</dd></div>
+    })}</dl></section>
     {revealFailed && <p role="alert" className="resource-preview-card__error">{t('resourcePreview.revealFailed')}</p>}
   </>
 }
 
-function previewText(value: string, t: (key: string) => string): string {
-  const keys: Record<string, string> = { Access: 'access', 'Current status': 'currentStatus', 'Configuration path': 'configurationPath', 'Write mode': 'writeMode', 'Link target': 'linkTarget', Management: 'management', Reason: 'reason', Validation: 'validation', Passed: 'passed', Failed: 'failed', 'Protected · Read-only': 'protectedReadOnly', Modified: 'modified' }
-  return keys[value] ? t(`resourcePreview.${keys[value]}`) : value
-}
 export function EditResourcePreview(props: ResourcePreviewProps) {
   return useResourcePreview(props, 'edit')
 }

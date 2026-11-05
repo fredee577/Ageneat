@@ -31,7 +31,7 @@ export function libraryPreview(resource: LibraryResource): ResourcePreviewItem {
     preset: resource.preset ? { agent: presetAgent(resource.preset), note: resource.preset.description ?? resource.description, resources: resource.preset.resources.map(item => ({ id: item.resourceId, kind: item.resourceId.split('/')[0], name: item.resourceId.split('/').at(-1) ?? item.resourceId })) } : undefined,
     revision: resource.checksum,
     source: resource.kind === 'preset' ? undefined : { resourceId: resource.id, path: native ?? resource.path, native: Boolean(native) },
-    status: [['Access', resource.access === 'readOnly' ? 'Protected · Read-only' : undefined], ['Current status', resource.modified ? 'Modified' : undefined], ['Configuration path', native], ['Write mode', resource.kind === 'skill' ? resource.skillMode : undefined], ['Link target', resource.previewTarget]],
+    status: resource.kind === 'preset' ? undefined : { path: native, ...(resource.kind === 'skill' ? { writeMode: resource.skillMode, linkTarget: resource.skillMode === 'symlink' ? resource.previewTarget : undefined } : {}) },
   }
 }
 
@@ -39,7 +39,7 @@ export function nativeInstructionPreview(name: string, path: string | undefined,
   // 新建草稿没有磁盘实体，不能发起原生文件读取。 / New drafts have no on-disk file to read.
   path ??= file?.path
   const exists = Boolean(path) && file?.hash != null
-  return { name, kind: 'instruction', path,
+  return { name, kind: 'instruction', path, status: { path },
     source: exists && path ? { path, resourceId: `nativeInstruction/${path}`, native: true } : undefined,
     body: file?.bytes ? new TextDecoder().decode(new Uint8Array(file.bytes)) : undefined,
     revision: file?.hash ?? undefined }
@@ -47,7 +47,7 @@ export function nativeInstructionPreview(name: string, path: string | undefined,
 
 export function nativePluginPreview(plugin: { name: string; identifier: string; filePath: string }, resources: readonly LibraryResource[]): ResourcePreviewItem {
   const resource = resources.find(item => item.kind === 'plugin' && item.pluginIdentifier === plugin.identifier)
-  return { ...(resource ? libraryPreview(resource) : {}), name: plugin.name, kind: 'plugin', identifier: plugin.identifier, path: plugin.filePath }
+  return { ...(resource ? libraryPreview(resource) : {}), name: plugin.name, kind: 'plugin', identifier: plugin.identifier, path: plugin.filePath, status: { path: plugin.filePath } }
 }
 
 export function createResourcePreviewRevealer(reveal: (reference: LocalFileReference) => Promise<GatewayResult<void>>) {
@@ -108,4 +108,26 @@ export function createResourcePreviewLoader(loadCatalog: () => Promise<GatewayRe
       return { information, error: error instanceof Error ? error.message : 'readFailed' }
     }
   }
+}
+
+// 各作用域共享字段规则，不接收页面自定义展示标签。 / Share field rules across scopes, without page-defined labels.
+export function resourcePreviewStatusFields(item: ResourcePreviewItem, document?: ResourcePreviewDocument): Array<['configurationPath' | 'writeMode' | 'linkTarget', string | undefined]> {
+  if (item.kind === 'preset') return []
+  const fields: Array<['configurationPath' | 'writeMode' | 'linkTarget', string | undefined]> = [['configurationPath', item.status?.path ?? (item.source?.native ? item.source.path : undefined)]]
+  if (item.kind === 'skill') {
+    const mode = item.status?.writeMode ?? (document ? document.target ? 'link' : 'copy' : undefined)
+    const linked = mode === 'link' || mode === 'symlink'
+    fields.push(['writeMode', linked ? 'link' : mode])
+    if (linked) fields.push(['linkTarget', document?.target ?? item.status?.linkTarget])
+  }
+  return fields
+}
+
+
+// 仅隐藏 Instruction 资源元数据，不修改源文件。 / Hide Instruction resource metadata without changing source files.
+export function resourcePreviewBody(kind: ResourcePreviewItem['kind'], text?: string): string | undefined {
+  if (kind !== 'instruction' || !text) return text
+  const header = text.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)
+  if (!header || !/^type:[ \t]*(?:instruction|"instruction"|'instruction')[ \t]*\r?$/m.test(header[1]) || !/^resourceId:[ \t]*["']?instruction\//m.test(header[1])) return text
+  return text.slice(header[0].length).replace(/^(?:[ \t]*\r?\n)+/, '')
 }

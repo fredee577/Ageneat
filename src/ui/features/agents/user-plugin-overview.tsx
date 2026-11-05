@@ -19,7 +19,7 @@ export function UserPluginRows({ data, busy, pending, blocked = false, onToggle 
     const known = ['enabled', 'disabled'].includes(check.configuration.status)
     const reasons = [check.installationCheck.reason, check.configuration.reason].filter(Boolean)
     return <div className={`project-preview-resource projects-overview-resource projects-overview-plugin${plugin.readOnly ? ' is-read-only' : ''}`} key={plugin.identifier} aria-busy={pending === plugin.identifier}>
-      <span className="project-preview-resource__name"><OverviewResourcePreview item={{ ...nativePluginPreview(plugin, []), status: [['Configuration path', plugin.filePath], ['Validation', check.passed ? 'Passed' : 'Failed'], ['Reason', reasons.length ? reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ') : undefined]] }} />
+      <span className="project-preview-resource__name"><OverviewResourcePreview item={nativePluginPreview(plugin, [])} />
         {plugin.readOnly && <ResourceStatusLabel className="resource-read-only-label" label="Read-only" />}
         {!plugin.readOnly && !check.passed && <span className="user-plugin-reason">{reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ')}</span>}
       </span>

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createResourcePreviewReader, libraryPreview } from './resource-preview'
+import { createResourcePreviewReader, libraryPreview, nativePluginPreview, resourcePreviewStatusFields } from './resource-preview'
 import { createAdapterRegistry } from '../app/adapter-registry'
 import type { ResourcePreviewRequest } from '../contracts/resource-preview'
 const request: ResourcePreviewRequest = { kind: 'mcp', name: 'demo', resourceId: 'mcp/demo', path: '.mcp.json', scope: 'project', agentId: 'claude', projectPath: '/p' }
@@ -52,7 +52,7 @@ it('Edit 和 Overview 即使传入不同页面元数据也使用相同 Library I
   const load = createResourcePreviewLoader(async () => ({ ok: true, value: { resources: [resource], unavailableCount: 0 } }), read)
   const source = { path: '.claude/skills/demo', resourceId: resource.id, native: true }
   const edit = await load({ name: 'demo', kind: 'skill', source, description: '过时描述', metrics: { ...resource.skillMetrics, skillTotalBytes: 200 } }, request)
-  const overview = await load({ name: 'demo', kind: 'skill', source, status: [['Management', 'Managed']] }, request)
+  const overview = await load({ name: 'demo', kind: 'skill', source, status: {  } }, request)
   expect(edit.information).toEqual(overview.information)
   expect(edit.information).toMatchObject({ description: '统一描述', version: '2', path: resource.path, metrics: resource.skillMetrics })
   expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ path: source.path, scope: 'project' }))
@@ -155,4 +155,30 @@ it('无关 Plugin 的损坏不会阻断匹配成功的预览，无法确认身�
   })
   expect(await load({ name: 'good', kind: 'plugin', identifier: 'good@market' }, request)).toMatchObject({ information: { description: 'good' }, document: { text: 'definition' } })
   await expect(load({ name: 'unknown', kind: 'plugin', identifier: 'unknown@market' }, request)).rejects.toThrow('notFound')
+})
+
+
+it.each(['instruction', 'plugin', 'mcp'] as const)('%s 统一只生成 Path 字段', kind => {
+  expect(resourcePreviewStatusFields({ name: 'demo', kind, status: { path: '.config/demo' } }, { text: '', target: '/target', truncated: false })).toEqual([['configurationPath', '.config/demo']])
+})
+
+it('业务状态不进入卡片数据，Skill copy 不组装链接目标', () => {
+  const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', path: '/library/demo', previewPath: '.claude/skills/demo', access: 'readOnly' as const, modified: true, skillMode: 'copy' as const, previewTarget: '/target', tags: [], description: '', estimatedTokens: 0 }
+  const item = libraryPreview(resource)
+  expect(item.status).toEqual({ path: '.claude/skills/demo', writeMode: 'copy', linkTarget: undefined })
+  expect(resourcePreviewStatusFields(item)).toEqual([['configurationPath', '.claude/skills/demo'], ['writeMode', 'copy']])
+  expect(resource.access).toBe('readOnly')
+  expect(resource.modified).toBe(true)
+})
+
+it('Skill link 目标缺失仍生成字段，Preset 不生成状态字段', () => {
+  expect(resourcePreviewStatusFields({ name: 'demo', kind: 'skill', status: { writeMode: 'symlink' } })).toEqual([['configurationPath', undefined], ['writeMode', 'link'], ['linkTarget', undefined]])
+  expect(resourcePreviewStatusFields({ name: 'demo', kind: 'preset' })).toEqual([])
+})
+
+it('原生 Plugin 统一只组装配置路径，不借用 Library 状态', () => {
+  const plugin = { name: 'demo', identifier: 'demo@market', filePath: '.claude/settings.json' }
+  const resource = { id: 'plugin/demo', kind: 'plugin' as const, name: 'demo', pluginIdentifier: plugin.identifier, path: '/library/demo', modified: true, tags: [], description: '', estimatedTokens: 0 }
+  expect(nativePluginPreview(plugin, [resource]).status).toEqual(nativePluginPreview(plugin, []).status)
+  expect(nativePluginPreview(plugin, [resource]).status).toEqual({ path: plugin.filePath })
 })
