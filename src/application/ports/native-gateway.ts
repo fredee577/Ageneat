@@ -63,6 +63,7 @@ export interface NativeGateway {
   prepareDeleteLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDeletePreview>>
   deleteLibraryInstruction?(request: import('../../contracts/library-instruction').DeleteInstructionRequest): Promise<GatewayResult<void>>
   readLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  createLibraryInstruction?(request: import('../../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>>
   saveLibraryInstruction?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryTags?(request: import('../../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginSource>>
@@ -73,6 +74,8 @@ export interface NativeGateway {
   readLibraryTree?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library').LibraryTree>>
   readResourceUsage?(): Promise<GatewayResult<import('../../contracts/resource-usage').ResourceUsageSnapshot>>
   readLibrary?(): Promise<GatewayResult<import('../../contracts/library').LibraryCatalog>>
+  removeLibraryEntry?(resourceId: string): Promise<GatewayResult<void>>
+  updatePresetDetails?(request: import('../../contracts/preset').UpdatePresetDetailsRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>

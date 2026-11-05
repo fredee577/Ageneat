@@ -1,6 +1,7 @@
+import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { UserPluginRows } from '../agents/user-plugin-overview'
 import { resourcePreviewInformation } from '../../../application/resource-preview'
-import { EditableDetailField } from '../library/editable-detail-field'
+import { EditableDetailField } from '../../components/editable-detail-field'
 import { PageScrollbars } from '../../components/page-scrollbars'
 import { ApiKeyDialog } from '../api-key/api-key-dialog'
 import type { ApiKeyImportServices } from '../../../application/api-key-import'
@@ -86,7 +87,7 @@ const galleryResourceCards: ResourcePreviewItem[] = [
   { kind: 'skill', name: 'code-review', description: '检查代码质量、架构边界和潜在回归。', path: '~/.ageneat/library/skills/code-review', metrics: { skillTotalBytes: 8192, preloadBytes: 512, fullLoadBytes: 4096, extraFileCount: 2 }, status: [['Write mode', 'link'], ['Link target', '~/.ageneat/library/skills/code-review']], body: '# Code review\n\n先检查变更范围，再逐项核对关键逻辑。' },
   { kind: 'plugin', name: 'review-toolkit', description: '提供审查命令与配套技能的插件。', identifier: 'review-toolkit@demo-marketplace', version: '1.0.0', path: '~/.claude/plugins/cache/demo-marketplace/review-toolkit/1.0.0', status: [['Configuration path', '/demo/.claude/settings.json'], ['Validation', 'Passed']] },
   { kind: 'mcp', name: 'docs-server', description: '通过 MCP 查询项目文档。', path: '.mcp.json', status: [['Current status', 'Modified'], ['Configuration path', '.mcp.json']], body: '{\n  "command": "node",\n  "args": ["./tools/docs-server.mjs"]\n}' },
-  { kind: 'preset', name: 'development', description: '包含项目指令、审查技能和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', body: 'instruction: project-guidelines\nskill: code-review\nplugin: review-toolkit\nmcp: docs-server' },
+  { kind: 'preset', name: 'development', description: '包含项目指令、审查技能和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
 ]
 
 interface ComponentGalleryProps {
@@ -101,6 +102,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [overlayPreviewOpen, setOverlayPreviewOpen] = useState(false)
   const [fieldErrorVisible, setFieldErrorVisible] = useState(false)
   const [skillCopyOpen, setSkillCopyOpen] = useState(false)
+  const [editorMaximized, setEditorMaximized] = useState(false)
   const [editorText, setEditorText] = useState('# Instruction\nWrite **clear** answers with `examples`.\n\nSee [reference](https://example.com).')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [pickerTags, setPickerTags] = useState(['larks'])
@@ -124,6 +126,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [resourceTag, setResourceTag] = useState('')
   const [resourcePins, setResourcePins] = useState(new Set<string>(['review']))
   const [resourceSelection, setResourceSelection] = useState(new Set(['review']))
+  const [emptyNoteDemo, setEmptyNoteDemo] = useState('')
   const [gallerySwitch, setGallerySwitch] = useState(false)
   const showTextCopied = () => showToast(t('session.copied'), 'success')
 
@@ -177,9 +180,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="表单与选择">
-        <ComponentRow name="EditableDetailField" description="与 API Key User note 共用：编辑、保存、取消和只读状态。">
+        <ComponentRow name="EditableDetailField" description="Preset、API Key 与描述共用：单行输入、绿色确认、红色取消、空值与只读。">
           <dl className="library-api-key-detail__fields library-instruction-description">
             <EditableDetailField label="Description" editLabel="编辑描述" errorLabel="保存失败" value={descriptionDemo} maxLength={2000} update={async value => ({ ok: true, value: value.trim() })} onSaved={setDescriptionDemo} />
+            <EditableDetailField label="Note" editLabel="编辑备注" errorLabel="保存失败" value={emptyNoteDemo} maxLength={2000} update={async value => ({ ok: true, value: value.trim() })} onSaved={setEmptyNoteDemo} />
             <EditableDetailField label="只读描述" editLabel="编辑描述" errorLabel="保存失败" value="受保护资源的描述" maxLength={2000} />
           </dl>
         </ComponentRow>
@@ -218,7 +222,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
       <GallerySection title="内容与编辑">
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
-        <ComponentRow name="InstructionEditor"><div style={{ height: 360, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button></ComponentRow>
+        <ComponentRow name="InstructionEditor"><div style={{ height: editorMaximized ? 560 : 360, width: '100%', display: 'flex' }}><InstructionEditor maximized={editorMaximized} onToggleMaximize={() => setEditorMaximized(value => !value)} body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); setEditorMaximized(false); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button><div style={{ height: 240, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} onSave={() => {}} actions={<><Button variant="secondary">Cancel</Button><Button disabled={!editorText.trim()} onClick={() => showToast('Created（演示）', 'success')}>Create</Button></>} /></div></ComponentRow>
         <ComponentRow name="CodeEditor">
           <p>点击行号选中整行，拖动选择多行；不包含末尾换行，行号本身不可选中。语法高亮仅区分文字颜色。</p>
           <Suspense fallback={<span>Loading…</span>}><CodeEditor value={editorText} onChange={setEditorText} /><CodeEditor language="json" value={'{"enabled": true}'} onChange={() => {}} disabled /></Suspense>
@@ -313,13 +317,14 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="资源与流程">
+        <ComponentRow name="ResourceStatusLabel" description="资源状态统一 10px、300 字重、左间距 5px，括号内保留空格。"><div>{['Existing', 'New', 'Modified', 'In library', 'Not in Library', 'Importing…', 'Added to Library', 'Import failed', 'Read-only'].map(label => <div key={label}>Resource<ResourceStatusLabel label={label} className={label === 'Not in Library' || label === 'Import failed' ? 'project-import-status is-failed' : label === 'Read-only' ? 'resource-read-only-label' : label === 'Importing…' ? 'project-import-status is-importing' : 'instruction-origin'} /></div>)}</div></ComponentRow>
         <ComponentRow name="Markdown preview mode" description="本地切换原文 / 渲染模式，文本区右上角小开关可临时切换，重新打开恢复默认：共用 CodeMirror 黑底和圆角，渲染区域四周 5px 内边距、代码块使用更明显的灰底，渲染模式将开头元信息按原文显示，正文正常排版，检查标题、引用、代码和表格的深色显示；同时作用于 Edit 和 Overview，不修改实际设置。"><Select label="卡片 Markdown 预览模式" value={previewMode} onChange={value => setPreviewMode(value as 'source' | 'rendered')} options={[{ value: 'source', label: 'MD 原文' }, { value: 'rendered', label: 'MD 渲染' }]} /></ComponentRow>
-        <ComponentRow name="EditResourcePreview" description="Edit：所有资源隐藏 Source 和 Description，类型标签与阴影同色，共享基本信息与 Markdown 预览模式（原文 / 渲染），优先向右弹出；卡片外侧一圈 10px 保持显示；悬停左右边缘 10px 区域显示居中拖拽图标，拖动可临时调宽，重新触发恢复默认宽度。">
+        <ComponentRow name="EditResourcePreview" description="Edit：所有资源隐藏 Source 和 Description，类型标签与阴影同色，共享基本信息与 Markdown 预览模式（原文 / 渲染），优先向右弹出；卡片外侧一圈 10px 保持显示；进入任意侧 10px 悬停区或图标时两侧同时显示，三角形按镜像偏移做视觉居中，拖动可临时调宽，重新触发恢复默认宽度。">
           <div className="component-gallery__resource-cards">
             {galleryResourceCards.map(item => <EditResourcePreview key={item.kind} item={{ ...item, ...resourcePreviewInformation(item) }}>{({ instruction: 'Instruction', skill: 'Skill', plugin: 'Plugin', mcp: 'MCP', preset: 'Preset' })[item.kind]}</EditResourcePreview>)}
           </div>
         </ComponentRow>
-        <ComponentRow name="OverviewResourcePreview" description="Overview：直接使用 Edit 卡片，基础数据由同一入口生成，复用其内容（所有资源隐藏 Source 和 Description）及全局样式，仅增加 Status，优先向左弹出；卡片外侧一圈 10px 保持显示；悬停左右边缘 10px 区域显示居中拖拽图标，拖动可临时调宽，重新触发恢复默认宽度。">
+        <ComponentRow name="OverviewResourcePreview" description="Overview：直接使用 Edit 卡片，基础数据由同一入口生成，复用其内容（所有资源隐藏 Source 和 Description）及全局样式，仅增加 Status（隐藏 Management、Current status；MCP、Instruction 状态仅保留 Path；信息列按最长标签确定宽度，列间距 16px，项目 Path 带项目目录名，用户级相对路径带 ~/），优先向左弹出；卡片外侧一圈 10px 保持显示；进入任意侧 10px 悬停区或图标时两侧同时显示，三角形按镜像偏移做视觉居中，拖动可临时调宽，重新触发恢复默认宽度。">
           <div className="component-gallery__resource-cards component-gallery__resource-cards--overview">
             {galleryResourceCards.map(item => <OverviewResourcePreview key={item.kind} item={{ ...item, ...resourcePreviewInformation(item) }}>{({ instruction: 'Instruction', skill: 'Skill', plugin: 'Plugin', mcp: 'MCP', preset: 'Preset' })[item.kind]}</OverviewResourcePreview>)}
           </div>

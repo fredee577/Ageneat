@@ -51,3 +51,24 @@ it('描述单独保存并保留基线，拒绝换行和超长输入', async () =
   await services.save({ ...base, description: '' })
   expect(save).toHaveBeenLastCalledWith({ ...base, description: '' })
 })
+
+
+it('显示名称独立保存，保留身份并拒绝空值与多行', async () => {
+  const save = vi.fn(async () => ({ ok: true as const, value: { body: 'keep', tags: [], checksum: 'next', name: 'Display' } }))
+  const services = createInstructionServices({ saveLibraryInstruction: save })
+  const base = { resourceId: 'instruction/demo', path: '~/.ageneat/library/instructions/demo.md', expectedChecksum: 'before' }
+  await services.save({ ...base, name: ' Display ' })
+  expect(save).toHaveBeenCalledWith({ ...base, name: 'Display' })
+  for (const name of ['', 'bad\nname', 'x'.repeat(101)]) expect((await services.save({ ...base, name })).ok).toBe(false)
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+it('新建指令规范化字段并拒绝无效名称', async () => {
+  const create = vi.fn(async () => ({ ok: true as const, value: 'instruction/generated' }))
+  const service = createInstructionServices({ createLibraryInstruction: create })
+  const request = { name: ' Demo ', description: ' Note ', body: '# Keep', tags: [' a ', 'a'] }
+  expect(await service.create!(request)).toEqual({ ok: true, value: 'instruction/generated' })
+  expect(create).toHaveBeenCalledWith({ name: 'Demo', description: 'Note', body: '# Keep', tags: ['a'] })
+  expect((await service.create!({ ...request, name: ' ' })).ok).toBe(false)
+  expect(create).toHaveBeenCalledTimes(1)
+})

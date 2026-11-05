@@ -12,6 +12,7 @@ use std::{io::Read, path::Path};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstructionDocument {
     pub body: String,
+    pub name: Option<String>,
     pub description: Option<String>,
     pub tags: Vec<String>,
     pub checksum: String,
@@ -23,9 +24,49 @@ pub(crate) struct SaveInstructionRequest {
     pub path: String,
     pub expected_checksum: String,
     pub body: Option<String>,
+    pub name: Option<String>,
     pub description: Option<String>,
     pub tags: Option<Vec<String>>,
 }
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CreateInstructionRequest {
+    pub name: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub body: String,
+}
+
+pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<String, AppError> {
+    use std::io::Write;
+    let name = request.name.trim();
+    let description = request.description.trim();
+    if name.is_empty() || name.chars().count() > 100 || name.contains(['\r', '\n', '\0'])
+        || description.len() > 2000 || description.contains(['\r', '\n', '\0']) {
+        return Err(AppError::invalid_request());
+    }
+    let mut tags: Vec<_> = request.tags.iter().map(|value| value.trim()).filter(|value| !value.is_empty()).collect();
+    tags.sort();
+    tags.dedup();
+    if tags.iter().any(|value| value.contains(['\r', '\n', '\0'])) { return Err(AppError::invalid_request()); }
+    // 身份由系统生成，显示名称不参与路径拼接。 / Generated identity keeps display names out of paths.
+    let slug = format!("custom-{}", uuid::Uuid::new_v4());
+    let id = format!("instruction/{slug}");
+    let scalar = |value: &str| serde_json::to_string(value).map_err(|_| AppError::invalid_request());
+    let text = format!("---\nresourceId: {id}\ntype: instruction\nname: {}\ndescription: {}\ntags: {}\n---\n{}", scalar(name)?, scalar(description)?, serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?, request.body);
+    if text.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    let relative = format!("instructions/{slug}.md");
+    let path = guarded_library_path(home, &relative)?;
+    std::fs::create_dir_all(path.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
+    guarded_library_path(home, &relative)?;
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|_| AppError::operation_failed())?;
+    if file.write_all(text.as_bytes()).and_then(|_| file.sync_all()).is_err() {
+        let _ = std::fs::remove_file(&path);
+        return Err(AppError::operation_failed());
+    }
+    Ok(id)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ReferencingPreset {
@@ -328,6 +369,7 @@ pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocum
     recover_delete(home)?;
     let (_, text, tags) = source(home, id, path)?;
     Ok(InstructionDocument {
+        name: frontmatter_value(split_frontmatter(&text).0, "name"),
         body: split_frontmatter(&text).1.to_owned(),
         description: Some(frontmatter_value(split_frontmatter(&text).0, "description").unwrap_or_default()),
         tags,
@@ -379,20 +421,25 @@ pub(crate) fn save(
             serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?
         );
     }
-    if let Some(description) = &request.description {
-        let description = description.trim();
-        if description.len() > 2000 || description.contains(['\r', '\n', '\0']) {
-            return Err(AppError::invalid_request());
+    // 显示名称与备注不改变资源身份或正文。 / Display metadata preserves resource identity and body.
+    for (field, value) in [("name", &request.name), ("description", &request.description)] {
+        if let Some(value) = value {
+            let value = value.trim();
+            if value.contains(['\r', '\n', '\0'])
+                || (field == "name" && (value.is_empty() || value.chars().count() > 100))
+                || (field == "description" && value.len() > 2000) {
+                return Err(AppError::invalid_request());
+            }
+            let prefix = format!("{field}:");
+            let mut in_field = false;
+            let lines: Vec<_> = header.lines().filter(|line| {
+                if line.starts_with(&prefix) { in_field = true; return false; }
+                if in_field && (line.starts_with(' ') || line.starts_with('\t')) { return false; }
+                if !line.trim().is_empty() { in_field = false; }
+                true
+            }).collect();
+            header = format!("{}\n{field}: {}\n", lines.join("\n"), serde_json::to_string(value).map_err(|_| AppError::invalid_request())?);
         }
-        // 只更新描述，保留正文及身份字段；JSON 字符串兼容 YAML 行内标量。 / Update only description; JSON strings are valid YAML scalars.
-        let mut in_description = false;
-        let lines: Vec<_> = header.lines().filter(|line| {
-            if line.starts_with("description:") { in_description = true; return false; }
-            if in_description && (line.starts_with(' ') || line.starts_with('\t')) { return false; }
-            if !line.trim().is_empty() { in_description = false; }
-            true
-        }).collect();
-        header = format!("{}\ndescription: {}\n", lines.join("\n"), serde_json::to_string(description).map_err(|_| AppError::invalid_request())?);
     }
     let output = format!(
         "---\n{}---\n{}",
@@ -410,6 +457,38 @@ pub(crate) fn save(
 mod tests {
     use super::*;
     #[test]
+    fn creates_independent_instruction_and_rejects_unsafe_root() {
+        let home = std::env::temp_dir().join(format!("instruction-create-{}", uuid::Uuid::new_v4()));
+        let mut request = CreateInstructionRequest { name: " 我的指令 ".into(), description: "备注".into(), tags: vec!["one".into(), "one".into()], body: "# 正文\n".into() };
+        let id = create(&home, &request).unwrap();
+        let relative = format!("instructions/{}.md", id.strip_prefix("instruction/").unwrap());
+        let path = format!("~/.ageneat/library/{relative}");
+        let document = read(&home, &id, &path).unwrap();
+        assert_eq!(document.name.as_deref(), Some("我的指令"));
+        assert_eq!(document.description.as_deref(), Some("备注"));
+        assert_eq!(document.body, request.body);
+        assert_eq!(document.tags, vec!["one"]);
+        let resource = read_resource(&home, &id, &serde_json::json!({ "type": "instruction", "path": relative }), &mut { MAX_TEXT_FILE_BYTES }).unwrap();
+        assert_eq!(resource.name, "我的指令");
+        assert_ne!(create(&home, &request).unwrap(), id);
+        request.name = " ".into();
+        assert!(create(&home, &request).is_err());
+        request.name = "bad\nname".into();
+        assert!(create(&home, &request).is_err());
+        std::fs::remove_dir_all(&home).unwrap();
+        #[cfg(unix)] {
+            std::fs::create_dir_all(home.join(".ageneat/library")).unwrap();
+            let outside = home.join("outside");
+            std::fs::create_dir(&outside).unwrap();
+            std::os::unix::fs::symlink(&outside, home.join(".ageneat/library/instructions")).unwrap();
+            request.name = "Valid".into();
+            assert!(create(&home, &request).is_err());
+            assert_eq!(std::fs::read_dir(outside).unwrap().count(), 0);
+            std::fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    #[test]
     fn saves_description_preserving_body_and_rejects_stale_or_invalid_edits() {
         let home = std::env::temp_dir().join(format!("instruction-description-{}", uuid::Uuid::new_v4()));
         let root = home.join(".ageneat/library/instructions");
@@ -417,8 +496,12 @@ mod tests {
         let path = "~/.ageneat/library/instructions/demo.md";
         std::fs::write(root.join("demo.md"), "---\nresourceId: instruction/demo\ntype: instruction\nscope: project\ndescription: Old\ntags: [doc]\n---\n# 保留正文\n").unwrap();
         let before = read(&home, "instruction/demo", path).unwrap();
-        let mut request = SaveInstructionRequest { resource_id: "instruction/demo".into(), path: path.into(), expected_checksum: before.checksum, body: None, tags: None, description: Some("含 \"引号\"、路径 C:\\demo 与冒号: 描述".into()) };
+        let mut request = SaveInstructionRequest { name: Some("新名称".into()), resource_id: "instruction/demo".into(), path: path.into(), expected_checksum: before.checksum, body: None, tags: None, description: Some("含 \"引号\"、路径 C:\\demo 与冒号: 描述".into()) };
         let saved = save(&home, &request).unwrap();
+        assert_eq!(saved.name, request.name);
+        let stored = std::fs::read_to_string(root.join("demo.md")).unwrap();
+        assert_eq!(frontmatter_value(split_frontmatter(&stored).0, "resourceId").as_deref(), Some("instruction/demo"));
+        assert_eq!(read(&home, "instruction/demo", path).unwrap().name, request.name);
         assert_eq!(saved.description, request.description);
         assert_eq!(saved.body, before.body);
         assert_eq!(saved.tags, before.tags);
@@ -428,6 +511,12 @@ mod tests {
             request.description = Some(invalid);
             assert!(save(&home, &request).is_err());
         }
+        request.description = None;
+        for invalid in ["".to_owned(), "bad\nname".to_owned(), "x".repeat(101)] {
+            request.name = Some(invalid);
+            assert!(save(&home, &request).is_err());
+        }
+        request.name = None;
         request.description = Some(String::new());
         assert_eq!(save(&home, &request).unwrap().description.as_deref(), Some(""));
         request.path = "~/.ageneat/library/../outside.md".into();
@@ -598,6 +687,7 @@ mod tests {
         let path = "~/.ageneat/library/instructions/user/demo.md";
         let original = read(&home, "instruction/demo", path).unwrap();
         let mut request = SaveInstructionRequest {
+            name: None,
             description: None,
             resource_id: "instruction/demo".into(),
             path: path.into(),

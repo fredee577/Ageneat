@@ -1,3 +1,4 @@
+import { ResourceStatusLabel } from './resource-status-label'
 import { ResourceLinkIndicator } from './resource-link-indicator'
 import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +32,7 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
   const extra = (kind: 'skill' | 'mcp') => <>
     {modifiedResources.filter(resource => resource.kind === kind && !resources.some(item => item.id === resource.id)).map(resource => <ReadonlyResource key={resource.id} resource={resource} showStatus managed={false} hasLock={hasProjectLock} />)}
     {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
-    {discovered(kind).map((row, index) => <div className="project-preview-resource projects-overview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><OverviewResourcePreview item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [[t('projects.currentStatus'), row.status ? ({ notInLibrary: t('newProject.notInLibrary'), importing: t('projects.importing'), added: t('projects.addedToLibrary'), failed: t('projects.importFailed') })[row.status] : undefined], [t('projects.management'), t('projects.unmanaged')], [t('projects.configurationPath'), row.path], [t('projects.reason'), row.error]] }} /><ResourceLinkIndicator target={row.target} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <span className={`project-import-status is-${row.status}`}>{row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')}</span>}</div>)}
+    {discovered(kind).map((row, index) => <div className="project-preview-resource projects-overview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><OverviewResourcePreview item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: [[t('projects.currentStatus'), row.status ? ({ notInLibrary: t('newProject.notInLibrary'), importing: t('projects.importing'), added: t('projects.addedToLibrary'), failed: t('projects.importFailed') })[row.status] : undefined], [t('projects.management'), t('projects.unmanaged')], [t('projects.configurationPath'), row.path], [t('projects.reason'), row.error]] }} /><ResourceLinkIndicator target={row.target} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <ResourceStatusLabel className={`project-import-status is-${row.status}`} label={row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')} />}</div>)}
   </>
   return <div className="projects-overview-resources">
     {editing && <NativeInstructionDialog target={editing.target} onClose={() => setEditing(null)} onSaved={body => {
@@ -63,5 +64,5 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
 
 function ImportFailure({ name, reason }: { name?: string; reason: string }) {
   const { t } = useTranslation()
-  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={t(`projectImport.${reason}`, { defaultValue: t('projectImport.failedWithReason', { reason }) })}><span className="project-import-status is-failed">{t('projectImport.failed')}</span></HoverInfo></span>
+  return <span className="project-import-failure">{name && <span>{name} </span>}<HoverInfo content={t(`projectImport.${reason}`, { defaultValue: t('projectImport.failedWithReason', { reason }) })}><ResourceStatusLabel className="project-import-status is-failed" label={t('projectImport.failed')} /></HoverInfo></span>
 }

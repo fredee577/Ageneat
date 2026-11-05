@@ -36,15 +36,18 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
   return <><StatusToast notification={notification} onDismiss={dismissToast} /><section className="settings-layout" aria-label={t('settingsPage.title')}>
     <nav className="settings-sidebar" aria-label={t('settingsPage.categories')}>
       <h1><img src={new URL('../../../../asset/settings.svg', import.meta.url).href} alt="" />{t('settingsPage.title')}</h1>
-      {[['general', t('settingsPage.general')], ['management', t('settingsPage.management')], ['project', t('settingsPage.project')], ['configuration', t('settingsPage.configuration')]].map(([id, label]) => <button key={id} type="button" aria-current={active === id ? 'location' : undefined} onClick={() => jump(id)}>{label}</button>)}
+      {[['general', t('settingsPage.general')], ['ui', t('settingsPage.ui')], ['management', t('settingsPage.management')], ['project', t('settingsPage.project')], ['configuration', t('settingsPage.configuration')]].map(([id, label]) => <button key={id} type="button" aria-current={active === id ? 'location' : undefined} onClick={() => jump(id)}>{label}</button>)}
     </nav>
     <div className="settings-content">
       {error ? <p role="alert">{t('settingsPage.loadFailed')} <button onClick={onRetry}>{t('settingsPage.retry')}</button></p> : !preferences ? <p role="status">{t('settingsPage.loading')}</p> : <>
         <section id="settings-general" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.general')} />
           <div className="settings-row"><span className="settings-row__label">{t('settingsPage.language')}</span><Select label={t('settingsPage.language')} value={preferences.locale} disabled={saving} onChange={value => void update({ locale: value as Preferences['locale'] })} options={[{ value: 'en-US', label: 'English' }, { value: 'zh-CN', label: '简体中文' }]} /></div>
-          <div className="settings-row"><span className="settings-row__label">{t('settingsPage.markdownPreviewMode')}</span><Select label={t('settingsPage.markdownPreviewMode')} value={preferences.markdownPreviewMode} disabled={saving} onChange={value => void update({ markdownPreviewMode: value as Preferences['markdownPreviewMode'] })} options={[{ value: 'source', label: t('settingsPage.markdownSource') }, { value: 'rendered', label: t('settingsPage.markdownRendered') }]} /></div>
           <div className="settings-row"><span className="settings-row__label">{t('settingsPage.frequency')}</span><Select label={t('settingsPage.frequency')} value={preferences.cliVersionFrequency} disabled={saving} onChange={value => void update({ cliVersionFrequency: value as Preferences['cliVersionFrequency'] })} options={[{ value: 'daily', label: t('settingsPage.daily') }, { value: 'weekly', label: t('settingsPage.weekly') }, { value: 'never', label: t('settingsPage.never') }]} /></div>
+        </section>
+        <section id="settings-ui" className="settings-section">
+          <ResourcePreviewSection title={t('settingsPage.ui')} />
+          <div className="settings-row"><span className="settings-row__label">{t('settingsPage.markdownPreviewMode')}</span><Select label={t('settingsPage.markdownPreviewMode')} value={preferences.markdownPreviewMode} disabled={saving} onChange={value => void update({ markdownPreviewMode: value as Preferences['markdownPreviewMode'] })} options={[{ value: 'source', label: t('settingsPage.markdownSource') }, { value: 'rendered', label: t('settingsPage.markdownRendered') }]} /></div>
         </section>
         <section id="settings-management" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.management')} />

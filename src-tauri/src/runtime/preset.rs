@@ -54,7 +54,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
     {
         return Err(failure("invalidName"));
     }
-    if !boundary(&preset.agent_id)?.native_agent {
+    if preset.agent_id != "all" && !boundary(&preset.agent_id)?.native_agent {
         return Err(failure("unsupportedAgent"));
     }
     if preset.resources.len() > 256 {
@@ -84,6 +84,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
                 }
             }
             "plugin" => {
+                if preset.agent_id == "all" { return Err(failure("incompatibleResource")); }
                 if reference.order.is_some() { return Err(failure("invalidOrder")); }
                 // 宿主标识来自共享边界声明，不在 Rust 写 Agent 业务分支。 / Host identity comes from shared boundaries, not Agent-specific Rust branches.
                 if !reference.resource_id.starts_with(&format!(
@@ -160,12 +161,17 @@ pub(crate) fn save_preset_at_home(
     home: &Path,
     request: &SavePresetRequest,
 ) -> Result<LibraryResource, AppError> {
+    save_preset_inner(home, request, false)
+}
+
+fn save_preset_inner(home: &Path, request: &SavePresetRequest, details_only: bool) -> Result<LibraryResource, AppError> {
     super::library_instruction::recover_delete(home)?;
     recover_pending(home)?;
     validate_definition(&request.preset)?;
     let mut definition = request.preset.clone();
+    normalize_scope(&mut definition);
     // Preset 只保存插件身份，不锁定安装版本。 / Presets reference plugin identity, not installed versions.
-    for reference in &mut definition.resources { if reference.resource_id.starts_with("plugin/") { reference.version = None; } }
+    for reference in definition.resources.iter_mut().filter(|_| !details_only) { if reference.resource_id.starts_with("plugin/") { reference.version = None; } }
     let preset = &definition;
     let relative = preset_relative_path(&preset.resource_id)?;
     let previous_preset = read_optional(home, &relative)?;
@@ -180,8 +186,7 @@ pub(crate) fn save_preset_at_home(
         )
         .map_err(|_| failure("stalePreset"))?;
         if old.resource_id != preset.resource_id
-            || old.name != preset.name
-            || old.description != preset.description
+            || !details_only && (old.name != preset.name || old.description != preset.description)
         {
             return Err(failure("stalePreset"));
         }
@@ -196,7 +201,7 @@ pub(crate) fn save_preset_at_home(
     }) {
         return Err(failure("duplicateName"));
     }
-    for reference in &preset.resources {
+    for reference in preset.resources.iter().filter(|_| !details_only) {
         catalog
             .resources
             .iter()
@@ -255,3 +260,41 @@ pub(crate) fn save_preset_at_home(
 
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn remove_preset_at_home(home: &Path, id: &str) -> Result<(), AppError> {
+    super::library_instruction::recover_delete(home)?;
+    recover_pending(home)?;
+    let relative = preset_relative_path(id)?;
+    let text = read_optional(home, &relative)?.ok_or_else(AppError::not_found)?;
+    let preset: PresetDefinition = serde_json::from_str(&text).map_err(|_| AppError::invalid_request())?;
+    if preset.resource_id != id { return Err(AppError::precondition_failed()); }
+    // 只删除定义，保留引用的资源及已写入配置。 / Delete only the definition, preserving resources and applied configuration.
+    fs::remove_file(guarded_library_path(home, &relative)?).map_err(|_| AppError::operation_failed())
+}
+
+// 通用性按引用推导，读取不回写，保存时统一持久化。 / Derive scope on read without writes; normalize when saving.
+pub(crate) fn normalize_scope(preset: &mut PresetDefinition) {
+    if !preset.resources.iter().any(|reference| reference.resource_id.starts_with("plugin/")) { preset.agent_id = "all".into(); }
+}
+
+
+pub(crate) fn update_details_at_home(home: &Path, request: &crate::models::preset::UpdatePresetDetailsRequest) -> Result<LibraryResource, AppError> {
+    super::library_instruction::recover_delete(home)?;
+    recover_pending(home)?;
+    if request.name.is_some() == request.description.is_some() { return Err(AppError::invalid_request()); }
+    let relative = preset_relative_path(&request.resource_id)?;
+    let text = read_optional(home, &relative)?.ok_or_else(AppError::not_found)?;
+    if sha256(text.as_bytes()) != request.expected_checksum { return Err(failure("stalePreset")); }
+    let mut preset: PresetDefinition = serde_json::from_str(&text).map_err(|_| AppError::invalid_request())?;
+    if preset.resource_id != request.resource_id { return Err(AppError::precondition_failed()); }
+    if let Some(name) = &request.name {
+        if name.chars().any(char::is_control) { return Err(AppError::invalid_request()); }
+        preset.name = name.trim().into();
+    }
+    if let Some(description) = &request.description {
+        if description.chars().any(char::is_control) { return Err(AppError::invalid_request()); }
+        preset.description = Some(description.trim().into());
+    }
+    // 元数据编辑保留身份和引用，复用原事务及过期检查。 / Preserve identity/references and reuse transactional freshness checks.
+    save_preset_inner(home, &SavePresetRequest { preset, expected_checksum: Some(request.expected_checksum.clone()) }, true)
+}

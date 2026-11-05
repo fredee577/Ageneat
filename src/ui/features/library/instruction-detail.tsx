@@ -1,4 +1,4 @@
-import { EditableDetailField } from './editable-detail-field'
+import { EditableDetailField } from '../../components/editable-detail-field'
 import { InstructionEditor } from '../../components/instruction-editor'
 import { EditorSaveContext, EditorSavedContext } from '../../components/unsaved-changes-dialog'
 import { ResourceUsageSection } from '../../components/resource-usage-section'
@@ -17,7 +17,7 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import { DottedDivider } from '../../components/dotted-divider'
 
 
-export function InstructionDetail({ resource, usage, agentConfig, services, availableTags, onTagsSaved, onDescriptionSaved, onReveal, onDirtyChange }: { resource: LibraryBrowserItem; usage?: ResourceUsage; agentConfig: AgentConfig; services: InstructionServices; availableTags: string[]; onTagsSaved: (tags: string[]) => void; onDescriptionSaved?: (description: string) => void; onReveal: (path: string) => Promise<GatewayResult<void>>; onDirtyChange: (dirty: boolean) => void }) {
+export function InstructionDetail({ resource, usage, agentConfig, services, availableTags, onTagsSaved, onNameSaved, onDescriptionSaved, onReveal, onDirtyChange }: { resource: LibraryBrowserItem; usage?: ResourceUsage; agentConfig: AgentConfig; services: InstructionServices; availableTags: string[]; onTagsSaved: (tags: string[]) => void; onNameSaved?: (name: string) => void; onDescriptionSaved?: (description: string) => void; onReveal: (path: string) => Promise<GatewayResult<void>>; onDirtyChange: (dirty: boolean) => void }) {
   const { t } = useTranslation()
   const editorSave = useContext(EditorSaveContext)
   const notifySaved = useContext(EditorSavedContext)
@@ -25,6 +25,7 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
   const [document, setDocument] = useState<InstructionDocument | null>(null)
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
+  const [maximized, setMaximized] = useState(false)
   const [picker, setPicker] = useState(false)
   const [error, setError] = useState<AppError | null>(null)
   const [failed, setFailed] = useState(false)
@@ -45,35 +46,38 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
     setBusy(true)
     try {
     const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, ...(tags ? { tags } : { body }) })
-    if (result.ok) { setDocument(result.value); if (!tags) { setBody(result.value.body); notifySaved() } onTagsSaved(result.value.tags) } else setError(result.error)
+    if (result.ok) { setDocument(result.value); if (!tags) { setBody(result.value.body); setMaximized(false); notifySaved() } onTagsSaved(result.value.tags) } else setError(result.error)
     return result.ok
     } catch { setError({ code: 'operationFailed', params: {} }); return false }
     finally { setBusy(false) }
   }
-  const saveDescription = async (description: string): Promise<GatewayResult<string>> => {
+  const saveMetadata = async (field: 'name' | 'description', value: string): Promise<GatewayResult<string>> => {
     if (!document || busy || readOnly) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
     setBusy(true)
     try {
-      const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, description })
+      const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, [field]: value })
       if (!result.ok) return result
       setDocument(result.value)
-      const saved = result.value.description ?? description.trim()
-      onDescriptionSaved?.(saved)
+      const saved = result.value[field] ?? value.trim()
+      if (field === 'name') onNameSaved?.(saved)
+      else onDescriptionSaved?.(saved)
       return { ok: true, value: saved }
     } finally { setBusy(false) }
   }
   useLayoutEffect(() => { editorSave.current = () => save(); return () => { editorSave.current = null } })
-  return <div className={`library-instruction-detail${readOnly ? ' library-mcp-detail' : ''}`}>
+  return <div className={`library-instruction-detail${readOnly ? ' library-mcp-detail' : ''}${maximized ? ' is-editor-maximized' : ''}`}>
+    <div className="library-instruction-metadata" inert={maximized || undefined} aria-hidden={maximized || undefined}><div className="library-instruction-metadata__inner">
     <button className="library-skill-path" type="button" title={t('libraryDetail.revealInFinder')} onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
-    <div className="library-instruction-summary"><span><b className="library-detail-label">{t('libraryDetail.name')}:</b> {resource.name}</span>
-    <div className="library-instruction-tags"><b className="library-detail-label">{t('libraryDetail.tags')}:</b><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={!document || busy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></div></div>
-    {resource.kind === 'instruction' && <dl className="library-api-key-detail__fields library-instruction-description">
-      <EditableDetailField label={t('libraryDetail.description')} editLabel={t('libraryDetail.editDescription')} errorLabel={t('libraryDetail.descriptionFailed')} value={document?.description ?? resource.description} maxLength={2000} update={document && !busy && !readOnly ? saveDescription : undefined} />
-    </dl>}
+    <dl className="library-api-key-detail__fields library-instruction-description">
+      <EditableDetailField label={t('libraryDetail.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('libraryDetail.nameFailed')} value={document?.name ?? resource.name} maxLength={100} required update={document && !busy && !readOnly ? value => saveMetadata('name', value) : undefined} />
+      <div><dt>{t('libraryDetail.tags')}</dt><dd><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={!document || busy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></dd></div>
+      {resource.kind === 'instruction' && <EditableDetailField label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryDetail.descriptionFailed')} value={document?.description ?? resource.description} maxLength={2000} update={document && !busy && !readOnly ? value => saveMetadata('description', value) : undefined} />}
+    </dl>
+    </div></div>
     {resource.kind === 'mcp' && <><DottedDivider className="library-skill-usage-divider" />
       <div className="library-skill-usage"><ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} /></div>
       <DottedDivider className="library-skill-usage-divider" /></>}
-    {document ? <>{resource.kind === 'mcp' && <h3 className="library-detail-label library-mcp-configuration-title">{t('libraryDetail.mcpConfiguration')}</h3>}<InstructionEditor body={body} onChange={setBody} onSave={() => void save()} busy={busy} dirty={dirty} readOnly={readOnly} language={resource.kind === 'mcp' ? 'json' : 'markdown'} /></> : <p role="status">{failed ? <button onClick={() => { setError(null); setAttempt(value => value + 1) }}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
+    {document ? <>{resource.kind === 'mcp' && <h3 className="library-detail-label library-mcp-configuration-title">{t('libraryDetail.mcpConfiguration')}</h3>}<InstructionEditor maximized={maximized} onToggleMaximize={resource.kind === 'instruction' ? () => setMaximized(value => !value) : undefined} body={body} onChange={setBody} onSave={() => void save()} busy={busy} dirty={dirty} readOnly={readOnly} language={resource.kind === 'mcp' ? 'json' : 'markdown'} /></> : <p role="status">{failed ? <button onClick={() => { setError(null); setAttempt(value => value + 1) }}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
     {picker && <TagPicker selectedTags={document?.tags ?? []} availableTags={availableTags} onApply={tags => void save(tags)} onClose={() => setPicker(false)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </div>

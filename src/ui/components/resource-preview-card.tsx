@@ -1,3 +1,4 @@
+import { DottedDivider } from './dotted-divider'
 import { Switch } from './switch'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -53,7 +54,8 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
     {status}
     <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
-      {body && <div className="resource-preview-card__text">
+      {item.kind === 'preset' && <PresetPreview item={item} />}
+      {item.kind !== 'preset' && body && <div className="resource-preview-card__text">
         {isMarkdown && <div className="resource-preview-card__toolbar"><span>{t(renderMarkdown ? 'settingsPage.markdownRendered' : 'settingsPage.markdownSource')}</span><Switch className="resource-preview-card__mode-switch" checked={renderMarkdown} label={t('settingsPage.markdownPreviewMode')} onCheckedChange={checked => setLocalMode(checked ? 'rendered' : 'source')} /></div>}
         <div className={renderMarkdown ? "resource-preview-card__markdown" : "resource-preview-card__source"}>
         {renderMarkdown ? <><Markdown remarkPlugins={[remarkFrontmatter, remarkGfm]} remarkRehypeOptions={{ handlers: {
@@ -66,6 +68,17 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
       </div></div>}
     </section>
   </>
+}
+
+function PresetPreview({ item }: { item: ResourcePreviewItem }) {
+  const preset = item.preset
+  const agent = preset?.agent
+  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', piAgent: 'Pi', hermesAgent: 'Hermes', all: 'All' }
+  const groups = [...new Set(preset?.resources.map(resource => resource.kind) ?? [])].sort((a, b) => Number(b === 'instruction') - Number(a === 'instruction'))
+  return <div className="resource-preview-card__preset">
+    <dl><div><dt>For</dt><dd>{agent ? names[agent] ?? agent : '—'}</dd></div><div><dt>Note</dt><dd>{preset?.note || '—'}</dd></div></dl>
+    {groups.map(kind => <div className="resource-preview-card__preset-group" key={kind}><h4><span>{kind.toUpperCase()}</span><DottedDivider /></h4><ul>{preset?.resources.filter(resource => resource.kind === kind).map((resource, index) => <li key={`${resource.id}:${index}`}>{resource.name}</li>)}</ul></div>)}
+  </div>
 }
 
 function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps, 'item' | 'document'>) {
@@ -106,9 +119,22 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
       if (key === 'Access' || key === t('resourcePreview.access') || mode?.[1] === 'copy' && (key === 'Link target' || key === linkTarget)) status.splice(index, 1)
     }
   }
-  const displayStatus = status.map(([key, value]) => [(key === t('projects.configurationPath') ? t('resourcePreview.configurationPath') : previewText(key, t)), value?.trim() ? previewText(value, t) : undefined] as [string, string | undefined])
+  const hiddenStatus = new Set(['Management', 'Current status', t('projects.management'), t('projects.currentStatus'), t('resourcePreview.management'), t('resourcePreview.currentStatus')])
+  const displayStatus = status.filter(([key]) => !hiddenStatus.has(key)).map(([key, value]) => [(key === t('projects.configurationPath') ? t('resourcePreview.configurationPath') : previewText(key, t)), value?.trim() ? previewText(value, t) : undefined] as [string, string | undefined]).filter(([key]) => !['mcp', 'instruction'].includes(item.kind) || key === t('resourcePreview.configurationPath'))
   return <>
-    <section className="resource-preview-card__status"><dl>{displayStatus.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{key === t('resourcePreview.configurationPath') && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{value}</button> : value || '—'}</dd></div>)}</dl>{displayStatus.length === 0 && <p>—</p>}</section>
+    <section className="resource-preview-card__status"><dl>{displayStatus.map(([key, value]) => {
+      const isPath = key === t('resourcePreview.configurationPath')
+      const project = scope.projectPath.replace(/\\/g, '/').replace(/\/$/, '')
+      let displayValue = value
+      // 仅缩短显示路径；定位仍使用原始路径。 / Format the label only; reveal keeps the original path.
+      if (isPath && value && project && scope.scope === 'project' && !(item.source && !item.source.native)) {
+        const path = value.replace(/\\/g, '/')
+        const relative = path.startsWith(`${project}/`) ? path.slice(project.length + 1) : !/^(?:\/|[a-zA-Z]:|~)/.test(path) ? path.replace(/^\.\//, '') : undefined
+        if (relative !== undefined) displayValue = `${project.split('/').at(-1)}/${relative}`
+      }
+      if (isPath && value && scope.scope === 'user' && !(item.source && !item.source.native) && !/^(?:\/|[a-zA-Z]:|~)/.test(value)) displayValue = `~/${value.replace(/^\.\//, '')}`
+      return <div key={key}><dt>{key}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue || '—'}</dd></div>
+    })}</dl>{displayStatus.length === 0 && <p>—</p>}</section>
     {revealFailed && <p role="alert" className="resource-preview-card__error">{t('resourcePreview.revealFailed')}</p>}
   </>
 }

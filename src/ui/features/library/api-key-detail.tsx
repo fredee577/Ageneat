@@ -1,4 +1,4 @@
-import { EditableDetailField } from './editable-detail-field'
+import { EditableDetailField } from '../../components/editable-detail-field'
 import type { ApiKeyImportServices } from '../../../application/api-key-import'
 import { useTranslation } from 'react-i18next'
 import type { ApiKeySummary } from '../../../contracts/api-key-registry'

@@ -106,9 +106,9 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       return result.ok ? { ok: true, value: result.value ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } : null } : result
     }, { ...inspection, omitInstructions: true }),
     async preparePreset(id) {
-      const result = await preparePreset(id, adapters, () => gateway.readLibrary())
+      const result = await preparePreset(id, adapters, () => gateway.readLibrary(), undefined, agentId)
       if (!result.ok) return result
-      if (result.value.resource.preset?.agentId !== agentId) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+      if (result.value.agentId !== agentId) return { ok: false, error: { code: 'invalidRequest', params: {} } }
       const catalog = await read()
       if (!catalog.ok) return catalog
       const pluginIdentifiers: string[] = []

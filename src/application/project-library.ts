@@ -27,7 +27,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined
   loadResources(agentId: AgentId): Promise<GatewayResult<LibraryCatalog>>
-  preparePreset(id: string): Promise<GatewayResult<import('./preset-workflow').PreparedPreset>>
+  preparePreset(id: string, agentId?: AgentId): Promise<GatewayResult<import('./preset-workflow').PreparedPreset>>
   savePreset(input: import('./preset-workflow').PresetSaveInput): Promise<GatewayResult<LibraryResource>>
 }
 

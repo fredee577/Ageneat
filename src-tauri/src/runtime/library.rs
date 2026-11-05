@@ -279,9 +279,10 @@ pub(crate) fn read_resource(
             return Err(AppError::path_out_of_bounds());
         }
         let text = read_text(&path, budget)?;
-        let preset: crate::models::preset::PresetDefinition =
+        let mut preset: crate::models::preset::PresetDefinition =
             serde_json::from_str(&text).map_err(|_| AppError::precondition_failed())?;
         super::preset::validate_definition(&preset)?;
+        super::preset::normalize_scope(&mut preset);
         if preset.resource_id != id {
             return Err(AppError::precondition_failed());
         }
@@ -315,6 +316,7 @@ pub(crate) fn read_resource(
         let text = read_text(&path, budget)?;
         let (frontmatter, body) = split_frontmatter(&text);
         scope = frontmatter_value(frontmatter, "scope");
+        if let Some(value) = frontmatter_value(frontmatter, "name").filter(|value| !value.trim().is_empty()) { name = value; }
         for (field, expected) in [("resourceId", id), ("type", kind)] {
             if frontmatter_value(frontmatter, field).is_some_and(|value| value != expected) {
                 return Err(AppError::precondition_failed());

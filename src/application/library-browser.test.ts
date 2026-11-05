@@ -54,7 +54,7 @@ it('仅为 Preset 和 Plugin 提供所属 Agent', async () => {
     { ...catalog.resources[0], id: 'preset/demo', kind: 'preset', preset: { resourceId: 'preset/demo', type: 'preset', name: 'Demo', agentId: 'claude', resources: [] } },
     catalog.resources[0],
   ] } }), async () => ({ ok: true, value: [] }))
-  expect(result.ok && result.value.items.map(item => item.agentId)).toEqual(['codex', 'claude', undefined])
+  expect(result.ok && result.value.items.map(item => item.agentId)).toEqual(['codex', 'all', undefined])
 })
 
 it('按分类筛选后稳定置顶，不显示筛选外资源，不改变源数据', () => {
@@ -65,4 +65,17 @@ it('按分类筛选后稳定置顶，不显示筛选外资源，不改变源数�
   expect(filterLibraryBrowser(items, 'skill', '', 'a', pins).map(i => i.name)).toEqual(['a'])
   expect(filterLibraryBrowser(items, 'mcp', '', '', pins)).toEqual([])
   expect(items.map(i => i.name)).toEqual(['a', 'b', 'c', 'd'])
+})
+
+it('仅 Preset 和 API Key 支持直接删除，失败向上返回', async () => {
+  const { removeLibraryEntry } = await import('./library-browser')
+  const remove = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  for (const kind of ['preset', 'apiKey']) {
+    expect((await removeLibraryEntry({ id: `${kind}/demo`, kind, name: 'Demo', tags: [], description: '' }, remove)).ok).toBe(true)
+  }
+  expect(remove.mock.calls).toEqual([['preset/demo'], ['apiKey/demo']])
+  remove.mockClear()
+  expect((await removeLibraryEntry({ id: 'skill/demo', kind: 'skill', name: 'Demo', tags: [], description: '' }, remove)).ok).toBe(false)
+  expect(remove).not.toHaveBeenCalled()
+  expect((await removeLibraryEntry({ id: 'preset/demo', kind: 'preset', name: 'Demo', tags: [], description: '' }, async () => { throw Error('failed') })).ok).toBe(false)
 })

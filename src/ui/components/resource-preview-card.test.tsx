@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../i18n'
-import { ResourcePreviewModeContext, EditResourcePreviewCard, OverviewResourcePreviewCard, ResourcePreviewRevealContext } from './resource-preview-card'
+import { ResourcePreviewScopeContext, ResourcePreviewModeContext, EditResourcePreviewCard, OverviewResourcePreviewCard, ResourcePreviewRevealContext } from './resource-preview-card'
 it('基础预览隐藏状态，Overview 展示状态和原始 MCP 配置', () => {
   const item = { name: 'demo', kind: 'mcp' as const, body: '{"TOKEN":"raw"}', status: [['Current status', 'Modified']] as Array<[string, string]> }
   const basic = renderToStaticMarkup(<EditResourcePreviewCard item={item} />)
   expect(basic).not.toContain('Modified')
   expect(basic).toContain('raw')
-  expect(renderToStaticMarkup(<OverviewResourcePreviewCard item={item} />)).toContain('Modified')
+  expect(renderToStaticMarkup(<OverviewResourcePreviewCard item={item} />)).not.toContain('Modified')
 })
 it('读取失败仅显示卡片内错误，Plugin 无启用状态', () => {
   const html = renderToStaticMarkup(<OverviewResourcePreviewCard item={{ name: 'plugin', kind: 'plugin' }} error="readFailed" />)
@@ -57,7 +57,8 @@ it.each(['instruction', 'skill', 'plugin', 'mcp', 'preset'] as const)('%s 的两
     expect(html).not.toContain('隐藏描述')
     expect(html).not.toContain('<dt>Source</dt>')
     expect(html).not.toContain('<dt>Description:</dt>')
-    expect(html).toContain('正文')
+    if (kind === 'preset') expect(html).not.toContain('正文')
+    else expect(html).toContain('正文')
   }
 })
 
@@ -146,4 +147,41 @@ it.each(['copy', 'symlink', 'link'])('Skill 状态隐藏 Access 并规范写入�
   expect(html).toContain(`<dt>Write mode</dt><dd>${mode === 'copy' ? 'copy' : 'link'}</dd>`)
   expect(html.includes('<dt>Link target</dt>')).toBe(mode !== 'copy')
   expect(item.status[1][1]).toBe(mode)
+})
+
+it.each([EditResourcePreviewCard, OverviewResourcePreviewCard])('Preset 直接展示分组列表，没有文本区和切换开关', Card => {
+  const html = renderToStaticMarkup(<Card item={{ name: 'demo', kind: 'preset', body: '不应展示', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/a', kind: 'skill', name: '技能 A' }, { id: 'plugin/b', kind: 'plugin', name: '插件 B' }] } }} />)
+  expect(html).toContain('<dt>For</dt><dd>Claude</dd>')
+  expect(html).toContain('<dt>Note</dt><dd>easy use</dd>')
+  expect(html).toContain('<span>SKILL</span>')
+  expect(html).toContain('<li>技能 A</li>')
+  expect(html).toContain('<span>PLUGIN</span>')
+  expect(html).not.toContain('resource-preview-card__text')
+  expect(html).not.toContain('role="switch"')
+  expect(html).not.toContain('不应展示')
+})
+
+it('Overview 隐藏管理和当前状态，项目路径显示到项目目录名', () => {
+  const html = renderToStaticMarkup(<ResourcePreviewScopeContext.Provider value={{ agentId: 'claude', scope: 'project', projectPath: '/Users/demo/skilltest' }}><OverviewResourcePreviewCard item={{ name: 'demo', kind: 'skill', status: [['Management', 'Managed by Ageneat'], ['Current status', 'Modified'], ['Configuration path', '.claude/skills/demo']] }} /></ResourcePreviewScopeContext.Provider>)
+  expect(html).not.toContain('Management')
+  expect(html).not.toContain('Current status')
+  expect(html).not.toContain('Modified')
+  expect(html).toContain('skilltest/.claude/skills/demo')
+})
+
+it.each(['project', 'user'] as const)('MCP 在 %s 共用规则，仅保留配置 Path', scope => {
+  const html = renderToStaticMarkup(<ResourcePreviewScopeContext.Provider value={{ agentId: 'claude', scope, projectPath: scope === 'project' ? '/demo/project' : '' }}><OverviewResourcePreviewCard item={{ name: 'mcp', kind: 'mcp', status: [['Access', 'Protected · Read-only'], ['Write mode', undefined], ['Link target', undefined], ['Configuration path', '.claude/settings.json']] }} /></ResourcePreviewScopeContext.Provider>)
+  expect(html).toContain(scope === 'project' ? 'project/.claude/settings.json' : '~/.claude/settings.json')
+  expect(html).not.toContain('<dt>Access</dt>')
+  expect(html).not.toContain('<dt>Write mode</dt>')
+  expect(html).not.toContain('<dt>Link target</dt>')
+})
+
+it('Instruction 状态仅保留 Path，正文仍正常展示', () => {
+  const html = renderToStaticMarkup(<OverviewResourcePreviewCard item={{ name: 'demo', kind: 'instruction', body: '指令正文', status: [['Access', 'Protected · Read-only'], ['Current status', 'Modified'], ['Configuration path', 'AGENTS.md'], ['Management', 'Managed']] }} />)
+  expect(html).toContain('<dt>Path</dt>')
+  expect(html).not.toContain('<dt>Access</dt>')
+  expect(html).not.toContain('<dt>Current status</dt>')
+  expect(html).not.toContain('<dt>Management</dt>')
+  expect(html).toContain('指令正文')
 })

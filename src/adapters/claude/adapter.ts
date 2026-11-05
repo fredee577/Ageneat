@@ -1,3 +1,4 @@
+import { presetSupportsAgent } from '../../domain/preset-scope'
 import { projectClearWrites } from '../project-clear'
 import { skillDescription } from '../skill-metadata'
 import { claudeRules, pathSuffixPattern } from '../agent-rules'
@@ -72,7 +73,7 @@ export class ClaudeAdapter implements AgentAdapter {
   readonly supportStatus = 'supported' as const
 
   supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean {
-    if (resource.kind === 'preset') return resource.preset?.agentId === this.agentId
+    if (resource.kind === 'preset') return Boolean(resource.preset && presetSupportsAgent(resource.preset, this.agentId))
     return resource.kind !== 'plugin' || resource.id.startsWith('plugin/claude/')
   }
 

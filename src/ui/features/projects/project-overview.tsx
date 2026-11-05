@@ -1,3 +1,4 @@
+import { presetSupportsAgent } from '../../../domain/preset-scope'
 import { ManagedResources } from '../../components/configuration-overview'
 import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import type { AutoImportView } from '../../../contracts/project-auto-import'
@@ -68,7 +69,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   }, [project, services, importedKey, importRound])
 
   const presets = useMemo(() => state.status === 'ready'
-    ? state.data.catalog.resources.filter((resource) => resource.kind === 'preset' && resource.preset?.agentId === project.agentId)
+    ? state.data.catalog.resources.filter((resource) => resource.kind === 'preset' && resource.preset && presetSupportsAgent(resource.preset, project.agentId))
     : [], [project.agentId, state])
   const fastPresetReferences = presetReferences(fastPreset?.selection ?? [])
   const chooseFastPreset = async (presetId: string) => {
@@ -76,7 +77,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
     if (!presetId) return
     setFastPresetBusy(true)
     try {
-      const result = await services.preparePreset(presetId)
+      const result = await services.preparePreset(presetId, project.agentId)
       if (result.ok) setFastPreset(result.value)
       else onNotice(t('preset.errors.missingPreset'))
     } catch { onNotice(t('preset.errors.readFailed')) }

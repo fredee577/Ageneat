@@ -358,3 +358,69 @@ fn directory_discovery_rejects_symlink_files() {
     );
     assert_eq!(catalog.unavailable_count, 1);
 }
+
+#[test]
+fn direct_delete_removes_only_preset_and_rejects_unsafe_targets() {
+    let f = Fixture::new();
+    let original = f.read("presets/code-review.json");
+    save_preset_at_home(&f.0, &f.request()).unwrap();
+    assert!(remove_preset_at_home(&f.0, "preset/../code-review").is_err());
+    remove_preset_at_home(&f.0, "preset/new-preset").unwrap();
+    assert!(!f.0.join(".ageneat/library/presets/new-preset.json").exists());
+    assert_eq!(f.read("presets/code-review.json"), original);
+    assert!(remove_preset_at_home(&f.0, "preset/new-preset").is_err());
+    #[cfg(unix)] {
+        let outside = f.0.join("outside.json");
+        fs::write(&outside, &original).unwrap();
+        fs::remove_file(f.0.join(".ageneat/library/presets/code-review.json")).unwrap();
+        std::os::unix::fs::symlink(&outside, f.0.join(".ageneat/library/presets/code-review.json")).unwrap();
+        assert!(remove_preset_at_home(&f.0, "preset/code-review").is_err());
+        assert_eq!(fs::read_to_string(outside).unwrap(), original);
+    }
+}
+
+#[test]
+fn universal_scope_is_derived_on_read_and_persisted_on_save() {
+    let f = Fixture::new();
+    let original = f.read("presets/code-review.json");
+    let catalog = read_library_at_home(&f.0).unwrap();
+    assert_eq!(catalog.resources.iter().find(|r| r.id == "preset/code-review").unwrap().preset.as_ref().unwrap().agent_id, "all");
+    assert_eq!(f.read("presets/code-review.json"), original);
+    let mut request = f.request();
+    request.preset.resources.retain(|r| !r.resource_id.starts_with("plugin/"));
+    save_preset_at_home(&f.0, &request).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&f.read("presets/new-preset.json")).unwrap()["agentId"], "all");
+    request.preset.agent_id = "all".into();
+    request.preset.resources.push(crate::models::preset::PresetResourceReference { resource_id: "plugin/claude/example".into(), order: None, version: None });
+    assert!(validate_definition(&request.preset).is_err());
+    request.preset.resources.clear();
+    assert!(validate_definition(&request.preset).is_ok());
+}
+
+#[test]
+fn details_edit_preserves_identity_references_and_rejects_stale_or_duplicate_name() {
+    let f = Fixture::new();
+    let text = f.read("presets/code-review.json");
+    let original: Value = serde_json::from_str(&text).unwrap();
+    let mut request = crate::models::preset::UpdatePresetDetailsRequest { resource_id: "preset/code-review".into(), expected_checksum: sha256(text.as_bytes()), name: Some("Renamed review".into()), description: None };
+    let saved = update_details_at_home(&f.0, &request).unwrap();
+    assert_eq!(saved.name, "Renamed review");
+    assert!(update_details_at_home(&f.0, &request).is_err());
+    let next: Value = serde_json::from_str(&f.read("presets/code-review.json")).unwrap();
+    assert_eq!(next["resources"], original["resources"]);
+    assert_eq!(next["resourceId"], original["resourceId"]);
+    request.expected_checksum = saved.checksum.unwrap();
+    request.name = None;
+    request.description = Some(String::new());
+    let cleared = update_details_at_home(&f.0, &request).unwrap();
+    assert_eq!(cleared.description, "");
+    request.expected_checksum = cleared.checksum.unwrap();
+    request.description = None;
+    request.name = Some(" ".into());
+    assert!(update_details_at_home(&f.0, &request).is_err());
+    let other: Value = serde_json::from_str(&f.read("presets/project-starter.json")).unwrap();
+    request.name = Some(other["name"].as_str().unwrap().into());
+    assert!(update_details_at_home(&f.0, &request).is_err());
+    request.resource_id = "preset/../outside".into();
+    assert!(update_details_at_home(&f.0, &request).is_err());
+}

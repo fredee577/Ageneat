@@ -227,7 +227,6 @@
 .project-instruction-tree__modules > li { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
 .project-instruction-tree__modules > li:last-child { border-bottom: 0; }
 .instruction-origin { color: var(--accent); }
-.instruction-origin::before { content: '\00a0\00a0'; }
 .reversible-remove.is-removed .instruction-origin { color: inherit; }
 
 .project-preview-resource > .reversible-remove { flex: 1 1 42%; }
@@ -341,3 +340,5 @@
 .project-import-status.is-added { color: var(--accent); }
 .project-import-status.is-importing { color: var(--foreground-placeholder); }
 .project-import-failure { font-size: 10px; font-weight: var(--font-weight-small); overflow-wrap: anywhere; }
+
+.projects-agent-filter.is-all .agent-picker__trigger img, .projects-agent-filter .agent-picker__option:first-child img { flex-basis: 16px; width: 16px; height: 14px; }

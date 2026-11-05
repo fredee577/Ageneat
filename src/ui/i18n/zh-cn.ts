@@ -1,10 +1,19 @@
 export const zhCn = {
+  libraryPage: {
+    newInstruction: '新建 Instruction', createInstructionFailed: '创建失败，请检查填写内容后重试。',
+    name: '名称', note: '备注', presetAgent: 'For', allAgents: 'All agents',
+    presetEditFailed: '保存失败，请检查名称是否重复，或重新加载后重试。',
+    deletePresetTitle: '删除预设？',
+    deleteApiKeyTitle: '删除 API key？',
+    presetDeletionNote: '仅删除预设定义，不影响其中的资源及已应用的配置。',
+    apiKeyDeletionNote: '仅删除 Library 中的记录，不影响现有 Agent 配置，也不会在服务商处撤销密钥。',
+  },
   apiKeyImport: {
     duplicateKey: 'Library 已存在相同 API key。',
     title: '添加 API key', close: '关闭', chooseProvider: '选择服务商', plan: '套餐', region: '区域',
     payAsYouGo: '按量付费', codingPlan: 'Coding Plan', china: '国内', global: '海外', platform: 'API 平台',
     capabilities: '服务能力',
-    name: '名称', note: '用户备注', editNote: '编辑备注', editName: '编辑名称', nameFailed: '名称保存失败，请填写不超过 128 字节的名称后重试。', saveNote: '保存', cancelNote: '取消', noteFailed: '备注保存失败，请重试。', keyPlaceholder: '输入 API key', show: '显示', hide: '隐藏', fetchModels: '获取模型', fetching: '获取中…',
+    name: '名称', note: '备注', editNote: '编辑备注', editName: '编辑名称', nameFailed: '名称保存失败，请填写不超过 128 字节的名称后重试。', saveNote: '保存', cancelNote: '取消', noteFailed: '备注保存失败，请重试。', keyPlaceholder: '输入 API key', show: '显示', hide: '隐藏', fetchModels: '获取模型', fetching: '获取中…',
     noModels: '未返回模型，仍可保存此密钥。', canSave: '仍可保存此密钥。', saving: '保存中…',
     saveFailed: '保存失败，请检查填写内容及本地文件权限。', linkFailed: '无法打开平台链接。', saved: '已保存 {{name}} · {{value}}',
     capability: { chat: '对话', reasoning: '推理', vision: '视觉理解', toolCalling: '工具调用', webSearch: '网络搜索', imageGeneration: '生图', speechSynthesis: '语音合成' },
@@ -146,6 +155,7 @@ export const zhCn = {
     "notInLibrary": "Not in Library"
 },
   libraryDetail: {
+    maximizeEditor: '最大化编辑器', restoreEditor: '还原编辑器',
     source: "来源方式",
     sourceLocation: "来源地址",
     sourcePath: "技能路径",
@@ -279,7 +289,7 @@ export const zhCn = {
     refreshDetection: '刷新 Agent 检测',
     discoveryFailed: '检测失败，已保留上次结果。', configurationTitle: 'Agent 配置', backupFiles: '备份文件', repairCommand: '修复', recheckCommand: '重新检测', launchCommand: 'CLI 命令：', launchStatus: { checking: '检测中…', available: '正常', commandNotFound: '未找到', executionFailed: '失败', timeout: '超时', unsupported: '暂不支持' } },
   "settingsPage": {
-    markdownPreviewMode: '卡片 Markdown 预览模式', markdownSource: 'MD 原文', markdownRendered: 'MD 渲染',
+    ui: 'UI', markdownPreviewMode: '资源悬浮卡 Markdown 默认预览模式', markdownSource: 'MD 原文', markdownRendered: 'MD 渲染',
     showModifiedStatusInOverview: '在 Overview 中显示 Modified 状态', showModifiedStatusInOverviewHint: '与 lock 或 Library 基线比较。关闭后，编辑器仍可显示 Modified 状态。开启可能增加加载时间。',
     autoRelinkSkills: '自动改指 Skill 链接', autoRelinkSkillsHint: '仅在内容一致时，将单个 Skill 软链接改指到对应 Library 资源。在自动入库后、自动纳管前执行。', autoRelinkSkillsScope: '范围：Project、Agent、.agents/skills。跳过已正确指向 Library 的链接、实体目录和失效链接。',
     autoManageResources: '自动接管资源', autoManageResourcesHint: '自动接管匹配的 Library 资源。', managementScope: '范围',

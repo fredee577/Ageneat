@@ -503,3 +503,31 @@ fn name_updates_preserve_identity_and_handle_collisions() {
     assert_eq!(list_api_keys_at_home(&home).unwrap()[0].display_name, "Personal-01");
     fs::remove_dir_all(home).unwrap();
 }
+
+pub(crate) fn remove_api_key_at_home(home: &Path, record_id: &str) -> Result<(), AppError> {
+    if record_id.is_empty() || record_id.len() > 128 { return Err(AppError::invalid_request()); }
+    let mut registry = read_registry_at_home(home)?;
+    let index = registry.entries.iter().position(|entry| entry.record_id == record_id).ok_or_else(AppError::not_found)?;
+    // 只删除本地管理记录，不修改已配置的 Agent。 / Remove only the registry entry, preserving configured agents.
+    registry.entries.remove(index);
+    write_registry_at_home(home, &registry)
+}
+
+#[cfg(test)]
+mod deletion_tests {
+    use super::*;
+    #[test]
+    fn direct_delete_preserves_other_keys_and_rejects_missing_ids() {
+        let home = std::env::temp_dir().join(format!("key-delete-{}", uuid::Uuid::new_v4()));
+        let first = create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), value: "sk-first-test-secret".into(), ..Default::default() }).unwrap();
+        let second = create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), value: "sk-second-test-secret".into(), ..Default::default() }).unwrap();
+        remove_api_key_at_home(&home, &first.record_id).unwrap();
+        let registry = read_registry_at_home(&home).unwrap();
+        assert_eq!(registry.entries.len(), 1);
+        assert_eq!(registry.entries[0].value, second.value);
+        let before = fs::read(registry_path(&home)).unwrap();
+        assert!(remove_api_key_at_home(&home, &first.record_id).is_err());
+        assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
+        fs::remove_dir_all(home).unwrap();
+    }
+}

@@ -1,3 +1,4 @@
+import { presetAgent } from '../../../domain/preset-scope'
 import { useTranslation } from 'react-i18next'
 import type { LibraryResource } from '../../../contracts/library'
 
@@ -19,7 +20,7 @@ export function PresetControls({ current, agentIcons, modified, busy, canUpdate,
   return <div className="project-preset">
     <span>{t('newProject.preset')}</span>
     <div className="preset-current" role="status" aria-label={t('preset.current')}>
-        {current?.preset && <img alt="" src={agentIcons[current.preset.agentId]} />}
+        {current?.preset && <img alt="" src={presetAgent(current.preset) === 'all' ? new URL('../../../../asset/agentlogo/all.svg', import.meta.url).href : agentIcons[presetAgent(current.preset)]} />}
         <span className="preset-picker__value">
           {modified && <span className="preset-modified">({t('preset.modified')})</span>}
           <span className={`preset-picker__name${current ? '' : ' is-placeholder'}`} title={current?.name}>{current?.name ?? t('preset.none')}</span>

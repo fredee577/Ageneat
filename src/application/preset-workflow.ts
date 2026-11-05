@@ -1,3 +1,4 @@
+import { presetAgent, presetSupportsAgent } from '../domain/preset-scope'
 import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { PresetDefinition, PresetResourceReference, SavePresetRequest } from '../contracts/preset'
@@ -6,6 +7,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface PreparedPreset {
+  agentId?: ExecutableAgentId
   pluginIdentifiers?: string[]
   resource: LibraryResource
   catalog: LibraryCatalog
@@ -25,7 +27,6 @@ function invalid(reason: string, resourceId = ''): GatewayResult<never> {
 }
 
 export function presetReferences(selection: readonly LibraryResource[]): GatewayResult<PresetResourceReference[]> {
-  if (!selection.length) return invalid('emptySelection')
   if (new Set(selection.map((resource) => resource.id)).size !== selection.length) return invalid('duplicateResource')
   let order = 0
   const references: PresetResourceReference[] = []
@@ -38,14 +39,13 @@ export function presetReferences(selection: readonly LibraryResource[]): Gateway
 }
 
 export function validatePresetSelection(preset: PresetDefinition, catalog: LibraryCatalog): GatewayResult<Pick<PreparedPreset, 'selection'>> {
-  if (!preset.resources.length) return invalid('emptySelection')
   const seen = new Set<string>()
   const orders = new Set<number>()
   const selection: Array<{ resource: LibraryResource; order?: number }> = []
   for (const reference of preset.resources) {
     const resource = catalog.resources.find((item) => item.id === reference.resourceId)
     if (!resource) return invalid('missingResource', reference.resourceId)
-    if (resource.access === 'readOnly') continue
+    if (resource.access === 'readOnly') return invalid('readOnlyResource', resource.id)
     if (resource.kind === 'preset') return invalid('nestedPreset', reference.resourceId)
     if (seen.has(resource.id)) return invalid('duplicateResource', resource.id)
     seen.add(resource.id)
@@ -70,7 +70,7 @@ export function isPresetModified(current: LibraryResource | null, agentId: Agent
   if (!current?.preset || !agentId) return false
   const references = presetReferences(selection)
   if (!references.ok) return true
-  return selectionSignature(agentId, references.value) !== selectionSignature(current.preset.agentId, current.preset.resources)
+  return selectionSignature(references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? agentId : 'all', references.value) !== selectionSignature(presetAgent(current.preset), current.preset.resources)
 }
 
 export async function preparePreset(
@@ -78,23 +78,32 @@ export async function preparePreset(
   adapters: AdapterRegistry,
   read: () => Promise<GatewayResult<LibraryCatalog>>,
   readPluginSource?: ReadPluginSource,
+  targetAgentId?: AgentId,
 ): Promise<GatewayResult<PreparedPreset>> {
   try {
     const result = await read()
     if (!result.ok) return result
     const resource = result.value.resources.find((item) => item.id === id && item.kind === 'preset')
     if (!resource?.preset) return invalid('missingPreset', id)
-    const adapter = adapters.get(resource.preset.agentId)
+    const owner = presetAgent(resource.preset)
+    const target = targetAgentId ?? (owner === 'all' ? undefined : owner)
+    if (!target || !presetSupportsAgent(resource.preset, target)) return invalid('unsupportedAgent')
+    const adapter = adapters.get(target)
     if (!adapter?.supportsLibraryResource) return invalid('unsupportedAgent')
+    for (const reference of resource.preset.resources) {
+      const item = result.value.resources.find(item => item.id === reference.resourceId)
+      if (!item) return invalid('missingResource', reference.resourceId)
+      if (!adapter.supportsLibraryResource(item)) return invalid('incompatibleResource', reference.resourceId)
+    }
     let catalog = { ...result.value, resources: result.value.resources.filter((item) => adapter.supportsLibraryResource!(item)) }
     if (readPluginSource) {
-      const resolved = await resolvePluginLibraryIdentity(catalog, resource.preset.agentId, readPluginSource)
+      const resolved = await resolvePluginLibraryIdentity(catalog, target, readPluginSource)
       if (!resolved.ok) return resolved
       catalog = resolved.value
     }
     const validation = validatePresetSelection(resource.preset, catalog)
     if (!validation.ok) return validation
-    return { ok: true, value: { resource, catalog, ...validation.value } }
+    return { ok: true, value: { agentId: target as ExecutableAgentId, resource, catalog, ...validation.value } }
   } catch { return invalid('readFailed') }
 }
 
@@ -125,7 +134,7 @@ export async function savePreset(
     return await write({
       preset: {
         resourceId: input.current?.id ?? `preset/${slug}`, type: 'preset', name,
-        ...(description ? { description } : {}), agentId: input.agentId as ExecutableAgentId, resources: references.value,
+        ...(description ? { description } : {}), agentId: references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? input.agentId as ExecutableAgentId : 'all', resources: references.value,
       },
       expectedChecksum: input.current?.checksum ?? null,
     })

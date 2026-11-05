@@ -148,3 +148,8 @@ pub async fn read_native_instruction(request: crate::runtime::instruction_overvi
 pub async fn save_native_instruction(request: crate::runtime::instruction_overview::InstructionSave) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::save_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn create_library_instruction(request: crate::runtime::library_instruction::CreateInstructionRequest) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::create(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

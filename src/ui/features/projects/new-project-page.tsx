@@ -1,3 +1,4 @@
+import { presetAgent } from '../../../domain/preset-scope'
 import { configurationEditRows, configurationResourceDrafts, nativeResourcePresentation, nextNativeResourceAction } from '../../../application/configuration-resources'
 import { NativeResourceRow } from '../../components/configuration-resource-row'
 import { PreviewResource, ResourceStatus } from '../../components/configuration-resource-row'
@@ -41,6 +42,7 @@ import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { formatNumber } from '../../formatters/locale'
 
 const agentIcons: Record<string, string> = {
+  all: new URL('../../../../asset/agentlogo/all.svg', import.meta.url).href,
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
   codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
   piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
@@ -261,7 +263,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
   const commitPreset = (prepared: PreparedPreset) => {
     setNativeActions(current => ({ ...current, ...Object.fromEntries(prepared.selection.filter(resource => nativeIds.has(resource.id)).map(resource => [resource.id, 'library' as const])) }))
     setRemovedExistingPlugins(current => new Set([...current].filter(identifier => !prepared.selection.some(resource => resource.kind === 'plugin' && resource.pluginIdentifier === identifier))))
-    setAgentId(prepared.resource.preset!.agentId)
+    setAgentId(prepared.agentId ?? (prepared.resource.preset!.agentId === 'all' ? agentId : prepared.resource.preset!.agentId))
     setState({ status: 'ready', catalog: prepared.catalog })
     setSelectedIds(new Set(prepared.selection.filter(resource => scope !== 'user' || resource.kind !== 'plugin').map((resource) => resource.id)))
     if (scope === 'user' && userPlugins) {
@@ -278,7 +280,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     presetOperation.current = true
     setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
-      const result = await services.preparePreset(id)
+      const result = await services.preparePreset(id, agentId ?? undefined)
       if (!mounted.current) return
       if (!result.ok) { showPresetError(result.error); return }
       if (appliedPreset?.id === id && !isPresetModified(result.value.resource, agentId, presetSelected)) { commitPreset(result.value); return }
@@ -373,7 +375,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
   useEffect(() => {
     if (scope === 'user' && !userPlugins || !initialProject?.presetId || initialPresetPrepared.current || agentId !== initialProject.agentId || state.status !== 'ready') return
     initialPresetPrepared.current = true
-    void services.preparePreset(initialProject.presetId).then((result) => {
+    void services.preparePreset(initialProject.presetId, initialProject.agentId).then((result) => {
       if (!mounted.current) return
       if (result.ok) commitPreset(result.value)
       else showPresetError(result.error)
@@ -446,7 +448,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
       tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !nativeIds.has(id) && !removedIds.has(id) && !existingPluginIdentifiers.has(resources.find(resource => resource.id === id)?.pluginIdentifier ?? '')).concat(adoptedNative.map(resource => resource.resourceId)).concat(resources.filter(resource => resource.kind === 'plugin' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '') && !removedExistingPlugins.has(resource.pluginIdentifier!)).map(resource => resource.id)))}
       onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
-      items={visible.map((resource) => ({ id: resource.id, label: resource.name, preview: libraryPreview(resource), description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[resource.preset.agentId] : undefined }))}
+      items={visible.map((resource) => ({ id: resource.id, label: resource.name, preview: libraryPreview(resource), description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[presetAgent(resource.preset)] : undefined }))}
       loading={state.status === 'loading'} emptyMessage={emptyMessage}
       status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
         : state.status === 'error' && scope === 'project' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
@@ -471,8 +473,8 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
               <ReversibleRemove removed={instructionRemoved} disabled={interactionBusy} name={instructionFile} onToggle={() => setInstructionRemoved(!instructionRemoved)}><EditResourcePreview item={nativeInstructionPreview(instructionFile, instructionPath, instructionSource)} /></ReversibleRemove>
             </div>
             <ul className="project-instruction-tree__modules">
-              {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name={t('newProject.originalPrompt')} onToggle={() => setOriginalRemoved(!originalRemoved)}><EditResourcePreview item={nativeInstructionPreview(t('newProject.originalPrompt'), instructionPath, instructionSource)} /> <span className="instruction-origin">({t('newProject.existing')})</span></ReversibleRemove></li>}
-              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={false} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => setSelectedIds(current => { const next = new Set(current); next.delete(resource.id); return next })}><EditResourcePreview item={libraryPreview(resource)} /> <span className="instruction-origin">({t('newProject.new')})</span></ReversibleRemove></li>)}
+              {instructionSource?.hash !== null && instructionSource !== null && <li><ReversibleRemove removed={originalRemoved} disabled={interactionBusy || instructionRemoved} name={t('newProject.originalPrompt')} onToggle={() => setOriginalRemoved(!originalRemoved)}><EditResourcePreview item={nativeInstructionPreview(t('newProject.originalPrompt'), instructionPath, instructionSource)} /><ResourceStatus status="existing" kind="instruction" /></ReversibleRemove></li>}
+              {instructions.map(resource => <li key={resource.id}><ReversibleRemove removed={false} disabled={interactionBusy || instructionRemoved} name={resource.name} onToggle={() => setSelectedIds(current => { const next = new Set(current); next.delete(resource.id); return next })}><EditResourcePreview item={libraryPreview(resource)} /><ResourceStatus status="new" kind="instruction" /></ReversibleRemove></li>)}
             </ul>
           </div>}
           </ResourcePreviewSection>

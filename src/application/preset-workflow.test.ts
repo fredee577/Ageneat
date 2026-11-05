@@ -18,9 +18,9 @@ const read = async () => ({ ok: true as const, value: catalog })
 
 describe('Preset 流程', () => {
   it('loads both fixtures and orders Instructions without changing Library', async () => {
-    const prepared = await preparePreset(starter.resourceId, createAdapterRegistry(), read)
+    const prepared = await preparePreset(starter.resourceId, createAdapterRegistry(), read, undefined, 'claude')
     expect(prepared.ok && prepared.value.selection.map((resource) => resource.id)).toEqual(['instruction/project-context', 'instruction/review-guidelines'])
-    const second = await preparePreset(review.resourceId, createAdapterRegistry(), read)
+    const second = await preparePreset(review.resourceId, createAdapterRegistry(), read, undefined, 'claude')
     expect(second.ok && second.value.selection.map((resource) => resource.id)).toEqual(['instruction/review-guidelines', 'skill/code-review'])
   })
   it('reports missing references and forbids recursive presets and duplicate orders', () => {
@@ -55,7 +55,7 @@ describe('Preset 流程', () => {
     expect(isPresetModified(reviewResource, 'claude', [skill, instruction])).toBe(false)
     expect(isPresetModified(reviewResource, 'claude', [instruction])).toBe(true)
     expect(isPresetModified(starterResource, 'claude', [instruction, context])).toBe(true)
-    expect(isPresetModified(reviewResource, 'codex', [instruction, skill])).toBe(true)
+    expect(isPresetModified(reviewResource, 'codex', [instruction, skill])).toBe(false)
   })
   it('writes reference-only presets and restricts order/version to their resource kinds', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
@@ -66,7 +66,7 @@ describe('Preset 流程', () => {
     const current = { ...reviewResource, preset: { ...reviewResource.preset!, description: undefined } }
     const write = vi.fn(async () => ({ ok: true as const, value: current }))
     await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Ignored', description: 'Ignored', current }, createAdapterRegistry(), read, write)
-    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'claude', resources: [{ resourceId: instruction.id, order: 0 }] } }])
+    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'all', resources: [{ resourceId: instruction.id, order: 0 }] } }])
   })
   it('保存 Preset 不改变 Library Plugin 版本', () => {
     const saved = { ...reviewResource, preset: { ...reviewResource.preset!, resources: [{ resourceId: plugin.id, version: '3.0' }] } }
@@ -75,12 +75,37 @@ describe('Preset 流程', () => {
     expect(updated.resources.filter((resource) => resource.id === saved.id)).toHaveLength(1)
     expect(updated.resources.find(resource => resource.id === plugin.id)?.version).toBe('2.0')
   })
-  it('does not write an empty selection, supports Codex resources, and preserves native failure', async () => {
+  it('saves empty universal presets, supports Codex resources, and preserves native failure', async () => {
     const write = vi.fn(async () => ({ ok: false as const, error: { code: 'preconditionFailed' as const, params: { reason: 'stalePreset' } } }))
     await savePreset({ agentId: 'claude', selectedIds: [], name: 'Test' }, createAdapterRegistry(), read, write)
     await savePreset({ agentId: 'codex', selectedIds: [skill.id], name: 'Test' }, createAdapterRegistry(), read, write)
-    expect(write).toHaveBeenCalledTimes(1)
+    expect(write).toHaveBeenCalledTimes(2)
     const result = await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Test' }, createAdapterRegistry(), read, write)
     expect(result).toMatchObject({ ok: false, error: { params: { reason: 'stalePreset' } } })
   })
+})
+
+it('通用预设按目标 Agent 应用，切换 Agent 不构成预设修改', async () => {
+  for (const target of ['claude', 'codex'] as const) {
+    const result = await preparePreset(review.resourceId, createAdapterRegistry(), read, undefined, target)
+    expect(result).toMatchObject({ ok: true, value: { agentId: target } })
+    if (!result.ok) throw Error('prepare failed')
+    expect(result.value.selection.map(resource => resource.id)).toEqual([instruction.id, skill.id])
+    expect(isPresetModified(reviewResource, target, result.value.selection)).toBe(false)
+  }
+})
+
+it('Plugin 引用即使缺失也不会变通用，跨 Agent 应用拒绝', async () => {
+  const dedicated = asResource({ ...review, resources: [{ resourceId: plugin.id }] })
+  const readDedicated = async () => ({ ok: true as const, value: { resources: [dedicated], unavailableCount: 0 } })
+  expect((await preparePreset(dedicated.id, createAdapterRegistry(), readDedicated, undefined, 'codex')).ok).toBe(false)
+  expect(await preparePreset(dedicated.id, createAdapterRegistry(), readDedicated, undefined, 'claude')).toMatchObject({ ok: false, error: { params: { reason: 'missingResource' } } })
+})
+
+it('保存时无 Plugin 写 all，添加或移除 Plugin 自动切换范围', async () => {
+  const write = vi.fn(async (_request: import('../contracts/preset').SavePresetRequest) => ({ ok: true as const, value: reviewResource }))
+  for (const ids of [[skill.id], [skill.id, plugin.id], []]) {
+    expect((await savePreset({ agentId: 'claude', selectedIds: ids, name: 'Universal' }, createAdapterRegistry(), read, write)).ok).toBe(true)
+  }
+  expect(write.mock.calls.map(([request]) => request.preset.agentId)).toEqual(['all', 'claude', 'all'])
 })

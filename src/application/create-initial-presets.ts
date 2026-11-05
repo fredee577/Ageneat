@@ -133,7 +133,7 @@ function createRequest(agentId: ExecutableAgentId, resources: readonly LibraryRe
       resourceId: initialPresetResourceId(agentId),
       type: 'preset',
       name: presetName[agentId],
-      agentId,
+      agentId: unique.some(resource => resource.kind === 'plugin') ? agentId : 'all',
       resources: unique.map((resource) => ({ resourceId: resource.id, ...(resource.kind === 'instruction' ? { order: instructionOrder++ } : {}) })),
     },
   }

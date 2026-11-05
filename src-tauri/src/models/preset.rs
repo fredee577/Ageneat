@@ -29,3 +29,12 @@ pub struct SavePresetRequest {
     pub preset: PresetDefinition,
     pub expected_checksum: Option<String>,
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct UpdatePresetDetailsRequest {
+    pub resource_id: String,
+    pub expected_checksum: String,
+    pub name: Option<String>,
+    pub description: Option<String>,
+}

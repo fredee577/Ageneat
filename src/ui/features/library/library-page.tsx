@@ -1,3 +1,6 @@
+import { NewInstructionDialog } from './new-instruction-dialog'
+import { EditableDetailField } from '../../components/editable-detail-field'
+import { presetAgent as resolvePresetAgent } from '../../../domain/preset-scope'
 import { ApiKeyDetail, providerLogos } from './api-key-detail'
 import { EditorSaveContext, UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { useContext } from 'react'
@@ -24,25 +27,28 @@ import { IconButton } from '../../components/icon-button'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onAddApiKey?: () => void; onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'description', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onAddApiKey?: () => void; onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const shieldIcon = `data:image/svg+xml,${encodeURIComponent(shieldSvg.replace('stroke-width="1.5"', 'stroke-width="2"'))}`
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
+const newInstructionIcon = new URL('../../../../asset/notepad-text.svg', import.meta.url).href
 const addApiKeyIcon = new URL('../../../../asset/plus.svg', import.meta.url).href
 const importSkillIcon = new URL('../../../../asset/download.svg', import.meta.url).href
 const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskImage: `url(${JSON.stringify(trashIcon)})` }
 const actionMask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 const categories = ['preset', 'instruction', 'skill', 'plugin', 'mcp', 'apiKey'] as const
 
-export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValue, onAddApiKey, onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, readApiKeyValue, onAddApiKey, onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
+  const [creatingInstruction, setCreatingInstruction] = useState(false)
   const [copyTarget, setCopyTarget] = useState<LibraryBrowserItem | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<{ resource: LibraryBrowserItem; checksum: string; presets: import('../../../contracts/library-instruction').ReferencingPreset[] } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{ resource: LibraryBrowserItem; checksum?: string; presets: import('../../../contracts/library-instruction').ReferencingPreset[] } | null>(null)
   const [pins, setPins] = useState<string[]>([])
   const [pinReady, setPinReady] = useState(false)
   const [pinBusy, setPinBusy] = useState(false)
+  const [editorRevision, setEditorRevision] = useState(0)
   const [dirty, setDirty] = useState(false)
   const editorSave = useContext(EditorSaveContext)
   const [saveBeforeLeaveBusy, setSaveBeforeLeaveBusy] = useState(false)
@@ -74,7 +80,9 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
   }, [load, pinSettings])
   const items = filterLibraryBrowser(data.items, category, tag, query, pins)
   const selected = data.items.find(item => item.id === selectedId && item.kind === category) ?? items[0]
-  const presetAgent = selected?.preset ? agentConfig.agents[selected.preset.agentId]?.info : undefined
+  const allAgent = { name: 'All', logo: new URL('../../../../asset/agentlogo/all.svg', import.meta.url).href }
+  const presetScope = selected?.preset && resolvePresetAgent(selected.preset)
+  const presetAgent = presetScope === 'all' ? allAgent : presetScope ? agentConfig.agents[presetScope]?.info : undefined
   const tags = [...new Set(data.items.filter(item => item.kind === category).flatMap(item => item.tags))].sort()
   const changeCategory = (id: string | null) => {
     if (!id || id === category) return
@@ -96,7 +104,39 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setPinBusy(false) }
   }
+  const savePresetField = async (resource: LibraryBrowserItem, field: 'name' | 'description', value: string): Promise<GatewayResult<string>> => {
+    if (!updatePresetDetails) return { ok: false, error: { code: 'unsupported', params: {} } }
+    const result = await updatePresetDetails(resource, field, value)
+    if (!result.ok) return result
+    const saved = result.value
+    setData(current => ({ ...current, items: current.items.map(item => item.id === saved.id ? { ...item, name: saved.name, description: saved.description, preset: saved.preset, checksum: saved.checksum } : item) }))
+    return { ok: true, value: field === 'name' ? saved.name : saved.description }
+  }
+  const deleteEntry = async (resource: LibraryBrowserItem) => {
+    if (!removeEntry || deleteBusy) return
+    setDeleteBusy(true)
+    try {
+      const result = await removeEntry(resource)
+      if (!result.ok) { setError(result.error); return }
+      updateDirty(false); setSelectedId(null); setDeleteTarget(null)
+      setData(current => ({ ...current, items: current.items.filter(item => item.id !== resource.id) }))
+      if (pins.includes(resource.id)) {
+        const unpin = await pinSettings.set(resource.id, false)
+        if (unpin.ok) setPins(unpin.value.pinnedResourceIds)
+        else setError(unpin.error)
+      }
+      const refreshed = await load()
+      if (refreshed.ok) setData(refreshed.value)
+      else setError(refreshed.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+    finally { setDeleteBusy(false) }
+  }
   const prepareDelete = async (resource: LibraryBrowserItem) => {
+    if (deleteBusy) return
+    if (['preset', 'apiKey'].includes(resource.kind)) {
+      if (removeEntry) setDeleteTarget({ resource, presets: [] })
+      return
+    }
     if (deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !resource.path) return
     setDeleteBusy(true)
     try {
@@ -107,11 +147,13 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
     finally { setDeleteBusy(false) }
   }
   const confirmDelete = async () => {
-    if (!deleteTarget || deleteBusy || !instructionServices.remove) return
+    if (!deleteTarget || deleteBusy) return
+    if (['preset', 'apiKey'].includes(deleteTarget.resource.kind)) { await deleteEntry(deleteTarget.resource); return }
+    if (!instructionServices.remove) return
     setDeleteBusy(true)
     try {
       const { resource, checksum, presets } = deleteTarget
-      if (!resource.path) return
+      if (!resource.path || !checksum) return
       const result = await instructionServices.remove({ resourceId: resource.id, path: resource.path, expectedChecksum: checksum, expectedPresets: presets })
       if (!result.ok) { setError(result.error); return }
       if (pins.includes(resource.id)) {
@@ -138,6 +180,7 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
         <h2>{t('libraryPage.import')}</h2><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}><i className="library-actions__button-icon" style={actionMask(addApiKeyIcon)} aria-hidden="true" />{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}><i className="library-actions__button-icon" style={actionMask(importSkillIcon)} aria-hidden="true" />{t('libraryPage.importSkill')}</Button>
+        <Button disabled={!instructionServices.create} onClick={() => guard(() => setCreatingInstruction(true))}><i className="library-actions__button-icon" style={actionMask(newInstructionIcon)} aria-hidden="true" />{t('libraryPage.newInstruction')}</Button>
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>
@@ -147,7 +190,7 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
         {loading ? <p className="resource-list__message">{t('libraryPage.loading')}</p> : <>
           {data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
           <ListContainer className="library-resource-list" label={t('libraryPage.resourceList')} activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
-            const agent = item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
+            const agent = item.agentId === 'all' ? allAgent : item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
             return { id: item.id, label: item.name, action: <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: item.apiKey && providerLogos[item.apiKey.providerId] ? <img className="library-resource-agent-logo" src={providerLogos[item.apiKey.providerId]} alt="" /> : agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
           })} />
           {items.length === 0 && <p className="resource-list__message">{t('libraryPage.noResources')}</p>}
@@ -157,25 +200,35 @@ export function LibraryPage({ updateApiKeyName, updateApiKeyNote, readApiKeyValu
     <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label={t('libraryPage.resourceDetails')}>
       {selected && <PanelHeader title={selected.name} actions={selected.access === 'readOnly' ?
         <HoverInfo content={protectedHint} direction="left"><span className="library-detail-protected" tabIndex={0}><span className="library-detail-protected-icon" style={shieldMask} aria-hidden="true" />{t('libraryPage.readOnly')}</span></HoverInfo> :
-        <>{selected.kind === 'skill' && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}{selected.kind === 'instruction' ? <Button aria-label={t('libraryPage.deleteInstruction')} title={t('libraryPage.deleteInstruction')} className="projects-overview-clear" variant="text" disabled={deleteBusy || !instructionServices.remove || !instructionServices.prepareRemove || !selected.path} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button> : <IconButton className="icon-button--borderless" disabled iconSrc={trashIcon} label={t('libraryPage.deleteResource')} />}</>} />}
+        <>{selected.kind === 'skill' && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}<Button aria-label={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} title={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} className="projects-overview-clear" variant="text" disabled={deleteBusy || (selected.kind === 'instruction' ? !instructionServices.remove || !instructionServices.prepareRemove || !selected.path : !removeEntry || !['preset', 'apiKey'].includes(selected.kind))} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button></>} />}
       {selected?.kind === 'apiKey' && selected.apiKey && <ApiKeyDetail key={selected.id} entry={selected.apiKey} readValue={readApiKeyValue} updateName={updateApiKeyName} onNameSaved={displayName => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, name: displayName, apiKey: { ...item.apiKey, displayName } } : item) }))} updateNote={updateApiKeyNote} onNoteSaved={note => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, apiKey: { ...item.apiKey, note } } : item) }))} />}
       {selected?.kind === 'preset' && <>
-        {presetAgent && <div className="agents-content__identity"><img src={presetAgent.logo} alt="" /><span>{presetAgent.name}</span></div>}
-        <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
+        <div className="library-preset-detail">
+          <dl className="library-preset-detail__fields">
+            <EditableDetailField key={`${selected.id}:name`} label={t('libraryPage.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.name} maxLength={100} required update={updatePresetDetails ? value => savePresetField(selected, 'name', value) : undefined} />
+            <div><dt>{t('libraryPage.presetAgent')}</dt><dd className="library-preset-detail__agent">{presetScope !== 'all' && presetAgent && <img src={presetAgent.logo} alt="" />}<span>{presetScope === 'all' ? t('libraryPage.allAgents') : presetAgent?.name ?? '—'}</span></dd></div>
+            <EditableDetailField key={`${selected.id}:note`} className="library-preset-detail__note" label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.description} maxLength={2000} update={updatePresetDetails ? value => savePresetField(selected, 'description', value) : undefined} />
+          </dl>
+          <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
+        </div>
       </>}
-      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail onDescriptionSaved={description => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, description } : item) }))} usage={data.usage} agentConfig={agentConfig} key={selected.id} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
+      {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail onNameSaved={name => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, name } : item) }))} onDescriptionSaved={description => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, description } : item) }))} usage={data.usage} agentConfig={agentConfig} key={`${selected.id}:${editorRevision}`} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
       {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail onResourceRead={updateResource} usage={data.usage} agentConfig={agentConfig} readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
         const result = await saveLibraryTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))
         return result
       }} readTree={readLibraryTree} onReveal={onRevealLibraryPath} />}
     </section>
+    {creatingInstruction && instructionServices.create && <NewInstructionDialog create={instructionServices.create} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onClose={() => setCreatingInstruction(false)} onCreated={id => {
+      setCreatingInstruction(false); setCategory('instruction'); setTag(''); setQuery(''); setSelectedId(id)
+      void load().then(result => { if (result.ok) setData(result.value); else setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
+    }} />}
     {copyTarget && copySkill && <SkillCopyDialog resource={copyTarget} items={data.items} copy={copySkill} onClose={() => setCopyTarget(null)} onCreated={result => {
       setCopyTarget(null); setTag(''); setQuery(''); setSelectedId(result.resourceId)
       void load().then(refreshed => { if (refreshed.ok) setData(refreshed.value); else setError(refreshed.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
-    {pending && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPending(null)} onDiscard={() => { pending(); setPending(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { pending(); setPending(null) } } finally { setPending(null); setSaveBeforeLeaveBusy(false) } }} />}
-    {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">{t('libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length, kind: deleteTarget.presets.length === 1 ? 'preset' : 'presets' })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t('libraryPage.writtenFilesUnaffected')}</li><li>{t('libraryPage.irreversible')}</li></ul></ActionDialog>}
+    {pending && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPending(null)} onDiscard={() => { updateDirty(false); setEditorRevision(value => value + 1); pending(); setPending(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { pending(); setPending(null) } } finally { setPending(null); setSaveBeforeLeaveBusy(false) } }} />}
+    {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">{t(deleteTarget.resource.kind === 'preset' ? 'libraryPage.deletePresetTitle' : deleteTarget.resource.kind === 'apiKey' ? 'libraryPage.deleteApiKeyTitle' : 'libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length, kind: deleteTarget.presets.length === 1 ? 'preset' : 'presets' })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t(deleteTarget.resource.kind === 'instruction' ? 'libraryPage.writtenFilesUnaffected' : deleteTarget.resource.kind === 'preset' ? 'libraryPage.presetDeletionNote' : 'libraryPage.apiKeyDeletionNote')}</li><li>{t('libraryPage.irreversible')}</li></ul></ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

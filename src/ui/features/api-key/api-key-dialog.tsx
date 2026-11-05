@@ -29,6 +29,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   const plans = [...new Set(options.map(item => item.plan))]
   const regions = [...new Set(options.filter(item => item.plan === service.plan).map(item => item.region))]
   const [name, setName] = useState(initialName(provider.name))
+  const [requiredErrors, setRequiredErrors] = useState({ name: false, value: false })
   const [nameEdited, setNameEdited] = useState(false)
   const [note, setNote] = useState('')
   const [value, setValue] = useState('')
@@ -66,7 +67,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   useEffect(() => { alive.current = true; return () => { alive.current = false; generation.current++ } }, [])
   const invalidate = () => { generation.current++; setModels(null); setFetching(false); setFetchError(null); setFetchDiagnostic(null) }
   const changeService = (next: ApiServicePreset) => {
-    invalidate(); setService(next); setSaveError(false); setValue(''); setLinkError(false)
+    invalidate(); setRequiredErrors({ name: false, value: false }); setService(next); setSaveError(false); setValue(''); setLinkError(false)
     if (!nameEdited) setName(initialName(apiProviders.find(item => item.id === next.providerId)!.name))
   }
   const openLink = async (url: string) => {
@@ -89,9 +90,21 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
     } catch { if (alive.current && token === generation.current) setFetchError('network') }
     finally { if (alive.current && token === generation.current) setFetching(false) }
   }
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (saveLock.current || !value.trim()) return
+    if (saveLock.current) return
+    const errors = { name: !name.trim(), value: !value.trim() }
+    setRequiredErrors(errors)
+    if (errors.name || errors.value) {
+      const input = event.currentTarget.querySelector<HTMLInputElement>(errors.name ? '#api-key-name' : '#api-key-secret')
+      input?.focus()
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) input?.animate([
+        { boxShadow: '0 0 0 0 transparent' },
+        { boxShadow: '0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent)' },
+        { boxShadow: '0 0 0 0 transparent' },
+      ], { duration: 450, iterations: 2 })
+      return
+    }
     saveLock.current = true; setSaving(true); setSaveError(false)
     try {
       const result = await services.save({ providerId: provider.id, serviceId: service.id, displayName: name, note, value })
@@ -125,9 +138,9 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
           <div className="api-key-dialog__capabilities"><div className="api-key-dialog__row"><span>{t('apiKeyImport.capabilities')}</span><div>{service.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>)}</div></div></div>
           <DottedDivider />
           <div className="api-key-dialog__fields">
-            <div className="api-key-dialog__names"><label>{t('apiKeyImport.name')}<Input density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
-            <label htmlFor="api-key-secret">API key</label>
-            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-invalid': duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
+            <div className="api-key-dialog__names"><label><span>{t('apiKeyImport.name')}<span className="api-key-dialog__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || undefined} density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" placeholder="optional" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
+            <label htmlFor="api-key-secret">API key<span className="api-key-dialog__required" aria-hidden="true">*</span></label>
+            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false); if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
             <FieldError id={duplicateErrorId} message={duplicateKey === value ? t('apiKeyImport.duplicateKey') : undefined} />
             <div className="api-key-dialog__model-result" aria-live="polite">
               {fetchError && <p className="api-key-dialog__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
@@ -139,7 +152,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
         </div>
         </div>
         {saveError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.saveFailed')}</p>}
-        <footer><Button type="submit" disabled={saving || !value.trim()}>{t(saving ? 'apiKeyImport.saving' : 'apiKeyImport.title')}</Button></footer>
+        <footer><Button type="submit" disabled={saving}>{t(saving ? 'apiKeyImport.saving' : 'apiKeyImport.title')}</Button></footer>
       </form>
     </div>
   </ActionDialog>, document.body)

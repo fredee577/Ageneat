@@ -70,7 +70,7 @@ describe('首次环境预设', () => {
         resourceId: 'preset/initial-claude',
         type: 'preset',
         name: 'Previous setup · Claude',
-        agentId: 'claude',
+        agentId: 'all',
         resources: [
           { resourceId: 'instruction/claude-main', order: 0 },
           { resourceId: 'skill/claude-review' },

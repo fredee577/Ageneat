@@ -27,7 +27,7 @@
 .agents-shared-entry__new { background: var(--danger, #e53935); border-radius: 50%; flex: 0 0 6px; height: 6px; width: 6px; }
 
 .skill-import-dialog .modal { width: min(calc(85vw + 50px), calc(100vw - 48px)); max-width: none; max-height: calc(100dvh - 48px); display: flex; flex-direction: column; padding: 14px 20px 19px; border-radius: 20px; }
-.skill-import-dialog .modal__title { display: flex; align-items: flex-start; justify-content: space-between; font-size: 30px; font-weight: 300; margin: 0 0 18px 6px; }
+.new-instruction-dialog .modal__title, .skill-import-dialog .modal__title { display: flex; align-items: flex-start; justify-content: space-between; font-size: 30px; font-weight: 300; margin: 0 0 10px 6px; }
 .skill-import-dialog .modal__body { min-height: 0; display: flex; flex: 1; overflow: auto; }
 .skill-import-layout { display: grid; grid-template-columns: 338px minmax(0, 1fr); gap: 14px; width: 100%; height: min(660px, calc(93.5dvh - 142px)); min-height: 350px; }
 .skill-import-sources { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
@@ -105,7 +105,7 @@
 .skill-import-name-size { font-size: 10px; color: var(--foreground-placeholder); white-space: nowrap; }
 
 .api-key-dialog .modal { width: min(830px, 94vw); max-width: none; padding: 14px 20px 19px; position: relative; height: min(710px, calc(92dvh - 50px)); max-height: 92dvh; overflow: hidden; display: flex; flex-direction: column; }
-.api-key-dialog .modal__title { font-size: 30px; font-weight: 300; margin: 0 0 18px 6px; }
+.api-key-dialog .modal__title { font-size: 30px; font-weight: 300; margin: 0 0 10px 6px; }
 .api-key-dialog__layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
 .api-key-dialog__providers, .api-key-dialog form.api-key-dialog__details { margin: 0; gap: 0; min-height: 0; border: 1px solid var(--border); border-radius: 13px; min-width: 0; }
 .api-key-dialog__providers h3 { align-items: center; border-bottom: 1px solid var(--border); display: flex; font-size: 18px; font-weight: 300; gap: 4px; margin: 0 0 4px; padding: 9px 10px; }
@@ -162,3 +162,25 @@
 .api-key-dialog__scroll:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .api-key-dialog .api-key-dialog__diagnostic { font-size: 10px; color: var(--foreground-muted); overflow-wrap: anywhere; }
+
+.new-instruction-dialog .modal { padding: 14px 20px 19px;width: min(800px, calc(100vw - 48px)); max-width: 800px; height: min(850px, calc(100dvh - 48px)); max-height: calc(100dvh - 48px); display: flex; flex-direction: column; }
+.new-instruction-dialog .modal__title { flex-shrink: 0;margin: 0; }
+.new-instruction-dialog .modal__body { margin: 0; padding: 0; display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.new-instruction-dialog__fields { padding: 4px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 16px; margin: 16px 0 24px; flex-shrink: 0; font-size: 12px; }
+.new-instruction-dialog__fields > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.new-instruction-dialog__fields dt { font-weight: 500; }
+.new-instruction-dialog__fields dd { margin: 0; min-width: 0; }
+.new-instruction-dialog__fields input { width: 100%; }
+.new-instruction-dialog__fields > div:first-child input { max-width: 360px; }
+.new-instruction-dialog__error { color: var(--danger); font-size: 12px; }
+
+.new-instruction-dialog .instruction-editor footer .button { height: 26px; min-height: 26px; max-height: 26px; padding: 2px 12px; font-size: 12px; }
+.new-instruction-dialog__fields input::placeholder { color: var(--foreground-placeholder); opacity: 1; }
+.new-instruction-dialog__fields input[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }
+
+.new-instruction-dialog__fields dt label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; }
+.new-instruction-dialog__required { color: var(--danger); }
+
+.api-key-dialog__required { color: var(--danger); margin-left: 4px; }
+.api-key-dialog__fields input[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }
+.api-key-dialog__names input::placeholder { color: var(--foreground-placeholder); opacity: 1; }

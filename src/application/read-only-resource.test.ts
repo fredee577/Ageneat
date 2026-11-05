@@ -12,7 +12,7 @@ it('只读资源不进入选择器或预设应用，拒绝保存为预设引用'
   expect(resourcePickerResources(agentConfig, 'codex', [resource])).toEqual([])
   expect(presetReferences([resource]).ok).toBe(false)
   const preset = { resourceId: 'preset/test', type: 'preset' as const, agentId: 'codex' as const, name: 'test', resources: [{ resourceId: resource.id }] }
-  expect(validatePresetSelection(preset, { resources: [resource], unavailableCount: 0 })).toMatchObject({ ok: true, value: { selection: [] } })
+  expect(validatePresetSelection(preset, { resources: [resource], unavailableCount: 0 })).toMatchObject({ ok: false, error: { params: { reason: 'readOnlyResource' } } })
 })
 it('项目不应用用户级只读 Plugin 规则', async () => {
   const inspect = vi.fn().mockResolvedValue({ ok: true, value: [{ path: '.codex/config.toml', bytes: [...new TextEncoder().encode('[plugins."browser@openai-bundled"]\nenabled=true\n[plugins."demo@market"]\nenabled=false')], hash: 'h' }] })

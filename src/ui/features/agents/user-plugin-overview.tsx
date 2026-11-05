@@ -1,3 +1,4 @@
+import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { nativePluginPreview } from '../../../application/resource-preview'
 import { OverviewResourcePreview } from '../../components/resource-preview-card'
 import { MissingPluginDialog } from './missing-plugin-dialog'
@@ -19,7 +20,7 @@ export function UserPluginRows({ data, busy, pending, blocked = false, onToggle 
     const reasons = [check.installationCheck.reason, check.configuration.reason].filter(Boolean)
     return <div className={`project-preview-resource projects-overview-resource projects-overview-plugin${plugin.readOnly ? ' is-read-only' : ''}`} key={plugin.identifier} aria-busy={pending === plugin.identifier}>
       <span className="project-preview-resource__name"><OverviewResourcePreview item={{ ...nativePluginPreview(plugin, []), status: [['Configuration path', plugin.filePath], ['Validation', check.passed ? 'Passed' : 'Failed'], ['Reason', reasons.length ? reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ') : undefined]] }} />
-        {plugin.readOnly && <span className="resource-read-only-label">(Read-only)</span>}
+        {plugin.readOnly && <ResourceStatusLabel className="resource-read-only-label" label="Read-only" />}
         {!plugin.readOnly && !check.passed && <span className="user-plugin-reason">{reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ')}</span>}
       </span>
       {known ? <Switch label={`Enable ${plugin.name}`} checked={check.configuration.status === 'enabled'} className={!plugin.readOnly && busy && check.passed ? pending === plugin.identifier ? 'user-plugin-switch--pending' : 'user-plugin-switch--waiting' : undefined} disabled={plugin.readOnly || busy || blocked || !check.passed} onCheckedChange={enabled => onToggle(plugin, enabled)} /> : <span className="user-plugin-reason">{t('userPlugins.unknown')}</span>}

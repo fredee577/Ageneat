@@ -1,3 +1,4 @@
+import { presetAgent } from '../domain/preset-scope'
 import type { ProjectFile } from '../contracts/project-write'
 import type { ReadPluginSource } from './plugin-library-identity'
 import { estimateTokensFromBytes } from '../domain/token-estimate'
@@ -27,7 +28,7 @@ export function libraryPreview(resource: LibraryResource): ResourcePreviewItem {
   const native = resource.previewPath ?? (resource.instructionFile ? resource.path : undefined)
   return { resourceId: resource.id, name: resource.name, kind: resource.kind, description: resource.description, version: resource.version, path: native ?? resource.path, identifier: resource.pluginIdentifier,
     metrics: resource.skillMetrics, tokens: resource.kind === 'instruction' ? resource.estimatedTokens : undefined,
-    body: resource.preset ? `Agent: ${resource.preset.agentId}\nResources: ${resource.preset.resources.length}\n${resource.preset.resources.map(item => item.resourceId).join('\n')}` : undefined,
+    preset: resource.preset ? { agent: presetAgent(resource.preset), note: resource.preset.description ?? resource.description, resources: resource.preset.resources.map(item => ({ id: item.resourceId, kind: item.resourceId.split('/')[0], name: item.resourceId.split('/').at(-1) ?? item.resourceId })) } : undefined,
     revision: resource.checksum,
     source: resource.kind === 'preset' ? undefined : { resourceId: resource.id, path: native ?? resource.path, native: Boolean(native) },
     status: [['Access', resource.access === 'readOnly' ? 'Protected · Read-only' : undefined], ['Current status', resource.modified ? 'Modified' : undefined], ['Configuration path', native], ['Write mode', resource.kind === 'skill' ? resource.skillMode : undefined], ['Link target', resource.previewTarget]],
@@ -71,6 +72,7 @@ export function resourcePreviewInformation(item: ResourcePreviewItem, resources:
     ? { name: item.kind === 'instruction' ? item.source.path.split(/[\\/]/).at(-1) ?? item.name : item.name, kind: item.kind, path: item.source.path, identifier: item.identifier, body: item.body } as ResourcePreviewInformation
     : item
   return { name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, identifier: base.identifier, metrics: base.metrics,
+    preset: base.preset ? { ...base.preset, resources: base.preset.resources.map(entry => ({ ...entry, name: resources.find(resource => resource.id === entry.id)?.name ?? entry.name })) } : undefined,
     tokens: base.kind === 'instruction' && base.body !== undefined ? estimateTokensFromBytes(new TextEncoder().encode(base.body).length) : base.tokens, body: base.body }
 }
 

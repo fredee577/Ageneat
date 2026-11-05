@@ -20,6 +20,7 @@ export interface ResourcePreviewItem {
   identifier?: string
   metrics?: LibraryResource['skillMetrics']
   tokens?: number
+  preset?: { agent: string; note?: string; resources: Array<{ id: string; kind: string; name: string }> }
   body?: string
   status?: Array<[string, string | undefined]>
   source?: { path: string; resourceId: string; native?: boolean }
@@ -28,7 +29,7 @@ export interface ResourcePreviewItem {
 
 export type ResourcePreviewRevealRequest = Pick<ResourcePreviewRequest, 'path' | 'scope' | 'projectPath'>
 
-export type ResourcePreviewInformation = Pick<ResourcePreviewItem, 'name' | 'kind' | 'description' | 'path' | 'version' | 'identifier' | 'metrics' | 'tokens' | 'body'>
+export type ResourcePreviewInformation = Pick<ResourcePreviewItem, 'name' | 'kind' | 'description' | 'path' | 'version' | 'identifier' | 'metrics' | 'tokens' | 'body' | 'preset'>
 export type ResourcePreviewLocation = Pick<ResourcePreviewRequest, 'agentId' | 'scope' | 'projectPath'>
 export interface ResourcePreviewContent {
   information: ResourcePreviewInformation

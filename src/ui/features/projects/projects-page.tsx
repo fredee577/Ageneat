@@ -19,6 +19,7 @@ import type { ProjectLibraryServices } from '../../../application/project-librar
 import type { ProjectUiState } from '../../../contracts/ui-state'
 import { formatRelativeTime } from '../../formatters/locale'
 
+const allIcon = new URL('../../../../asset/agentlogo/all.svg', import.meta.url).href
 const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
   codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
@@ -215,7 +216,7 @@ export function ProjectsPage({ autoImportEnabled = false, timeRange = 'all', hig
               const enabled = filterStates[definition.id] ?? definition.defaultEnabled
               return <label key={definition.id}><Checkbox checked={enabled} onChange={(event) => { const next = event.currentTarget.checked; void onFilterStateChange(definition.id, next).then((saved) => { if (!saved) showToast(t('projects.filterSaveFailed')) }) }} /><span>{t(definition.labelKey)}</span></label>
             })}</div>}
-          </div>}<AgentPickerMini label={t('projects.filter')} onChange={(id) => changeAgentFilter(id as ProjectUiState['agentFilter'])} options={[{ id: 'all', iconText: 'All', label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={uiState.agentFilter} />
+          </div>}<AgentPickerMini className={`projects-agent-filter${uiState.agentFilter === 'all' ? ' is-all' : ''}`} label={t('projects.filter')} onChange={(id) => changeAgentFilter(id as ProjectUiState['agentFilter'])} options={[{ id: 'all', icon: allIcon, label: t('projects.all') }, ...services.agentIds.map((id) => ({ id, icon: agentIcons[id], label: t(`initialization.agents.${id}`) }))]} value={uiState.agentFilter} />
             <button aria-label={t('projects.refresh')} className="projects-header-icon-button projects-refresh" disabled={loading} onClick={() => refresh(true)} type="button"><span aria-hidden="true" style={mask(refreshIcon)} /></button>
           </div>
         </header>

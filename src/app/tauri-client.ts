@@ -228,6 +228,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async removeLibraryEntry(resourceId: string): Promise<GatewayResult<void>> {
+    try { await invoke('remove_library_entry', { resourceId }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async updatePresetDetails(request: import('../contracts/preset').UpdatePresetDetailsRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
+    try { return { ok: true, value: await invoke('update_preset_details', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async savePreset(request: import('../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
     try { return { ok: true, value: await invoke('save_preset', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -259,6 +267,10 @@ export class TauriNativeGateway implements NativeGateway {
   }
   async readLibraryInstruction(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_library_instruction', { resourceId, path }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async createLibraryInstruction(request: import('../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('create_library_instruction', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async saveLibraryInstruction(request: import('../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
