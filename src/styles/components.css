@@ -462,11 +462,11 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .resource-preview-card header { align-items: center; border-bottom: 1px solid var(--border); display: flex; gap: 10px; padding: 0 0 12px; }
 .resource-preview-card header strong { font-size: 16px; font-weight: 200; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
 .resource-preview-card__type { background: var(--resource-preview-color); border-radius: 4px; color: var(--primary-foreground); flex-shrink: 0; font-size: 10px; font-weight: 500; line-height: 14px; padding: 1px 5px; text-transform: uppercase; white-space: nowrap; }
-.resource-preview-card:has(.resource-preview-card__type--instruction) { --resource-preview-color: #4b82d0; }
-.resource-preview-card:has(.resource-preview-card__type--skill) { --resource-preview-color: var(--danger); }
-.resource-preview-card:has(.resource-preview-card__type--plugin) { --resource-preview-color: #8a63c7; }
-.resource-preview-card:has(.resource-preview-card__type--mcp) { --resource-preview-color: var(--accent-dark); }
-.resource-preview-card:has(.resource-preview-card__type--preset) { --resource-preview-color: #f5a623; }
+.resource-preview-card:has(.resource-preview-card__type--instruction), .resource-preview-card__type--instruction { --resource-preview-color: #4e96fc; }
+.resource-preview-card:has(.resource-preview-card__type--skill), .resource-preview-card__type--skill { --resource-preview-color: var(--danger); }
+.resource-preview-card:has(.resource-preview-card__type--plugin), .resource-preview-card__type--plugin { --resource-preview-color: #9a6fde; }
+.resource-preview-card:has(.resource-preview-card__type--mcp), .resource-preview-card__type--mcp { --resource-preview-color: #0cc396; }
+.resource-preview-card:has(.resource-preview-card__type--preset), .resource-preview-card__type--preset { --resource-preview-color: #ffc51d; }
 .resource-preview-card header + section { border-top: 0; margin-top: 0; padding-top: 12px; }
 .resource-preview-card section { border-top: 1px solid var(--border-soft); margin-top: 12px; padding-top: 10px; }
 .resource-preview-card h4 { margin: 0 0 8px; font-size: 12px; }
@@ -691,3 +691,5 @@ span.resource-status-label { display: inline-block; font-size: 10px; font-weight
 .instruction-editor__toolbar button { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 4px; border: 0; border-radius: 4px; background: transparent; cursor: pointer; }
 .instruction-editor__toolbar button:hover { background: #303030; }
 .instruction-editor__toolbar img { width: 16px; height: 16px; filter: invert(1); opacity: .65; }
+
+.resource-preview-card:has(.resource-preview-card__type--apiKey), .resource-preview-card__type--apiKey { --resource-preview-color: #ff88c7; }

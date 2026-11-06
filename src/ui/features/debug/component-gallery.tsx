@@ -1,3 +1,4 @@
+import { ResourceTypeBadge } from '../../components/resource-type-badge'
 import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { UserPluginRows } from '../agents/user-plugin-overview'
 import { resourcePreviewInformation } from '../../../application/resource-preview'
@@ -249,11 +250,12 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       <GallerySection title="布局与列表">
         <ComponentRow name="AppTopBar"><AppTopBar><span>static preview</span></AppTopBar></ComponentRow>
         <ComponentRow name="AppNavigation"><AppNavigation activeItem="library" onChange={() => undefined} /></ComponentRow>
+        <ComponentRow name="ResourceTypeBadge">{['instruction', 'skill', 'plugin', 'mcp', 'preset', 'apiKey'].map(kind => <ResourceTypeBadge key={kind} kind={kind} />)}</ComponentRow>
         <ComponentRow name="PanelHeader">
           <div className="component-gallery__panel-headers">
             <PanelHeader title="Project Overview" description="Applies to this project session only." actions={<Button onClick={() => setDialogOpen(true)}>Edit</Button>} />
             <PanelHeader title="Project Sessions" actions={<Button variant="ghost" onClick={() => setDialogOpen(true)}>＋ New</Button>} />
-            <PanelHeader title="brand-guidelines" actions={<IconButton disabled iconSrc="/asset/trash.svg" label="Delete resource" />} />
+            <PanelHeader leading={<ResourceTypeBadge kind="skill" />} title="brand-guidelines" actions={<IconButton disabled iconSrc="/asset/trash.svg" label="Delete resource" />} />
             <PanelHeader title="Long resource name that wraps inside a narrow panel" />
           </div>
         </ComponentRow>

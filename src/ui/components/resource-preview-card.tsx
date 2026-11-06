@@ -1,3 +1,4 @@
+import { ResourceTypeBadge } from './resource-type-badge'
 import { DottedDivider } from './dotted-divider'
 import { Switch } from './switch'
 import Markdown from 'react-markdown'
@@ -50,7 +51,7 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
   const body = resourcePreviewBody(item.kind, document?.text ?? item.body)
   const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), item.identifier], [t('resourcePreview.version'), item.version], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
   return <>
-    <header><span className={`resource-preview-card__type resource-preview-card__type--${item.kind}`}>{item.kind}</span><strong>{item.name}</strong></header>
+    <header><ResourceTypeBadge kind={item.kind} /><strong>{item.name}</strong></header>
     {status}
     <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
