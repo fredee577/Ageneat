@@ -150,7 +150,7 @@ pub(crate) fn organize_instructions_at_home(
         }
 
         let library_root = user_home.join(".ageneat/library");
-        let migrated_directory = library_root.join("instructions/user/migrated");
+        let migrated_directory = library_root.join("instructions");
         let inventory = discover_library(user_home)?;
         progress.step("writeLibrary", &migrated_directory, "", true, false);
         fs::create_dir_all(&migrated_directory).map_err(|error| {
@@ -463,7 +463,7 @@ pub(crate) fn instruction_module_contents(module: &PreparedInstruction) -> Strin
     let original_path =
         serde_json::to_string(&module.original_path).unwrap_or_else(|_| "\"\"".to_owned());
     format!(
-        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: {}\ntype: instruction\nscope: user\ndescription: {description}\nauthorOrigin: nativeMigrated\nimportOrigin:\n  agentId: {agent_id}\n  originalPath: {original_path}\nsourceChecksum: {}\ncontentStats:\n  bodySizeBytes: {}\ntags: []\n---\n\n{}",
+        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: {}\ntype: instruction\ndescription: {description}\nauthorOrigin: nativeMigrated\nimportOrigin:\n  agentId: {agent_id}\n  originalPath: {original_path}\nsourceChecksum: {}\ncontentStats:\n  bodySizeBytes: {}\ntags: []\n---\n\n{}",
         module.resource_id,
         module.source_checksum,
         module.body.as_bytes().len(),

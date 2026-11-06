@@ -30,6 +30,7 @@ export interface AgentConfigurationGateway {
   pendingAgentConfiguration(agentId: AgentId): Promise<GatewayResult<PendingProject | null>>
   resumeAgentConfiguration(agentId: AgentId): Promise<GatewayResult<ProjectWriteResult>>
   readLibrary(): Promise<GatewayResult<LibraryCatalog>>
+  removeReadonlyPresetReferences?: (id: string, checksum: string) => Promise<GatewayResult<LibraryResource>>
   savePreset(input: SavePresetRequest): Promise<GatewayResult<LibraryResource>>
 }
 
@@ -43,7 +44,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   const read = async (): Promise<GatewayResult<LibraryCatalog>> => {
     const result = await gateway.readLibrary()
     if (!result.ok) return result
-    const resources = result.value.resources.filter(resource => resource.access !== 'readOnly' && adapter?.supportsLibraryResource?.(resource) && (resource.kind !== 'instruction' || resource.scope !== 'project'))
+    const resources = result.value.resources.filter(resource => resource.access !== 'readOnly' && adapter?.supportsLibraryResource?.(resource))
     const catalog = { ...result.value, resources }
     return gateway.readPluginSource ? resolvePluginLibraryIdentity(catalog, agentId, (id, path) => gateway.readPluginSource!(id, path)) : { ok: true, value: catalog }
   }
@@ -105,6 +106,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       const result = await gateway.readAgentLock(agentId)
       return result.ok ? { ok: true, value: result.value ? { ...result.value, resources: result.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } : null } : result
     }, { ...inspection, omitInstructions: true }),
+    removeReadonlyPresetReferences: gateway.removeReadonlyPresetReferences?.bind(gateway),
     async preparePreset(id) {
       const result = await preparePreset(id, adapters, () => gateway.readLibrary(), undefined, agentId)
       if (!result.ok) return result

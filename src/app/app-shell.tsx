@@ -329,6 +329,7 @@ export function AppShell() {
     },
     instructionTarget: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.projectInstructionPath,
     ...createProjectWriteServices(adapterRegistry, nativeGateway),
+    removeReadonlyPresetReferences: (id: string, checksum: string) => nativeGateway.removeReadonlyPresetReferences(id, checksum),
     preparePreset: (id: string, agentId?: import('../domain/agent').AgentId) => preparePreset(id, adapterRegistry, () => nativeGateway.readLibrary(), (id, path) => nativeGateway.readPluginSource!(id, path), agentId),
     savePreset: (input: import('../application/preset-workflow').PresetSaveInput) => savePreset(input, adapterRegistry, () => nativeGateway.readLibrary(), (request) => nativeGateway.savePreset(request)),
     pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources),

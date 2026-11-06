@@ -22,9 +22,11 @@ Agents 页点击 Edit，复用项目配置编辑器与资源选择器。当前�
 
 Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。Codex 选择已有 override 时不改同级 AGENTS.md；没有额外的 override 出现或消失检测，仅保留通用快照失效检查。
 
-用户级选择器排除 Instruction 元数据明确标为 `scope: project` 的内容。配置冲突采用下述共用规则。
+Library Instruction 不再保存或读取 `scope` 分类，用户级和项目级均可选择同一资源。实际写入位置仍由目标 `WriteScope` 决定，配置冲突采用下述共用规则。
 
-`agent-config.json` 的 `resourcePicker.<类别>.load` 仅控制用户级、项目级选择器候选，未配置默认 `true`。完整 Catalog 仍供概览、已有 Lock、Preset 套用和配置写入使用；不以此规则限制写入权限。Adapter 能力及 Instruction scope 校验保持不变。
+初始化默认指令、迁移指令和手动新建指令统一保存到 `~/.ageneat/library/instructions/`，通过 Tags 与 Note（存储字段 `description`）整理。默认用户指令与默认项目指令的内容、资源 ID 和默认分配关系保持不变。已有子目录继续递归读取，不批量移动文件或删除旧文件头字段；旧 `scope` 不参与筛选与校验。
+
+`agent-config.json` 的 `resourcePicker.<类别>.load` 仅控制用户级、项目级选择器候选，未配置默认 `true`。完整 Catalog 仍供概览、已有 Lock、Preset 套用和配置写入使用；不以此规则限制写入权限。Adapter 能力与实际目标路径的安全校验保持不变。
 
 ## Lock 与恢复
 

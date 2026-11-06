@@ -771,7 +771,7 @@ fn user_scope_writes_home_targets_and_keeps_project_identity_separate() {
 }
 
 #[test]
-fn user_scope_rejects_stale_snapshots_and_project_instructions_without_committing_lock() {
+fn user_scope_rejects_stale_snapshots_but_ignores_library_instruction_scope() {
     let f = Fixture::new();
     let plan = user_plan(&f, "claude", ".claude/CLAUDE.md");
     fs::create_dir_all(f.home.join(".claude")).unwrap();
@@ -799,7 +799,7 @@ fn user_scope_rejects_stale_snapshots_and_project_instructions_without_committin
                 resources: f.input().resources
             }
         )
-        .is_err()
+        .is_ok()
     );
 }
 

@@ -298,3 +298,15 @@ pub(crate) fn update_details_at_home(home: &Path, request: &crate::models::prese
     // 元数据编辑保留身份和引用，复用原事务及过期检查。 / Preserve identity/references and reuse transactional freshness checks.
     save_preset_inner(home, &SavePresetRequest { preset, expected_checksum: Some(request.expected_checksum.clone()) }, true)
 }
+
+// 仅移除当前只读引用，其他字段和引用不变。 / Remove only currently read-only references.
+pub(crate) fn remove_readonly_references(home: &Path, id: &str, expected: &str) -> Result<LibraryResource, AppError> {
+    recover_pending(home)?;
+    let text = read_optional(home, &preset_relative_path(id)?)?.ok_or_else(AppError::not_found)?;
+    if sha256(text.as_bytes()) != expected { return Err(failure("stalePreset")); }
+    let mut preset: PresetDefinition = serde_json::from_str(&text).map_err(|_| AppError::invalid_request())?;
+    if preset.resource_id != id { return Err(AppError::precondition_failed()); }
+    let catalog = read_library_at_home(home)?;
+    preset.resources.retain(|reference| !catalog.resources.iter().any(|item| item.id == reference.resource_id && item.access == "readOnly"));
+    save_preset_inner(home, &SavePresetRequest { preset, expected_checksum: Some(expected.into()) }, true)
+}

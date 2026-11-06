@@ -26,3 +26,10 @@ pub async fn update_preset_details(request: crate::models::preset::UpdatePresetD
         crate::runtime::preset::update_details_at_home(&crate::platform::current_user_home()?, &request)
     })).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn remove_readonly_preset_references(resource_id: String, expected_checksum: String) -> Result<LibraryResource, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| {
+        crate::runtime::preset::remove_readonly_references(&crate::platform::current_user_home()?, &resource_id, &expected_checksum)
+    })).await.map_err(|_| AppError::operation_failed())?
+}

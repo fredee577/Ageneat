@@ -4,9 +4,9 @@ import { createAdapterRegistry } from '../app/adapter-registry'
 import type { LibraryResource } from '../contracts/library'
 import type { ProjectSnapshot } from '../contracts/project-write'
 
-const resource = (id: string, scope?: 'user' | 'project'): LibraryResource => ({ id, kind: id.split('/')[0] as LibraryResource['kind'], name: id, description: '', path: id, tags: [], estimatedTokens: 0, scope })
+const resource = (id: string): LibraryResource => ({ id, kind: id.split('/')[0] as LibraryResource['kind'], name: id, description: '', path: id, tags: [], estimatedTokens: 0 })
 function fixture() {
-  const catalog = { resources: [resource('instruction/user', 'user'), resource('instruction/project', 'project'), resource('skill/demo'), resource('plugin/codex/demo')], unavailableCount: 0 }
+  const catalog = { resources: [resource('instruction/user'), resource('instruction/project'), resource('skill/demo'), resource('plugin/codex/demo')], unavailableCount: 0 }
   const gateway: AgentConfigurationGateway = {
     readInstructionOverview: vi.fn().mockResolvedValue({ok:true,value:[]}),
     inspectConfiguration: vi.fn().mockResolvedValue({ ok: true, value: [] }),
@@ -18,12 +18,12 @@ function fixture() {
   }
   return { gateway, services: createAgentConfigurationServices('codex', createAdapterRegistry(), gateway) }
 }
-it('用户级筛选 Instruction，并拒绝越 scope 的直接请求', async () => {
+it('用户级允许选择所有 Library Instruction，实际写入仍使用用户目标', async () => {
   const { gateway, services } = fixture()
   const result = await services.loadResources('codex')
-  expect(result.ok && result.value.resources.map(resource => resource.id)).toEqual(['instruction/user', 'skill/demo', 'plugin/codex/demo'])
+  expect(result.ok && result.value.resources.map(resource => resource.id)).toEqual(['instruction/user', 'instruction/project', 'skill/demo', 'plugin/codex/demo'])
   expect((await services.prepareProject({ path: '/ignored', agentId: 'codex', resources: [{ resourceId: 'instruction/project', order: 0 }] })).ok).toBe(false)
-  expect(gateway.prepareAgentConfiguration).not.toHaveBeenCalled()
+  expect(gateway.prepareAgentConfiguration).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'codex', resources: [{ resourceId: 'instruction/project', order: 0 }] }))
 })
 it('用户入口排除 Plugin 资源引用，独立转发开关草稿', async () => {
   const { gateway, services } = fixture()

@@ -109,3 +109,23 @@ it('保存时无 Plugin 写 all，添加或移除 Plugin 自动切换范围', as
   }
   expect(write.mock.calls.map(([request]) => request.preset.agentId)).toEqual(['all', 'claude', 'all'])
 })
+
+it('应用跳过只读引用但保留原预设，选择差异仍为 Modified', async () => {
+  const protectedPlugin = { ...plugin, access: 'readOnly' as const }
+  const source = asResource({ ...review, resources: [{ resourceId: skill.id }, { resourceId: plugin.id }] })
+  const result = await preparePreset(source.id, createAdapterRegistry(), async () => ({ ok: true, value: { resources: [source, skill, protectedPlugin], unavailableCount: 0 } }), undefined, 'claude')
+  expect(result.ok).toBe(true)
+  if (!result.ok) return
+  expect(result.value.selection).toEqual([skill])
+  expect(result.value.skippedReadonly).toEqual([protectedPlugin])
+  expect(result.value.resource.preset!.resources).toHaveLength(2)
+  expect(isPresetModified(result.value.resource, 'claude', result.value.selection)).toBe(true)
+})
+
+it('仅只读引用返回空选择和跳过名单；缺失引用仍失败', async () => {
+  const source = asResource({ ...review, resources: [{ resourceId: plugin.id }] })
+  const run = (resources: LibraryResource[]) => preparePreset(source.id, createAdapterRegistry(), async () => ({ ok: true, value: { resources: [source, ...resources], unavailableCount: 0 } }), undefined, 'claude')
+  const result = await run([{ ...plugin, access: 'readOnly' }])
+  expect(result.ok && result.value.selection).toEqual([])
+  expect(await run([])).toMatchObject({ ok: false, error: { params: { reason: 'missingResource' } } })
+})

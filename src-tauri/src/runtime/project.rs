@@ -1313,7 +1313,6 @@ fn configuration_snapshot_filtered(home: &Path, input: &ProjectInput, write_scop
             .find(|r| r.id == reference.resource_id)
             .ok_or_else(|| failure("missingResource", &reference.resource_id))?;
         if write_scope == WriteScope::User && resource.access == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
-        if write_scope == WriteScope::User && resource.kind == "instruction" && resource.scope.as_deref() == Some("project") { return Err(failure("missingResource", &resource.id)); }
         if !ids.insert(reference.resource_id.clone())
             || resource.kind == "preset"
             || (resource.kind == "instruction") != reference.order.is_some()

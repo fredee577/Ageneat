@@ -367,6 +367,7 @@ export const enUs = {
     timeout: "First session hasn't been created. Start manually, then refresh.",
   },
   preset: {
+    readonlyTitle: 'Read-only resources skipped', readonlyPrompt: 'These resources cannot be applied. Remove their references from this preset?', keepInPreset: 'Keep in preset', removeReadonly: 'Remove from preset', noApplicableResources: 'This preset has no applicable resources. Your current selection will be kept.', readonlyRemoveFailed: 'Could not update the preset. It may have changed. Reload and try again.',
     current: 'Current preset', none: 'No preset',
     choose: 'Choose preset', apply: 'Apply preset', update: 'Update preset', saveNew: 'Save as new preset',
     requireSelection: 'Choose an Agent and at least one valid resource.', modified: 'Modified',

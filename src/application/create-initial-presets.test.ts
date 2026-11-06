@@ -111,3 +111,16 @@ describe('首次环境预设', () => {
     expect(savePreset).toHaveBeenCalledTimes(1)
   })
 })
+
+it('初始化预设排除 readonly MCP 和 Plugin，过滤后无 Plugin 则为通用预设', async () => {
+  const protectedIds = new Set(['mcp/claude-docs', 'plugin/codex/browser'])
+  const savePreset = vi.fn(async (request) => ({ ok: true as const, value: resource(request.preset.resourceId, 'preset') }))
+  const gateway = { readLibrary: async () => ({ ok: true as const, value: { ...catalog, resources: catalog.resources.map(item => protectedIds.has(item.id) ? { ...item, access: 'readOnly' as const } : item) } }), savePreset } as unknown as NativeGateway
+  const summary = await createInitialPresets({ execution: execution(), targetAgentIds: ['claude', 'codex'] }, gateway)
+  expect(summary.failed).toEqual([])
+  expect(savePreset).toHaveBeenCalledTimes(2)
+  for (const [request] of savePreset.mock.calls) {
+    expect(request.preset.agentId).toBe('all')
+    expect(request.preset.resources.some((ref: { resourceId: string }) => protectedIds.has(ref.resourceId))).toBe(false)
+  }
+})

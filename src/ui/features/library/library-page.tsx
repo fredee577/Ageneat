@@ -179,8 +179,8 @@ export function LibraryPage({ updatePresetDetails, removeEntry, updateApiKeyName
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.maintenance')}</h2><p>{t('libraryPage.lastScan')}</p><Button disabled>{t('libraryPage.maintenanceScan')}</Button>
         <DottedDivider />
-        <h2>{t('libraryPage.import')}</h2><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}><i className="library-actions__button-icon" style={actionMask(addApiKeyIcon)} aria-hidden="true" />{t('libraryPage.addApiKey')}</Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}><i className="library-actions__button-icon" style={actionMask(importSkillIcon)} aria-hidden="true" />{t('libraryPage.importSkill')}</Button>
-        <Button disabled={!instructionServices.create} onClick={() => guard(() => setCreatingInstruction(true))}><i className="library-actions__button-icon" style={actionMask(newInstructionIcon)} aria-hidden="true" />{t('libraryPage.newInstruction')}</Button>
+        <h2>{t('libraryPage.import')}</h2><div className="library-actions__imports"><Button disabled={!onAddApiKey} onClick={() => guard(() => onAddApiKey?.())}><span className="library-actions__button-content"><i className="library-actions__button-icon" style={actionMask(addApiKeyIcon)} aria-hidden="true" />{t('libraryPage.addApiKey')}</span></Button><Button disabled={!onImportSkill} onClick={() => guard(() => onImportSkill?.())}><span className="library-actions__button-content"><i className="library-actions__button-icon" style={actionMask(importSkillIcon)} aria-hidden="true" />{t('libraryPage.importSkill')}</span></Button>
+        <Button disabled={!instructionServices.create} onClick={() => guard(() => setCreatingInstruction(true))}><span className="library-actions__button-content"><i className="library-actions__button-icon" style={actionMask(newInstructionIcon)} aria-hidden="true" />{t('libraryPage.newInstruction')}</span></Button></div>
       </section>
     </aside>
     <section className="library-panel library-browser" aria-label={t('libraryPage.resources')} aria-busy={loading}>

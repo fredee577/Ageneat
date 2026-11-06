@@ -37,6 +37,20 @@ pub(crate) struct CreateInstructionRequest {
     pub body: String,
 }
 
+fn instruction_slug(name: &str) -> String {
+    if name.trim_start().chars().next().is_some_and(|ch| matches!(ch, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{323af}')) {
+        return "instruction".to_owned();
+    }
+    let mut slug = String::new();
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() { slug.push(ch.to_ascii_lowercase()); }
+        else if !slug.is_empty() && !slug.ends_with('-') { slug.push('-'); }
+        if slug.len() >= 80 { break; }
+    }
+    let slug = slug.trim_end_matches('-');
+    if slug.is_empty() { "instruction".to_owned() } else { slug.to_owned() }
+}
+
 pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<String, AppError> {
     use std::io::Write;
     let name = request.name.trim();
@@ -49,13 +63,28 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
     tags.sort();
     tags.dedup();
     if tags.iter().any(|value| value.contains(['\r', '\n', '\0'])) { return Err(AppError::invalid_request()); }
-    // 身份由系统生成，显示名称不参与路径拼接。 / Generated identity keeps display names out of paths.
-    let slug = format!("custom-{}", uuid::Uuid::new_v4());
-    let id = format!("instruction/{slug}");
+    // 仅创建时由名称生成安全标识；后续改名保持身份稳定。 / Derive a safe identity once; later renames preserve it.
+    let base = instruction_slug(name);
+    recover_delete(home)?;
+    let inventory = super::library::discover_library(home)?;
+    // 通用名称从 01 起编号。 / Generic names start with suffix 01.
+    let mut index = if base == "instruction" { 1u32 } else { 0u32 };
+    let (id, relative) = loop {
+        let slug = if index == 0 { base.clone() } else { format!("{base}-{index:02}") };
+        let id = format!("instruction/{slug}");
+        let relative = format!("instructions/{slug}.md");
+        let path = guarded_library_path(home, &relative)?;
+        let occupied = match std::fs::symlink_metadata(&path) {
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => return Err(AppError::operation_failed()),
+        };
+        if !occupied && matches!(inventory.path(&id), Ok(None)) { break (id, relative); }
+        index = index.checked_add(1).ok_or_else(AppError::operation_failed)?;
+    };
     let scalar = |value: &str| serde_json::to_string(value).map_err(|_| AppError::invalid_request());
     let text = format!("---\nresourceId: {id}\ntype: instruction\nname: {}\ndescription: {}\ntags: {}\n---\n{}", scalar(name)?, scalar(description)?, serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?, request.body);
     if text.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
-    let relative = format!("instructions/{slug}.md");
     let path = guarded_library_path(home, &relative)?;
     std::fs::create_dir_all(path.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
     guarded_library_path(home, &relative)?;
@@ -456,6 +485,25 @@ pub(crate) fn save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn names_new_files_and_avoids_nested_identity_conflicts() {
+        let home = std::env::temp_dir().join(format!("instruction-names-{}", uuid::Uuid::new_v4()));
+        let request = CreateInstructionRequest { name: "Code Review".into(), description: String::new(), tags: vec![], body: "body".into() };
+        assert_eq!(instruction_slug(" ../Code REVIEW!! "), "code-review");
+        assert_eq!(instruction_slug("中文"), "instruction");
+        assert_eq!(instruction_slug("中文 Review"), "instruction");
+        let chinese = CreateInstructionRequest { name: "中文 Review".into(), description: String::new(), tags: vec![], body: String::new() };
+        assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-01");
+        assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-02");
+        assert_eq!(create(&home, &request).unwrap(), "instruction/code-review");
+        let root = home.join(".ageneat/library/instructions");
+        std::fs::create_dir(root.join("project")).unwrap();
+        std::fs::rename(root.join("code-review.md"), root.join("project/code-review.md")).unwrap();
+        assert_eq!(create(&home, &request).unwrap(), "instruction/code-review-01");
+        assert_eq!(create(&home, &request).unwrap(), "instruction/code-review-02");
+        assert!(root.join("code-review-01.md").is_file());
+        std::fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn creates_independent_instruction_and_rejects_unsafe_root() {
         let home = std::env::temp_dir().join(format!("instruction-create-{}", uuid::Uuid::new_v4()));

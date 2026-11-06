@@ -73,6 +73,7 @@ pub fn run() {
             commands::session::launch_session,
             commands::session::open_session_link,
             commands::preset::save_preset,
+            commands::preset::remove_readonly_preset_references,
             commands::preset::update_preset_details,
             commands::preset::remove_library_entry,
             commands::shared_skills::read_shared_skills,

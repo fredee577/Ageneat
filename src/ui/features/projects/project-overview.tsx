@@ -1,3 +1,4 @@
+import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetSupportsAgent } from '../../../domain/preset-scope'
 import { ManagedResources } from '../../components/configuration-overview'
 import { ResourcePreviewScopeContext } from '../../components/resource-preview-card'
@@ -51,6 +52,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   const [pluginBusy, setPluginBusy] = useState(false)
   const pluginSaving = useRef(false)
   const generation = useRef(0)
+  const [readonlyPreset, setReadonlyPreset] = useState<PreparedPreset | null>(null)
   const [fastPreset, setFastPreset] = useState<PreparedPreset | null>(null)
   const [fastPresetBusy, setFastPresetBusy] = useState(false)
 
@@ -73,12 +75,11 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
     : [], [project.agentId, state])
   const fastPresetReferences = presetReferences(fastPreset?.selection ?? [])
   const chooseFastPreset = async (presetId: string) => {
-    setFastPreset(null)
-    if (!presetId) return
+    if (!presetId) { setFastPreset(null); return }
     setFastPresetBusy(true)
     try {
       const result = await services.preparePreset(presetId, project.agentId)
-      if (result.ok) setFastPreset(result.value)
+      if (result.ok) { if (result.value.skippedReadonly?.length) setReadonlyPreset(result.value); else setFastPreset(result.value) }
       else onNotice(t('preset.errors.missingPreset'))
     } catch { onNotice(t('preset.errors.readFailed')) }
     finally { setFastPresetBusy(false) }
@@ -118,6 +119,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
     {managementNotice}
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
+      {readonlyPreset && <PresetReadonlyDialog prepared={readonlyPreset} remove={services.removeReadonlyPresetReferences} onDone={prepared => { setReadonlyPreset(null); if (prepared.selection.length) setFastPreset(prepared) }} />}
       <div className="projects-overview-create">
         <div className="projects-overview-fast-preset">
           <span>{t('projects.fastPreset')}</span>

@@ -1,3 +1,4 @@
+import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetAgent } from '../../../domain/preset-scope'
 import { configurationEditRows, configurationResourceDrafts, nativeResourcePresentation, nextNativeResourceAction } from '../../../application/configuration-resources'
 import { NativeResourceRow } from '../../components/configuration-resource-row'
@@ -107,6 +108,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
   const [state, setState] = useState<CatalogState>({ status: 'loading' })
   const [reload, setReload] = useState(0)
   const [appliedPreset, setAppliedPreset] = useState<LibraryResource | null>(null)
+  const [readonlyPreset, setReadonlyPreset] = useState<PreparedPreset | null>(null)
   const [pendingPreset, setPendingPreset] = useState<PreparedPreset | null>(null)
   const [presetBusy, setPresetBusy] = useState(false)
   const [projectBusy, setProjectBusy] = useState(false)
@@ -260,7 +262,10 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     if (returnToSaveDialog) setSaveDialogOpen(true)
     setReturnToSaveDialog(false)
   }
-  const commitPreset = (prepared: PreparedPreset) => {
+  const commitPreset = (prepared: PreparedPreset, confirmed = false) => {
+    if (!confirmed && prepared.skippedReadonly?.length) { setPendingPreset(null); setReadonlyPreset(prepared); return }
+    if (!prepared.selection.length && prepared.skippedReadonly?.length) return
+    if (!prepared.selection.length && confirmed) return
     setNativeActions(current => ({ ...current, ...Object.fromEntries(prepared.selection.filter(resource => nativeIds.has(resource.id)).map(resource => [resource.id, 'library' as const])) }))
     setRemovedExistingPlugins(current => new Set([...current].filter(identifier => !prepared.selection.some(resource => resource.kind === 'plugin' && resource.pluginIdentifier === identifier))))
     setAgentId(prepared.agentId ?? (prepared.resource.preset!.agentId === 'all' ? agentId : prepared.resource.preset!.agentId))
@@ -523,6 +528,15 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
       footer={<><Button variant="secondary" onClick={() => setPendingFolder(null)}>{t('preset.cancel')}</Button><Button variant="secondary" onClick={() => commitFolder(pendingFolder, 'merge')}>{t('newProject.merge')}</Button><Button onClick={() => commitFolder(pendingFolder, 'replace')}>{t('newProject.replace')}</Button></>}>
       <p>{t('newProject.folderConfigQuestion')}</p>
     </ActionDialog>}
+    {readonlyPreset && <PresetReadonlyDialog prepared={readonlyPreset} remove={services.removeReadonlyPresetReferences} onDone={prepared => {
+      setReadonlyPreset(null)
+      if (!prepared.selection.length) {
+        setState(current => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, prepared.resource) } : current)
+        if (appliedPreset?.id === prepared.resource.id) setAppliedPreset(prepared.resource)
+        return
+      }
+      commitPreset(prepared, true)
+    }} />}
     {pendingPreset && <PresetDialog title={t('preset.apply')} onClose={cancelPreset}
       footer={<><Button variant="secondary" onClick={cancelPreset}>{t('preset.cancel')}</Button><Button onClick={() => commitPreset(pendingPreset)}>{t('preset.apply')}</Button></>}>
       <p>{t('preset.confirmApply', { name: pendingPreset.resource.name })}</p>

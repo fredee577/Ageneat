@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { resourcePickerResources } from './project-library'
+import { loadProjectLibrary, resourcePickerResources } from './project-library'
 import { presetReferences, validatePresetSelection } from './preset-workflow'
 import { createProjectPluginServices } from './project-plugin'
 import { createAdapterRegistry } from '../app/adapter-registry'
@@ -35,4 +35,14 @@ it('只读保护仅适用于用户级 MCP 和 Plugin', async () => {
   const { resolveResourcePolicy } = await import('./resource-policy')
   expect(resolveResourcePolicy({ agentId: 'codex', kind: 'mcp', resourceId: 'mcp:node_repl', scope: 'user' }, builtInResourcePolicies).access).toBe('readOnly')
   expect(resolveResourcePolicy({ agentId: 'codex', kind: 'mcp', resourceId: 'mcp:node_repl', scope: 'project' }, builtInResourcePolicies).access).toBe('managed')
+})
+
+it('项目候选读取保留只读标记，选择器排除只读且不解析其插件来源', async () => {
+  const readPluginSource = vi.fn()
+  const result = await loadProjectLibrary('codex', createAdapterRegistry(), async () => ({ ok: true, value: { resources: [resource], unavailableCount: 0 } }), readPluginSource)
+  expect(result.ok).toBe(true)
+  if (!result.ok) return
+  expect(result.value.resources[0].access).toBe('readOnly')
+  expect(resourcePickerResources(agentConfig, 'codex', result.value.resources)).toEqual([])
+  expect(readPluginSource).not.toHaveBeenCalled()
 })

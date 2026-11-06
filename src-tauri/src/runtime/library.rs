@@ -298,13 +298,11 @@ pub(crate) fn read_resource(
             estimated_tokens: 0,
             version: None,
             skill_metrics: None,
-            scope: None,
             checksum: Some(super::filesystem::sha256(text.as_bytes())),
             preset: Some(preset),
         });
     }
     let mut access = "managed".to_string();
-    let mut scope = None;
     let mut source = None;
     let mut version = None;
     let mut description = String::new();
@@ -315,7 +313,6 @@ pub(crate) fn read_resource(
     if kind == "instruction" {
         let text = read_text(&path, budget)?;
         let (frontmatter, body) = split_frontmatter(&text);
-        scope = frontmatter_value(frontmatter, "scope");
         if let Some(value) = frontmatter_value(frontmatter, "name").filter(|value| !value.trim().is_empty()) { name = value; }
         for (field, expected) in [("resourceId", id), ("type", kind)] {
             if frontmatter_value(frontmatter, field).is_some_and(|value| value != expected) {
@@ -384,7 +381,6 @@ pub(crate) fn read_resource(
         access,
         id: id.to_owned(),
         kind: kind.to_owned(),
-        scope,
         name,
         description,
         path: format!("~/.ageneat/library/{relative}"),

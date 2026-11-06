@@ -424,3 +424,24 @@ fn details_edit_preserves_identity_references_and_rejects_stale_or_duplicate_nam
     request.resource_id = "preset/../outside".into();
     assert!(update_details_at_home(&f.0, &request).is_err());
 }
+
+#[test]
+fn removes_only_readonly_references_with_fresh_checksum() {
+    let f = Fixture::new();
+    let plugin_root = f.0.join(".ageneat/library/plugins/codex/protected");
+    fs::create_dir_all(&plugin_root).unwrap();
+    fs::write(plugin_root.join("resource-meta.json"), serde_json::json!({"resourceId":"plugin/codex/protected","type":"plugin","name":"protected","source":{"discoveredBy":"codex"},"spec":{"identifier":"computer-use@openai-bundled"}}).to_string()).unwrap();
+    let path = f.0.join(".ageneat/library/presets/cleanup.json");
+    let preset = serde_json::json!({"resourceId":"preset/cleanup","type":"preset","name":"Cleanup","description":"Keep note","agentId":"codex","resources":[{"resourceId":"instruction/review-guidelines","order":2},{"resourceId":"plugin/codex/protected"}]});
+    let text = preset.to_string();
+    fs::write(&path, &text).unwrap();
+    assert!(remove_readonly_references(&f.0, "preset/cleanup", "stale").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    let saved = remove_readonly_references(&f.0, "preset/cleanup", &sha256(text.as_bytes())).unwrap();
+    let result = saved.preset.unwrap();
+    assert_eq!(result.agent_id, "all");
+    assert_eq!(result.resources.len(), 1);
+    assert_eq!(result.resources[0].order, Some(2));
+    assert_eq!(result.description.as_deref(), Some("Keep note"));
+    assert!(plugin_root.join("resource-meta.json").exists());
+}

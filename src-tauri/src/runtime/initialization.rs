@@ -94,14 +94,12 @@ pub(crate) fn complete_initialization() -> Result<(), AppError> {
 pub(crate) fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), AppError> {
     let ageneat_root = user_home.join(".ageneat");
     let library_root = ageneat_root.join("library");
-    let user_instructions = library_root.join("instructions/user");
-    let project_instructions = library_root.join("instructions/project");
+    let instructions = library_root.join("instructions");
 
     for directory in [
         &ageneat_root,
         &library_root,
-        &user_instructions,
-        &project_instructions,
+        &instructions,
     ] {
         fs::create_dir_all(directory).map_err(|error| {
             AppError::operation_failed().with_diagnostic(|| {
@@ -126,24 +124,22 @@ pub(crate) fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), Ap
 
     let user_module = preset_instruction_module(
         "ageneat-default-user",
-        "user",
         "Ageneat 用户级预设 Instruction 示例",
         "Ageneat 用户级默认指令",
         "- 清晰说明目标、约束与验收标准。\n- 不确定时先说明假设，并提出需要确认的问题。\n",
     );
     let project_module = preset_instruction_module(
         "ageneat-default-project",
-        "project",
         "Ageneat 项目级预设 Instruction 示例",
         "Ageneat 项目级默认指令",
         "- 优先遵循项目内 AGENTS.md、README 与既有代码规范。\n- 变更前识别影响范围，完成后执行适当验证。\n",
     );
 
-    let user_module_path = user_instructions.join("ageneat-default-user.md");
+    let user_module_path = instructions.join("ageneat-default-user.md");
     write_file_if_absent(&user_module_path, user_module.as_bytes()).map_err(|error| {
         error.with_diagnostic(|| format!("写入用户预设失败: path={}", user_module_path.display()))
     })?;
-    let project_module_path = project_instructions.join("ageneat-default-project.md");
+    let project_module_path = instructions.join("ageneat-default-project.md");
     write_file_if_absent(&project_module_path, project_module.as_bytes()).map_err(|error| {
         error
             .with_diagnostic(|| format!("写入项目预设失败: path={}", project_module_path.display()))
@@ -426,14 +422,13 @@ pub(crate) fn setting_json() -> String {
 
 pub(crate) fn preset_instruction_module(
     module_name: &str,
-    scope: &str,
     description: &str,
     title: &str,
     instruction_body: &str,
 ) -> String {
     let body = format!("# {title}\n\n{instruction_body}");
     format!(
-        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: instruction/{module_name}\ntype: instruction\nscope: {scope}\ndescription: {description}\nauthorOrigin: preset\ncontentStats:\n  bodySizeBytes: {}\ntags: [Ageneat]\n---\n\n{body}",
+        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: instruction/{module_name}\ntype: instruction\ndescription: {description}\nauthorOrigin: preset\ncontentStats:\n  bodySizeBytes: {}\ntags: [Ageneat]\n---\n\n{body}",
         body.as_bytes().len(),
     )
 }

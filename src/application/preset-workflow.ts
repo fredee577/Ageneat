@@ -7,6 +7,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface PreparedPreset {
+  skippedReadonly?: LibraryResource[]
   agentId?: ExecutableAgentId
   pluginIdentifiers?: string[]
   resource: LibraryResource
@@ -101,9 +102,11 @@ export async function preparePreset(
       if (!resolved.ok) return resolved
       catalog = resolved.value
     }
-    const validation = validatePresetSelection(resource.preset, catalog)
+    const skippedReadonly = catalog.resources.filter(item => item.access === 'readOnly' && resource.preset!.resources.some(ref => ref.resourceId === item.id))
+    const skippedIds = new Set(skippedReadonly.map(item => item.id))
+    const validation = validatePresetSelection({ ...resource.preset, resources: resource.preset.resources.filter(ref => !skippedIds.has(ref.resourceId)) }, catalog)
     if (!validation.ok) return validation
-    return { ok: true, value: { agentId: target as ExecutableAgentId, resource, catalog, ...validation.value } }
+    return { ok: true, value: { agentId: target as ExecutableAgentId, resource, catalog, skippedReadonly, ...validation.value } }
   } catch { return invalid('readFailed') }
 }
 

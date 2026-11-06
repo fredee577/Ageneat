@@ -1,4 +1,5 @@
 export const zhCn = {
+  preset: { readonlyTitle: '已跳过只读资源', readonlyPrompt: '这些资源无法应用，是否从此预设中移除其引用？', keepInPreset: '保留在预设中', removeReadonly: '从预设中移除', noApplicableResources: '此预设没有可应用的资源，将保留当前选择。', readonlyRemoveFailed: '预设更新失败，文件可能已变化，请重新加载后重试。' },
   libraryPage: {
     newInstruction: '新建 Instruction', createInstructionFailed: '创建失败，请检查填写内容后重试。',
     name: '名称', note: '备注', presetAgent: 'For', allAgents: 'All agents',

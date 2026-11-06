@@ -236,6 +236,10 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('update_preset_details', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async removeReadonlyPresetReferences(resourceId: string, expectedChecksum: string): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
+    try { return { ok: true, value: await invoke('remove_readonly_preset_references', { resourceId, expectedChecksum }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async savePreset(request: import('../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../contracts/library').LibraryResource>> {
     try { return { ok: true, value: await invoke('save_preset', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

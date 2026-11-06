@@ -39,7 +39,6 @@ export interface LibraryResource {
   modified?: boolean
   skillDisplayMetrics?: SkillDisplayMetrics
   skillMode?: import('./project-write').SkillWriteMode
-  scope?: 'user' | 'project'
   kind: LibraryResourceKind
   name: string
   description: string

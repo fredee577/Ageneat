@@ -27,6 +27,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined
   loadResources(agentId: AgentId): Promise<GatewayResult<LibraryCatalog>>
+  removeReadonlyPresetReferences?(resourceId: string, expectedChecksum: string): Promise<GatewayResult<LibraryResource>>
   preparePreset(id: string, agentId?: AgentId): Promise<GatewayResult<import('./preset-workflow').PreparedPreset>>
   savePreset(input: import('./preset-workflow').PresetSaveInput): Promise<GatewayResult<LibraryResource>>
 }
@@ -42,7 +43,7 @@ export async function loadProjectLibrary(
   try {
     const result = await readLibrary()
     if (!result.ok) return result
-    const catalog = { ...result.value, resources: result.value.resources.filter((resource) => adapter.supportsLibraryResource!(resource)).map(resource => resource.access === 'readOnly' ? { ...resource, access: 'managed' as const } : resource) }
+    const catalog = { ...result.value, resources: result.value.resources.filter((resource) => adapter.supportsLibraryResource!(resource)) }
     return readPluginSource ? await resolvePluginLibraryIdentity(catalog, agentId, readPluginSource) : { ok: true, value: catalog }
   } catch {
     return { ok: false, error: { code: 'operationFailed', params: {} } }
