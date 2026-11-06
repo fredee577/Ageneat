@@ -79,3 +79,26 @@ it('仅 Preset 和 API Key 支持直接删除，失败向上返回', async () =>
   expect(remove).not.toHaveBeenCalled()
   expect((await removeLibraryEntry({ id: 'preset/demo', kind: 'preset', name: 'Demo', tags: [], description: '' }, async () => { throw Error('failed') })).ok).toBe(false)
 })
+
+it('归档仅过滤列表，保留完整目录与 Preset 引用，并合并 API 归档状态', async () => {
+  const archivedAt = '2026-11-06T00:00:00Z'
+  const archived = { ...catalog, archive: { entries: { 'apiKey/one': { archivedAt } } }, resources: catalog.resources.map(resource => ({ ...resource, archivedAt })) }
+  const result = await loadLibraryBrowser(async () => ({ ok: true, value: archived }), async () => ({ ok: true, value: [{ recordId: 'one', displayName: 'Key', providerId: 'deepseek', serviceId: 'deepseek-payg', maskedValue: '••••', note: '', usages: [] }] }))
+  expect(result.ok).toBe(true)
+  if (!result.ok) return
+  expect(result.value.items).toHaveLength(3)
+  expect(result.value.items.every(item => item.archivedAt === archivedAt)).toBe(true)
+  expect(filterLibraryBrowser(result.value.items, 'skill', '', '')).toEqual([])
+  expect(filterLibraryBrowser(result.value.items, 'apiKey', '', '')).toEqual([])
+  const { resolvePresetResources } = await import('./library-browser')
+  expect(resolvePresetResources({ resourceId: 'preset/demo', type: 'preset', name: 'Demo', agentId: 'all', resources: [{ resourceId: 'skill/design' }] }, archived)).toEqual([archived.resources[0]])
+})
+
+it('归档列表按资源类型分组，同类按归档时间倒序，排除未归档项', async () => {
+  const { archivedLibraryItems } = await import('./library-browser')
+  const items = ['apiKey', 'skill', 'plugin', 'instruction', 'mcp', 'preset'].map(kind => ({ id: `${kind}/demo`, kind, name: kind, tags: [], description: '', archivedAt: '2026-11-06T01:00:00Z' }))
+  const later = { ...items[1], id: 'skill/later', archivedAt: '2026-11-06T02:00:00Z' }
+  const result = archivedLibraryItems([...items, later, { ...later, id: 'skill/visible', archivedAt: undefined }])
+  expect(result.map(item => item.id)).toEqual(['preset/demo', 'instruction/demo', 'skill/later', 'skill/demo', 'plugin/demo', 'mcp/demo', 'apiKey/demo'])
+  expect(items[0].kind).toBe('apiKey')
+})

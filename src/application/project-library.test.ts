@@ -84,3 +84,13 @@ it('Plugin 标识读取失败或 Agent 不一致不作为缺失标识继续加�
   expect(await loadProjectLibrary('claude', createAdapterRegistry(), read, async () => error)).toEqual(error)
   expect(await loadProjectLibrary('claude', createAdapterRegistry(), read, async () => ({ ok: true, value: { agentId: 'codex', identifier: 'review@market' } }))).toMatchObject({ ok: false })
 })
+
+it('归档资源保留在完整目录中，仅从选择器隐藏', async () => {
+  const { resourcePickerResources } = await import('./project-library')
+  const { agentConfig } = await import('../app/agent-config')
+  const archived = { ...instruction, archivedAt: '2026-11-06T00:00:00Z' }
+  const result = await loadProjectLibrary('claude', createAdapterRegistry(), async () => ({ ok: true, value: { resources: [archived], unavailableCount: 0 } }))
+  expect(result.ok && result.value.resources).toEqual([archived])
+  expect(resourcePickerResources(agentConfig, 'claude', [archived])).toEqual([])
+  expect(filterLibraryResources([archived], 'instruction', '', '')).toEqual([])
+})

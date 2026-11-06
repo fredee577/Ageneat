@@ -74,3 +74,5 @@ pub(crate) mod agent_settings;
 pub(crate) mod skill_import;
 
 pub(crate) mod import_source;
+
+pub(crate) mod library_archive;

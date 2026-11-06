@@ -71,7 +71,7 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   }, [project, services, importedKey, importRound])
 
   const presets = useMemo(() => state.status === 'ready'
-    ? state.data.catalog.resources.filter((resource) => resource.kind === 'preset' && resource.preset && presetSupportsAgent(resource.preset, project.agentId))
+    ? state.data.catalog.resources.filter((resource) => !resource.archivedAt && resource.kind === 'preset' && resource.preset && presetSupportsAgent(resource.preset, project.agentId))
     : [], [project.agentId, state])
   const fastPresetReferences = presetReferences(fastPreset?.selection ?? [])
   const chooseFastPreset = async (presetId: string) => {

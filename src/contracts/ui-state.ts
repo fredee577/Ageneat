@@ -15,4 +15,4 @@ export const defaultProjectUiState: ProjectUiState = {
   projectHighlights: {},
 }
 
-export interface LibraryUiState { pinnedResourceIds: string[] }
+export interface LibraryUiState { pinnedResourceIds: string[]; skipArchiveConfirmation?: boolean }

@@ -326,7 +326,7 @@ mod tests {
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ApiKeySummary {
-    record_id: String,
+    pub(crate) record_id: String,
     display_name: String,
     provider_id: String,
     service_id: String,
@@ -341,7 +341,7 @@ pub(crate) fn list_api_keys() -> Result<Vec<ApiKeySummary>, AppError> {
     list_api_keys_at_home(&home)
 }
 
-fn list_api_keys_at_home(home: &Path) -> Result<Vec<ApiKeySummary>, AppError> {
+pub(crate) fn list_api_keys_at_home(home: &Path) -> Result<Vec<ApiKeySummary>, AppError> {
     Ok(read_registry_at_home(home)?.entries.into_iter().map(|entry| ApiKeySummary {
         record_id: entry.record_id, display_name: entry.display_name,
         provider_id: entry.provider_id, service_id: entry.service_id,
@@ -509,6 +509,7 @@ pub(crate) fn remove_api_key_at_home(home: &Path, record_id: &str) -> Result<(),
     let mut registry = read_registry_at_home(home)?;
     let index = registry.entries.iter().position(|entry| entry.record_id == record_id).ok_or_else(AppError::not_found)?;
     // 只删除本地管理记录，不修改已配置的 Agent。 / Remove only the registry entry, preserving configured agents.
+    super::library_archive::set(home, &format!("apiKey/{record_id}"), false)?;
     registry.entries.remove(index);
     write_registry_at_home(home, &registry)
 }
@@ -521,7 +522,9 @@ mod deletion_tests {
         let home = std::env::temp_dir().join(format!("key-delete-{}", uuid::Uuid::new_v4()));
         let first = create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), value: "sk-first-test-secret".into(), ..Default::default() }).unwrap();
         let second = create_manual_api_key_at_home(&home, &CreateManualApiKeyRequest { provider_id: "deepseek".into(), service_id: "deepseek-payg".into(), value: "sk-second-test-secret".into(), ..Default::default() }).unwrap();
+        super::super::library_archive::set(&home, &format!("apiKey/{}", first.record_id), true).unwrap();
         remove_api_key_at_home(&home, &first.record_id).unwrap();
+        assert!(super::super::library_archive::read(&home).unwrap().entries.is_empty());
         let registry = read_registry_at_home(&home).unwrap();
         assert_eq!(registry.entries.len(), 1);
         assert_eq!(registry.entries[0].value, second.value);

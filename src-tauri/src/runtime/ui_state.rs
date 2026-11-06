@@ -232,7 +232,7 @@ pub(crate) fn set_library_pin_at_home(
     if !valid_resource_id(resource_id) {
         return Err(AppError::invalid_request());
     }
-    let mut value = library_settings(home)?;
+    let value = library_settings(home)?;
     let mut state = library_state(&value)?;
     state.pinned_resource_ids.retain(|id| id != resource_id);
     if pinned {
@@ -241,6 +241,17 @@ pub(crate) fn set_library_pin_at_home(
     if state.pinned_resource_ids.len() > 5000 {
         return Err(AppError::invalid_request());
     }
+    save_library_state(home, value, state)
+}
+
+pub(crate) fn set_archive_confirmation(home: &Path, skip: bool) -> Result<crate::models::ui_state::LibraryUiState, AppError> {
+    let value = library_settings(home)?;
+    let mut state = library_state(&value)?;
+    state.skip_archive_confirmation = skip;
+    save_library_state(home, value, state)
+}
+
+fn save_library_state(home: &Path, mut value: Value, state: crate::models::ui_state::LibraryUiState) -> Result<crate::models::ui_state::LibraryUiState, AppError> {
     let ui = value
         .as_object_mut()
         .ok_or_else(AppError::invalid_request)?
@@ -264,6 +275,20 @@ pub(crate) fn set_library_pin_at_home(
 #[cfg(test)]
 mod library_tests {
     use super::*;
+    #[test]
+    fn archive_confirmation_defaults_to_ask_and_preserves_pins() {
+        let home = std::env::temp_dir().join(format!("archive-preference-{}", uuid::Uuid::new_v4()));
+        assert!(!read_library_at_home(&home).unwrap().skip_archive_confirmation);
+        set_library_pin_at_home(&home, "skill/demo", true).unwrap();
+        set_archive_confirmation(&home, true).unwrap();
+        set_library_pin_at_home(&home, "skill/another", true).unwrap();
+        let state = read_library_at_home(&home).unwrap();
+        assert!(state.skip_archive_confirmation);
+        assert_eq!(state.pinned_resource_ids, vec!["skill/demo", "skill/another"]);
+        set_archive_confirmation(&home, false).unwrap();
+        assert!(!read_library_at_home(&home).unwrap().skip_archive_confirmation);
+        fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn pin_roundtrip_preserves_settings_and_other_categories() {
         let home = std::env::temp_dir().join(format!("library-pins-{}", uuid::Uuid::new_v4()));

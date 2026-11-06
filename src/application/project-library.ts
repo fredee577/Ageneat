@@ -52,7 +52,7 @@ export async function loadProjectLibrary(
 
 export function filterLibraryResources(resources: readonly LibraryResource[], kind: string, query: string, tag: string): LibraryResource[] {
   const search = query.trim().toLocaleLowerCase()
-  return resources.filter((resource) => resource.kind === kind
+  return resources.filter((resource) => !resource.archivedAt && resource.kind === kind
     && (!tag || resource.tags.includes(tag))
     && (!search || [resource.name, resource.description, ...resource.tags].some((value) => value.toLocaleLowerCase().includes(search))))
 }
@@ -67,7 +67,7 @@ export type ConfigurationLibraryServices = Omit<ProjectLibraryServices, 'inspect
 // 仅筛选选择器候选，完整 Catalog 继续用于 Lock、Preset 和配置写入。 / Filter picker candidates only; retain the full catalog for locks, presets and writes.
 export function resourcePickerResources(config: import('../contracts/agent-config').AgentConfig, agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[] {
   const rules = agentId === 'agentsSharedSkills' ? undefined : config.agents[agentId]?.resourcePicker
-  return resources.filter(resource => resource.access !== 'readOnly' && (resource.kind === 'preset' || rules?.[resource.kind]?.load !== false))
+  return resources.filter(resource => !resource.archivedAt && resource.access !== 'readOnly' && (resource.kind === 'preset' || rules?.[resource.kind]?.load !== false))
 }
 
 

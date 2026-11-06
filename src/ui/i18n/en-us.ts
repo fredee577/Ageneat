@@ -1013,6 +1013,14 @@ export const enUs = {
     loadingFiles: 'Loading files…',
   },
   libraryPage: {
+    dontAskAgain: 'Don’t ask again',
+    archive: 'Archive',
+    unarchive: 'Unarchive',
+    archiveTitle: 'Archive resource?',
+    archiveNote1: 'Hide from Library and Choose Resource.',
+    archiveNote2: 'Keep files and existing configurations unchanged.',
+    archiveNote3: 'Restore anytime from Archive at the bottom left.',
+
     newInstruction: 'New Instruction', createInstructionFailed: 'Could not create instruction. Check the fields and try again.',
     name: 'Name',
     title: 'Ageneat Library',

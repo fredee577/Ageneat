@@ -241,7 +241,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     return next
   })
   const activeSelected = [...new Map([...selected, ...retainedPluginResources].map(resource => [resource.id, resource])).values()].filter(resource => !nativeIds.has(resource.id) && !(scope === 'project' && resource.kind === 'plugin' && existingPlugins?.some(plugin => plugin.identifier === resource.pluginIdentifier && removedExistingPlugins.has(plugin.identifier))) && !removedIds.has(resource.id) && !(instructionRemoved && resource.kind === 'instruction'))
-  const pickerResources = (agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources).filter(resource => scope !== 'user' || resource.kind !== 'plugin')
+  const pickerResources = (agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources).filter(resource => !resource.archivedAt && (scope !== 'user' || resource.kind !== 'plugin'))
   const tags = useMemo(() => [...new Set(pickerResources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [pickerResources, category])
   const visible = orderPinnedResources(filterLibraryResources(pickerResources, category ?? '', query, tag), pins)
   const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''

@@ -24,4 +24,7 @@ impl Default for ProjectUiState {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LibraryUiState {
     pub pinned_resource_ids: Vec<String>,
+    // 默认询问，仅归档确认可关闭。 / Ask by default; applies only to archive confirmation.
+    #[serde(default)]
+    pub skip_archive_confirmation: bool,
 }

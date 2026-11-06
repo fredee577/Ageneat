@@ -315,8 +315,19 @@ export class TauriNativeGateway implements NativeGateway {
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
+  async setLibraryArchive(resourceId: string, archived: boolean): Promise<GatewayResult<import('../contracts/library-archive').LibraryArchive>> {
+    try { return { ok: true, value: await invoke('set_library_archive', { resourceId, archived }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
-    try { return { ok: true, value: await invoke('read_library') } }
+    try {
+      const [catalog, archive] = await Promise.all([
+        invoke<import('../contracts/library').LibraryCatalog>('read_library'),
+        invoke<import('../contracts/library-archive').LibraryArchive>('read_library_archive'),
+      ])
+      return { ok: true, value: { ...catalog, archive, resources: catalog.resources.map(resource => ({ ...resource, archivedAt: archive.entries[resource.id]?.archivedAt })) } }
+    }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
@@ -449,6 +460,10 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async setLibraryArchiveConfirmation(skip: boolean): Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>> {
+    try { return { ok: true, value: await invoke('set_library_archive_confirmation', { skip }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readLibraryUiState(): Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>> {
     try { return { ok: true, value: await invoke('read_library_ui_state') } }
     catch (error) { return { ok: false, error: toAppError(error) } }

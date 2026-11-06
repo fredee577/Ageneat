@@ -1,17 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { LibraryPage, type LibraryPageProps } from './library-page'
+import { Checkbox } from '../../components/form-controls'
 import { ActionDialog } from '../../components/action-dialog'
 
 const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, kind: 'preset' }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
+  useRef: () => ({ current: false }),
   useCallback: (callback: unknown) => callback,
   useEffect: () => {},
   useContext: () => ({ current: null }),
   useState: (initial: unknown) => {
     const index = state.cursor++
-    if (!(index in state.values)) state.values[index] = initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '' }], unavailableCount: 0 } : initial
+    if (!(index in state.values)) state.values[index] = initial === true ? false : initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '' }], unavailableCount: 0 } : initial
     return [state.values[index], (next: unknown) => { state.values[index] = typeof next === 'function' ? next(state.values[index]) : next }]
   },
 }))
@@ -41,4 +43,61 @@ it.each(['preset', 'apiKey'])('%s 删除必须确认，取消不写入', async k
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(removeEntry).toHaveBeenCalledOnce()
   expect(find(render(), element => element.type === ActionDialog)).toBeUndefined()
+})
+
+it('归档需要确认，归档列表显示类型字母与恢复入口，恢复后返回正常分类', async () => {
+  state.kind = 'preset'
+  const setArchive = vi.fn(async (_id: string, archived: boolean) => ({ ok: true as const, value: { entries: archived ? { 'preset/demo': { archivedAt: '2026-11-06T00:00:00Z' } } : {} } }))
+  const setArchiveConfirmation = vi.fn(async () => ({ ok: true as const, value: { pinnedResourceIds: [], skipArchiveConfirmation: true } }))
+  const props = { setArchive, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: { setArchiveConfirmation } } as unknown as LibraryPageProps
+  const render = () => { state.cursor = 0; return LibraryPage(props) }
+  find(render(), element => element.props.label === 'libraryPage.archive')!.props.onClick()
+  expect(setArchive).not.toHaveBeenCalled()
+  expect(find(render(), element => element.type === Checkbox)!.props.checked).toBe(false)
+  find(render(), element => element.type === Checkbox)!.props.onChange({ target: { checked: true } })
+  find(render(), element => element.type === ActionDialog)!.props.onClose()
+  expect(setArchiveConfirmation).not.toHaveBeenCalled()
+  expect(setArchive).not.toHaveBeenCalled()
+  find(render(), element => element.props.label === 'libraryPage.archive')!.props.onClick()
+  expect(find(render(), element => element.type === Checkbox)!.props.checked).toBe(false)
+  find(render(), element => element.type === Checkbox)!.props.onChange({ target: { checked: true } })
+  const dialog = find(render(), element => element.type === ActionDialog)!
+  await find(dialog.props.footer, element => element.props.children === 'libraryPage.archive')!.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(setArchive).toHaveBeenCalledWith('preset/demo', true)
+  expect(setArchiveConfirmation).toHaveBeenCalledExactlyOnceWith(true)
+  expect(find(render(), element => element.props.className === 'library-resource-list')!.props.items).toEqual([])
+  find(render(), element => element.props.className === 'agents-shared-entry')!.props.onClick()
+  const tree = render()
+  expect(find(tree, element => element.props['aria-label'] === 'libraryPage.tags')).toBeUndefined()
+  expect(find(tree, element => element.props['aria-label'] === 'libraryPage.search')).toBeUndefined()
+  const list = find(tree, element => element.props.className === 'library-resource-list library-archive-list')!
+  expect(list.props.items).toHaveLength(1)
+  expect(list.props.items[0].label).toBe('Demo')
+  expect(list.props.items[0].leading.props.children).toBe('P')
+  expect(list.props.items[0].leading.props.className).toContain('resource-preview-card__type--preset')
+  list.props.items[0].action.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(setArchive).toHaveBeenLastCalledWith('preset/demo', false)
+  expect(find(render(), element => element.props.className === 'library-resource-list library-archive-list')!.props.items).toEqual([])
+  find(render(), element => element.props.className === 'library-category-list')!.props.onSelect('preset')
+  expect(find(render(), element => element.props.className === 'library-resource-list')!.props.items).toHaveLength(1)
+  find(render(), element => element.props.label === 'libraryPage.archive')!.props.onClick()
+  expect(find(render(), element => element.type === ActionDialog)).toBeUndefined()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(setArchive).toHaveBeenCalledTimes(3)
+  expect(setArchiveConfirmation).toHaveBeenCalledTimes(1)
+})
+
+it('归档失败保留原资源与确认弹窗', async () => {
+  state.kind = 'preset'
+  const setArchive = vi.fn(async () => ({ ok: false as const, error: { code: 'operationFailed', params: {} } }))
+  const props = { setArchive, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: {} } as unknown as LibraryPageProps
+  const render = () => { state.cursor = 0; return LibraryPage(props) }
+  find(render(), element => element.props.label === 'libraryPage.archive')!.props.onClick()
+  const dialog = find(render(), element => element.type === ActionDialog)!
+  await find(dialog.props.footer, element => element.props.children === 'libraryPage.archive')!.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(find(render(), element => element.type === ActionDialog)).toBeDefined()
+  expect(find(render(), element => element.props.className === 'library-resource-list')!.props.items).toHaveLength(1)
 })

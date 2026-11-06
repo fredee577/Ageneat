@@ -21,6 +21,7 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  setLibraryArchive?(resourceId: string, archived: boolean): Promise<GatewayResult<import('../../contracts/library-archive').LibraryArchive>>
   discoverSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillDiscovery>>
   inspectSharedSkillLinks?(plan: import('../../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]>>
   readSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillsOverview>>
@@ -81,6 +82,7 @@ export interface NativeGateway {
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>
+  setLibraryArchiveConfirmation?(skip: boolean): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
   readLibraryUiState?(): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
   setLibraryPin?(resourceId: string, pinned: boolean): Promise<GatewayResult<import('../../contracts/ui-state').LibraryUiState>>
   addMissingUserPlugins?(request: import('../../contracts/missing-user-plugins').AddMissingUserPluginsRequest): Promise<GatewayResult<void>>

@@ -269,6 +269,7 @@ pub(crate) fn remove_preset_at_home(home: &Path, id: &str) -> Result<(), AppErro
     let preset: PresetDefinition = serde_json::from_str(&text).map_err(|_| AppError::invalid_request())?;
     if preset.resource_id != id { return Err(AppError::precondition_failed()); }
     // 只删除定义，保留引用的资源及已写入配置。 / Delete only the definition, preserving resources and applied configuration.
+    super::library_archive::set(home, id, false)?;
     fs::remove_file(guarded_library_path(home, &relative)?).map_err(|_| AppError::operation_failed())
 }
 

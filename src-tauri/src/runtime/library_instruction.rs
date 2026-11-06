@@ -331,6 +331,7 @@ pub(crate) fn recover_delete(home: &Path) -> Result<(), AppError> {
             preset.after.as_bytes(),
         )?;
     }
+    super::library_archive::set(home, &journal.request.resource_id, false)?;
     if current.is_some() {
         std::fs::remove_file(guarded_library_path(home, relative)?)
             .map_err(|_| AppError::operation_failed())?;

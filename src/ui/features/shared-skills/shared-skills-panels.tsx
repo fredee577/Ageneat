@@ -176,7 +176,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     skillMode: overview ? row.native?.symlink ? 'symlink' : 'copy' : modes[row.id] ?? defaultMode,
     modified: Boolean(lockedIds.has(row.id) && view?.modifiedIds.includes(row.id)),
   })
-  const tags = [...new Set(view?.library.flatMap(resource => resource.tags) ?? [])]
+  const tags = [...new Set(view?.library.filter(resource => !resource.archivedAt).flatMap(resource => resource.tags) ?? [])]
   return <ResourcePreviewScopeContext.Provider value={{ agentId: 'agentsSharedSkills', scope: 'user', projectPath: '', revision: view?.inspection.lock?.updatedAt }}>
     <section className="shared-skills-details agents-details" hidden={!active || editing}>
       <div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" /><button className="agents-details__root-path" aria-label={t('localFileActions.reveal')} title={t('localFileActions.reveal')} disabled={!view?.directoryExists} onClick={() => void run(async () => { if (view) { const result = await services.reveal(view.path); if (!result.ok) setError({ ...result.error, params: { ...result.error.params, path: view.path } }) } })}>~/.agents/skills/</button></div>
