@@ -21,6 +21,8 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  prepareDeleteLibrarySkill?(resourceId: string): Promise<GatewayResult<import('../../contracts/skill-delete').SkillDeletePreview>>
+  deleteLibrarySkill?(request: import('../../contracts/skill-delete').SkillDeleteRequest): Promise<GatewayResult<void>>
   setLibraryArchive?(resourceId: string, archived: boolean): Promise<GatewayResult<import('../../contracts/library-archive').LibraryArchive>>
   discoverSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillDiscovery>>
   inspectSharedSkillLinks?(plan: import('../../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]>>

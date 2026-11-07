@@ -76,3 +76,5 @@ pub(crate) mod skill_import;
 pub(crate) mod import_source;
 
 pub(crate) mod library_archive;
+
+pub(crate) mod library_skill_delete;

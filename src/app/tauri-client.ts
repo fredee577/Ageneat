@@ -320,6 +320,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
+  async prepareDeleteLibrarySkill(resourceId: string): Promise<GatewayResult<import('../contracts/skill-delete').SkillDeletePreview>> {
+    try { return { ok: true, value: await invoke('prepare_delete_library_skill', { resourceId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async deleteLibrarySkill(request: import('../contracts/skill-delete').SkillDeleteRequest): Promise<GatewayResult<void>> {
+    try { await invoke('delete_library_skill', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {
     try {
       const [catalog, archive] = await Promise.all([

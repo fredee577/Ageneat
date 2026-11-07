@@ -17,6 +17,7 @@ use std::{
 pub(crate) fn read_library() -> Result<LibraryCatalog, AppError> {
     let home = crate::platform::current_user_home()?;
     super::with_write_lock(|| {
+        super::library_skill_delete::recover(&home)?;
         super::library_instruction::recover_delete(&home)?;
         super::preset::recover_pending(&home)?;
         read_library_at_home(&home)

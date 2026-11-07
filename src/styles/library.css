@@ -16,8 +16,8 @@
 .library-categories h1 { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 300; margin: 0; padding: 9px 18px; border-bottom: 1px solid var(--border); }
 
 .library-category-count { margin-left: auto; }
-.library-actions { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; }
-.library-actions h2 { font-size: 14px; font-weight: 500; margin: 0; }
+.library-actions { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 12px 16px; overflow-y: auto; }
+.library-actions h2 { font-size: 14px; font-weight: 500; margin: 0 0 0 4px; }
 .library-actions p { font-size: 11px; margin: 0; }
 .library-actions .button { gap: 12px; width: 100%; min-height: 30px; font-size: 14px; }
 .library-actions__button-icon { background: currentColor; flex: 0 0 16px; height: 16px; mask-position: center; mask-repeat: no-repeat; mask-size: contain; width: 16px; -webkit-mask-position: center; -webkit-mask-repeat: no-repeat; -webkit-mask-size: contain; }
@@ -28,8 +28,6 @@
 
 .library-detail { padding: 16px; overflow-y: auto; }
 .library-detail-label { color: var(--foreground); font-size: 12px; font-weight: 500; line-height: 1.2; }
-.library-detail-protected { display: inline-flex; align-items: center; gap: 6px; color: var(--foreground-muted); font-size: 14px; font-weight: 400; white-space: nowrap; }
-.library-detail-protected-icon { display: inline-block; width: 14px; height: 14px; flex-shrink: 0; background: currentColor; mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
 
 .library-category-list { padding: 6px 10px; }
 .library-resource-list { padding: 0px; font-size: 9px; font-weight: var(--font-weight-small);}
@@ -159,3 +157,7 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-archive-type-icon { align-items: center; display: inline-flex; justify-content: center; width: 18px; height: 18px; margin-block: -3px; padding: 0; border-radius: 4px; font-size: 12px; line-height: 1; }
 
 .library-archive-list .list-container__item.is-active .list-container__content:has(> .library-archive-type-icon)::before { left: 30px; }
+
+.library-archive-heading { border-bottom: 1px solid var(--border); flex-shrink: 0; font-size: 14px; font-weight: 400; line-height: 20px; margin: 0; padding: 2px 4px 8px; }
+
+.library-detail-readonly { font-size: 14px; font-weight: 400; white-space: nowrap; }

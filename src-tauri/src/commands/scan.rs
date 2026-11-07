@@ -153,3 +153,12 @@ pub async fn save_native_instruction(request: crate::runtime::instruction_overvi
 pub async fn create_library_instruction(request: crate::runtime::library_instruction::CreateInstructionRequest) -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_instruction::create(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn prepare_delete_library_skill(resource_id: String) -> Result<crate::runtime::library_skill_delete::DeletePreview, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::prepare(&crate::platform::current_user_home()?, &resource_id))).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn delete_library_skill(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

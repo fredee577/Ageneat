@@ -181,7 +181,7 @@
 .preset-modified { color: var(--accent-dark); flex: 0 0 auto; font-size: 10px; font-weight: var(--font-weight-small); white-space: nowrap; }
 .preset-dialog { display: flex; flex-direction: column; max-height: calc(100vh - 200px); max-width: 460px; padding: 24px; }
 .preset-dialog:has(.project-write-conflicts) { max-width: 560px; }
-.preset-dialog .modal__body { margin: -4px -20px -4px -4px; min-height: 0; overflow-y: auto; padding: 4px 20px 4px 4px; }
+.preset-dialog .modal__body { margin: -4px -20px -4px -4px; min-height: 0; overflow-y: auto; padding: 4px 20px 4px calc(4px + var(--modal-body-indent)); }
 .preset-dialog .modal__title { font-size: 22px; font-weight: 400; }
 .preset-dialog p { overflow-wrap: anywhere; }
 .preset-dialog .modal__footer { gap: 10px; margin-top: 42px; }

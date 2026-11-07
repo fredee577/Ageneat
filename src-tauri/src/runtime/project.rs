@@ -1167,7 +1167,7 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
     skill_directory_hash(root, relative)
 }
 // 展示和检查共用最终目标；节点哈希仍按原链接计算。 / Resolve final targets consistently; node hashes still track the original link.
-fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
+pub(crate) fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
     let target = fs::canonicalize(path)?;
     Ok(if target.starts_with(home.join(".ageneat/library")) {
         target.strip_prefix(home).unwrap().to_string_lossy().into_owned()

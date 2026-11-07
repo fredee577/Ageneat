@@ -108,9 +108,9 @@
 .modal-backdrop { align-items: center; background: var(--overlay-background); display: flex; inset: 0; justify-content: center; padding: 24px; position: fixed; z-index: 20; }
 .action-dialog { position: fixed; inset: 0; z-index: 30; }
 .action-dialog .modal-backdrop { z-index: 30; }
-.modal { background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); position: relative; width: 100%; }
+.modal { --modal-body-indent: 15px; background: var(--background); border: 1px solid var(--border); border-radius: 15px; box-shadow: 0 12px 44px rgb(0 0 0 / 14%); position: relative; width: 100%; }
 .modal__title { margin: 0; padding-bottom: 16px; font-weight: 600; }
-.modal__body { font-size: 14px; line-height: 1.6; }
+.modal__body { font-size: 14px; line-height: 1.6; padding-left: var(--modal-body-indent); }
 .modal__footer { display: flex; justify-content: flex-end; }
 
 /* 阶段容器统一处理标题、状态和展开内容，内部数据表保持业务独立。 / Stage unifies heading, status, and expansion while inner tables remain feature-specific. */
@@ -531,7 +531,7 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 
 .native-instruction-dialog .modal { width: min(680px, 90vw); max-width: none; height: min(820px, 90vh); max-height: 90vh; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; }
 .native-instruction-dialog .modal__title { margin: 0; }
-.native-instruction-dialog .modal__body { margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.native-instruction-dialog .modal__body { margin: 0; padding: 0 0 0 var(--modal-body-indent); flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .native-instruction-dialog .instruction-editor { border-radius: 12px; }
 .native-instruction-dialog__header { display: flex; align-items: center; gap: 20px; min-width: 0; font-size: 16px; font-weight: 300; padding: 0 0 0 8px; }
 .native-instruction-dialog__path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--foreground-placeholder); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }

@@ -1,0 +1,52 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SkillDeleteServices } from '../../../application/library-skill-delete'
+import type { SkillDeletePreview } from '../../../contracts/skill-delete'
+import type { AppError } from '../../../contracts/app-error'
+import { ActionDialog } from '../../components/action-dialog'
+import { Button } from '../../components/button'
+import { HoverInfo } from '../../components/hover-info'
+
+export function SkillDeleteDialog({ resourceId, name, services, onClose, onDeleted, onArchive }: { resourceId: string; name: string; services: SkillDeleteServices; onClose: () => void; onDeleted: () => void; onArchive?: () => Promise<boolean> }) {
+  const { t } = useTranslation()
+  const [preview, setPreview] = useState<SkillDeletePreview | null>(null)
+  const [error, setError] = useState<AppError | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    let active = true
+    setLoading(true); setPreview(null); setError(null)
+    void services.prepare(resourceId).then(result => {
+      if (active) { if (result.ok) setPreview(result.value); else setError(result.error) }
+    }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [resourceId, services, revision])
+  const remove = async () => {
+    if (!preview || pending.current) return
+    pending.current = true; setBusy(true); setError(null)
+    try {
+      const result = await services.remove({ resourceId: preview.resourceId, checksum: preview.checksum })
+      if (result.ok) onDeleted()
+      else { setError(result.error); setPreview(null) }
+    } catch { setError({ code: 'operationFailed', params: {} }); setPreview(null) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  const archive = async () => {
+    if (!onArchive || pending.current) return
+    pending.current = true; setBusy(true)
+    try { if (await onArchive()) onClose() } catch { setError({ code: 'operationFailed', params: {} }) } finally { pending.current = false; setBusy(false) }
+  }
+  return <ActionDialog className="skill-delete-dialog" title={t('libraryPage.deleteSkillTitle', { name })} busy={busy} onClose={onClose} footer={<>
+    <Button variant="secondary" disabled={busy} onClick={onClose}>{t('projects.clearCancel')}</Button>
+    <Button variant="secondary" disabled={busy || !onArchive} onClick={() => void archive()}>{t('libraryPage.archive')}</Button>
+    <Button className="projects-clear-confirm" disabled={busy || loading || !preview} onClick={() => void remove()}>{t('projects.clearDelete')}</Button>
+  </>}>
+    <ul className="skill-delete-notes">{[1, ...(preview?.items.some(item => item.scope === 'preset' && item.item === 'reference') ? [2] : []), ...(preview?.items.some(item => item.item === 'copy' || item.item === 'link') ? [3] : []), 4].map(index => <li key={index}>{t(`libraryPage.deleteSkillNote${index}`)}</li>)}</ul>
+    <h3 className="skill-delete-heading">{t('libraryPage.deleteSkillItems')}</h3>
+    {loading ? <p role="status">{t('libraryPage.loading')}</p> : preview && <table className="skill-delete-table"><colgroup><col className="skill-delete-table__scope" /><col className="skill-delete-table__item" /><col /></colgroup><thead><tr>{['scope', 'item', 'path'].map(field => <th key={field}>{t(`libraryPage.deleteSkillColumn.${field}`)}</th>)}</tr></thead><tbody>{preview.items.map((item, index) => <tr key={`${item.path}:${index}`}><td>{t(`libraryPage.deleteSkillScope.${item.scope}`)}</td><td>{t(`libraryPage.deleteSkillItem.${item.item}`)}</td><td><HoverInfo content={item.path} fitViewport><span className="skill-delete-path">{item.path}</span></HoverInfo></td></tr>)}</tbody></table>}
+    {error && <div role="alert" className="skill-delete-error"><p>{t(error.params.reason === 'skillDeleteChanged' ? 'libraryPage.deleteSkillChanged' : error.params.reason === 'skillDeleteIncomplete' ? 'libraryPage.deleteSkillIncomplete' : 'libraryPage.deleteSkillFailed')}</p><Button variant="text" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t('libraryPage.deleteSkillRefresh')}</Button></div>}
+    <p className="skill-delete-hint">{t('libraryPage.deleteSkillArchiveHint')}</p>
+  </ActionDialog>
+}

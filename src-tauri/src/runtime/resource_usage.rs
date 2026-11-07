@@ -22,12 +22,12 @@ pub(crate) struct UsageOutput {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct UsageLock {
-    scope: &'static str,
-    agent_id: String,
-    path: String,
+    pub(crate) scope: &'static str,
+    pub(crate) agent_id: String,
+    pub(crate) path: String,
     project_id: Option<String>,
     project_name: Option<String>,
-    resource_ids: Vec<String>,
+    pub(crate) resource_ids: Vec<String>,
     outputs: Vec<UsageOutput>,
 }
 #[derive(Serialize)]
@@ -45,9 +45,9 @@ pub(crate) struct PluginConfiguration {
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ResourceUsageSnapshot {
-    locks: Vec<UsageLock>,
+    pub(crate) locks: Vec<UsageLock>,
     plugin_configs: Vec<PluginConfiguration>,
-    incomplete: bool,
+    pub(crate) incomplete: bool,
 }
 
 // 限制登记与 Lock 读取量；Plugin 原生配置另行受限读取。 / Bound registration and lock reads; native plugin configs are read separately.
@@ -119,11 +119,13 @@ fn collect_plugin_config(result: &mut ResourceUsageSnapshot, root: &Path, agent:
         read_failed: file.is_err(), file: file.ok(),
     });
 }
-pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot {
+pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot { read_usage(home, true) }
+pub(crate) fn read_skill_locks(home: &Path) -> ResourceUsageSnapshot { read_usage(home, false) }
+fn read_usage(home: &Path, include_plugins: bool) -> ResourceUsageSnapshot {
     let mut result = ResourceUsageSnapshot::default();
     let mut budget = 64 * 1024 * 1024;
     for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
-        if let Some(path) = &boundary.plugin_config_path { collect_plugin_config(&mut result, home, agent, path, None, &mut budget); }
+        if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins) { collect_plugin_config(&mut result, home, agent, path, None, &mut budget); }
         match read::<AgentLock>(
             home,
             &format!(".ageneat/agents/{}/agent-lock.json", boundary.directory),
@@ -215,7 +217,7 @@ pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot {
             continue;
         }
         for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
-            if let Some(path) = &boundary.plugin_config_path { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
+            if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins) { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
             match read::<ProjectLock>(
                 &root,
                 &format!(".ageneat/{}/project-lock.json", boundary.directory),

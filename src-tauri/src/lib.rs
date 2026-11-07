@@ -65,6 +65,8 @@ pub fn run() {
             commands::scan::create_library_instruction,
             commands::scan::delete_library_instruction,
             commands::scan::prepare_delete_library_instruction,
+            commands::scan::prepare_delete_library_skill,
+            commands::scan::delete_library_skill,
             commands::scan::save_library_tags,
             commands::scan::copy_library_skill,
             commands::scan::read_project_history,
