@@ -1,4 +1,4 @@
-import { skillCopyNameError } from './skill-copy'
+import { resourceCopyNameError } from './resource-copy'
 
 export type ImportStatus = 'ready' | 'nameConflict' | 'alreadyInLibrary' | 'invalid' | 'importing' | 'imported' | 'failed' | 'duplicate'
 export interface SkillImportCandidate { id: string; name: string; description: string; sizeBytes?: number | null; source: string; checksum: string; status: ImportStatus; reason?: string | null; replacementChecksum?: string | null }
@@ -106,7 +106,7 @@ export class SkillImportTask {
   }
   rename(id: string, name: string): string | undefined {
     if (this.state.busy) return 'busy'
-    const error = skillCopyNameError(name, [])
+    const error = resourceCopyNameError(name, [])
     if (error) return error
     if (this.state.rows.some(row => row.id !== id && row.name === name && !['invalid', 'duplicate'].includes(row.status))) return 'resourceConflict'
     this.patch(id, { name, replace: false, status: 'ready', selected: true, reason: null }); return undefined

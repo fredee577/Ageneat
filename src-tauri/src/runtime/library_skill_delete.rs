@@ -27,16 +27,35 @@ pub(crate) struct DeletePreview {
     pub resource_id: String,
     pub checksum: String,
     pub items: Vec<DeleteItem>,
+    pub configurations: Vec<ConfigurationCheck>,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ConfigurationCheck {
+    root: String,
+    agent_id: String,
+    check: crate::models::project::ProjectClearCheck,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ConfigurationWrite {
+    root: String,
+    agent_id: String,
+    write: crate::models::project::ProjectClearWrite,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DeleteRequest {
+    #[serde(default)]
+    pub configurations: Vec<ConfigurationWrite>,
     pub resource_id: String,
     pub checksum: String,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Change {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<crate::models::project::ProjectOutput>,
     root: String,
     relative: String,
     scope: String,
@@ -69,7 +88,7 @@ fn text(path: &Path) -> Result<String, AppError> {
 }
 fn name(id: &str) -> Result<&str, AppError> {
     let n = id
-        .strip_prefix("skill/")
+        .strip_prefix("skill/").or_else(|| id.strip_prefix("mcp/"))
         .ok_or_else(AppError::invalid_request)?;
     if n.is_empty()
         || n.contains(['/', '\\'])
@@ -143,6 +162,7 @@ fn metadata_change(
     after: Value,
 ) -> Change {
     Change {
+        output: None,
         root: root.to_string_lossy().into(),
         relative: relative.into(),
         scope: scope.into(),
@@ -155,6 +175,8 @@ fn metadata_change(
 }
 fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
     let n = name(id)?;
+    let mcp = id.starts_with("mcp/");
+    let directory = if mcp { "mcp" } else { "skills" };
     super::library_instruction::recover_delete(home)?;
     super::preset::recover_pending(home)?;
     let inventory = super::library::discover_library(home)?;
@@ -164,14 +186,14 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         .iter()
         .find(|r| r.id == id)
         .ok_or_else(AppError::not_found)?;
-    if resource.kind != "skill" || resource.access == "readOnly" {
+    if resource.kind != if mcp { "mcp" } else { "skill" } || resource.access == "readOnly" {
         return Err(fail());
     }
     let relative = format!(
         ".ageneat/library/{}",
         inventory.path(id)?.ok_or_else(AppError::not_found)?
     );
-    if relative != format!(".ageneat/library/skills/{n}") {
+    if relative != format!(".ageneat/library/{directory}/{n}") {
         return Err(fail());
     }
     let path = guard(home, &relative)?;
@@ -185,6 +207,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         changes: vec![],
     };
     plan.changes.push(Change {
+                output: None,
         root: home.to_string_lossy().into(),
         relative,
         scope: "library".into(),
@@ -267,6 +290,41 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             return Err(AppError::precondition_failed().with_reason("skillDeleteIncomplete"));
         }
 
+        if mcp {
+            if location.scope == "shared" { return Err(fail()); }
+            let outputs = after["outputs"].as_array_mut().ok_or_else(fail)?;
+            let mut matched = false;
+            let mut touched = BTreeSet::new();
+            for value in outputs.iter_mut() {
+                let mut output: crate::models::project::ProjectOutput = serde_json::from_value(value.clone()).map_err(|_| fail())?;
+                let entries: Vec<_> = output.entries.iter().filter(|entry| entry.resource_id == id).cloned().collect();
+                if entries.is_empty() { continue; }
+                matched = true;
+                touched.insert(output.path.clone());
+                let owned_names: Vec<_> = entries.iter().filter_map(|entry| entry.key_path.get(1).cloned()).collect();
+                if !boundary.mcp_config_paths.contains(&output.path) { return Err(fail()); }
+                for entry in &entries {
+                    if entry.key_path.len() != 2 || boundary.mcp_config_key.as_ref() != entry.key_path.first() || entry.key_path[1].is_empty() { return Err(fail()); }
+                    super::resource_policy::ensure_managed(&location.agent_id, "mcp", &entry.key_path[1])?;
+                }
+                let config_path = guard(&root, &output.path)?;
+                if config_path.exists() && seen.insert(config_path.clone()) {
+                    let before = text(&config_path)?;
+                    plan.items.push(DeleteItem { scope: location.scope.into(), item: "entry".into(), path: config_path.to_string_lossy().into() });
+                    let mut selected = output.clone();
+                    selected.entries = entries;
+                    selected.owned_keys.clear();
+                    selected.plugin_keys.clear();
+                    selected.hash = None;
+                    plan.changes.push(Change { output: Some(selected), root: root.to_string_lossy().into(), relative: output.path.clone(), scope: location.scope.into(), agent: location.agent_id.clone(), kind: "configuration".into(), fingerprint: sha256(before.as_bytes()), before: Some(before), after: None });
+                }
+                output.entries.retain(|entry| entry.resource_id != id);
+                output.owned_keys.retain(|key| !owned_names.contains(key));
+                *value = serde_json::to_value(output).map_err(|_| fail())?;
+            }
+            if !matched { return Err(fail()); }
+            outputs.retain(|output| !output["path"].as_str().is_some_and(|path| touched.contains(path)) || output["entries"].as_array().is_some_and(|entries| !entries.is_empty()) || output["ownedKeys"].as_array().is_some_and(|keys| !keys.is_empty()) || output["pluginKeys"].as_array().is_some_and(|keys| !keys.is_empty()) || output.get("mode").is_some() || output.get("hash").is_some_and(|hash| !hash.is_null()));
+        } else {
         let skill_root = if location.scope == "project" {
             boundary.project_skill_root.as_ref().ok_or_else(fail)?
         } else {
@@ -302,6 +360,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
                 path: path.to_string_lossy().into(),
             });
             plan.changes.push(Change {
+                output: None,
                 root: root.to_string_lossy().into(),
                 relative: rel.clone(),
                 scope: location.scope.into(),
@@ -313,6 +372,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             });
         }
         outputs.retain(|o| o["path"] != rel);
+        }
         after["resources"]
             .as_array_mut()
             .ok_or_else(fail)?
@@ -366,10 +426,32 @@ pub(crate) fn prepare(home: &Path, id: &str) -> Result<DeletePreview, AppError> 
     Ok(DeletePreview {
         resource_id: id.into(),
         checksum: checksum(&plan)?,
+        configurations: plan.changes.iter().filter_map(|change| change.output.as_ref().map(|output| ConfigurationCheck {
+            root: change.root.clone(), agent_id: change.agent.clone(),
+            check: crate::models::project::ProjectClearCheck { modified_paths: vec![], lock_hash: String::new(), outputs: vec![output.clone()], files: vec![crate::models::project::ProjectFile {
+                path: change.relative.clone(), bytes: change.before.as_ref().map(|text| text.as_bytes().to_vec()), hash: Some(change.fingerprint.clone()), content_hash: None, directory: false, target: None, direct_target: None
+            }] }
+        })).collect(),
         items: plan.items,
     })
 }
 
+// Adapter 负责格式化；独立验证仅移除 Lock 标记的 MCP 条目。 / Adapters format documents; validate that only lock-owned MCP entries are removed.
+fn validate_configuration(change: &Change, id: &str, bytes: &[u8]) -> Result<(), AppError> {
+    let b = boundaries().get(&change.agent).ok_or_else(fail)?;
+    let output = change.output.as_ref().ok_or_else(fail)?;
+    if !id.starts_with("mcp/") || output.path != change.relative || output.entries.is_empty() || bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(fail()); }
+    let mut expected = super::project::entry_document(&change.relative, change.before.as_ref().map(|text| text.as_bytes()))?;
+    for entry in &output.entries {
+        if entry.resource_id != id || entry.key_path.len() != 2 || b.mcp_config_key.as_ref() != entry.key_path.first() || entry.key_path[1].is_empty() { return Err(fail()); }
+        super::resource_policy::ensure_managed(&change.agent, "mcp", &entry.key_path[1])?;
+        if let Some(group) = expected.get_mut(&entry.key_path[0]) {
+            group.as_object_mut().ok_or_else(fail)?.remove(&entry.key_path[1]);
+        }
+    }
+    if super::project::entry_document(&change.relative, Some(bytes))? != expected { return Err(AppError::invalid_request()); }
+    Ok(())
+}
 fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppError> {
     let n = name(id)?;
     let root = Path::new(&change.root);
@@ -378,7 +460,7 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
             return Err(AppError::path_out_of_bounds());
         }
         let valid = match change.kind.as_str() {
-            "skill" => change.relative == format!(".ageneat/library/skills/{n}"),
+            "skill" => change.relative == format!(".ageneat/library/{}/{n}", if id.starts_with("mcp/") { "mcp" } else { "skills" }),
             "preset" => change
                 .relative
                 .strip_prefix(".ageneat/library/presets/")
@@ -415,10 +497,14 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
             _ => return Err(AppError::path_out_of_bounds()),
         };
         if !((change.kind == "skill" && change.relative == format!("{prefix}/{n}"))
-            || (change.kind == "lock" && change.relative == lock))
+            || (change.kind == "lock" && change.relative == lock)
+            || (change.kind == "configuration" && id.starts_with("mcp/") && b.mcp_config_paths.contains(&change.relative) && (if change.scope == "project" { &b.project_files } else { &b.user_files }).contains(&change.relative)))
         {
             return Err(AppError::path_out_of_bounds());
         }
+    }
+    if change.kind == "configuration" {
+        if let Some(after) = &change.after { validate_configuration(change, id, after.as_bytes())?; }
     }
     if change.kind == "skill" {
         node(root, &change.relative)
@@ -502,9 +588,19 @@ pub(crate) fn recover(home: &Path) -> Result<(), AppError> {
 }
 pub(crate) fn delete(home: &Path, request: &DeleteRequest) -> Result<(), AppError> {
     recover(home)?;
-    let plan = build(home, &request.resource_id)?;
+    let mut plan = build(home, &request.resource_id)?;
     if checksum(&plan)? != request.checksum {
         return Err(fail());
+    }
+    let config_count = plan.changes.iter().filter(|change| change.kind == "configuration").count();
+    if request.configurations.len() != config_count { return Err(AppError::invalid_request()); }
+    for change in plan.changes.iter_mut().filter(|change| change.kind == "configuration") {
+        let matches: Vec<_> = request.configurations.iter().filter(|write| write.root == change.root && write.agent_id == change.agent && write.write.path == change.relative).collect();
+        if matches.len() != 1 { return Err(AppError::invalid_request()); }
+        let write = &matches[0].write;
+        if write.expected_hash != change.fingerprint || write.bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(fail()); }
+        validate_configuration(change, &request.resource_id, &write.bytes)?;
+        change.after = Some(String::from_utf8(write.bytes.clone()).map_err(|_| AppError::invalid_request())?);
     }
     let mut journal = Journal {
         id: uuid::Uuid::new_v4().to_string(),
@@ -641,6 +737,114 @@ mod tests {
             let _ = fs::remove_dir_all(&self.home);
         }
     }
+
+    fn mcp_fixture(agent: &str, scope: &str) -> (Fixture, PathBuf, PathBuf) {
+        let f = Fixture::new();
+        f.lock(scope, false);
+        let root = if scope == "project" { &f.project } else { &f.home };
+        let old_lock = if scope == "project" { ".ageneat/claude/project-lock.json" } else { ".ageneat/agents/claude/agent-lock.json" };
+        let lock_path = root.join(if scope == "project" { format!(".ageneat/{agent}/project-lock.json") } else { format!(".ageneat/agents/{agent}/agent-lock.json") });
+        let mut lock: Value = serde_json::from_slice(&fs::read(root.join(old_lock)).unwrap()).unwrap();
+        if agent != "claude" { fs::remove_file(root.join(old_lock)).unwrap(); }
+        let config = if agent == "codex" { ".codex/config.toml" } else if scope == "project" { ".mcp.json" } else { ".claude.json" };
+        let key = if agent == "codex" { "mcp_servers" } else { "mcpServers" };
+        lock["agentId"] = json!(agent);
+        lock["resources"] = json!([{"resourceId":"mcp/demo"},{"resourceId":"mcp/keep"}]);
+        lock["outputs"] = json!([{"path":config,"ownedKeys":[],"entries":[{"resourceId":"mcp/demo","keyPath":[key,"demo"],"value":{"command":"baseline"}},{"resourceId":"mcp/keep","keyPath":[key,"keep"],"value":{"command":"keep"}}]}]);
+        write(&lock_path, lock);
+        let config_path = root.join(config);
+        fs::create_dir_all(config_path.parent().unwrap()).unwrap();
+        fs::write(&config_path, if agent == "codex" { "other=true
+[mcp_servers.demo]
+command='modified'
+[mcp_servers.keep]
+command='keep'
+" } else { r#"{"other":true,"mcpServers":{"demo":{"command":"modified"},"keep":{"command":"keep"}}}"# }).unwrap();
+        write(&f.home.join(".ageneat/library/mcp/demo/resource-meta.json"), json!({"resourceId":"mcp/demo","type":"mcp","name":"demo","spec":{"connection":{"command":"library"}}}));
+        write(&f.home.join(".ageneat/library/presets/demo.json"), json!({"resourceId":"preset/demo","type":"preset","name":"Demo","agentId":"all","resources":[{"resourceId":"mcp/demo"},{"resourceId":"mcp/keep"}]}));
+        (f, config_path, lock_path)
+    }
+    fn mcp_request(preview: DeletePreview) -> DeleteRequest {
+        let configurations = preview.configurations.into_iter().map(|config| {
+            let file = &config.check.files[0];
+            let mut value = super::super::project::entry_document(&file.path, file.bytes.as_deref()).unwrap();
+            for entry in &config.check.outputs[0].entries { value[&entry.key_path[0]].as_object_mut().unwrap().remove(&entry.key_path[1]); }
+            let body = if file.path.ends_with(".toml") { toml::to_string(&value).unwrap() } else { value.to_string() };
+            ConfigurationWrite { root: config.root, agent_id: config.agent_id, write: crate::models::project::ProjectClearWrite { path: file.path.clone(), expected_hash: file.hash.clone().unwrap(), bytes: body.into_bytes() } }
+        }).collect();
+        DeleteRequest { resource_id: preview.resource_id, checksum: preview.checksum, configurations }
+    }
+    #[test]
+    fn mcp_delete_removes_owned_entries_preserves_files_and_ignores_baseline_changes() {
+        for agent in ["claude", "codex"] {
+            for scope in ["project", "user"] {
+                let (f, config, lock) = mcp_fixture(agent, scope);
+                let preview = prepare(&f.home, "mcp/demo").unwrap();
+                assert_eq!(preview.items.len(), 3);
+                assert!(preview.items.iter().any(|item| item.item == "entry" && item.scope == scope));
+                delete(&f.home, &mcp_request(preview)).unwrap();
+                assert!(!f.home.join(".ageneat/library/mcp/demo").exists());
+                let body = fs::read(&config).unwrap();
+                let value = super::super::project::entry_document(config.to_str().unwrap(), Some(&body)).unwrap();
+                let key = if agent == "codex" { "mcp_servers" } else { "mcpServers" };
+                assert_eq!(value, json!({"other":true,key:{"keep":{"command":"keep"}}}));
+                let value: Value = serde_json::from_slice(&fs::read(lock).unwrap()).unwrap();
+                assert_eq!(value["resources"], json!([{"resourceId":"mcp/keep"}]));
+                assert_eq!(value["outputs"][0]["entries"].as_array().unwrap().len(), 1);
+                let preset: Value = serde_json::from_slice(&fs::read(f.home.join(".ageneat/library/presets/demo.json")).unwrap()).unwrap();
+                assert_eq!(preset["resources"], json!([{"resourceId":"mcp/keep"}]));
+            }
+        }
+    }
+    #[test]
+    fn mcp_delete_keeps_empty_config_and_unmanaged_locations() {
+        let (f, config, lock) = mcp_fixture("claude", "project");
+        let unowned = f.home.join(".claude.json");
+        fs::write(&unowned, r#"{"mcpServers":{"demo":{"command":"unmanaged"}}}"#).unwrap();
+        let original = fs::read(&unowned).unwrap();
+        fs::write(&config, r#"{"mcpServers":{"demo":{"command":"local"}}}"#).unwrap();
+        let mut value: Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+        value["resources"] = json!([{"resourceId":"mcp/demo"}]);
+        value["outputs"][0]["entries"].as_array_mut().unwrap().retain(|entry| entry["resourceId"] == "mcp/demo");
+        write(&lock, value);
+        let request = mcp_request(prepare(&f.home, "mcp/demo").unwrap());
+        delete(&f.home, &request).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&fs::read(config).unwrap()).unwrap(), json!({"mcpServers":{}}));
+        assert_eq!(fs::read(unowned).unwrap(), original);
+        let value: Value = serde_json::from_slice(&fs::read(lock).unwrap()).unwrap();
+        assert_eq!(value["outputs"], json!([]));
+    }
+    #[test]
+    fn mcp_delete_rejects_stale_and_overbroad_writes() {
+        let (f, config, _) = mcp_fixture("claude", "user");
+        let original = fs::read(&config).unwrap();
+        let mut request = mcp_request(prepare(&f.home, "mcp/demo").unwrap());
+        request.configurations[0].write.bytes = b"{}".to_vec();
+        assert!(delete(&f.home, &request).is_err());
+        assert_eq!(fs::read(&config).unwrap(), original);
+        let request = mcp_request(prepare(&f.home, "mcp/demo").unwrap());
+        fs::write(&config, r#"{"other":false,"mcpServers":{}}"#).unwrap();
+        assert!(delete(&f.home, &request).is_err());
+        assert!(f.home.join(".ageneat/library/mcp/demo").exists());
+    }
+    #[test]
+    fn mcp_delete_blocks_readonly_and_rolls_back_interrupted_changes() {
+        let (f, config, _) = mcp_fixture("claude", "user");
+        let original = fs::read(&config).unwrap();
+        let mut plan = build(&f.home, "mcp/demo").unwrap();
+        let native = plan.changes.iter_mut().find(|change| change.kind == "configuration").unwrap();
+        native.after = Some(r#"{"other":true,"mcpServers":{"keep":{"command":"keep"}}}"#.into());
+        let journal = Journal { id: uuid::Uuid::new_v4().to_string(), committed: false, plan };
+        store(&f.home, &journal).unwrap();
+        let library = f.home.join(".ageneat/library/mcp/demo");
+        fs::rename(&library, staged(&library, &journal.id).unwrap()).unwrap();
+        fs::write(&config, journal.plan.changes.iter().find(|change| change.kind == "configuration").unwrap().after.as_ref().unwrap()).unwrap();
+        recover(&f.home).unwrap();
+        assert!(library.exists());
+        assert_eq!(fs::read(&config).unwrap(), original);
+        write(&library.join("resource-meta.json"), json!({"resourceId":"mcp/demo","type":"mcp","name":"node_repl","source":{"discoveredBy":"codex"},"spec":{"connection":{"command":"x"}}}));
+        assert!(prepare(&f.home, "mcp/demo").is_err());
+    }
     #[cfg(unix)]
     #[test]
     fn removes_all_managed_scopes_and_only_target_references() {
@@ -656,7 +860,7 @@ mod tests {
         assert_eq!(preview.items.len(), 5);
         delete(
             &f.home,
-            &DeleteRequest {
+            &DeleteRequest { configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum,
             },
@@ -707,7 +911,7 @@ mod tests {
         std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), &path).unwrap();
         assert!(delete(
             &f.home,
-            &DeleteRequest {
+            &DeleteRequest { configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum
             }
@@ -721,7 +925,7 @@ mod tests {
         let preview = prepare(&f.home, "skill/demo").unwrap();
         delete(
             &f.home,
-            &DeleteRequest {
+            &DeleteRequest { configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum,
             },
@@ -739,7 +943,7 @@ mod tests {
         write(&path, value);
         assert!(delete(
             &f.home,
-            &DeleteRequest {
+            &DeleteRequest { configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum
             }

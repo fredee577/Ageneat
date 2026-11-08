@@ -82,7 +82,7 @@ it.each([['copy', 'symlink'], ['symlink', 'copy']] as const)('已有 Skill 仅�
   hooks.values = []; hooks.cursor = 0
   vi.stubGlobal('document', { body: {} })
   const refs = [{ resourceId: 'skill/demo' }]
-  const plan = { snapshot: { input: { path: '/project', skillModes: { 'skill/demo': after } }, lock: { resources: refs, outputs: [{ path: '.claude/skills/demo', mode: before }] }, files: [] }, resources: refs, writes: [], skills: [{ resourceId: 'skill/demo', path: '.claude/skills/demo', replace: true, mode: after }], conflicts: [] } as unknown as ProjectPlan
+  const plan = { snapshot: { input: { path: '/project', skillModes: { 'skill/demo': after } }, lock: { resources: refs, outputs: [{ path: '.claude/skills/demo', mode: before }] }, files: [], resources: [] }, resources: refs, writes: [], skills: [{ resourceId: 'skill/demo', path: '.claude/skills/demo', replace: true, mode: after }], conflicts: [] } as unknown as ProjectPlan
   const services = { prepareProject: vi.fn(async () => ({ ok: true, value: plan })), applyProject: vi.fn(async () => ({ ok: true, value: { skippedSkills: [] } })), pendingProject: vi.fn(async () => ({ ok: true, value: null })) } as unknown as ConfigurationWriteServices
   const render = () => { hooks.cursor = 0; return ProjectWriteControls({ path: '/project', agentId: 'claude', resources: refs, skillModes: { 'skill/demo': after }, gitIgnoreMode: null, disabled: false, changeConfig: true, services, onBusyChange: vi.fn(), onSaved: vi.fn() }) }
   const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }

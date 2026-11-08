@@ -133,7 +133,13 @@ export async function savePreset(
     }
     const references = presetReferences(selection)
     if (!references.ok) return references
-    const slug = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/g, '') || `preset-${crypto.randomUUID()}`
+    let slug = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80).replace(/-$/g, '')
+    if (!slug && !input.current) {
+      // 无英文名称时按序编号，归档资源同样占用编号。 / Number non-Latin names; archived resources also reserve their IDs.
+      const ids = new Set(catalog.value.resources.map(resource => resource.id))
+      let index = 1
+      do { slug = `preset-${String(index++).padStart(2, '0')}` } while (ids.has(`preset/${slug}`))
+    }
     return await write({
       preset: {
         resourceId: input.current?.id ?? `preset/${slug}`, type: 'preset', name,

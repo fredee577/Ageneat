@@ -62,6 +62,17 @@ describe('Preset 流程', () => {
     await savePreset({ agentId: 'claude', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', description: 'Description' }, createAdapterRegistry(), read, write)
     expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id }] } }])
   })
+  it('中文名称按序编号，跳过已有及归档 Preset', async () => {
+    const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
+    const resources = [...catalog.resources]
+    const readNumbered = async () => ({ ok: true as const, value: { ...catalog, resources } })
+    for (const suffix of ['01', '02', '03']) {
+      await savePreset({ agentId: 'claude', selectedIds: [], name: '中文模板' }, createAdapterRegistry(), readNumbered, write)
+      const id = `preset/preset-${suffix}`
+      expect(write.mock.calls.at(-1)).toMatchObject([{ preset: { resourceId: id, name: '中文模板' } }])
+      resources.push({ ...reviewResource, id, archivedAt: '2026-11-08' })
+    }
+  })
   it('updates with the read checksum while preserving identity and absent description', async () => {
     const current = { ...reviewResource, preset: { ...reviewResource.preset!, description: undefined } }
     const write = vi.fn(async () => ({ ok: true as const, value: current }))

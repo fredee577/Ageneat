@@ -75,10 +75,7 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 
 
-.library-mcp-detail .instruction-editor { flex: none; }
 .library-mcp-configuration-title { margin: 0 0 10px; }
-.library-mcp-detail .code-editor { flex: none; }
-.library-mcp-detail .cm-editor { height: auto; min-height: 0; }
 
 .library-delete-notes { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; padding-left: 18px; }
 
@@ -160,4 +157,4 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 .library-archive-heading { border-bottom: 1px solid var(--border); flex-shrink: 0; font-size: 14px; font-weight: 400; line-height: 20px; margin: 0; padding: 2px 4px 8px; }
 
-.library-detail-readonly { font-size: 14px; font-weight: 400; white-space: nowrap; }
+.library-detail-readonly { color: var(--foreground-placeholder); font-size: 14px; font-weight: 400; white-space: nowrap; }

@@ -196,12 +196,11 @@
 .skill-delete-notes { margin: 0; padding-left: 20px; }
 .skill-delete-notes li + li { margin-top: 6px; }
 .skill-delete-heading { font-size: 14px; font-weight: 500; margin: 20px 0 10px; }
-.skill-delete-table { border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 12px; }
+.skill-delete-table { color: var(--foreground-placeholder); border-collapse: collapse; table-layout: fixed; width: 100%; font-size: 12px; }
 .skill-delete-table__scope { width: 76px; }
 .skill-delete-table__item { width: 84px; }
 .skill-delete-table th, .skill-delete-table td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--border); }
 .skill-delete-table th { font-weight: 500; }
 .skill-delete-table .hover-info { display: flex; min-width: 0; }
 .skill-delete-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-delete-dialog .skill-delete-hint { color: var(--foreground-muted); font-size: 12px; margin: 16px 0 0; }
 .skill-delete-error { color: var(--danger); }

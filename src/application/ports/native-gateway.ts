@@ -21,8 +21,10 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
-  prepareDeleteLibrarySkill?(resourceId: string): Promise<GatewayResult<import('../../contracts/skill-delete').SkillDeletePreview>>
-  deleteLibrarySkill?(request: import('../../contracts/skill-delete').SkillDeleteRequest): Promise<GatewayResult<void>>
+  prepareDeleteLibrarySkill?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
+  prepareDeleteLibraryMcp?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
+  deleteLibrarySkill?(request: import('../../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>>
+  deleteLibraryMcp?(request: import('../../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>>
   setLibraryArchive?(resourceId: string, archived: boolean): Promise<GatewayResult<import('../../contracts/library-archive').LibraryArchive>>
   discoverSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillDiscovery>>
   inspectSharedSkillLinks?(plan: import('../../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]>>
@@ -34,7 +36,8 @@ export interface NativeGateway {
   resumeSharedSkills?(): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
   readAgentSettings?(agentId: import('../../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   writeAgentSettings?(request: import('../../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
-  copyLibrarySkill?(request: import('../../contracts/skill-copy').SkillCopyRequest): Promise<GatewayResult<import('../../contracts/skill-copy').SkillCopyResult>>
+  copyLibrarySkill?(request: import('../../contracts/resource-copy').ResourceCopyRequest): Promise<GatewayResult<import('../../contracts/resource-copy').ResourceCopyResult>>
+  copyLibraryMcp?(request: import('../../contracts/resource-copy').ResourceCopyRequest): Promise<GatewayResult<import('../../contracts/resource-copy').ResourceCopyResult>>
   scanProjectImports?(request: import('../../contracts/project-auto-import').AutoImportRequest): Promise<GatewayResult<import('../../contracts/project-auto-import').AutoImportScan>>
   importProjectResource?(path: string, agentId: import('../../domain/agent').AgentId, candidate: import('../../contracts/project-auto-import').AutoImportCandidate): Promise<GatewayResult<boolean>>
 

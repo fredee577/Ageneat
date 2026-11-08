@@ -1,10 +1,12 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { LibraryPage, type LibraryPageProps } from './library-page'
+import { ResourceDeleteDialog } from './resource-delete-dialog'
+import { ResourceCopyDialog } from './resource-copy-dialog'
 import { Checkbox } from '../../components/form-controls'
 import { ActionDialog } from '../../components/action-dialog'
 
-const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, kind: 'preset' }))
+const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, kind: 'preset', readOnly: false }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useRef: () => ({ current: false }),
@@ -13,7 +15,7 @@ vi.mock('react', async original => ({
   useContext: () => ({ current: null }),
   useState: (initial: unknown) => {
     const index = state.cursor++
-    if (!(index in state.values)) state.values[index] = initial === true ? false : initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '' }], unavailableCount: 0 } : initial
+    if (!(index in state.values)) state.values[index] = initial === true ? false : initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '', path: '~/.ageneat/library/mcp/demo', ...(state.readOnly ? { access: 'readOnly' } : {}) }], unavailableCount: 0 } : initial
     return [state.values[index], (next: unknown) => { state.values[index] = typeof next === 'function' ? next(state.values[index]) : next }]
   },
 }))
@@ -26,7 +28,7 @@ function find(node: unknown, predicate: (element: ReactElement<Record<string, un
   const element = node as ReactElement<Record<string, unknown>>
   return predicate(element) ? element : Object.values(element.props).map(value => find(value, predicate)).find(Boolean)
 }
-beforeEach(() => { state.values = []; state.cursor = 0 })
+beforeEach(() => { state.values = []; state.cursor = 0; state.readOnly = false })
 it.each(['preset', 'apiKey'])('%s 删除必须确认，取消不写入', async kind => {
   state.kind = kind
   const removeEntry = vi.fn(async () => ({ ok: true as const, value: undefined }))
@@ -100,4 +102,42 @@ it('归档失败保留原资源与确认弹窗', async () => {
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(find(render(), element => element.type === ActionDialog)).toBeDefined()
   expect(find(render(), element => element.props.className === 'library-resource-list')!.props.items).toHaveLength(1)
+})
+
+it.each([false, true])('MCP 副本复用弹窗，Readonly=%s 时隐藏入口', readOnly => {
+  state.kind = 'mcp'; state.readOnly = readOnly
+  const copyResource = vi.fn()
+  const props = { copyResource, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: {}, load: vi.fn() } as unknown as LibraryPageProps
+  const render = () => { state.cursor = 0; return LibraryPage(props) }
+  const tree = render()
+  const header = find(tree, element => Boolean(element.props.actions))!
+  const button = find(header.props.actions, element => element.props.label === 'libraryPage.createCopy')
+  if (readOnly) expect(button).toBeUndefined()
+  else {
+    expect(button!.props.disabled).toBe(false)
+    button!.props.onClick()
+    const dialog = find(render(), element => element.type === ResourceCopyDialog)!
+    expect(dialog.props.resource.kind).toBe('mcp')
+    dialog.props.onClose()
+    expect(find(render(), element => element.type === ResourceCopyDialog)).toBeUndefined()
+  }
+  expect(copyResource).not.toHaveBeenCalled()
+})
+
+it.each([false, true])('MCP 删除入口遵守 Readonly=%s，确认前不执行删除', readOnly => {
+  state.kind = 'mcp'; state.readOnly = readOnly
+  const resourceDelete = { prepare: vi.fn(), remove: vi.fn() }
+  const props = { resourceDelete, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: {}, load: vi.fn() } as unknown as LibraryPageProps
+  const render = () => { state.cursor = 0; return LibraryPage(props) }
+  const header = find(render(), element => Boolean(element.props.actions))!
+  const button = find(header.props.actions, element => element.props['aria-label'] === 'libraryPage.deleteResource')
+  if (readOnly) expect(button).toBeUndefined()
+  else {
+    expect(button!.props.disabled).toBe(false)
+    button!.props.onClick()
+    const dialog = find(render(), element => element.type === ResourceDeleteDialog)!
+    expect(dialog.props.resourceId).toBe('mcp/demo')
+    expect(dialog.props.services).toBe(resourceDelete)
+  }
+  expect(resourceDelete.remove).not.toHaveBeenCalled()
 })

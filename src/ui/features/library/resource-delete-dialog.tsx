@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SkillDeleteServices } from '../../../application/library-skill-delete'
-import type { SkillDeletePreview } from '../../../contracts/skill-delete'
+import type { ResourceDeleteServices } from '../../../application/library-resource-delete'
+import type { ResourceDeletePreview } from '../../../contracts/resource-delete'
 import type { AppError } from '../../../contracts/app-error'
 import { ActionDialog } from '../../components/action-dialog'
 import { Button } from '../../components/button'
 import { HoverInfo } from '../../components/hover-info'
 
-export function SkillDeleteDialog({ resourceId, name, services, onClose, onDeleted, onArchive }: { resourceId: string; name: string; services: SkillDeleteServices; onClose: () => void; onDeleted: () => void; onArchive?: () => Promise<boolean> }) {
+export function ResourceDeleteDialog({ resourceId, name, services, onClose, onDeleted, onArchive }: { resourceId: string; name: string; services: ResourceDeleteServices; onClose: () => void; onDeleted: () => void; onArchive?: () => Promise<boolean> }) {
   const { t } = useTranslation()
-  const [preview, setPreview] = useState<SkillDeletePreview | null>(null)
+  const mcp = resourceId.startsWith('mcp/')
+  const [preview, setPreview] = useState<ResourceDeletePreview | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -43,10 +44,10 @@ export function SkillDeleteDialog({ resourceId, name, services, onClose, onDelet
     <Button variant="secondary" disabled={busy || !onArchive} onClick={() => void archive()}>{t('libraryPage.archive')}</Button>
     <Button className="projects-clear-confirm" disabled={busy || loading || !preview} onClick={() => void remove()}>{t('projects.clearDelete')}</Button>
   </>}>
-    <ul className="skill-delete-notes">{[1, ...(preview?.items.some(item => item.scope === 'preset' && item.item === 'reference') ? [2] : []), ...(preview?.items.some(item => item.item === 'copy' || item.item === 'link') ? [3] : []), 4].map(index => <li key={index}>{t(`libraryPage.deleteSkillNote${index}`, { name })}</li>)}</ul>
+    <ul className="skill-delete-notes">{[1, ...(preview?.items.some(item => item.scope === 'preset' && item.item === 'reference') ? [2] : []), ...(preview?.items.some(item => item.item === 'copy' || item.item === 'link' || item.item === 'entry') ? [3] : []), 4].map(index => <li key={index}>{t(mcp && index === 3 ? 'libraryPage.deleteMcpEntryNote' : `libraryPage.deleteSkillNote${index}`, { name })}</li>)}</ul>
     <h3 className="skill-delete-heading">{t('libraryPage.deleteSkillItems')}</h3>
-    {loading ? <p role="status">{t('libraryPage.loading')}</p> : preview && <table className="skill-delete-table"><colgroup><col className="skill-delete-table__scope" /><col className="skill-delete-table__item" /><col /></colgroup><thead><tr>{['scope', 'item', 'path'].map(field => <th key={field}>{t(`libraryPage.deleteSkillColumn.${field}`)}</th>)}</tr></thead><tbody>{preview.items.map((item, index) => <tr key={`${item.path}:${index}`}><td>{t(`libraryPage.deleteSkillScope.${item.scope}`)}</td><td>{t(`libraryPage.deleteSkillItem.${item.item}`)}</td><td><HoverInfo content={item.path} fitViewport><span className="skill-delete-path">{item.path}</span></HoverInfo></td></tr>)}</tbody></table>}
+    {loading ? <p role="status">{t('libraryPage.loading')}</p> : preview && <table className="skill-delete-table"><colgroup><col className="skill-delete-table__scope" /><col className="skill-delete-table__item" /><col /></colgroup><thead><tr>{['scope', 'item', 'path'].map(field => <th key={field}>{t(`libraryPage.deleteSkillColumn.${field}`)}</th>)}</tr></thead><tbody>{preview.items.map((item, index) => <tr key={`${item.path}:${index}`}><td>{t(`libraryPage.deleteSkillScope.${item.scope}`)}</td><td>{t(mcp && item.scope === 'library' ? 'libraryPage.deleteMcpResource' : `libraryPage.deleteSkillItem.${item.item}`)}</td><td><HoverInfo content={item.path} fitViewport><span className="skill-delete-path">{item.path}</span></HoverInfo></td></tr>)}</tbody></table>}
     {error && <div role="alert" className="skill-delete-error"><p>{t(error.params.reason === 'skillDeleteChanged' ? 'libraryPage.deleteSkillChanged' : error.params.reason === 'skillDeleteIncomplete' ? 'libraryPage.deleteSkillIncomplete' : 'libraryPage.deleteSkillFailed')}</p><Button variant="text" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t('libraryPage.deleteSkillRefresh')}</Button></div>}
-    <p className="skill-delete-hint">{t('libraryPage.deleteSkillArchiveHint')}</p>
+    <p>{t('libraryPage.deleteSkillArchiveHint')}</p>
   </ActionDialog>
 }

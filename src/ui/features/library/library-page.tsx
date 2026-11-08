@@ -1,4 +1,4 @@
-import { SkillDeleteDialog } from './skill-delete-dialog'
+import { ResourceDeleteDialog } from './resource-delete-dialog'
 import { ResourceTypeBadge } from '../../components/resource-type-badge'
 import { NewInstructionDialog } from './new-instruction-dialog'
 import { EditableDetailField } from '../../components/editable-detail-field'
@@ -6,7 +6,7 @@ import { presetAgent as resolvePresetAgent } from '../../../domain/preset-scope'
 import { ApiKeyDetail, providerLogos } from './api-key-detail'
 import { EditorSaveContext, UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { useContext } from 'react'
-import { SkillCopyDialog } from './skill-copy-dialog'
+import { ResourceCopyDialog } from './resource-copy-dialog'
 import { HoverInfo } from '../../components/hover-info'
 import { BookmarkButton } from '../../components/bookmark-button'
 import { InstructionDetail } from './instruction-detail'
@@ -27,7 +27,7 @@ import { Button } from '../../components/button'
 import { IconButton } from '../../components/icon-button'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { skillDelete?: import('../../../application/library-skill-delete').SkillDeleteServices; setArchive?: (id: string, archived: boolean) => Promise<GatewayResult<import('../../../contracts/library-archive').LibraryArchive>>; updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'description', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onAddApiKey?: () => void; onImportSkill?: () => void; copySkill?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/skill-copy').SkillCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibraryPageProps { resourceDelete?: import('../../../application/library-resource-delete').ResourceDeleteServices; setArchive?: (id: string, archived: boolean) => Promise<GatewayResult<import('../../../contracts/library-archive').LibraryArchive>>; updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'description', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onAddApiKey?: () => void; onImportSkill?: () => void; copyResource?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/resource-copy').ResourceCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const archiveIcon = new URL('../../../../asset/archive.svg', import.meta.url).href
 const unarchiveIcon = new URL('../../../../asset/square-arrow-right-exit.svg', import.meta.url).href
@@ -39,9 +39,9 @@ const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskIm
 const actionMask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 const categories = libraryResourceKinds
 
-export function LibraryPage({ skillDelete, setArchive, updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, readApiKeyValue, onAddApiKey, onImportSkill, copySkill, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ resourceDelete, setArchive, updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, readApiKeyValue, onAddApiKey, onImportSkill, copyResource, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
-  const [skillDeleteTarget, setSkillDeleteTarget] = useState<LibraryBrowserItem | null>(null)
+  const [resourceDeleteTarget, setSkillDeleteTarget] = useState<LibraryBrowserItem | null>(null)
   const [skipArchiveConfirmation, setSkipArchiveConfirmation] = useState(false)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [archiveActive, setArchiveActive] = useState(false)
@@ -142,7 +142,7 @@ export function LibraryPage({ skillDelete, setArchive, updatePresetDetails, remo
   }
   const prepareDelete = async (resource: LibraryBrowserItem) => {
     if (deleteBusy) return
-    if (resource.kind === 'skill') { if (skillDelete) setSkillDeleteTarget(resource); return }
+    if (resource.kind === 'skill' || resource.kind === 'mcp') { if (resourceDelete) setSkillDeleteTarget(resource); return }
     if (['preset', 'apiKey'].includes(resource.kind)) {
       if (removeEntry) setDeleteTarget({ resource, presets: [] })
       return
@@ -228,10 +228,10 @@ export function LibraryPage({ skillDelete, setArchive, updatePresetDetails, remo
         </>}
       </div>
     </section>
-    <section className={`library-panel library-detail${selected?.kind === 'instruction' ? ' library-detail--instruction' : ''}`} aria-label={t('libraryPage.resourceDetails')}>
+    <section className={`library-panel library-detail${(selected?.kind === 'instruction' || selected?.kind === 'mcp') ? ' library-detail--instruction' : ''}`} aria-label={t('libraryPage.resourceDetails')}>
       {selected && <PanelHeader leading={<ResourceTypeBadge kind={selected.kind} />} title={<>{selected.name}{selected.access === 'readOnly' && <span className="library-detail-readonly"> ({t('libraryPage.readOnly')})</span>}</>} actions={<><HoverInfo content={t(selected.archivedAt ? 'libraryPage.unarchive' : 'libraryPage.archive')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={selected.archivedAt ? unarchiveIcon : archiveIcon} label={t(selected.archivedAt ? 'libraryPage.unarchive' : 'libraryPage.archive')} disabled={!setArchive || archiveBusy} onClick={() => guard(() => selected.archivedAt ? void changeArchive(selected, false) : requestArchive(selected))} /></HoverInfo>{selected.access === 'readOnly' ?
         null :
-        <>{selected.kind === 'skill' && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copySkill || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}<Button aria-label={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} title={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} className="projects-overview-clear" variant="text" disabled={deleteBusy || (selected.kind === 'skill' ? !skillDelete : selected.kind === 'instruction' ? !instructionServices.remove || !instructionServices.prepareRemove || !selected.path : !removeEntry || !['preset', 'apiKey'].includes(selected.kind))} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button></>}</>} />}
+        <>{(selected.kind === 'skill' || selected.kind === 'mcp') && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copyResource || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}<Button aria-label={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} title={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} className="projects-overview-clear" variant="text" disabled={deleteBusy || ((selected.kind === 'skill' || selected.kind === 'mcp') ? !resourceDelete : selected.kind === 'instruction' ? !instructionServices.remove || !instructionServices.prepareRemove || !selected.path : !removeEntry || !['preset', 'apiKey'].includes(selected.kind))} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button></>}</>} />}
       {selected?.kind === 'apiKey' && selected.apiKey && <ApiKeyDetail key={selected.id} entry={selected.apiKey} readValue={readApiKeyValue} updateName={updateApiKeyName} onNameSaved={displayName => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, name: displayName, apiKey: { ...item.apiKey, displayName } } : item) }))} updateNote={updateApiKeyNote} onNoteSaved={note => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, apiKey: { ...item.apiKey, note } } : item) }))} />}
       {selected?.kind === 'preset' && <>
         <div className="library-preset-detail">
@@ -254,14 +254,14 @@ export function LibraryPage({ skillDelete, setArchive, updatePresetDetails, remo
       setCreatingInstruction(false); setArchiveActive(false); setCategory('instruction'); setTag(''); setQuery(''); setSelectedId(id)
       void load().then(result => { if (result.ok) setData(result.value); else setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
-    {copyTarget && copySkill && <SkillCopyDialog resource={copyTarget} items={data.items} copy={copySkill} onClose={() => setCopyTarget(null)} onCreated={result => {
+    {copyTarget && copyResource && <ResourceCopyDialog resource={copyTarget} items={data.items} copy={copyResource} onClose={() => setCopyTarget(null)} onCreated={result => {
       setCopyTarget(null); setArchiveActive(false); setTag(''); setQuery(''); setSelectedId(result.resourceId)
       void load().then(refreshed => { if (refreshed.ok) setData(refreshed.value); else setError(refreshed.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
     {pending && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPending(null)} onDiscard={() => { updateDirty(false); setEditorRevision(value => value + 1); pending(); setPending(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { pending(); setPending(null) } } finally { setPending(null); setSaveBeforeLeaveBusy(false) } }} />}
     {deleteTarget && <ActionDialog title={<span className="projects-clear-dialog__warning">{t(deleteTarget.resource.kind === 'preset' ? 'libraryPage.deletePresetTitle' : deleteTarget.resource.kind === 'apiKey' ? 'libraryPage.deleteApiKeyTitle' : 'libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.resource.kind === 'apiKey' ? <ul className="library-delete-notes"><li>{t('libraryPage.apiKeyDeleteRecord')}</li><li>{t('libraryPage.apiKeyDeletionNote')}</li><li>{t('libraryPage.apiKeyDeleteIrreversible')}</li></ul> : <>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length, kind: deleteTarget.presets.length === 1 ? 'preset' : 'presets' })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t(deleteTarget.resource.kind === 'instruction' ? 'libraryPage.writtenFilesUnaffected' : deleteTarget.resource.kind === 'preset' ? 'libraryPage.presetDeletionNote' : 'libraryPage.apiKeyDeletionNote')}</li><li>{t('libraryPage.irreversible')}</li></ul></>}</ActionDialog>}
-    {skillDeleteTarget && skillDelete && <SkillDeleteDialog resourceId={skillDeleteTarget.id} name={skillDeleteTarget.name} services={skillDelete} onClose={() => setSkillDeleteTarget(null)} onArchive={setArchive ? () => changeArchive(skillDeleteTarget, true) : undefined} onDeleted={() => {
-      const id = skillDeleteTarget.id
+    {resourceDeleteTarget && resourceDelete && <ResourceDeleteDialog resourceId={resourceDeleteTarget.id} name={resourceDeleteTarget.name} services={resourceDelete} onClose={() => setSkillDeleteTarget(null)} onArchive={setArchive ? () => changeArchive(resourceDeleteTarget, true) : undefined} onDeleted={() => {
+      const id = resourceDeleteTarget.id
       setSkillDeleteTarget(null); setSelectedId(null); setPins(current => current.filter(pin => pin !== id))
       setData(current => ({ ...current, items: current.items.filter(item => item.id !== id) }))
       void load().then(result => { if (result.ok) setData(result.value); else setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))

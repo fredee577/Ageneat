@@ -1,3 +1,4 @@
+import { ResourceDeleteDialog } from '../library/resource-delete-dialog'
 import { ResourceTypeBadge } from '../../components/resource-type-badge'
 import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { UserPluginRows } from '../agents/user-plugin-overview'
@@ -20,7 +21,7 @@ import { InstructionEditor } from '../../components/instruction-editor'
 import { UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { ResourceUsageSection } from '../../components/resource-usage-section'
 import { FieldError } from '../../components/field-error'
-import { SkillCopyDialog } from '../library/skill-copy-dialog'
+import { ResourceCopyDialog } from '../library/resource-copy-dialog'
 import { ResourcePreviewModeContext, EditResourcePreview, OverviewResourcePreview, ResourcePreviewRevealContext, ResourcePreviewReaderContext, ResourcePreviewLoaderContext } from '../../components/resource-preview-card'
 import { ResourceLockIndicator } from '../../components/resource-lock-indicator'
 import { orderPinnedResources } from '../../../application/library-browser'
@@ -103,7 +104,12 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [overlayPreviewOpen, setOverlayPreviewOpen] = useState(false)
   const [fieldErrorVisible, setFieldErrorVisible] = useState(false)
   const [skillCopyOpen, setSkillCopyOpen] = useState(false)
+  const [deleteKind, setDeleteKind] = useState<'skill' | 'mcp' | null>(null)
+  const [copyKind, setCopyKind] = useState<'skill' | 'mcp'>('skill')
   const [editorMaximized, setEditorMaximized] = useState(false)
+  const [mcpMaximized, setMcpMaximized] = useState(false)
+  const [mcpText, setMcpText] = useState('{\n  "command": "example",\n  "args": []\n}')
+  const [mcpSaved, setMcpSaved] = useState(mcpText)
   const [editorText, setEditorText] = useState('# Instruction\nWrite **clear** answers with `examples`.\n\nSee [reference](https://example.com).')
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [pickerTags, setPickerTags] = useState(['larks'])
@@ -224,6 +230,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       <GallerySection title="内容与编辑">
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
         <ComponentRow name="InstructionEditor"><div style={{ height: editorMaximized ? 560 : 360, width: '100%', display: 'flex' }}><InstructionEditor maximized={editorMaximized} onToggleMaximize={() => setEditorMaximized(value => !value)} body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); setEditorMaximized(false); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button><div style={{ height: 240, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} onSave={() => {}} actions={<><Button variant="secondary">Cancel</Button><Button disabled={!editorText.trim()} onClick={() => showToast('Created（演示）', 'success')}>Create</Button></>} /></div></ComponentRow>
+        <ComponentRow name="MCP JSON editor"><div style={{ height: mcpMaximized ? 560 : 300, width: '100%', display: 'flex' }}><InstructionEditor language="json" maximized={mcpMaximized} onToggleMaximize={() => setMcpMaximized(value => !value)} body={mcpText} onChange={setMcpText} dirty={mcpText !== mcpSaved} onSave={() => { setMcpSaved(mcpText); setMcpMaximized(false) }} /></div><div style={{ height: 180, width: '100%', display: 'flex' }}><InstructionEditor language="json" body={mcpSaved} onChange={() => {}} onSave={() => {}} readOnly /></div></ComponentRow>
         <ComponentRow name="CodeEditor">
           <p>点击行号选中整行，拖动选择多行；不包含末尾换行，行号本身不可选中。语法高亮仅区分文字颜色。</p>
           <Suspense fallback={<span>Loading…</span>}><CodeEditor value={editorText} onChange={setEditorText} /><CodeEditor language="json" value={'{"enabled": true}'} onChange={() => {}} disabled /></Suspense>
@@ -314,7 +321,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="NativeInstructionDialog"><Button onClick={() => setInstructionDialogOpen(true)}>打开 Instruction 编辑弹窗</Button></ComponentRow>
         <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
         <ComponentRow name="SkillImportDialog" description="空任务或全部 Imported 可直接关闭；未完成时关闭确认使用 Keep working / Close，Clear 保留原有确认文案。"><SkillImportDemo /></ComponentRow>
-        <ComponentRow name="SkillCopyDialog"><Button onClick={() => setSkillCopyOpen(true)}>Create new copy</Button>{skillCopyOpen && <SkillCopyDialog resource={{ id: 'skill/demo', kind: 'skill', name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `skill/${name}`, path: `~/.ageneat/library/skills/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
+        <ComponentRow name="ResourceCopyDialog"><Button onClick={() => { setCopyKind('skill'); setSkillCopyOpen(true) }}>Skill copy</Button><Button onClick={() => { setCopyKind('mcp'); setSkillCopyOpen(true) }}>MCP copy</Button>{skillCopyOpen && <ResourceCopyDialog resource={{ id: `${copyKind}/demo`, kind: copyKind, name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `${copyKind}/${name}`, path: `~/.ageneat/library/${copyKind}/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
+        <ComponentRow name="ResourceDeleteDialog"><Button onClick={() => setDeleteKind('skill')}>Delete Skill</Button><Button onClick={() => setDeleteKind('mcp')}>Delete MCP</Button>{deleteKind && <ResourceDeleteDialog resourceId={`${deleteKind}/demo`} name="demo" services={{ prepare: async resourceId => ({ ok: true, value: { resourceId, checksum: 'demo', items: [{ scope: 'library', item: 'files', path: `~/.ageneat/library/${deleteKind}/demo` }, { scope: 'preset', item: 'reference', path: '~/.ageneat/library/presets/demo.json' }, { scope: 'project', item: deleteKind === 'mcp' ? 'entry' : 'link', path: deleteKind === 'mcp' ? '~/project/.mcp.json' : '~/project/.claude/skills/demo' }] } }), remove: async () => ({ ok: true, value: undefined }) }} onClose={() => setDeleteKind(null)} onDeleted={() => { setDeleteKind(null); showToast('删除演示：不写入文件') }} onArchive={async () => { showToast('归档演示：不写入文件'); return true }} />}</ComponentRow>
         <ComponentRow name="LinkedSkillsRemovalDialog"><LinkedRemovalDemo /></ComponentRow>
       </GallerySection>
 

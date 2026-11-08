@@ -6,7 +6,7 @@ use super::{library::{guarded_library_path, read_resource}, skill};
 pub(crate) struct SkillCopyRequest { pub resource_id: String, pub path: String, pub name: String }
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SkillCopyResult { resource_id: String, path: String }
+pub(crate) struct SkillCopyResult { pub resource_id: String, pub path: String }
 #[derive(PartialEq)]
 pub(crate) struct Entry { pub bytes: Option<Vec<u8>>, pub permissions: fs::Permissions }
 fn fail(reason: &str) -> AppError { AppError::precondition_failed().with_reason(reason) }

@@ -88,7 +88,7 @@ export const enUs = {
         "writeFailed": "Unable to write the skill files."
     }
 },
-  resourceMode: { label: 'Mode', copy: 'Copy', link: 'Link' },
+  resourceMode: { label: 'Mode', copy: 'Copy', link: 'Link', entry: 'MCP entry' },
   sharedSkills: {
     newSkillsDetected: 'New skills detected',
     "overviewHeading": "Shared Skills",
@@ -1013,6 +1013,8 @@ export const enUs = {
     loadingFiles: 'Loading files…',
   },
   libraryPage: {
+    deleteMcpEntryNote: 'Remove configured MCP entries. Keep other settings.',
+    deleteMcpResource: 'Resource',
     deleteSkillTitle: 'Delete “{{name}}”?',
     deleteSkillNote1: 'Delete from the Library.',
     deleteSkillNote2: 'Remove “{{name}}” from presets. Keep the presets.',
@@ -1021,7 +1023,7 @@ export const enUs = {
     deleteSkillItems: 'Items to remove:',
     deleteSkillColumn: { scope: 'Scope', item: 'Item', path: 'Path' },
     deleteSkillScope: { library: 'Library', preset: 'Preset', project: 'Project', user: 'Agent', shared: 'Shared' },
-    deleteSkillItem: { files: 'Skill files', reference: 'Reference', copy: 'Copy', link: 'Link' },
+    deleteSkillItem: { files: 'Skill files', reference: 'Reference', copy: 'Copy', link: 'Link', entry: 'MCP entry' },
     deleteSkillArchiveHint: 'If you want to keep these configurations, choose Archive instead.',
     deleteSkillChanged: 'The removal list changed. Refresh the list before deleting.',
     deleteSkillIncomplete: 'Some configured locations could not be checked. Reconnect or restore access, then refresh the list.',
@@ -1102,7 +1104,7 @@ export const enUs = {
     library: 'Library', description: 'Your organized resources will appear here.', apiKeys: 'API keys', entryDescription: 'Store an API key in your local Ageneat registry.', add: 'Add API key', saved: 'Saved {{name}} · {{value}}', cancel: 'Cancel', saving: 'Saving…', save: 'Save key', provider: 'Provider', apiKey: 'API key', saveFailed: 'Could not save this API key. Check the input and local file access.',
   },
   skillCopy: {
-    title: 'Create New Skill copy', cancel: 'Cancel', creating: 'Creating…', create: 'Create', name: 'Input new Skill name', resourceConflict: 'A Skill with this name already exists.', readOnlyResource: 'Protected resources cannot be copied.', readFailed: 'Could not read the source Skill.', writeFailed: 'Could not write the new Skill.', invalidSkill: 'SKILL.md must contain a valid frontmatter name.', unsafePath: 'The Skill contains an unsafe or circular link.', sourceChanged: 'The source Skill changed while copying. Try again.', tooLarge: 'The Skill exceeds the copy limit (64 MB, 10,000 entries, or 64 nested directories).', createFailed: 'Could not create copy. Please try again.', createFailedWithCode: 'Could not create copy ({{code}}).',
+    title: 'Create New {{kind}} copy', cancel: 'Cancel', creating: 'Creating…', create: 'Create', name: 'Input new {{kind}} name', resourceConflict: 'A resource with this name already exists.', readOnlyResource: 'Protected resources cannot be copied.', readFailed: 'Could not read the source resource.', writeFailed: 'Could not write the new resource.', invalidSkill: 'SKILL.md must contain a valid frontmatter name.', unsafePath: 'The Skill contains an unsafe or circular link.', sourceChanged: 'The source resource changed while copying. Try again.', tooLarge: 'The Skill exceeds the copy limit (64 MB, 10,000 entries, or 64 nested directories).', createFailed: 'Could not create copy. Please try again.', createFailedWithCode: 'Could not create copy ({{code}}).',
   },
   navigationPrompt: {
     title: 'Unsaved changes',

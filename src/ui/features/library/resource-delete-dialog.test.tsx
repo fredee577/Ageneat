@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
-import type { SkillDeletePreview } from '../../../contracts/skill-delete'
-import { SkillDeleteDialog } from './skill-delete-dialog'
+import type { ResourceDeletePreview } from '../../../contracts/resource-delete'
+import { ResourceDeleteDialog } from './resource-delete-dialog'
 import { ActionDialog } from '../../components/action-dialog'
 const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, effects: [] as (() => void)[], mounted: false, ref: { current: false } }))
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(),
@@ -17,13 +17,13 @@ function find(node: unknown, match: (element: ReactElement<Record<string, any>>)
   return match(element)?element:Object.values(element.props).map(n=>find(n,match)).find(Boolean)
 }
 beforeEach(()=>{state.values=[];state.cursor=0;state.effects=[];state.mounted=false;state.ref.current=false})
-async function fixture(items: SkillDeletePreview['items'] = [{scope:'library',item:'files',path:'/library/demo'}]) {
-  const preview={resourceId:'skill/demo',checksum:'fresh',items}
+async function fixture(items: ResourceDeletePreview['items'] = [{scope:'library',item:'files',path:'/library/demo'}], resourceId = 'skill/demo') {
+  const preview={resourceId,checksum:'fresh',items}
   const prepare=vi.fn(async()=>({ok:true as const,value:preview}))
   const remove=vi.fn(async()=>({ok:true as const,value:undefined}))
   const onDeleted=vi.fn(),onClose=vi.fn(),onArchive=vi.fn(async()=>true)
-  const props={resourceId:'skill/demo',name:'Demo',services:{prepare,remove},onDeleted,onClose,onArchive}
-  const render=()=>{state.cursor=0;return SkillDeleteDialog(props)}
+  const props={resourceId,name:'Demo',services:{prepare,remove},onDeleted,onClose,onArchive}
+  const render=()=>{state.cursor=0;return ResourceDeleteDialog(props)}
   const initial=render(); expect(find(initial,e=>e.props.children==='projects.clearDelete')!.props.disabled).toBe(true)
   state.effects.forEach(e=>e());state.mounted=true;await new Promise(resolve=>setTimeout(resolve,0))
   return {render,prepare,remove,onDeleted,onClose,onArchive,props}
@@ -58,10 +58,19 @@ it.each([
   [[{scope:'project',item:'copy',path:'/project/demo'}], false, true],
   [[{scope:'user',item:'link',path:'/agent/demo'}], false, true],
   [[{scope:'preset',item:'reference',path:'/preset/demo.json'},{scope:'shared',item:'link',path:'/shared/demo'}], true, true],
-] as [SkillDeletePreview['items'], boolean, boolean][])('说明仅展示清单包含的引用类型 %j', async(items,preset,copyOrLink)=>{
+] as [ResourceDeletePreview['items'], boolean, boolean][])('说明仅展示清单包含的引用类型 %j', async(items,preset,copyOrLink)=>{
   const f=await fixture([{scope:'library',item:'files',path:'/library/demo'},...items])
   const tree=f.render()
   for (const [number,visible] of [[1,true],[2,preset],[3,copyOrLink],[4,true]] as const) {
     expect(Boolean(find(tree,e=>e.type==='li' && e.props.children===`libraryPage.deleteSkillNote${number}`))).toBe(visible)
   }
+})
+
+it('MCP 表格显示条目并说明保留其他设置，不显示删除副本说明', async () => {
+  const f = await fixture([{ scope: 'library', item: 'files', path: '/library/mcp/demo' }, { scope: 'user', item: 'entry', path: '/home/.claude.json' }], 'mcp/demo')
+  const tree = f.render()
+  expect(find(tree, e => e.props.children === 'libraryPage.deleteMcpEntryNote')).toBeDefined()
+  expect(find(tree, e => e.props.children === 'libraryPage.deleteMcpResource')).toBeDefined()
+  expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillItem.entry')).toBeDefined()
+  expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillNote3')).toBeUndefined()
 })

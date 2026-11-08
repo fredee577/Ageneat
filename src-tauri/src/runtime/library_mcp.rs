@@ -50,9 +50,15 @@ pub(crate) fn save(
     if sha256(text.as_bytes()) != request.expected_checksum {
         return Err(AppError::precondition_failed());
     }
-    // MCP 配置只读；仅允许更新标签。 / MCP configuration is read-only; only tags may change.
-    if request.name.is_some() || request.body.is_some() || request.description.is_some() {
+    // 仅编辑 Library 的连接对象，不改标识或已有 Agent/Project 配置。 / Edit only the Library connection, never identity or deployed configurations.
+    if request.name.is_some() || request.description.is_some() {
         return Err(AppError::invalid_request());
+    }
+    if let Some(body) = &request.body {
+        if body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+        let connection: serde_json::Value = serde_json::from_str(body).map_err(|_| AppError::invalid_request())?;
+        if !connection.is_object() { return Err(AppError::invalid_request()); }
+        meta["spec"]["connection"] = connection;
     }
     if let Some(tags) = &request.tags {
         let mut tags: Vec<_> = tags
@@ -71,9 +77,82 @@ pub(crate) fn save(
     replace_file_atomically(&path, &bytes)?;
     read(home, &request.resource_id, &request.path)
 }
+// 副本只新增 Library 记录；不继承来源归属，也不改已有引用。 / Copies add Library records only; never inherit ownership or rewrite existing references.
+pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRequest) -> Result<super::library_skill_copy::SkillCopyResult, AppError> {
+    use std::fs;
+    let fail = |reason: &str| AppError::precondition_failed().with_reason(reason);
+    if !request.resource_id.starts_with("mcp/") || request.name.is_empty() || request.name.len() > 128
+        || !request.name.split('-').all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())) {
+        return Err(AppError::invalid_request());
+    }
+    let (source_path, original, meta, tags) = source(home, &request.resource_id, &request.path)?;
+    if super::resource_policy::metadata_access(&meta) == "readOnly" { return Err(fail("readOnlyResource")); }
+    let id = format!("mcp/{}", request.name);
+    let relative = format!("mcp/{}", request.name);
+    let target = guarded_library_path(home, &relative)?;
+    if fs::symlink_metadata(&target).is_ok() || super::library::read_library_at_home(home)?.resources.iter().any(|item| item.id == id || item.kind == "mcp" && item.name == request.name) {
+        return Err(fail("resourceConflict"));
+    }
+    let mut copied = serde_json::json!({
+        "schemaVersion": "1.0", "resourceId": id, "type": "mcp", "name": request.name,
+        "tags": tags, "importOrigin": "ageneat", "createdAt": chrono::Utc::now().to_rfc3339(),
+        "spec": meta["spec"]
+    });
+    if let Some(description) = meta.get("description") { copied["description"] = description.clone(); }
+    let bytes = serde_json::to_vec_pretty(&copied).map_err(|_| AppError::operation_failed())?;
+    if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    let stage = guarded_library_path(home, &format!(".mcp-copy-{}", uuid::Uuid::new_v4()))?;
+    let result = (|| {
+        fs::create_dir(&stage).map_err(|_| fail("writeFailed"))?;
+        fs::write(stage.join("resource-meta.json"), bytes).map_err(|_| fail("writeFailed"))?;
+        let (current_path, current, _, _) = source(home, &request.resource_id, &request.path)?;
+        if current_path != source_path || current != original { return Err(fail("sourceChanged")); }
+        if guarded_library_path(home, &relative)? != target || fs::symlink_metadata(&target).is_ok() { return Err(fail("resourceConflict")); }
+        crate::platform::publish_directory(&stage, &target).map_err(|_| fail("writeFailed"))?;
+        Ok(super::library_skill_copy::SkillCopyResult { resource_id: id, path: format!("~/.ageneat/library/{relative}") })
+    })();
+    let _ = fs::remove_dir_all(&stage);
+    result
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copy_preserves_connection_rejects_readonly_and_never_overwrites() {
+        let home = std::env::temp_dir().join(format!("mcp-copy-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".ageneat/library/mcp/demo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("resource-meta.json");
+        let original = serde_json::json!({"resourceId":"mcp/demo","type":"mcp","name":"Demo","description":"Note","tags":["work"],"source":{"discoveredBy":"claude"},"archivedAt":"old","spec":{"connection":{"url":"https://example.test/mcp","headers":{"Authorization":"test-only"}}}});
+        std::fs::write(&file, serde_json::to_vec(&original).unwrap()).unwrap();
+        let bytes = std::fs::read(&file).unwrap();
+        let mut request = super::super::library_skill_copy::SkillCopyRequest { resource_id:"mcp/demo".into(),path:"~/.ageneat/library/mcp/demo".into(),name:"demo-01".into() };
+        let result = copy(&home, &request).unwrap();
+        assert_eq!(result.resource_id, "mcp/demo-01");
+        let copied: serde_json::Value = serde_json::from_slice(&std::fs::read(home.join(".ageneat/library/mcp/demo-01/resource-meta.json")).unwrap()).unwrap();
+        assert_eq!(copied["spec"], original["spec"]);
+        assert_eq!(copied["tags"], original["tags"]);
+        assert_eq!(copied["description"], "Note");
+        assert!(copied.get("source").is_none());
+        assert!(copied.get("archivedAt").is_none());
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+        assert_eq!(copy(&home, &request).err().unwrap().params["reason"], "resourceConflict");
+        request.name = "../escape".into();
+        assert!(copy(&home, &request).is_err());
+        let mut protected = original.clone();
+        protected["name"] = serde_json::json!("node_repl");
+        protected["source"]["discoveredBy"] = serde_json::json!("codex");
+        std::fs::write(&file, serde_json::to_vec(&protected).unwrap()).unwrap();
+        request.name = "demo-02".into();
+        assert_eq!(copy(&home, &request).err().unwrap().params["reason"], "readOnlyResource");
+        assert!(!home.join(".ageneat/library/mcp/demo-02").exists());
+        #[cfg(unix)] {
+            std::fs::rename(&file, dir.join("original.json")).unwrap();
+            std::os::unix::fs::symlink(dir.join("original.json"), &file).unwrap();
+            assert!(copy(&home, &request).is_err());
+        }
+        std::fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn saves_connection_and_tags_preserving_metadata_and_rejects_invalid_writes() {
         let home = std::env::temp_dir().join(format!("mcp-editor-{}", uuid::Uuid::new_v4()));
@@ -91,18 +170,26 @@ mod tests {
             body: Some(r#"{"command":"new","env":{"EXAMPLE":"value"}}"#.into()),
             tags: None,
         };
+        let updated = save(&home, &request).unwrap();
+        assert!(updated.body.contains("new"));
         assert!(save(&home, &request).is_err());
-        assert_eq!(read(&home, "mcp/demo", path).unwrap().body, doc.body);
+        request.expected_checksum = updated.checksum.clone();
+        let saved_bytes = std::fs::read(&file).unwrap();
+        for body in ["{invalid", "[]", "null", "\"text\""] {
+            request.body = Some(body.into());
+            assert!(save(&home, &request).is_err());
+            assert_eq!(std::fs::read(&file).unwrap(), saved_bytes);
+        }
         request.body = None;
         request.tags = Some(vec!["coding".into()]);
         let tagged = save(&home, &request).unwrap();
-        assert_eq!(tagged.body, doc.body);
+        assert_eq!(tagged.body, updated.body);
         assert_eq!(tagged.tags, vec!["coding"]);
         assert!(save(&home, &request).is_err());
         let meta: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(meta["source"]["keep"], true);
-        assert_eq!(meta["spec"]["connection"]["command"], "old");
+        assert_eq!(meta["spec"]["connection"]["command"], "new");
         request.path = "~/.ageneat/library/../outside".into();
         assert!(save(&home, &request).is_err());
         assert!(read(&home, "mcp/other", path).is_err());

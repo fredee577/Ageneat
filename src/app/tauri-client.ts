@@ -281,8 +281,12 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('save_library_instruction', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async copyLibrarySkill(request: import('../contracts/skill-copy').SkillCopyRequest): Promise<GatewayResult<import('../contracts/skill-copy').SkillCopyResult>> {
+  async copyLibrarySkill(request: import('../contracts/resource-copy').ResourceCopyRequest): Promise<GatewayResult<import('../contracts/resource-copy').ResourceCopyResult>> {
     try { return { ok: true, value: await invoke('copy_library_skill', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async copyLibraryMcp(request: import('../contracts/resource-copy').ResourceCopyRequest): Promise<GatewayResult<import('../contracts/resource-copy').ResourceCopyResult>> {
+    try { return { ok: true, value: await invoke('copy_library_mcp', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async saveLibraryTags(request: import('../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>> {
@@ -320,12 +324,20 @@ export class TauriNativeGateway implements NativeGateway {
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
-  async prepareDeleteLibrarySkill(resourceId: string): Promise<GatewayResult<import('../contracts/skill-delete').SkillDeletePreview>> {
+  async prepareDeleteLibrarySkill(resourceId: string): Promise<GatewayResult<import('../contracts/resource-delete').ResourceDeletePreview>> {
     try { return { ok: true, value: await invoke('prepare_delete_library_skill', { resourceId }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async deleteLibrarySkill(request: import('../contracts/skill-delete').SkillDeleteRequest): Promise<GatewayResult<void>> {
+  async prepareDeleteLibraryMcp(resourceId: string): Promise<GatewayResult<import('../contracts/resource-delete').ResourceDeletePreview>> {
+    try { return { ok: true, value: await invoke('prepare_delete_library_mcp', { resourceId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async deleteLibrarySkill(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
     try { await invoke('delete_library_skill', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async deleteLibraryMcp(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
+    try { await invoke('delete_library_mcp', { request }); return { ok: true, value: undefined } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {

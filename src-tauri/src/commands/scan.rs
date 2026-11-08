@@ -141,6 +141,11 @@ pub async fn copy_library_skill(request: crate::runtime::library_skill_copy::Ski
 }
 
 #[tauri::command]
+pub async fn copy_library_mcp(request: crate::runtime::library_skill_copy::SkillCopyRequest) -> Result<crate::runtime::library_skill_copy::SkillCopyResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp::copy(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
 pub async fn read_native_instruction(request: crate::runtime::instruction_overview::InstructionTarget) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::read_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
@@ -158,7 +163,17 @@ pub async fn create_library_instruction(request: crate::runtime::library_instruc
 pub async fn prepare_delete_library_skill(resource_id: String) -> Result<crate::runtime::library_skill_delete::DeletePreview, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::prepare(&crate::platform::current_user_home()?, &resource_id))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn prepare_delete_library_mcp(resource_id: String) -> Result<crate::runtime::library_skill_delete::DeletePreview, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::prepare(&crate::platform::current_user_home()?, &resource_id))).await.map_err(|_| AppError::operation_failed())?
+}
 #[tauri::command]
 pub async fn delete_library_skill(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn delete_library_mcp(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
