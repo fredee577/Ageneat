@@ -22,10 +22,10 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
             "skill" => {
                 if !scope.is_skill(&request.agent_id, relative) { return Err(AppError::path_out_of_bounds()); }
                 let leaf = skill_read::path(&root, relative)?;
-                let linked = link_inspection::inspect_node(&leaf).map_err(|_| failure("readFailed", relative))?.is_symlink();
+                let node = link_inspection::inspect_node(&leaf).map_err(|_| failure("readFailed", relative))?;
                 let resolved = skill_read::entity(&root, relative)?;
                 let file = guard(&resolved, "SKILL.md")?;
-                (file, linked.then(|| resolved.to_string_lossy().into_owned()))
+                (file, if node.is_symlink() { node.direct_target().ok().map(|target| target.to_string_lossy().into_owned()) } else { None })
             },
             "instruction" => {
                 let paths = if scope == WriteScope::User { &b.instruction_files } else { &b.project_instruction_files };

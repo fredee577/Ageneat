@@ -8,7 +8,7 @@ pub struct Candidate { pub name: String, pub path: String, pub expected_target: 
 pub struct Request { pub path: String, pub agent_id: String, pub user_scope: bool, pub candidates: Vec<Candidate> }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Changed { pub path: String, pub target: String, pub resolved_path: String, pub link_target: String }
+pub struct Changed { pub direct_target: String, pub path: String, pub target: String, pub resolved_path: String, pub link_target: String }
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,7 +41,7 @@ fn stage_paths(root: &Path, journal: &Journal) -> Result<(PathBuf, PathBuf, Path
 fn changed(home: &Path, root: &Path, path: &str) -> Result<Changed, AppError> {
     let leaf = skill_leaf(root, path)?;
     let resolved = link_inspection::resolve_target(&leaf).map_err(|_| AppError::operation_failed())?;
-    Ok(Changed { path: path.into(), target: skill_target_label(home, &resolved), resolved_path: resolved.to_string_lossy().into_owned(), link_target: raw_link(&leaf).ok_or_else(AppError::precondition_failed)? })
+    Ok(Changed { direct_target: skill_target_label(home, &link_inspection::inspect_node(&leaf).and_then(|node| node.direct_target()).map_err(|_| AppError::operation_failed())?), path: path.into(), target: skill_target_label(home, &resolved), resolved_path: resolved.to_string_lossy().into_owned(), link_target: raw_link(&leaf).ok_or_else(AppError::precondition_failed)? })
 }
 
 // 日志只恢复本次链接节点及对应 Lock；从不删除或修改链接目标。 / Recover only link nodes and their lock, never linked directories.
@@ -146,7 +146,7 @@ pub fn apply(home: &Path, request: &Request) -> Result<Vec<Changed>, AppError> {
         let Ok(node) = link_inspection::inspect_node(&leaf) else { continue };
         if !node.is_symlink() || node.raw_target().ok().map(|raw| raw.to_string_lossy().into_owned()).as_deref() != Some(&candidate.expected_link) { continue; }
         let Ok(source) = node.resolved_target() else { continue };
-        if source == library_real { continue; }
+        if node.direct_target().ok().as_ref() == Some(&destination) { continue; }
         if skill_target_label(home, &source) != candidate.expected_target { continue; }
         let (Ok(source_hash), Ok(library_hash)) = (cached_hash(&source, &mut hashes), cached_hash(&library_real, &mut hashes)) else { continue };
         if source_hash != library_hash { continue; }

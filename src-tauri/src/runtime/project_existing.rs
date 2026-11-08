@@ -126,9 +126,9 @@ pub(super) fn virtual_resource(home: &Path, root: &Path, agent: &str, draft: &Ex
     let files = if let Some(value) = value {
         let metadata = serde_json::json!({"schemaVersion":"1.0", "resourceId":draft.resource_id,"type":"mcp","name":draft.name,"description":"","importOrigin":import_origin(scope), "source":{"observedPath":root.join(&draft.path).to_string_lossy(),"discoveredBy":agent},"spec":{"definitionChecksum":super::super::resource::json_checksum(&value)?,"connection":value}});
         let bytes = encode(&metadata)?;
-        vec![ProjectFile { content_hash: None, target: None, path: "resource-meta.json".into(), hash: Some(sha256(&bytes)), bytes: Some(bytes), directory: false }]
+        vec![ProjectFile { direct_target: None, content_hash: None, target: None, path: "resource-meta.json".into(), hash: Some(sha256(&bytes)), bytes: Some(bytes), directory: false }]
     } else {
-        vec![ProjectFile { content_hash: None, target: None, path: format!(".ageneat/library/skills/{}", draft.name), hash: file.content_hash, bytes: None, directory: true }]
+        vec![ProjectFile { direct_target: None, content_hash: None, target: None, path: format!(".ageneat/library/skills/{}", draft.name), hash: file.content_hash, bytes: None, directory: true }]
     };
     Ok(ProjectResource { resource_id: draft.resource_id.clone(), kind: draft.kind.clone(), files })
 }

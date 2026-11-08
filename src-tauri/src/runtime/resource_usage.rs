@@ -108,7 +108,7 @@ fn plugin_config(root: &Path, relative: &str, budget: &mut u64) -> Result<Projec
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err(AppError::operation_failed()),
     };
-    Ok(ProjectFile { content_hash: None, path: relative.to_owned(), hash: bytes.as_ref().map(|bytes| sha256(bytes)), bytes, target: None, directory: false })
+    Ok(ProjectFile { direct_target: None, content_hash: None, path: relative.to_owned(), hash: bytes.as_ref().map(|bytes| sha256(bytes)), bytes, target: None, directory: false })
 }
 fn collect_plugin_config(result: &mut ResourceUsageSnapshot, root: &Path, agent: &str, relative: &str, info: Option<&ProjectInfo>, budget: &mut u64) {
     let file = plugin_config(root, relative, budget);

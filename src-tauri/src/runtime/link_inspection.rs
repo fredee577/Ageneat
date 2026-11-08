@@ -42,6 +42,17 @@ impl NodeInspection {
     pub fn raw_target(&self) -> io::Result<PathBuf> {
         fs::read_link(&self.path)
     }
+    // 只解析直接目标的父目录，保留目标末级链接。 / Resolve target ancestors, never follow the target leaf.
+    pub fn direct_target(&self) -> io::Result<PathBuf> {
+        let raw = self.raw_target()?;
+        let target = if raw.is_absolute() { raw } else {
+            resolve_target(self.path.parent().ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?)?.join(raw)
+        };
+        match (target.parent(), target.file_name()) {
+            (Some(parent), Some(name)) => Ok(resolve_target(parent)?.join(name)),
+            _ => resolve_target(&target),
+        }
+    }
     pub fn resolved_target(&self) -> io::Result<PathBuf> {
         resolve_target(&self.path)
     }
@@ -106,6 +117,7 @@ mod tests {
             let node = inspect_node(&f.0.join(name)).unwrap();
             assert!(node.is_symlink());
             assert_eq!(node.raw_target().unwrap(), raw);
+            assert_eq!(node.direct_target().unwrap(), if name == "agent" { f.0.join("shared") } else { library.join("demo") });
             assert_eq!(node.resolved_target().unwrap(), library.join("demo"));
         }
         let child = inspect_node(&f.0.join("parent/demo")).unwrap();

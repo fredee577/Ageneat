@@ -68,6 +68,9 @@ pub struct ProjectInput {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectFile {
+    // 直接目标仅用于展示和改指；target 保留最终目标语义。 / Direct target is for display and relinking; target remains resolved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct_target: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_hash: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

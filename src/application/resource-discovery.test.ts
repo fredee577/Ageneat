@@ -5,7 +5,7 @@ import type { AutoImportScan } from '../contracts/project-auto-import'
 import type { ProjectLock } from '../contracts/project-write'
 
 function fixture() {
-  const scan: AutoImportScan = { skills: [
+  const scan: AutoImportScan = { directTargets: { '.claude/skills/linked': '/shared/linked' }, skills: [
     { name: 'local', path: '.claude/skills/local' },
     { name: 'linked', path: '.claude/skills/linked', target: '/external/linked' },
     { name: 'broken', path: '.claude/skills/broken', error: 'sourceMissing' },
@@ -26,7 +26,7 @@ it('无需自动功能即可发现实体、外部链接及实际 MCP；不可读
   if (!result.ok) return
   expect(result.value.map(row => row.id)).toEqual(['skill/local', 'skill/linked', 'mcp/demo'])
   expect(result.value[0].discovery).toMatchObject({ managed: false, status: 'notInLibrary' })
-  expect(result.value[1]).toMatchObject({ skillMode: 'symlink', previewTarget: '/external/linked', discovery: { managed: false, status: 'inLibrary' } })
+  expect(result.value[1]).toMatchObject({ skillMode: 'symlink', previewTarget: '/shared/linked', discovery: { managed: false, status: 'inLibrary' } })
   expect(result.value.every(row => !row.skillMetrics && row.modified === undefined)).toBe(true)
 })
 it('同轮合并扫描；纳管后只刷新所有权，显式刷新才重新发现', async () => {

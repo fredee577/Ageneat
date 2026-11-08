@@ -171,7 +171,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
   const resourceFor = (row: typeof candidates[number], overview = false): LibraryResource => ({
     id: row.id, kind: 'skill', name: row.name, description: row.library?.description ?? '',
     path: row.library?.path ?? row.native?.path ?? '', tags: row.library?.tags ?? [], estimatedTokens: 0,
-    previewPath: row.native?.path ?? view?.selection.find(resource => resource.id === row.id)?.previewPath, previewTarget: view?.inspection.files.find(file => file.path === row.native?.path)?.target,
+    previewPath: row.native?.path ?? view?.selection.find(resource => resource.id === row.id)?.previewPath, previewTarget: view?.inspection.files.find(file => file.path === row.native?.path)?.directTarget,
     skillMetrics: row.native?.skillMetrics ?? row.library?.skillMetrics,
     skillMode: overview ? row.native?.symlink ? 'symlink' : 'copy' : modes[row.id] ?? defaultMode,
     modified: Boolean(lockedIds.has(row.id) && view?.modifiedIds.includes(row.id)),

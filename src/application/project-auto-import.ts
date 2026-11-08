@@ -50,7 +50,7 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       if (!current()) return
       if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
       const known = new Set(catalog.value.resources.map(resource => resource.id))
-      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, scope, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
+      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, scope, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, directTarget: scan.value.directTargets?.[item.path], status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
       emit(id, view)
       for (const row of view.rows) {
         if (!current()) return
@@ -59,7 +59,8 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
         // 跨项目共享入库任务；后端仍独立检查目标并禁止覆盖。 / Share imports across projects; backend independently rejects overwrites.
         let operation = imports.get(row.resourceId)
         if (!operation) {
-          operation = gateway.importResource(path, agent, row).catch(() => ({ ok: false as const, error: { code: 'operationFailed' as const, params: { reason: 'writeFailed' } } }))
+          const { directTarget: _directTarget, ...candidate } = row
+          operation = gateway.importResource(path, agent, candidate).catch(() => ({ ok: false as const, error: { code: 'operationFailed' as const, params: { reason: 'writeFailed' } } }))
           imports.set(row.resourceId, operation)
           void operation.finally(() => { if (imports.get(row.resourceId) === operation) imports.delete(row.resourceId) })
         }

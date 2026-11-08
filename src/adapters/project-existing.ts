@@ -55,7 +55,7 @@ export function existingSkills(inspection: ProjectResourceInspection, skillRoots
     if (inspection.unmanagedOnly && (owned.has(resourceId) || inspection.lock?.outputs.some(output => output.path === file.path))) continue
     if (result.some(row => row.resourceId === resourceId)) continue
     const library = inspection.resources.find(r => r.resourceId === resourceId)
-    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), target: file.target, symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
+    result.push({ kind: 'skill', linkedToLibrary: inspection.libraryLinkedSkills?.includes(file.path) ?? false, skillMetrics: inspection.skillMetrics?.[file.path], name, resourceId, path: file.path, expectedHash: file.hash!, contentHash: file.contentHash, action: 'retain', managed: owned.has(resourceId), target: file.directTarget, directlyLinkedToLibrary: Boolean(file.directTarget && file.directTarget === library?.files[0]?.path), symlink: Boolean(file.target), status: !library ? 'notInLibrary' : file.contentHash === library.files[0]?.hash ? 'existing' : 'modified' })
   }
   return result
 }

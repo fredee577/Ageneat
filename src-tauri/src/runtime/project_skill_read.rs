@@ -18,7 +18,7 @@ pub(super) fn file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFi
     // 保留末级链接语义；只解析父目录，不把普通子目录误标成链接。 / Resolve parents while retaining the leaf's actual link identity.
     let resolved_parent = match fs::canonicalize(parent) {
         Ok(parent) => parent,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(ProjectFile { path: relative.into(), bytes: None, hash: None, content_hash: None, directory: true, target: None }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(ProjectFile { direct_target: None, path: relative.into(), bytes: None, hash: None, content_hash: None, directory: true, target: None }),
         Err(_) => return Err(failure("readFailed", relative)),
     };
     let name = leaf.file_name().and_then(|name| name.to_str()).ok_or_else(AppError::invalid_request)?;
@@ -30,7 +30,7 @@ pub(super) fn file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFi
         let target = node.raw_target().map_err(|_| failure("readFailed", relative))?;
         Some(sha256(format!("symlink:{}", target.to_string_lossy()).as_bytes()))
     } else { skill_directory_hash(&resolved_parent, name)? };
-    Ok(ProjectFile { path: relative.into(), bytes: None, hash, content_hash: None, directory: true, target })
+    Ok(ProjectFile { direct_target: linked.and_then(|node| node.direct_target().ok()).map(|target| skill_target_label(home, &target)), path: relative.into(), bytes: None, hash, content_hash: None, directory: true, target })
 }
 
 pub(super) fn inspected(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {

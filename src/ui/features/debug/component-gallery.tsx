@@ -433,10 +433,10 @@ function ConfigurationRowsDemo() {
     <ReadonlyResource resource={{ ...resource, modified: true }} showStatus managed />
     <ReadonlyResource resource={{ ...resource, skillMode: 'symlink', modified: true }} showStatus managed={false} />
     <span>Library link<ResourceLinkIndicator target=".ageneat/library/skills/demo" /></span>
-    <span>External link<ResourceLinkIndicator target="/home/demo/.agents/skills/demo" /></span>
+    <span>Direct target: Shared<ResourceLinkIndicator target="/home/demo/.agents/skills/demo" /></span>
     <SkillMetricsHeader />
     <NativeResourceRow resource={{ kind: 'skill', resourceId: resource.id, name: resource.name, path: '.agents/skills/demo', expectedHash: 'demo', target: '.ageneat/library/skills/demo', action: removed ? 'remove' : 'retain', managed: false, symlink: true, status: 'existing', skillMetrics: resource.skillMetrics }} mode={mode} disabled={false} onRemove={() => setRemoved(!removed)} onModeChange={setMode} />
-    <NativeResourceRow resource={{ kind: 'skill', resourceId: 'skill/existing', name: 'existing', path: '.agents/skills/existing', expectedHash: 'existing', action: 'retain', managed: false, symlink: true, linkedToLibrary: true, status: 'existing' }} disabled onRemove={() => {}} onModeChange={() => {}} />
+    <NativeResourceRow resource={{ kind: 'skill', resourceId: 'skill/existing', name: 'existing', path: '.agents/skills/existing', expectedHash: 'existing', action: 'retain', managed: false, symlink: true, linkedToLibrary: true, directlyLinkedToLibrary: true, status: 'existing' }} disabled onRemove={() => {}} onModeChange={() => {}} />
     <PreviewResource resource={{ ...resource, skillMode: 'symlink' }} showPath={false} disabled onRemove={() => {}} />
   </ResourcePreviewSection></div>
 }

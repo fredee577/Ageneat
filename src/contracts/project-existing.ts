@@ -14,6 +14,8 @@ export interface ExistingProjectResource extends ExistingResourceDraft {
   status: Exclude<ProjectResourceStatus, 'new'>
   skillMetrics?: SkillMetrics
   linkedToLibrary?: boolean
+  /** 仅供展示和改指，linkedToLibrary 仍表示最终目标关系。 / Presentation and relinking only; linkedToLibrary retains final-target semantics. */
+  directlyLinkedToLibrary?: boolean
   target?: string
   symlink: boolean
   managed: boolean

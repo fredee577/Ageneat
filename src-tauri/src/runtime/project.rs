@@ -161,7 +161,7 @@ pub(super) fn read_native_file(root: &Path, relative: &str, agent: &str, scope: 
 
 fn read_file_at(path: PathBuf, relative: &str) -> Result<ProjectFile, AppError> {
     match fs::metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile { content_hash: None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ProjectFile { direct_target: None, content_hash: None,
             target: None,
             path: relative.into(),
             bytes: None,
@@ -182,7 +182,7 @@ fn read_file_at(path: PathBuf, relative: &str) -> Result<ProjectFile, AppError> 
             if bytes.len() > MAX_BYTES {
                 return Err(failure("tooLarge", relative));
             }
-            Ok(ProjectFile { content_hash: None,
+            Ok(ProjectFile { direct_target: None, content_hash: None,
                 target: None,
                 path: relative.into(),
                 hash: Some(sha256(&bytes)),
@@ -1186,7 +1186,7 @@ fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, A
     if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
         if !library_skill_target(home, target)?.is_dir() { return Err(failure("missingResource", relative)); }
     }
-    Ok(ProjectFile { content_hash: None, path: relative.into(), bytes: None, hash: skill_node_hash(root, relative)?, directory: true, target })
+    Ok(ProjectFile { direct_target: node.as_ref().filter(|node| node.is_symlink()).and_then(|node| node.direct_target().ok()).map(|target| skill_target_label(home, &target)), content_hash: None, path: relative.into(), bytes: None, hash: skill_node_hash(root, relative)?, directory: true, target })
 }
 fn library_skill_target(home: &Path, target: &str) -> Result<PathBuf, AppError> {
     let relative = target.strip_prefix(".ageneat/library/skills/").ok_or_else(AppError::path_out_of_bounds)?;
@@ -1362,7 +1362,7 @@ fn configuration_snapshot_filtered(home: &Path, input: &ProjectInput, write_scop
             {
                 return Err(failure("missingResource", &resource.id));
             }
-            files.push(ProjectFile { content_hash: None,
+            files.push(ProjectFile { direct_target: None, content_hash: None,
                 target: None,
                 path: format!(".ageneat/library/{relative}"),
                 bytes: None,
@@ -2406,7 +2406,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
                 return Err(AppError::invalid_request());
             }
             if action.mode == SkillWriteMode::Symlink
-                && current.target.as_deref() == Some(&source.path)
+                && current.direct_target.as_deref() == Some(&source.path)
             {
                 outputs.insert(
                     action.path.clone(),

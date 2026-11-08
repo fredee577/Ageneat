@@ -15,6 +15,7 @@ export interface ProjectFile {
   path: string; bytes: number[] | null; hash: string | null
   // Skill 目录以整体哈希参与校验，不包含可预览的文件字节。 / Skill directories are verified by one hash and have no previewable bytes.
   // Skill 目标内容与链接本身分别校验。 / Verify Skill content separately from the link itself.
+  directTarget?: string
   contentHash?: string
   target?: string
   directory?: boolean

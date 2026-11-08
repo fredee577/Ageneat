@@ -45,7 +45,7 @@ pub(crate) fn write(home: &Path, request: &AgentSettingsWrite) -> Result<Project
     let mut bytes = serde_json::to_vec_pretty(&value).map_err(|_| AppError::operation_failed())?;
     bytes.push(b'\n');
     if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
-    let file = ProjectFile { path: path.into(), bytes: Some(bytes), hash: None, content_hash: None, target: None, directory: false };
+    let file = ProjectFile { direct_target: None, path: path.into(), bytes: Some(bytes), hash: None, content_hash: None, target: None, directory: false };
     save_verified(home, home, &request.agent_id, &before, &file, ".ageneat/backups/agent-settings")?;
     project::read_file(home, path)
 }

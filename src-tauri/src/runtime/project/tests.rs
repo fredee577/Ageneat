@@ -1086,7 +1086,7 @@ fn recovery_checks_retained_targets_again_before_writing() {
     let mut op = f.interrupted();
     fs::create_dir_all(f.root.join(".claude")).unwrap();
     fs::write(f.root.join(".claude/settings.json"), "{}\n").unwrap();
-    op.retained.push(ProjectFile { content_hash: None, target: None,  path: ".claude/settings.json".into(), bytes: None, hash: Some(sha256(b"{}\n")), directory: false });
+    op.retained.push(ProjectFile { direct_target: None, content_hash: None, target: None,  path: ".claude/settings.json".into(), bytes: None, hash: Some(sha256(b"{}\n")), directory: false });
     let mut lock: ProjectLock = serde_json::from_slice(op.lock.bytes.as_deref().unwrap()).unwrap();
     lock.outputs.push(ProjectOutput {
         plugin_keys: vec![],
@@ -1749,6 +1749,40 @@ fn skill_symlink_switches_modes_syncs_content_and_removes_only_link() {
             assert!(fs::symlink_metadata(&target).is_err());
             assert!(library.join("SKILL.md").exists());
         }
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn edit_apply_retargets_indirect_library_links_without_changing_content() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("codex", WriteScope::Project), ("claude", WriteScope::User), ("codex", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let f = Fixture::new();
+        let mut plan = initial_skill_plan(&f, if scope == WriteScope::Shared { "claude" } else { agent });
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        plan.snapshot.input.path = root.to_string_lossy().into_owned();
+        plan.snapshot.input.agent_id = agent.into();
+        plan.skills[0].path = format!("{}/demo", scope.skill_prefix(agent).unwrap());
+        plan.skills[0].replace = true;
+        plan.skills[0].mode = SkillWriteMode::Symlink;
+        plan.snapshot.input.skill_modes.insert("skill/demo".into(), SkillWriteMode::Symlink);
+        plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+        apply_in(&f.home, &plan, scope).unwrap();
+        let target = root.join(&plan.skills[0].path);
+        let library = f.home.join(".ageneat/library/skills/demo");
+        let intermediate = f.home.join("intermediate");
+        crate::platform::create_directory_symlink(&library, &intermediate).unwrap();
+        fs::remove_file(&target).unwrap();
+        crate::platform::create_directory_symlink(&intermediate, &target).unwrap();
+        let body = fs::read(library.join("SKILL.md")).unwrap();
+        plan.skills[0].replace = false;
+        plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+        let current = plan.snapshot.files.iter().find(|file| file.path == plan.skills[0].path).unwrap();
+        assert_eq!(current.target.as_deref(), Some(".ageneat/library/skills/demo"));
+        assert_eq!(current.direct_target.as_deref(), Some(intermediate.to_str().unwrap()));
+        apply_in(&f.home, &plan, scope).unwrap();
+        assert_eq!(fs::read_link(&target).unwrap(), library);
+        assert!(intermediate.is_symlink());
+        assert_eq!(fs::read(library.join("SKILL.md")).unwrap(), body);
     }
 }
 
@@ -3139,15 +3173,18 @@ fn auto_relink_only_identical_leaf_links_in_all_scopes() {
         fs::remove_file(&leaf).unwrap();
         crate::platform::create_directory_symlink(&intermediate, &leaf).unwrap();
         request.candidates[0].expected_link = intermediate.to_string_lossy().into_owned();
-        assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
-        assert_eq!(fs::read_link(&leaf).unwrap(), intermediate);
         let scan_request = auto_import::AutoImportRequest { path: request.path.clone(), agent_id: agent.into(), skill_root: scope.skill_prefix(agent).unwrap().into(), mcp_paths: vec![] };
         let discovered = resource_discovery::discover(&f.home, &scan_request, request.user_scope, false).unwrap();
         assert_eq!(discovered.skills.iter().find(|row| row.path == path).unwrap().target.as_deref(), Some(".ageneat/library/skills/demo"));
         assert_eq!(discovered.link_targets.get(&path).unwrap(), &intermediate.to_string_lossy());
         assert_eq!(discovered.resolved_paths.get(&path).unwrap(), &library.to_string_lossy());
         let doc = preview::read(&f.home, &preview::PreviewRequest { scope: if request.user_scope { "user" } else { "project" }.into(), agent_id: agent.into(), project_path: request.path.clone(), path: path.clone(), kind: "skill".into(), resource_id: "skill/demo".into(), name: "demo".into() }).unwrap();
-        assert_eq!(serde_json::to_value(doc).unwrap()["target"], library.to_string_lossy().as_ref());
+        assert_eq!(serde_json::to_value(doc).unwrap()["target"], intermediate.to_string_lossy().as_ref());
+        assert_eq!(discovered.direct_targets.get(&path).unwrap(), &intermediate.to_string_lossy());
+        let changes = auto_relink::apply(&f.home, &request).unwrap();
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].direct_target, ".ageneat/library/skills/demo");
+        assert_eq!(fs::read_link(&leaf).unwrap(), library);
         preferences.auto_manage_project_resources = true;
         super::super::preferences::save(&f.home, &preferences).unwrap();
         let inspected = auto_manage::inspect(&f.home, &request.path, agent, request.user_scope).unwrap();

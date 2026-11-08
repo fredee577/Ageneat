@@ -11,7 +11,7 @@ for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) {
   const content = claude ? '{"mcpServers":{"same":{"command":"same"},"changed":{"command":"local"},"missing":{"command":"new"}}}' : '[mcp_servers.same]\ncommand="same"\n[mcp_servers.changed]\ncommand="local"\n[mcp_servers.missing]\ncommand="new"\n'
   const inspection: ProjectResourceInspection = { lock: null, libraryLinkedSkills: [`${root}/same`], skillMetrics: Object.fromEntries(['same', 'changed', 'missing'].map(name => [`${root}/${name}`, { skillTotalBytes: 2048, preloadBytes: 400, fullLoadBytes: 1024, extraFileCount: 1 }])), files: [
     { path, hash: 'config', bytes: bytes(content) },
-    ...['same', 'changed', 'missing'].map(name => ({ path: `${root}/${name}`, hash: `link:${name}`, contentHash: name === 'same' ? 'same-content' : 'local-content', target: '/outside', directory: true, bytes: null })),
+    ...['same', 'changed', 'missing'].map(name => ({ path: `${root}/${name}`, hash: `link:${name}`, contentHash: name === 'same' ? 'same-content' : 'local-content', target: '/outside', directTarget: '/outside', directory: true, bytes: null })),
   ], resources: [
     ...['same', 'changed'].map(name => ({ kind: 'mcp', resourceId: `mcp/${name}`, files: [{ path: 'resource-meta.json', hash: name, bytes: bytes(JSON.stringify({ name, spec: { connection: { command: name } } })) }] })),
     ...['same', 'changed'].map(name => ({ kind: 'skill', resourceId: `skill/${name}`, files: [{ path: `.ageneat/library/skills/${name}`, hash: `${name}-content`, bytes: null, directory: true }] })),

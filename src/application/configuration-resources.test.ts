@@ -16,7 +16,7 @@ const scopes = [
 it.each(scopes)('$agent / $scope 使用同一发现、纳管、链接和删除规则', ({ agent, scope, root }) => {
   const inspection: ProjectResourceInspection = { lock: null, files: [], resources: [], libraryLinkedSkills: [`${root}/linked`] }
   for (const [name, contentHash, libraryHash, target] of [['new', 'new', null, null], ['same', 'same', 'same', null], ['changed', 'changed', 'baseline', null], ['linked', 'same', 'same', 'library/linked']]) {
-    inspection.files.push({ path: `${root}/${name}`, hash: 'node', contentHash: contentHash!, bytes: null, directory: true, ...(target ? { target } : {}) })
+    inspection.files.push({ path: `${root}/${name}`, hash: 'node', contentHash: contentHash!, bytes: null, directory: true, ...(target ? { target, directTarget: target } : {}) })
     if (libraryHash) inspection.resources.push({ resourceId: `skill/${name}`, kind: 'skill', files: [{ path: `library/${name}`, hash: libraryHash, bytes: null, directory: true }] })
   }
   const rows = agent === 'agentsSharedSkills' ? new SharedSkillAdapter().rules.inspect(inspection) : registry.get(agent)!.existingProjectResources!(inspection, scope)
@@ -72,10 +72,16 @@ it('已纳管资源的链接展示使用当前检查结果，不使用 Lock 中�
   const { configurationLockSelection } = await import('./configuration-resources')
   const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', description: '', path: '/library/demo', tags: [], estimatedTokens: 0 }
   const lock = { schemaVersion: '1.0', projectId: 'test', agentId: 'claude' as const, updatedAt: '', resources: [{ resourceId: resource.id }], outputs: [{ path: '.claude/skills/demo', mode: 'symlink' as const, target: '/old/target', ownedKeys: [] }] }
-  const file = { path: '.claude/skills/demo', hash: 'hash', bytes: null, directory: true, target: '.ageneat/library/skills/demo' }
+  const file = { path: '.claude/skills/demo', hash: 'hash', bytes: null, directory: true, target: '.ageneat/library/skills/demo', directTarget: '/shared/demo' }
   const result = configurationLockSelection([resource], lock, new Set(), [file])
-  expect(result.ok && result.value.selection[0].previewTarget).toBe(file.target)
-  const copy = configurationLockSelection([resource], lock, new Set(), [{ ...file, target: undefined }])
+  expect(result.ok && result.value.selection[0].previewTarget).toBe(file.directTarget)
+  const copy = configurationLockSelection([resource], lock, new Set(), [{ ...file, target: undefined, directTarget: undefined }])
   expect(copy.ok && copy.value.selection[0].previewTarget).toBeUndefined()
   expect(lock.outputs[0].target).toBe('/old/target')
+})
+
+it('间接指向 Library 的原生资源仍提示直接改指，纳管关系保持不变', () => {
+  const row: ExistingProjectResource = { kind: 'skill', resourceId: 'skill/demo', name: 'demo', path: 'skills/demo', expectedHash: 'hash', status: 'existing', action: 'retain', managed: false, symlink: true, linkedToLibrary: true, directlyLinkedToLibrary: false, target: '/shared/demo' }
+  expect(nativeResourcePresentation(row).linkOnApply).toBe(true)
+  expect(nativeResourcePresentation({ ...row, directlyLinkedToLibrary: true }).linkOnApply).toBe(false)
 })

@@ -58,6 +58,8 @@ export function createResourceDiscovery(gateway: ResourceDiscoveryGateway, rules
         if (row) row.target = change.target
         result.value.resolvedPaths ??= {}
         result.value.linkTargets ??= {}
+        result.value.directTargets ??= {}
+        if (change.directTarget) result.value.directTargets[change.path] = change.directTarget
         result.value.resolvedPaths[change.path] = change.resolvedPath
         result.value.linkTargets[change.path] = change.linkTarget
       }
@@ -92,7 +94,7 @@ export function createResourceDiscovery(gateway: ResourceDiscoveryGateway, rules
         const library = catalog.value.resources.find(item => item.id === row.resourceId)
         const managed = Boolean(lock?.resources.some(item => item.resourceId === row.resourceId) || lock?.outputs.some(output => (output.path === row.path || (row.kind === 'skill' && found.value.resolvedPaths?.[row.path] !== undefined && found.value.resolvedPaths[row.path] === found.value.resolvedPaths[output.path])) && (row.kind === 'skill' || output.ownedKeys?.includes(row.name) || output.entries?.some(entry => entry.resourceId === row.resourceId))))
         return { ...(userScope && isReadOnlyNativeResource(agent, row.kind, row.name, policies) ? { access: 'readOnly' as const } : {}), id: row.resourceId, kind: row.kind, name: row.name, description: '', path: row.path, tags: [], estimatedTokens: 0,
-          previewPath: row.path, previewTarget: row.target,
+          previewPath: row.path, previewTarget: found.value.directTargets?.[row.path],
           ...(row.kind === 'skill' ? { skillMode: row.target ? 'symlink' as const : 'copy' as const } : {}),
           discovery: { managed, status: library ? 'inLibrary' as const : 'notInLibrary' as const, resolvedPath: found.value.resolvedPaths?.[row.path] },
         }

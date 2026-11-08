@@ -11,7 +11,7 @@ export function configurationResourceDrafts(rows: readonly ExistingProjectResour
     native,
     nativeIds: new Set(native.map(row => row.resourceId)),
     adopted: native.filter(row => row.action === 'library' || row.action === 'retain' && row.status !== 'modified'),
-    input: native.map(({ status: _status, symlink: _symlink, managed: _managed, skillMetrics: _metrics, linkedToLibrary: _linked, target: _target, ...draft }) => draft),
+    input: native.map(({ status: _status, symlink: _symlink, managed: _managed, skillMetrics: _metrics, linkedToLibrary: _linked, directlyLinkedToLibrary: _directlyLinked, target: _target, ...draft }) => draft),
   }
 }
 
@@ -22,7 +22,7 @@ export function nativeResourcePresentation(row: ExistingProjectResource, request
   return {
     mode,
     modeDisabled: row.action === 'remove' || fixedLink || row.status === 'modified' && row.action !== 'library',
-    linkOnApply: row.action !== 'remove' && row.status !== 'modified' && row.symlink && mode === 'symlink' && !row.linkedToLibrary,
+    linkOnApply: row.action !== 'remove' && row.status !== 'modified' && row.symlink && mode === 'symlink' && !row.directlyLinkedToLibrary,
   }
 }
 
@@ -50,7 +50,7 @@ export function configurationLockSelection(resources: readonly LibraryResource[]
     } else {
       const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined
       const nativePath = resource.kind === 'mcp' ? lock.outputs.find(output => output.entries?.some(entry => entry.resourceId === resource.id))?.path : output?.path
-      selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: files ? files.find(file => file.path === output?.path)?.target : output?.target } : {}) })
+      selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: files?.find(file => file.path === output?.path)?.directTarget } : {}) })
     }
   }
   return { ok: true, value: { selection, skippedCount } }

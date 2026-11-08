@@ -11,7 +11,7 @@ pub struct AutoImportCandidate { pub kind: String, pub name: String, pub path: S
 pub struct AutoImportIssue { pub kind: String, pub path: String, pub reason: String }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AutoImportScan { pub link_targets: std::collections::BTreeMap<String, String>, pub skill_directory: String, pub directory_exists: bool, pub resolved_paths: std::collections::BTreeMap<String, String>, pub skills: Vec<AutoImportCandidate>, pub files: Vec<ProjectFile>, pub issues: Vec<AutoImportIssue>, pub lock: Option<ProjectLock> }
+pub struct AutoImportScan { pub direct_targets: std::collections::BTreeMap<String, String>, pub link_targets: std::collections::BTreeMap<String, String>, pub skill_directory: String, pub directory_exists: bool, pub resolved_paths: std::collections::BTreeMap<String, String>, pub skills: Vec<AutoImportCandidate>, pub files: Vec<ProjectFile>, pub issues: Vec<AutoImportIssue>, pub lock: Option<ProjectLock> }
 fn io_reason(error: &std::io::Error) -> &'static str {
     match error.kind() { std::io::ErrorKind::NotFound => "sourceMissing", std::io::ErrorKind::PermissionDenied => "permissionDenied", std::io::ErrorKind::NotADirectory => "notDirectory", _ => "readFailed" }
 }
@@ -35,7 +35,7 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
     let lock_file = read_file(&root, &scope.lock_path(&request.agent_id)?)?;
     let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
     validate_import_lock(lock.as_ref(), &request.agent_id, scope)?;
-    let mut result = AutoImportScan { link_targets: Default::default(), skill_directory: root.join(&request.skill_root).to_string_lossy().into_owned(), directory_exists: root.join(&request.skill_root).is_dir(), resolved_paths: Default::default(), skills: vec![], files: vec![], issues: vec![], lock };
+    let mut result = AutoImportScan { direct_targets: Default::default(), link_targets: Default::default(), skill_directory: root.join(&request.skill_root).to_string_lossy().into_owned(), directory_exists: root.join(&request.skill_root).is_dir(), resolved_paths: Default::default(), skills: vec![], files: vec![], issues: vec![], lock };
     if lock_only { return Ok(result); }
     let mut seen_roots = std::collections::HashSet::new();
     let mut seen_targets = std::collections::HashSet::new();
@@ -83,6 +83,7 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
                             if !seen_targets.insert(real.clone()) { continue; }
                             result.resolved_paths.insert(path.clone(), real.to_string_lossy().into_owned());
                         }
+                        if link { if let Ok(direct) = node.as_ref().unwrap().direct_target() { result.direct_targets.insert(path.clone(), skill_target_label(home, &direct)); } }
                         if link { if let Ok(raw) = node.as_ref().unwrap().raw_target() { result.link_targets.insert(path.clone(), raw.to_string_lossy().into_owned()); } }
                         result.skills.push(AutoImportCandidate { kind: "skill".into(), resource_id: format!("skill/{name}"), name, path, error, target });
                     }
@@ -104,7 +105,7 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
             let mut bytes = Vec::new();
             file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes).map_err(|error| failure(io_reason(&error), path))?;
             if bytes.len() > MAX_BYTES { return Err(failure("tooLarge", path)); }
-            Ok(Some(ProjectFile { path: path.clone(), bytes: Some(bytes), hash: None, content_hash: None, directory: false, target: None }))
+            Ok(Some(ProjectFile { direct_target: None, path: path.clone(), bytes: Some(bytes), hash: None, content_hash: None, directory: false, target: None }))
         })();
         match read {
             Ok(Some(file)) => result.files.push(file), Ok(None) => {},

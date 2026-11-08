@@ -12,7 +12,7 @@ it('仅链接显示图标和完整目标提示', () => {
 })
 
 it('Overview 的纳管和未纳管链接在名称后显示，红点及状态在图标后', () => {
-  const html = renderToStaticMarkup(<ManagedResources resources={[{ id: 'skill/locked', name: 'locked', kind: 'skill', path: '/library/demo', description: '', tags: [], estimatedTokens: 0, previewTarget: '/shared/locked', skillMode: 'symlink' }]} autoImports={{ issues: [], rows: [{ resourceId: 'skill/native', name: 'native', kind: 'skill', path: 'skills/native', target: '/shared/native', status: 'importing' }] }} showLockIndicators />)
+  const html = renderToStaticMarkup(<ManagedResources resources={[{ id: 'skill/locked', name: 'locked', kind: 'skill', path: '/library/demo', description: '', tags: [], estimatedTokens: 0, previewTarget: '/shared/locked', skillMode: 'symlink' }]} autoImports={{ issues: [], rows: [{ resourceId: 'skill/native', name: 'native', kind: 'skill', path: 'skills/native', target: '/library/native', directTarget: '/shared/native', status: 'importing' }] }} showLockIndicators />)
   expect(html).toContain('Link target: /shared/locked')
   expect(html).toContain('Link target: /shared/native')
   expect(html).toContain('class="project-preview-resource projects-overview-resource"')
