@@ -22,7 +22,7 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
             "skill" => {
                 if !scope.is_skill(&request.agent_id, relative) { return Err(AppError::path_out_of_bounds()); }
                 let leaf = skill_read::path(&root, relative)?;
-                let linked = fs::symlink_metadata(&leaf).map_err(|_| failure("readFailed", relative))?.file_type().is_symlink();
+                let linked = link_inspection::inspect_node(&leaf).map_err(|_| failure("readFailed", relative))?.is_symlink();
                 let resolved = skill_read::entity(&root, relative)?;
                 let file = guard(&resolved, "SKILL.md")?;
                 (file, linked.then(|| resolved.to_string_lossy().into_owned()))

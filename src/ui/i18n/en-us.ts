@@ -1015,7 +1015,7 @@ export const enUs = {
   libraryPage: {
     deleteSkillTitle: 'Delete “{{name}}”?',
     deleteSkillNote1: 'Delete from the Library.',
-    deleteSkillNote2: 'Remove references from presets.',
+    deleteSkillNote2: 'Remove “{{name}}” from presets. Keep the presets.',
     deleteSkillNote3: 'Remove copies and links.',
     deleteSkillNote4: 'This action can’t be undone.',
     deleteSkillItems: 'Items to remove:',

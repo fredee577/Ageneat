@@ -21,8 +21,8 @@ fn valid_entry(scope: WriteScope, agent: &str, path: &str) -> bool {
     scope.is_skill(agent, path) && scope.writable(agent, path)
 }
 fn raw_link(path: &Path) -> Option<String> {
-    fs::symlink_metadata(path).ok().filter(|meta| meta.file_type().is_symlink())?;
-    fs::read_link(path).ok().map(|value| value.to_string_lossy().into_owned())
+    let node = link_inspection::inspect_node(path).ok().filter(|node| node.is_symlink())?;
+    node.raw_target().ok().map(|value| value.to_string_lossy().into_owned())
 }
 fn hash_entity(path: &Path) -> Result<String, AppError> {
     if !path.join("SKILL.md").is_file() { return Err(AppError::precondition_failed()); }
@@ -40,7 +40,8 @@ fn stage_paths(root: &Path, journal: &Journal) -> Result<(PathBuf, PathBuf, Path
 }
 fn changed(home: &Path, root: &Path, path: &str) -> Result<Changed, AppError> {
     let leaf = skill_leaf(root, path)?;
-    Ok(Changed { path: path.into(), target: resolved_skill_target(home, &leaf).map_err(|_| AppError::operation_failed())?, resolved_path: fs::canonicalize(&leaf).map_err(|_| AppError::operation_failed())?.to_string_lossy().into_owned(), link_target: raw_link(&leaf).ok_or_else(AppError::precondition_failed)? })
+    let resolved = link_inspection::resolve_target(&leaf).map_err(|_| AppError::operation_failed())?;
+    Ok(Changed { path: path.into(), target: skill_target_label(home, &resolved), resolved_path: resolved.to_string_lossy().into_owned(), link_target: raw_link(&leaf).ok_or_else(AppError::precondition_failed)? })
 }
 
 // 日志只恢复本次链接节点及对应 Lock；从不删除或修改链接目标。 / Recover only link nodes and their lock, never linked directories.
@@ -142,10 +143,11 @@ pub fn apply(home: &Path, request: &Request) -> Result<Vec<Changed>, AppError> {
         let Ok(destination) = guarded_library_path(home, &expected_relative) else { continue };
         let Ok(library_real) = fs::canonicalize(&destination) else { continue };
         let Ok(leaf) = skill_leaf(&root, &candidate.path) else { continue };
-        if raw_link(&leaf).as_deref() != Some(&candidate.expected_link) { continue; }
-        let Ok(source) = fs::canonicalize(&leaf) else { continue };
+        let Ok(node) = link_inspection::inspect_node(&leaf) else { continue };
+        if !node.is_symlink() || node.raw_target().ok().map(|raw| raw.to_string_lossy().into_owned()).as_deref() != Some(&candidate.expected_link) { continue; }
+        let Ok(source) = node.resolved_target() else { continue };
         if source == library_real { continue; }
-        if resolved_skill_target(home, &leaf).ok().as_deref() != Some(&candidate.expected_target) { continue; }
+        if skill_target_label(home, &source) != candidate.expected_target { continue; }
         let (Ok(source_hash), Ok(library_hash)) = (cached_hash(&source, &mut hashes), cached_hash(&library_real, &mut hashes)) else { continue };
         if source_hash != library_hash { continue; }
         let lock_path = scope.lock_path(&request.agent_id)?;

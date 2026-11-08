@@ -3,7 +3,7 @@ export const zhCn = {
   libraryPage: {
     deleteSkillTitle: '删除“{{name}}”？',
     deleteSkillNote1: '从 Library 中删除。',
-    deleteSkillNote2: '移除预设中的引用。',
+    deleteSkillNote2: '从预设中移除“{{name}}”，保留预设本身。',
     deleteSkillNote3: '移除副本和链接。',
     deleteSkillNote4: '此操作无法撤销。',
     deleteSkillItems: '删除清单：',

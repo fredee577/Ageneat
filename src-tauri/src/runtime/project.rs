@@ -1,3 +1,4 @@
+use super::link_inspection;
 #[path = "project_auto_relink.rs"]
 pub(crate) mod auto_relink;
 #[path = "project_skill_read.rs"]
@@ -1168,15 +1169,19 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
 }
 // 展示和检查共用最终目标；节点哈希仍按原链接计算。 / Resolve final targets consistently; node hashes still track the original link.
 pub(crate) fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
-    let target = fs::canonicalize(path)?;
-    Ok(if target.starts_with(home.join(".ageneat/library")) {
+    let target = link_inspection::resolve_target(path)?;
+    Ok(skill_target_label(home, &target))
+}
+fn skill_target_label(home: &Path, target: &Path) -> String {
+    if target.starts_with(home.join(".ageneat/library")) {
         target.strip_prefix(home).unwrap().to_string_lossy().into_owned()
-    } else { target.to_string_lossy().into_owned() })
+    } else { target.to_string_lossy().into_owned() }
 }
 fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
     let path = skill_leaf(root, relative)?;
-    let target = if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        Some(resolved_skill_target(home, &path).map_err(|_| failure("readFailed", relative))?)
+    let node = link_inspection::inspect_node(&path).ok();
+    let target = if let Some(node) = node.as_ref().filter(|node| node.is_symlink()) {
+        Some(skill_target_label(home, &node.resolved_target().map_err(|_| failure("readFailed", relative))?))
     } else { None };
     if let Some(target) = target.as_deref().filter(|target| target.starts_with(".ageneat/library/skills/")) {
         if !library_skill_target(home, target)?.is_dir() { return Err(failure("missingResource", relative)); }

@@ -56,7 +56,8 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
                         if name.starts_with('.') { continue; }
                         let path = format!("{}/{name}", skill_root);
                         if !discovery && existing::managed_skill(result.lock.as_ref(), &path, &name) { continue; }
-                        let link = fs::symlink_metadata(entry.path()).is_ok_and(|meta| meta.file_type().is_symlink());
+                        let node = link_inspection::inspect_node(&entry.path()).ok();
+                        let link = node.as_ref().is_some_and(|node| node.is_symlink());
                         let mut error = match fs::metadata(entry.path()) {
                             Err(error) => Some(io_reason(&error).to_owned()),
                             Ok(meta) if !meta.is_dir() => if link { Some("notDirectory".into()) } else { continue },
@@ -66,19 +67,23 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
                                 Ok(file) => if file.metadata().is_ok_and(|meta| meta.is_file()) { None } else { Some("invalidSkill".into()) },
                             },
                         };
-                        let target = if link {
-                            match resolved_skill_target(home, &entry.path()) {
+                        let resolved_link = if link {
+                            match node.as_ref().unwrap().resolved_target() {
                                 Ok(target) => Some(target),
                                 Err(reason) => { if error.is_none() { error = Some(io_reason(&reason).into()); } None },
                             }
                         } else { None };
+                        let target = resolved_link.as_ref().map(|target| skill_target_label(home, target));
                         if discovery {
                             if error.is_some() { continue; }
-                            let Ok(real) = fs::canonicalize(entry.path()) else { continue };
+                            let real = match resolved_link {
+                                Some(real) => real,
+                                None => match link_inspection::resolve_target(&entry.path()) { Ok(real) => real, Err(_) => continue },
+                            };
                             if !seen_targets.insert(real.clone()) { continue; }
                             result.resolved_paths.insert(path.clone(), real.to_string_lossy().into_owned());
                         }
-                        if link { if let Ok(raw) = fs::read_link(entry.path()) { result.link_targets.insert(path.clone(), raw.to_string_lossy().into_owned()); } }
+                        if link { if let Ok(raw) = node.as_ref().unwrap().raw_target() { result.link_targets.insert(path.clone(), raw.to_string_lossy().into_owned()); } }
                         result.skills.push(AutoImportCandidate { kind: "skill".into(), resource_id: format!("skill/{name}"), name, path, error, target });
                     }
                 }

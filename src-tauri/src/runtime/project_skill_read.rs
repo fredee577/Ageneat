@@ -6,7 +6,8 @@ pub(super) fn path(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
 }
 
 pub(super) fn entity(root: &Path, relative: &str) -> Result<PathBuf, AppError> {
-    let resolved = super::super::path_guard::resolve_read_only_path(root, relative)?;
+    let source = path(root, relative)?;
+    let resolved = link_inspection::resolve_target(&source).map_err(|error| AppError::filesystem(crate::errors::FilesystemOperation::Read, &source, &error))?;
     if !resolved.is_dir() || !resolved.join("SKILL.md").is_file() { return Err(failure("invalidFile", relative)); }
     Ok(resolved)
 }
@@ -22,20 +23,25 @@ pub(super) fn file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFi
     };
     let name = leaf.file_name().and_then(|name| name.to_str()).ok_or_else(AppError::invalid_request)?;
     let resolved_leaf = resolved_parent.join(name);
-    let linked = fs::symlink_metadata(&resolved_leaf).is_ok_and(|meta| meta.file_type().is_symlink());
-    let target = if linked { Some(resolved_skill_target(home, &resolved_leaf).map_err(|_| failure("readFailed", relative))?) } else { None };
-    let hash = if linked {
-        let target = fs::read_link(&resolved_leaf).map_err(|_| failure("readFailed", relative))?;
+    let node = link_inspection::inspect_node(&resolved_leaf).ok();
+    let linked = node.as_ref().filter(|node| node.is_symlink());
+    let target = if let Some(node) = linked { Some(skill_target_label(home, &node.resolved_target().map_err(|_| failure("readFailed", relative))?)) } else { None };
+    let hash = if let Some(node) = linked {
+        let target = node.raw_target().map_err(|_| failure("readFailed", relative))?;
         Some(sha256(format!("symlink:{}", target.to_string_lossy()).as_bytes()))
     } else { skill_directory_hash(&resolved_parent, name)? };
     Ok(ProjectFile { path: relative.into(), bytes: None, hash, content_hash: None, directory: true, target })
 }
 
 pub(super) fn inspected(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
+    inspected_with_entity(home, root, relative).map(|(file, _)| file)
+}
+
+pub(super) fn inspected_with_entity(home: &Path, root: &Path, relative: &str) -> Result<(ProjectFile, PathBuf), AppError> {
     let mut result = file(home, root, relative)?;
     let resolved = entity(root, relative)?;
     let parent = resolved.parent().ok_or_else(AppError::path_out_of_bounds)?;
     let name = resolved.file_name().and_then(|name| name.to_str()).ok_or_else(AppError::invalid_request)?;
     result.content_hash = skill_source_hash(parent, name)?;
-    Ok(result)
+    Ok((result, resolved))
 }

@@ -89,14 +89,14 @@ pub(super) fn inspect_filtered(home: &Path, path: &str, agent: &str, scope: Writ
     let mut library_linked_skills = Vec::new();
     for (name, path) in skill_names {
         if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
-        files.insert(path.clone(), skill_read::inspected(home, &root, &path)?);
+        let (file, resolved) = skill_read::inspected_with_entity(home, &root, &path)?;
+        files.insert(path.clone(), file);
         // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.
-        let resolved = skill_read::entity(&root, &path)?;
         // 比较解析后的实体路径，兼容相对链接；内容相同不代表指向相同。 / Compare canonical paths, including relative links; equal content does not imply equal targets.
         if files[&path].target.is_some() {
             if let Some(resource) = snapshot.resources.iter().find(|resource| resource.resource_id == format!("skill/{name}")) {
                 if let Some(file) = resource.files.first() {
-                    if fs::canonicalize(home.join(&file.path)).is_ok_and(|target| target == resolved) { library_linked_skills.push(path.clone()); }
+                    if link_inspection::resolve_target(&home.join(&file.path)).is_ok_and(|target| target == resolved) { library_linked_skills.push(path.clone()); }
                 }
             }
         }
