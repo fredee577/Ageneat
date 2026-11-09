@@ -33,20 +33,20 @@ pub(crate) struct UsageLock {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PluginConfiguration {
-    scope: &'static str,
-    agent_id: String,
-    path: String,
+    pub(crate) scope: &'static str,
+    pub(crate) agent_id: String,
+    pub(crate) path: String,
     project_id: Option<String>,
     project_name: Option<String>,
-    file: Option<ProjectFile>,
-    read_failed: bool,
+    pub(crate) file: Option<ProjectFile>,
+    pub(crate) read_failed: bool,
 }
 
 #[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ResourceUsageSnapshot {
     pub(crate) locks: Vec<UsageLock>,
-    plugin_configs: Vec<PluginConfiguration>,
+    pub(crate) plugin_configs: Vec<PluginConfiguration>,
     pub(crate) incomplete: bool,
 }
 
@@ -119,13 +119,14 @@ fn collect_plugin_config(result: &mut ResourceUsageSnapshot, root: &Path, agent:
         read_failed: file.is_err(), file: file.ok(),
     });
 }
-pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot { read_usage(home, true) }
-pub(crate) fn read_skill_locks(home: &Path) -> ResourceUsageSnapshot { read_usage(home, false) }
-fn read_usage(home: &Path, include_plugins: bool) -> ResourceUsageSnapshot {
+pub(crate) fn read_at_home(home: &Path) -> ResourceUsageSnapshot { read_usage(home, true, None) }
+pub(crate) fn read_skill_locks(home: &Path) -> ResourceUsageSnapshot { read_usage(home, false, None) }
+pub(crate) fn read_plugin_projects(home: &Path, agent: &str) -> ResourceUsageSnapshot { read_usage(home, true, Some(agent)) }
+fn read_usage(home: &Path, include_plugins: bool, plugin_agent: Option<&str>) -> ResourceUsageSnapshot {
     let mut result = ResourceUsageSnapshot::default();
     let mut budget = 64 * 1024 * 1024;
     for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
-        if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins) { collect_plugin_config(&mut result, home, agent, path, None, &mut budget); }
+        if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins && plugin_agent.is_none()) { collect_plugin_config(&mut result, home, agent, path, None, &mut budget); }
         match read::<AgentLock>(
             home,
             &format!(".ageneat/agents/{}/agent-lock.json", boundary.directory),
@@ -217,7 +218,7 @@ fn read_usage(home: &Path, include_plugins: bool) -> ResourceUsageSnapshot {
             continue;
         }
         for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
-            if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins) { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
+            if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins && plugin_agent.is_none_or(|target| target == agent)) { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
             match read::<ProjectLock>(
                 &root,
                 &format!(".ageneat/{}/project-lock.json", boundary.directory),

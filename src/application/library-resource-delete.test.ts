@@ -33,3 +33,17 @@ it('Skill 删除继续使用原入口，不附带 MCP 配置写入', async () =>
   expect((await service.remove({ resourceId: 'skill/demo', checksum: 'preview' })).ok).toBe(true)
   expect(remove).toHaveBeenCalledWith({ resourceId: 'skill/demo', checksum: 'preview', configurations: [] })
 })
+
+it.each(['claude', 'codex'] as const)('%s Plugin 删除复用 Adapter，仅删除目标原生条目', async agent => {
+  const path = agent === 'claude' ? '.claude/settings.json' : '.codex/config.toml'
+  const key = agent === 'claude' ? 'enabledPlugins' : 'plugins'
+  const text = agent === 'claude' ? '{"other":true,"enabledPlugins":{"demo@market":true,"keep@market":false}}' : 'other=true\n[plugins."demo@market"]\nenabled=true\n[plugins."keep@market"]\nenabled=false\n'
+  const id = `plugin/${agent}/demo`
+  const preview: ResourceDeletePreview = { resourceId: id, checksum: 'preview', items: [], configurations: [{ root: '/project', agentId: agent, check: { modifiedPaths: [], lockHash: '', files: [{ path, hash: 'current', bytes: [...new TextEncoder().encode(text)] }], outputs: [{ path, ownedKeys: [], entries: [{ resourceId: id, keyPath: [key, 'demo@market'], value: true }] }] } }] }
+  const remove = vi.fn(async (_request: ResourceDeleteRequest) => ({ ok: true as const, value: undefined }))
+  const service = createResourceDeleteServices(createAdapterRegistry(), { prepareDeleteLibraryPlugin: async () => ({ ok: true, value: preview }), deleteLibraryPlugin: remove }, vi.fn())
+  expect((await service.prepare(id)).ok).toBe(true)
+  expect((await service.remove({ resourceId: id, checksum: 'preview' })).ok).toBe(true)
+  const body = new TextDecoder().decode(new Uint8Array(remove.mock.calls[0][0].configurations![0].write.bytes))
+  expect(agent === 'claude' ? JSON.parse(body) : parse(body)).toEqual({ other: true, [key]: { 'keep@market': agent === 'claude' ? false : { enabled: false } } })
+})

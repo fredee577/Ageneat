@@ -332,12 +332,20 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('prepare_delete_library_mcp', { resourceId }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async prepareDeleteLibraryPlugin(resourceId: string): Promise<GatewayResult<import('../contracts/resource-delete').ResourceDeletePreview>> {
+    try { return { ok: true, value: await invoke('prepare_delete_library_plugin', { resourceId }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async deleteLibrarySkill(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
     try { await invoke('delete_library_skill', { request }); return { ok: true, value: undefined } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async deleteLibraryMcp(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
     try { await invoke('delete_library_mcp', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async deleteLibraryPlugin(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
+    try { await invoke('delete_library_plugin', { request }); return { ok: true, value: undefined } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {

@@ -88,10 +88,13 @@ fn text(path: &Path) -> Result<String, AppError> {
 }
 fn name(id: &str) -> Result<&str, AppError> {
     let n = id
-        .strip_prefix("skill/").or_else(|| id.strip_prefix("mcp/"))
+        .strip_prefix("skill/").or_else(|| id.strip_prefix("mcp/")).or_else(|| id.strip_prefix("plugin/"))
         .ok_or_else(AppError::invalid_request)?;
     if n.is_empty()
-        || n.contains(['/', '\\'])
+        || n.contains('\\')
+        || n.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+        || (!id.starts_with("plugin/") && n.contains('/'))
+        || (id.starts_with("plugin/") && n.split('/').count() != 2)
         || n == "."
         || n == ".."
         || n.chars().any(char::is_control)
@@ -176,7 +179,8 @@ fn metadata_change(
 fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
     let n = name(id)?;
     let mcp = id.starts_with("mcp/");
-    let directory = if mcp { "mcp" } else { "skills" };
+    let plugin = id.starts_with("plugin/");
+    let directory = if plugin { "plugins" } else if mcp { "mcp" } else { "skills" };
     super::library_instruction::recover_delete(home)?;
     super::preset::recover_pending(home)?;
     let inventory = super::library::discover_library(home)?;
@@ -186,7 +190,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         .iter()
         .find(|r| r.id == id)
         .ok_or_else(AppError::not_found)?;
-    if resource.kind != if mcp { "mcp" } else { "skill" } || resource.access == "readOnly" {
+    if resource.kind != if plugin { "plugin" } else if mcp { "mcp" } else { "skill" } || resource.access == "readOnly" {
         return Err(fail());
     }
     let relative = format!(
@@ -245,16 +249,43 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             ));
         }
     }
-    let mut usage = super::resource_usage::read_skill_locks(home);
+    let plugin_identity = if plugin {
+        let meta: Value = serde_json::from_str(&text(&path.join("resource-meta.json"))?).map_err(|_| fail())?;
+        let agent = n.split('/').next().ok_or_else(fail)?;
+        let identifier = meta["spec"]["identifier"].as_str().filter(|value| !value.trim().is_empty()).ok_or_else(fail)?;
+        super::resource_policy::ensure_managed(agent, "plugin", identifier)?;
+        Some((agent.to_owned(), identifier.to_owned()))
+    } else { None };
+    let mut usage = if let Some((agent, _)) = &plugin_identity { super::resource_usage::read_plugin_projects(home, agent) } else { super::resource_usage::read_skill_locks(home) };
     if usage.incomplete {
         return Err(AppError::precondition_failed().with_reason("skillDeleteIncomplete"));
+    }
+    // 原生项目配置可能没有 Lock；按完整标识删除，用户级配置不参与。 / Match full identities even without a lock; exclude user configuration.
+    if let Some((agent, identifier)) = &plugin_identity {
+        for config in &usage.plugin_configs {
+            if config.scope != "project" || &config.agent_id != agent { continue; }
+            if config.read_failed { return Err(fail()); }
+            let Some(file) = &config.file else { continue; };
+            let Some(bytes) = &file.bytes else { continue; };
+            let boundary = boundaries().get(agent).ok_or_else(fail)?;
+            let key = boundary.plugin_config_key.as_ref().ok_or_else(fail)?;
+            let document = super::project::entry_document(&file.path, Some(bytes))?;
+            let Some(value) = document.get(key).and_then(|group| group.get(identifier)) else { continue; };
+            let root = super::project::project_root(home, &config.path)?;
+            let config_path = guard(&root, &file.path)?;
+            let before = String::from_utf8(bytes.clone()).map_err(|_| fail())?;
+            let output = serde_json::from_value(serde_json::json!({"path":file.path,"ownedKeys":[],"entries":[{"resourceId":id,"keyPath":[key,identifier],"value":value}]})).map_err(|_| fail())?;
+            plan.items.push(DeleteItem { scope: "project".into(), item: "entry".into(), path: config_path.to_string_lossy().into() });
+            plan.changes.push(Change { output: Some(output), root: root.to_string_lossy().into(), relative: file.path.clone(), scope: "project".into(), agent: agent.clone(), kind: "configuration".into(), fingerprint: sha256(before.as_bytes()), before: Some(before), after: None });
+        }
     }
     usage
         .locks
         .sort_by(|a, b| (&a.scope, &a.agent_id, &a.path).cmp(&(&b.scope, &b.agent_id, &b.path)));
     let mut seen = BTreeSet::new();
     for location in usage.locks {
-        if !location.resource_ids.iter().any(|r| r == id) {
+        if plugin && (location.scope != "project" || plugin_identity.as_ref().is_none_or(|(agent, _)| agent != &location.agent_id)) { continue; }
+        if !plugin && !location.resource_ids.iter().any(|r| r == id) {
             continue;
         }
         let boundary = boundaries().get(&location.agent_id).ok_or_else(fail)?;
@@ -276,6 +307,16 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         if after["schemaVersion"] != "1.0" || after["agentId"] != location.agent_id {
             return Err(fail());
         }
+        if let Some((_, identifier)) = &plugin_identity {
+            let referenced = location.resource_ids.iter().any(|resource| resource == id);
+            let owned = after["outputs"].as_array().is_some_and(|outputs| outputs.iter().any(|output| {
+                boundary.plugin_config_path.as_deref() == output["path"].as_str() &&
+                (output["pluginKeys"].as_array().is_some_and(|keys| keys.iter().any(|key| key == identifier)) ||
+                 !boundary.mcp_config_paths.iter().any(|path| Some(path.as_str()) == output["path"].as_str()) && output["ownedKeys"].as_array().is_some_and(|keys| keys.iter().any(|key| key == identifier)) ||
+                 output["entries"].as_array().is_some_and(|entries| entries.iter().any(|entry| entry["resourceId"] == id)))
+            }));
+            if !referenced && !owned { continue; }
+        }
         let operation = if location.scope == "project" {
             let project_id = after["projectId"].as_str().ok_or_else(fail)?;
             uuid::Uuid::parse_str(project_id).map_err(|_| fail())?;
@@ -290,7 +331,20 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             return Err(AppError::precondition_failed().with_reason("skillDeleteIncomplete"));
         }
 
-        if mcp {
+        if let Some((_, identifier)) = &plugin_identity {
+            let outputs = after["outputs"].as_array_mut().ok_or_else(fail)?;
+            let mut touched = BTreeSet::new();
+            for value in outputs.iter_mut() {
+                let mut output: crate::models::project::ProjectOutput = serde_json::from_value(value.clone()).map_err(|_| fail())?;
+                if boundary.plugin_config_path.as_deref() != Some(&output.path) { continue; }
+                touched.insert(output.path.clone());
+                output.entries.retain(|entry| entry.resource_id != id);
+                output.plugin_keys.retain(|key| key != identifier);
+                if !boundary.mcp_config_paths.contains(&output.path) { output.owned_keys.retain(|key| key != identifier); }
+                *value = serde_json::to_value(output).map_err(|_| fail())?;
+            }
+            outputs.retain(|output| !output["path"].as_str().is_some_and(|path| touched.contains(path)) || output["entries"].as_array().is_some_and(|entries| !entries.is_empty()) || output["ownedKeys"].as_array().is_some_and(|keys| !keys.is_empty()) || output["pluginKeys"].as_array().is_some_and(|keys| !keys.is_empty()) || output.get("hash").is_some_and(|hash| !hash.is_null()));
+        } else if mcp {
             if location.scope == "shared" { return Err(fail()); }
             let outputs = after["outputs"].as_array_mut().ok_or_else(fail)?;
             let mut matched = false;
@@ -377,6 +431,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             .as_array_mut()
             .ok_or_else(fail)?
             .retain(|r| r["resourceId"] != id);
+        if plugin && serde_json::from_str::<Value>(&before).ok().as_ref() == Some(&after) { continue; }
         plan.changes.push(metadata_change(
             &root,
             &lock_rel,
@@ -436,15 +491,16 @@ pub(crate) fn prepare(home: &Path, id: &str) -> Result<DeletePreview, AppError> 
     })
 }
 
-// Adapter 负责格式化；独立验证仅移除 Lock 标记的 MCP 条目。 / Adapters format documents; validate that only lock-owned MCP entries are removed.
+// Adapter 负责格式化；独立验证只删除清单中的目标配置条目。 / Adapters format documents; independently validate removal of only planned entries.
 fn validate_configuration(change: &Change, id: &str, bytes: &[u8]) -> Result<(), AppError> {
     let b = boundaries().get(&change.agent).ok_or_else(fail)?;
     let output = change.output.as_ref().ok_or_else(fail)?;
-    if !id.starts_with("mcp/") || output.path != change.relative || output.entries.is_empty() || bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(fail()); }
+    let plugin = id.starts_with("plugin/");
+    if !(id.starts_with("mcp/") || plugin && change.scope == "project") || output.path != change.relative || output.entries.is_empty() || bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(fail()); }
     let mut expected = super::project::entry_document(&change.relative, change.before.as_ref().map(|text| text.as_bytes()))?;
     for entry in &output.entries {
-        if entry.resource_id != id || entry.key_path.len() != 2 || b.mcp_config_key.as_ref() != entry.key_path.first() || entry.key_path[1].is_empty() { return Err(fail()); }
-        super::resource_policy::ensure_managed(&change.agent, "mcp", &entry.key_path[1])?;
+        if entry.resource_id != id || entry.key_path.len() != 2 || (if plugin { b.plugin_config_key.as_ref() } else { b.mcp_config_key.as_ref() }) != entry.key_path.first() || entry.key_path[1].is_empty() { return Err(fail()); }
+        super::resource_policy::ensure_managed(&change.agent, if plugin { "plugin" } else { "mcp" }, &entry.key_path[1])?;
         if let Some(group) = expected.get_mut(&entry.key_path[0]) {
             group.as_object_mut().ok_or_else(fail)?.remove(&entry.key_path[1]);
         }
@@ -460,7 +516,7 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
             return Err(AppError::path_out_of_bounds());
         }
         let valid = match change.kind.as_str() {
-            "skill" => change.relative == format!(".ageneat/library/{}/{n}", if id.starts_with("mcp/") { "mcp" } else { "skills" }),
+            "skill" => change.relative == format!(".ageneat/library/{}/{n}", if id.starts_with("plugin/") { "plugins" } else if id.starts_with("mcp/") { "mcp" } else { "skills" }),
             "preset" => change
                 .relative
                 .strip_prefix(".ageneat/library/presets/")
@@ -476,6 +532,7 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
             return Err(AppError::path_out_of_bounds());
         }
     } else {
+        if id.starts_with("plugin/") && (change.scope != "project" || id.split('/').nth(1) != Some(change.agent.as_str()) || change.kind == "skill") { return Err(fail()); }
         let b = boundaries().get(&change.agent).ok_or_else(fail)?;
         let (prefix, lock) = match change.scope.as_str() {
             "project" => {
@@ -498,7 +555,7 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
         };
         if !((change.kind == "skill" && change.relative == format!("{prefix}/{n}"))
             || (change.kind == "lock" && change.relative == lock)
-            || (change.kind == "configuration" && id.starts_with("mcp/") && b.mcp_config_paths.contains(&change.relative) && (if change.scope == "project" { &b.project_files } else { &b.user_files }).contains(&change.relative)))
+            || (change.kind == "configuration" && (id.starts_with("mcp/") && b.mcp_config_paths.contains(&change.relative) || id.starts_with("plugin/") && change.scope == "project" && b.plugin_config_path.as_deref() == Some(&change.relative)) && (if change.scope == "project" { &b.project_files } else { &b.user_files }).contains(&change.relative)))
         {
             return Err(AppError::path_out_of_bounds());
         }
@@ -774,6 +831,92 @@ command='keep'
         }).collect();
         DeleteRequest { resource_id: preview.resource_id, checksum: preview.checksum, configurations }
     }
+    fn plugin_fixture(agent: &str) -> (Fixture, PathBuf, PathBuf, String) {
+        let (f, _, lock_path) = mcp_fixture(agent, "project");
+        let b = boundaries().get(agent).unwrap();
+        let path = b.plugin_config_path.as_ref().unwrap();
+        let key = b.plugin_config_key.as_ref().unwrap();
+        let id = format!("plugin/{agent}/demo");
+        let document = json!({"other":true,key:{"demo@market":true,"keep@market":false}});
+        let body = if path.ends_with(".toml") { toml::to_string(&document).unwrap() } else { document.to_string() };
+        let config = f.project.join(path);
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(&config, &body).unwrap();
+        let user = f.home.join(path);
+        fs::create_dir_all(user.parent().unwrap()).unwrap();
+        fs::write(&user, &body).unwrap();
+        let mut lock: Value = serde_json::from_slice(&fs::read(&lock_path).unwrap()).unwrap();
+        lock["resources"] = json!([{"resourceId":id},{"resourceId":"mcp/keep"}]);
+        lock["outputs"] = json!([{"path":path,"ownedKeys":if agent == "claude" {vec!["demo@market","keep@market"]} else {vec![]},"pluginKeys":if agent == "codex" {vec!["demo@market","keep@market"]} else {vec![]}}]);
+        write(&lock_path, lock);
+        write(&f.home.join(format!(".ageneat/library/plugins/{agent}/demo/resource-meta.json")), json!({"resourceId":id,"type":"plugin","name":"demo","source":{"discoveredBy":agent},"spec":{"identifier":"demo@market","plugin":{}}}));
+        write(&f.home.join(".ageneat/library/presets/demo.json"), json!({"resourceId":"preset/demo","type":"preset","name":"Demo","agentId":agent,"resources":[{"resourceId":id},{"resourceId":"mcp/keep"}]}));
+        write(&f.home.join("native-plugin/manifest.json"), json!({"name":"demo"}));
+        (f, config, lock_path, id)
+    }
+    #[test]
+    fn plugin_delete_preserves_native_and_user_removes_project_and_preset() {
+        for agent in ["claude", "codex"] {
+            for with_lock in [true, false] {
+                let (f, config, lock, id) = plugin_fixture(agent);
+                if !with_lock { fs::remove_file(&lock).unwrap(); }
+                let b = boundaries().get(agent).unwrap();
+                let user = f.home.join(b.plugin_config_path.as_ref().unwrap());
+                let before_user = fs::read(&user).unwrap();
+                let preview = prepare(&f.home, &id).unwrap();
+                assert_eq!(preview.items.len(), 3);
+                assert!(!preview.items.iter().any(|item| item.scope == "user"));
+                delete(&f.home, &mcp_request(preview)).unwrap();
+                assert!(!f.home.join(format!(".ageneat/library/plugins/{agent}/demo")).exists());
+                assert_eq!(fs::read(&user).unwrap(), before_user);
+                assert!(f.home.join("native-plugin/manifest.json").exists());
+                let document = super::super::project::entry_document(b.plugin_config_path.as_ref().unwrap(), Some(&fs::read(config).unwrap())).unwrap();
+                assert_eq!(document["other"], true);
+                assert!(document[b.plugin_config_key.as_ref().unwrap()].get("demo@market").is_none());
+                assert_eq!(document[b.plugin_config_key.as_ref().unwrap()]["keep@market"], false);
+                let preset: Value = serde_json::from_slice(&fs::read(f.home.join(".ageneat/library/presets/demo.json")).unwrap()).unwrap();
+                assert_eq!(preset["resources"], json!([{"resourceId":"mcp/keep"}]));
+                if with_lock {
+                    let value: Value = serde_json::from_slice(&fs::read(lock).unwrap()).unwrap();
+                    assert_eq!(value["resources"], json!([{"resourceId":"mcp/keep"}]));
+                    let keys = if agent == "codex" {"pluginKeys"} else {"ownedKeys"};
+                    assert_eq!(value["outputs"][0][keys], json!(["keep@market"]));
+                }
+            }
+        }
+    }
+    #[test]
+    fn plugin_delete_recovers_interrupted_configuration_write() {
+        let (f, config, _, id) = plugin_fixture("claude");
+        let original = fs::read(&config).unwrap();
+        let request = mcp_request(prepare(&f.home, &id).unwrap());
+        let mut plan = build(&f.home, &id).unwrap();
+        let change = plan.changes.iter_mut().find(|change| change.kind == "configuration").unwrap();
+        change.after = Some(String::from_utf8(request.configurations[0].write.bytes.clone()).unwrap());
+        let journal = Journal { id: uuid::Uuid::new_v4().to_string(), committed: false, plan };
+        store(&f.home, &journal).unwrap();
+        let library = f.home.join(".ageneat/library/plugins/claude/demo");
+        fs::rename(&library, staged(&library, &journal.id).unwrap()).unwrap();
+        fs::write(&config, &request.configurations[0].write.bytes).unwrap();
+        recover(&f.home).unwrap();
+        assert!(library.exists());
+        assert_eq!(fs::read(config).unwrap(), original);
+    }
+
+    #[test]
+    fn plugin_delete_rejects_stale_overbroad_and_readonly() {
+        let (f, config, _, id) = plugin_fixture("codex");
+        let mut request = mcp_request(prepare(&f.home, &id).unwrap());
+        request.configurations[0].write.bytes = b"".to_vec();
+        assert!(delete(&f.home, &request).is_err());
+        let request = mcp_request(prepare(&f.home, &id).unwrap());
+        fs::write(config, "other=false").unwrap();
+        assert!(delete(&f.home, &request).is_err());
+        write(&f.home.join(".ageneat/library/plugins/codex/demo/resource-meta.json"), json!({"resourceId":id,"type":"plugin","name":"demo","source":{"discoveredBy":"codex"},"spec":{"identifier":"browser@openai-bundled","plugin":{}}}));
+        assert!(prepare(&f.home, &id).is_err());
+        assert!(name("plugin/claude/../demo").is_err());
+    }
+
     #[test]
     fn mcp_delete_removes_owned_entries_preserves_files_and_ignores_baseline_changes() {
         for agent in ["claude", "codex"] {

@@ -85,3 +85,8 @@
 .guide-scope-table :is(th, td):nth-child(3) { width: 30%; }
 .guide-scope-table :is(th, td):nth-child(4) { width: 25%; }
 .guide-scope-table :is(th, td):not(:first-child) { text-align: center; }
+
+.home-guide__body .guide-status-icons { list-style: none; padding-left: 0; margin-top: 24px; }
+.guide-status-icons li { display: flex; align-items: baseline; gap: 8px; }
+.guide-status-icon { flex: 0 0 12px; text-align: center; }
+.guide-status-icon > span { margin-left: 0; }

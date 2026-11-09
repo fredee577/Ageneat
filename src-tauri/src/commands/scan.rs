@@ -168,6 +168,11 @@ pub async fn prepare_delete_library_skill(resource_id: String) -> Result<crate::
 pub async fn prepare_delete_library_mcp(resource_id: String) -> Result<crate::runtime::library_skill_delete::DeletePreview, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::prepare(&crate::platform::current_user_home()?, &resource_id))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn prepare_delete_library_plugin(resource_id: String) -> Result<crate::runtime::library_skill_delete::DeletePreview, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::prepare(&crate::platform::current_user_home()?, &resource_id))).await.map_err(|_| AppError::operation_failed())?
+}
 #[tauri::command]
 pub async fn delete_library_skill(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
@@ -175,5 +180,10 @@ pub async fn delete_library_skill(request: crate::runtime::library_skill_delete:
 
 #[tauri::command]
 pub async fn delete_library_mcp(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn delete_library_plugin(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }

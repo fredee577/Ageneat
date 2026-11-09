@@ -74,3 +74,13 @@ it('MCP 表格显示条目并说明保留其他设置，不显示删除副本说
   expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillItem.entry')).toBeDefined()
   expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillNote3')).toBeUndefined()
 })
+
+it.each([false, true])('Plugin 提示按实际引用显示，不展示不可撤销提示：%s', async references => {
+  const f = await fixture([{ scope: 'library', item: 'files', path: '/library/plugin/demo' }, ...(references ? [{ scope: 'project' as const, item: 'entry' as const, path: '/project/settings.json' }, { scope: 'preset' as const, item: 'reference' as const, path: '/preset/demo.json' }] : [])], 'plugin/claude/demo')
+  const tree = f.render()
+  expect(find(tree, e => e.props.children === 'libraryPage.deletePluginInstalled')).toBeUndefined()
+  expect(Boolean(find(tree, e => e.props.children === 'libraryPage.deletePluginProjects'))).toBe(references)
+  expect(Boolean(find(tree, e => e.props.children === 'libraryPage.deletePluginPresets'))).toBe(references)
+  expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillNote4')).toBeUndefined()
+  expect(find(tree, e => e.props.children === 'libraryPage.deletePluginUninstallHint')).toBeDefined()
+})

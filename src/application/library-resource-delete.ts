@@ -8,7 +8,7 @@ export interface ResourceDeleteServices {
 // Adapter 只生成配置条目的局部删除，执行端独立校验并统一恢复。 / Adapters generate entry removals; native execution validates and recovers them together.
 export function createResourceDeleteServices(
   adapters: import('./ports/adapter-registry').AdapterRegistry,
-  gateway: Pick<import('./ports/native-gateway').NativeGateway, 'prepareDeleteLibrarySkill' | 'deleteLibrarySkill' | 'prepareDeleteLibraryMcp' | 'deleteLibraryMcp'>,
+  gateway: Pick<import('./ports/native-gateway').NativeGateway, 'prepareDeleteLibrarySkill' | 'deleteLibrarySkill' | 'prepareDeleteLibraryMcp' | 'deleteLibraryMcp' | 'prepareDeleteLibraryPlugin' | 'deleteLibraryPlugin'>,
   onDeleted: () => void,
 ): ResourceDeleteServices {
   const pending = new Map<string, { checksum: string; configurations: import('../contracts/resource-delete').ResourceDeleteWrite[] }>()
@@ -16,7 +16,7 @@ export function createResourceDeleteServices(
     async prepare(id) {
       pending.delete(id)
       try {
-        const result = id.startsWith('mcp/') ? await gateway.prepareDeleteLibraryMcp!(id) : await gateway.prepareDeleteLibrarySkill!(id)
+        const result = id.startsWith('plugin/') ? await gateway.prepareDeleteLibraryPlugin!(id) : id.startsWith('mcp/') ? await gateway.prepareDeleteLibraryMcp!(id) : await gateway.prepareDeleteLibrarySkill!(id)
         if (!result.ok) return result
         const configurations = (result.value.configurations ?? []).flatMap(configuration => {
           const adapter = adapters.get(configuration.agentId)
@@ -33,7 +33,7 @@ export function createResourceDeleteServices(
       if (!prepared || prepared.checksum !== request.checksum) return { ok: false, error: { code: 'preconditionFailed', params: { reason: 'skillDeleteChanged' } } }
       try {
         const input = { ...request, configurations: prepared.configurations }
-        const result = request.resourceId.startsWith('mcp/') ? await gateway.deleteLibraryMcp!(input) : await gateway.deleteLibrarySkill!(input)
+        const result = request.resourceId.startsWith('plugin/') ? await gateway.deleteLibraryPlugin!(input) : request.resourceId.startsWith('mcp/') ? await gateway.deleteLibraryMcp!(input) : await gateway.deleteLibrarySkill!(input)
         pending.delete(request.resourceId)
         if (result.ok) onDeleted()
         return result

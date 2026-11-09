@@ -69,6 +69,8 @@ pub fn run() {
             commands::scan::delete_library_skill,
             commands::scan::prepare_delete_library_mcp,
             commands::scan::delete_library_mcp,
+            commands::scan::prepare_delete_library_plugin,
+            commands::scan::delete_library_plugin,
             commands::scan::save_library_tags,
             commands::scan::copy_library_skill,
             commands::scan::copy_library_mcp,

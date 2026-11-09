@@ -94,9 +94,6 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-skill-source dd { overflow-wrap: anywhere; }
 
 .library-api-key-detail { min-width: 0; padding: 0 20px; font-size: 12px; }
-.library-api-key-detail__brand { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 26px 0; }
-.library-api-key-detail__brand img { height: 40px; width: 40px; object-fit: contain; }
-.library-api-key-detail__brand h2 { margin: 0; font-size: 36px; font-weight: 300; }
 .library-api-key-detail__fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 16px; margin: 22px 0; }
 .library-api-key-detail__fields > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; align-items: center; }
 .library-api-key-detail dt, .library-api-key-detail h3 { font-size: 12px; font-weight: 500; }

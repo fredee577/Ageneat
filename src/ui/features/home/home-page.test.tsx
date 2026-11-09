@@ -22,4 +22,6 @@ it.each(['en-US', 'zh-CN'])('首页及富文本示例使用 %s 翻译', async la
   expect(Object.keys(enUs.homePage)).toEqual(expect.arrayContaining(Object.keys(zhCn.homePage)))
   expect(html).toContain(enUs.homePage.scopeTable.location)
   expect(html).toContain(enUs.homePage.scopeTable.projectSessions)
+  expect(html).toContain('<code>.ageneat/&lt;agentId&gt;/project-lock.json</code>')
+  expect(html).toContain('<code>notInLibrary</code>')
 })

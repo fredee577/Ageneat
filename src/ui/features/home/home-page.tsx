@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { GuideStyleReference } from './guide-style-reference'
+import { GuideManagementReference } from './guide-management-reference'
 import { DottedDivider } from '../../components/dotted-divider'
 import { HoverInfo } from '../../components/hover-info'
 import { useRef, useState } from 'react'
@@ -18,7 +19,8 @@ const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, Webki
 const sections = [
   { id: 'scope', title: 'homePage.scopeDifference' },
   { id: 'management', title: 'homePage.managedResources' },
-  { id: 'start', title: 'homePage.yourFirstProject' },
+  { id: 'manage-config', title: 'homePage.manageConfig.title' },
+  { id: 'resource-status', title: 'homePage.resourceStatus.title' },
   { id: 'styles', title: 'homePage.styleReference' },
 ]
 
@@ -77,7 +79,7 @@ export function HomePage({ onAddApiKey, agentConfig, onNewProject, onLibrary, on
           </div>
         </section>
         <section id="guide-management" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.managedResources')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.libraryIsTheCentralPlaceForReusableResources')}</p><h3>{t('homePage.libraryAndProjectConfiguration')}</h3><p>{t('homePage.addingAResourceToLibraryDoesNotAutomatically')}</p><h3>{t('homePage.protectedResources')}</h3><p>{t('homePage.protectedResourcesAreReadOnlyInAgeneatEdit')}</p></div></section>
-        <section id="guide-start" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.yourFirstProject')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.startWithAProjectFolderAndAnAgent')}</p><ol><li>{t('homePage.openNewProjectAndChooseTheProjectFolder')}</li><li>{t('homePage.selectTheAgentAndReviewTheExistingResources')}</li><li>{t('homePage.chooseTheResourcesYouNeedThenApply')}</li></ol><p>{t('homePage.returnToOverviewToReviewTheProjectConfiguration')}</p></div></section>
+        <GuideManagementReference />
         <GuideStyleReference />
       </div>
     </section>

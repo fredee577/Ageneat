@@ -1,3 +1,4 @@
+import { ExternalDomainLink } from '../../components/external-domain-link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,6 @@ const logos: Record<string, string> = {
   deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
 }
 const providerIcon = new URL('../../../../asset/cpu-ai.svg', import.meta.url).href
-const externalLinkIcon = new URL('../../../../asset/arrow-up-right.svg', import.meta.url).href
 const initialName = (providerName: string) => `${providerName}-01`
 
 export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyImportServices; onClose: () => void; onSaved: (result: ApiKeyCreated) => void }) {
@@ -126,12 +126,12 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
         <div className="api-key-dialog__scroll" data-custom-scrollbar tabIndex={0} role="region" aria-label={t('apiKeyImport.title')}>
         <div className="api-key-dialog__scroll-content">
         <fieldset disabled={saving}>
-          <header className="api-key-dialog__brand"><div><img src={logos[provider.id]} alt="" /><h3>{provider.name}</h3></div><button type="button" onClick={() => void openLink(provider.websiteUrl)}>{new URL(provider.websiteUrl).hostname}</button></header>
+          <header className="api-provider-brand"><div><img src={logos[provider.id]} alt="" /><h3>{provider.name}</h3></div><ExternalDomainLink url={provider.websiteUrl} onOpen={url => void openLink(url)} /></header>
           <DottedDivider />
           <div className="api-key-dialog__service">
             {plans.length > 1 && <div className="api-key-dialog__row"><span>{t('apiKeyImport.plan')}</span><div className="api-key-dialog__options" role="group" aria-label={t('apiKeyImport.plan')}>{plans.map(plan => <button type="button" key={plan} aria-pressed={service.plan === plan} onClick={() => { if (plan !== service.plan) changeService(selectApiService(provider.id, plan, service.region)) }}>{t(`apiKeyImport.${plan}`)}</button>)}</div></div>}
             {regions.length > 1 && <div className="api-key-dialog__row"><span>{t('apiKeyImport.region')}</span><div className="api-key-dialog__options" role="group" aria-label={t('apiKeyImport.region')}>{regions.map(region => region && <button type="button" key={region} aria-pressed={service.region === region} onClick={() => { if (region !== service.region) changeService(selectApiService(provider.id, service.plan, region)) }}>{t(`apiKeyImport.${region}`)}</button>)}</div></div>}
-            <div className="api-key-dialog__row"><span>{t('apiKeyImport.platform')}</span><button className="api-key-dialog__link" type="button" onClick={() => void openLink(service.platformUrl)} title={service.platformUrl}>{new URL(service.platformUrl).hostname}<img className="api-key-dialog__external-icon" src={externalLinkIcon} alt="" /></button></div>
+            <div className="api-key-dialog__row"><span>{t('apiKeyImport.platform')}</span><ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /></div>
             {linkError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.linkFailed')}</p>}
           </div>
           <DottedDivider />

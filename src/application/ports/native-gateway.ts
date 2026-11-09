@@ -23,8 +23,10 @@ export type GatewayResult<T> =
 export interface NativeGateway {
   prepareDeleteLibrarySkill?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
   prepareDeleteLibraryMcp?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
+  prepareDeleteLibraryPlugin?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
   deleteLibrarySkill?(request: import('../../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>>
   deleteLibraryMcp?(request: import('../../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>>
+  deleteLibraryPlugin?(request: import('../../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>>
   setLibraryArchive?(resourceId: string, archived: boolean): Promise<GatewayResult<import('../../contracts/library-archive').LibraryArchive>>
   discoverSharedSkills?(): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillDiscovery>>
   inspectSharedSkillLinks?(plan: import('../../contracts/project-write').ProjectPlan): Promise<GatewayResult<import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]>>

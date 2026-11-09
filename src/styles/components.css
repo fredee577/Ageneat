@@ -694,3 +694,12 @@ span.resource-status-label { display: inline-block; font-size: 10px; font-weight
 .instruction-editor__toolbar img { width: 16px; height: 16px; filter: invert(1); opacity: .65; }
 
 .resource-preview-card:has(.resource-preview-card__type--apiKey), .resource-preview-card__type--apiKey { --resource-preview-color: #ff88c7; }
+
+.external-domain-link { align-items: center; background: none; border: 0; color: var(--foreground); cursor: pointer; display: inline-flex; font: inherit; gap: 4px; overflow-wrap: anywhere; padding: 0; text-align: left; }
+.external-domain-link > img { flex: 0 0 12px; height: 12px; opacity: .25; width: 12px; }
+.external-domain-link:hover { text-decoration: underline; }
+.api-provider-brand { text-align: center; padding: 42px 0 40px; flex-shrink: 0; }
+.api-provider-brand > div { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.api-provider-brand > div > img { width: 40px; height: 40px; object-fit: contain; }
+.api-provider-brand h2, .api-provider-brand h3 { font-size: 40px; font-weight: 250; margin: 0; }
+.api-provider-brand > .external-domain-link { color: var(--foreground-placeholder); font-size: 12px; margin-top: 14px; }
