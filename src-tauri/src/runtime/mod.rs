@@ -79,3 +79,5 @@ pub(crate) mod import_source;
 pub(crate) mod library_archive;
 
 pub(crate) mod library_skill_delete;
+
+pub(crate) mod mcp_probe;

@@ -12,6 +12,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::mcp_probe::open_mcp_probe,
+            commands::mcp_probe::list_mcp_probe,
+            commands::mcp_probe::close_mcp_probe,
             commands::skill_import::begin_skill_import,
             commands::github_skill_import::prepare_github_skills,
             commands::npx_skill_import::prepare_npx_skills,

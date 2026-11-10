@@ -1,0 +1,92 @@
+# MCP 连通性测试
+
+本模块独立测试 MCP 连接，不接入 UI，不影响入库，也不修改 Library、lock 或 Agent 配置。
+
+## 分层与入口
+
+- `src/application/mcp-probe.ts`：握手、按需读取清单、整轮结束清理；依赖 `McpProbeGateway` 接口，可以脱离 React 测试。
+- `src/app/mcp-probe.ts`：组装 Tauri 接口，导出 `mcpProbe`。
+- `src-tauri/src/commands/mcp_probe.rs`：三个有限命令入口。
+- `src-tauri/src/runtime/mcp_probe.rs`：独立校验配置，执行进程、HTTP、MCP 消息和分页读取，管理临时会话。
+
+本次沿用已有 Tokio、reqwest、serde_json，实现仅限测试所需的 MCP 协议子集；不引入完整通用 MCP 客户端。尝试查询 Rust SDK 时依赖仓库 TLS 连接失败，未添加无法验证的 SDK 版本。后续可在同一接口内替换协议实现。
+
+## 调用方式
+
+```ts
+import { mcpProbe } from './app/mcp-probe'
+
+// 一次性：握手、四种清单、关闭会话。
+const result = await mcpProbe.run({
+  type: 'stdio',
+  command: '/absolute/path/to/mcp-server',
+  args: ['--app', 'desktop'],
+  env: {},
+})
+
+// 只测试握手，完成后自动关闭。
+const handshakeOnly = await mcpProbe.run({ url: 'https://example.com/mcp' }, [])
+
+// 分步：在同一会话中继续读取，不重新握手。
+const connected = await mcpProbe.connect({ url: 'https://example.com/mcp' })
+if (connected.status === 'success') {
+  try {
+    const lists = await mcpProbe.list(connected.value.sessionId, ['tools', 'prompts'])
+  } finally {
+    await mcpProbe.close(connected.value.sessionId)
+  }
+}
+```
+
+入口配置是单个服务对象，不是整个 `mcpServers` 配置文件。应用层不解释各 Agent 的配置格式。
+
+## 连接规则
+
+- `type: stdio`：使用 `command`、`args`、`env`；继承应用进程环境，覆盖传入环境变量，不使用 shell 拼接命令。
+- `type: http` 或省略类型并提供 `url`：优先 Streamable HTTP；只有 HTTP 404/405/415 或不支持的响应媒体类型，才尝试同一地址的旧 HTTP/SSE。
+- `type: streamableHttp`：仅新版 HTTP，不回退。
+- `type: sse`：直接连接旧 HTTP/SSE。
+- 未声明类型且只有 `command` 时使用 stdio；命令、URL 同时存在或类型与字段冲突，返回 `invalidConfig`。
+- HTTP 仅支持 http/https，认证通过 `headers` 提供；不启动 OAuth 登录流程。不跟随重定向，不将认证头转发到其他来源。旧 SSE 的消息地址必须与连接地址同源。
+- HTTP 401/403 直接返回认证失败，不回退、不自动重试。
+- 握手请求使用协议 `2025-03-26`；接受 `2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` 的服务端协商结果，其他版本返回 `unsupportedProtocol`。
+- Streamable HTTP 支持 JSON 和 SSE 响应，保留会话标识，并发送协商后的协议版本。关闭时尝试 DELETE 会话；服务端不支持 DELETE 不影响检查结果。
+
+## 清单与结果
+
+| 类型 | MCP 方法 | 支持判断 |
+| --- | --- | --- |
+| tools | tools/list | capabilities.tools |
+| prompts | prompts/list | capabilities.prompts |
+| resources | resources/list | capabilities.resources |
+| resourceTemplates | resources/templates/list | capabilities.resources |
+
+结果保留服务端原始条目字段，包括说明、输入结构、URI 等，不压缩为仅名称。每类清单分别记录状态、条目、耗时和安全错误码。
+
+- `success`：成功，包括空列表。
+- `unsupported`：未声明能力，或服务端返回方法不存在。
+- `failed`：读取失败，尚未获得条目。
+- `incomplete`：已获得部分条目，但后续页失败、重复 cursor 或达到限制。
+
+整轮只握手一次，同类清单去重后请求；每类失败不影响继续检查其他类型。关闭入口通信失败时保留原结果，并附加 `cleanupError`。
+
+## 边界与清理
+
+- 连接及单次请求超时 10 秒；单类清单总计 30 秒，最多 20 页、10,000 条、8 MiB JSON 条目。
+- 单条 stdio/HTTP JSON 消息或 SSE 数据缓冲最多 4 MiB。
+- 未关闭会话在建立 180 秒后开始自动回收；若正在读取，等待该次有界读取结束。正常调用应使用 `finally` 主动关闭。
+- stdio 在 Unix 上创建独立进程组，关闭时结束该组并回收子进程；Windows 当前关闭直接启动的子进程。
+- 不调用 Tools、不获取 Prompt 内容、不读取 Resource 正文。仅响应服务端 ping，其他服务端请求返回不支持。
+- 不记录命令、密钥、环境变量、认证头、stderr 或原始错误正文。错误只返回已知代码和可选 HTTP 状态。
+- 启动 stdio 会实际执行配置中的程序；程序自身可能下载依赖或产生其他行为。本模块不会因此声称测试完全无副作用。
+- 不执行自动重连、后台能力订阅、采样、OAuth 或 Agent 实际使用验证。
+
+## 验证
+
+```sh
+npx vitest run src/application/mcp-probe.test.ts
+cargo test --manifest-path src-tauri/Cargo.toml --offline mcp_probe
+cargo test --manifest-path src-tauri/Cargo.toml --offline pencil_smoke -- --ignored --nocapture
+```
+
+协议测试使用本地 Python 3 测试服务，覆盖 stdio、HTTP JSON、HTTP SSE、旧 SSE 回退、认证失败、跨源拒绝、分页、空列表、不支持、部分失败及进程回收。Pencil 实测需要本机对应程序，只获取清单，不调用工具。
