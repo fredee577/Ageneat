@@ -4,7 +4,7 @@ import type { ApiKeySummary } from '../contracts/api-key-registry'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { GatewayResult } from './ports/native-gateway'
 
-export interface LibraryBrowserItem { archivedAt?: string; checksum?: string; apiKey?: ApiKeySummary; access?: 'managed' | 'readOnly'; id: string; agentId?: ExecutableAgentId | 'all'; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
+export interface LibraryBrowserItem { note?: string; archivedAt?: string; checksum?: string; apiKey?: ApiKeySummary; access?: 'managed' | 'readOnly'; id: string; agentId?: ExecutableAgentId | 'all'; kind: string; name: string; tags: string[]; description: string; path?: string; skillMetrics?: import('../contracts/library').SkillMetrics; preset?: import('../contracts/preset').PresetDefinition; presetResources?: LibraryResource[] }
 export interface LibraryPinSettings {
   setArchiveConfirmation?: (skip: boolean) => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
   load: () => Promise<GatewayResult<import('../contracts/ui-state').LibraryUiState>>
@@ -25,7 +25,7 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
     if (!library.ok) return library
     if (!keys.ok) return keys
     return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
-      ...library.value.resources.map(({ archivedAt, access, id, kind, name, tags, description, path, skillMetrics, checksum, preset }) => ({ archivedAt, access, id, agentId: kind === 'preset' ? preset && presetAgent(preset) : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, path, skillMetrics, checksum, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
+      ...library.value.resources.map(({ archivedAt, access, id, kind, name, tags, description, note, path, skillMetrics, checksum, preset }) => ({ archivedAt, access, id, agentId: kind === 'preset' ? preset && presetAgent(preset) : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, note, path, skillMetrics, checksum, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
       ...keys.value.map(key => ({ archivedAt: library.value.archive?.entries[`apiKey/${key.recordId}`]?.archivedAt, id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: [key.providerId, key.note].filter(Boolean).join(' · '), apiKey: { recordId: key.recordId, displayName: key.displayName, providerId: key.providerId, serviceId: key.serviceId, maskedValue: key.maskedValue, note: key.note, usages: key.usages } })),
     ] } }
   } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
@@ -45,7 +45,7 @@ export function resolvePresetResources(preset: import('../contracts/preset').Pre
     const resource = resources.get(reference.resourceId)
     if (!resource || resource.kind === 'preset' || seen.has(resource.id)) return []
     seen.add(resource.id)
-    return [resource]
+    return [resource.kind === 'skill' && preset.skillModes?.[resource.id] ? { ...resource, skillMode: preset.skillModes[resource.id] } : resource]
   })
 }
 
@@ -75,4 +75,11 @@ export const libraryResourceKinds = ['preset', 'instruction', 'skill', 'plugin',
 export function archivedLibraryItems(items: readonly LibraryBrowserItem[]): LibraryBrowserItem[] {
   const order: readonly string[] = libraryResourceKinds
   return items.filter(item => item.archivedAt).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || b.archivedAt!.localeCompare(a.archivedAt!))
+}
+
+export async function saveLibraryResourceNote(resource: LibraryBrowserItem, value: string, write: (request: import('../contracts/library').SaveLibraryNoteRequest) => Promise<GatewayResult<string>>): Promise<GatewayResult<string>> {
+  const note = value.trim()
+  if (resource.kind !== 'skill' || !resource.path || resource.access === 'readOnly' || /[\r\n\0]/.test(note) || new TextEncoder().encode(note).length > 2000) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+  try { return await write({ resourceId: resource.id, path: resource.path, expectedNote: resource.note ?? '', note }) }
+  catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }

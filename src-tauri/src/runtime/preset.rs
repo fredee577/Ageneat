@@ -60,6 +60,9 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
     if preset.resources.len() > 256 {
         return Err(failure("emptySelection"));
     }
+    for (id, mode) in &preset.skill_modes {
+        if !id.starts_with("skill/") || !preset.resources.iter().any(|item| &item.resource_id == id) || !matches!(mode.as_str(), "copy" | "symlink") { return Err(failure("invalidVersion")); }
+    }
     let mut ids = BTreeSet::new();
     let mut orders = BTreeSet::new();
     for reference in &preset.resources {
@@ -175,6 +178,8 @@ fn save_preset_inner(home: &Path, request: &SavePresetRequest, details_only: boo
     let preset = &definition;
     let relative = preset_relative_path(&preset.resource_id)?;
     let previous_preset = read_optional(home, &relative)?;
+    // 允许保留旧只读引用，但禁止新加入；仍校验原文件哈希。 / Retain existing readonly references only, guarded by the original checksum.
+    let mut retained_ids = BTreeSet::new();
     if let Some(expected) = &request.expected_checksum {
         if checksum(&previous_preset).as_ref() != Some(expected) {
             return Err(failure("stalePreset"));
@@ -185,9 +190,8 @@ fn save_preset_inner(home: &Path, request: &SavePresetRequest, details_only: boo
                 .ok_or_else(|| failure("stalePreset"))?,
         )
         .map_err(|_| failure("stalePreset"))?;
-        if old.resource_id != preset.resource_id
-            || !details_only && (old.name != preset.name || old.description != preset.description)
-        {
+        retained_ids.extend(old.resources.iter().map(|item| item.resource_id.clone()));
+        if old.resource_id != preset.resource_id {
             return Err(failure("stalePreset"));
         }
     } else if previous_preset.is_some() {
@@ -205,7 +209,7 @@ fn save_preset_inner(home: &Path, request: &SavePresetRequest, details_only: boo
         catalog
             .resources
             .iter()
-            .find(|resource| resource.id == reference.resource_id && resource.access != "readOnly")
+            .find(|resource| resource.id == reference.resource_id && (resource.access != "readOnly" || retained_ids.contains(&resource.id)))
             .ok_or_else(|| failure("missingResource"))?;
     }
     let entry = json!({"type":"preset", "path":relative, "status":"active"});
@@ -309,5 +313,6 @@ pub(crate) fn remove_readonly_references(home: &Path, id: &str, expected: &str) 
     if preset.resource_id != id { return Err(AppError::precondition_failed()); }
     let catalog = read_library_at_home(home)?;
     preset.resources.retain(|reference| !catalog.resources.iter().any(|item| item.id == reference.resource_id && item.access == "readOnly"));
+    preset.skill_modes.retain(|id, _| preset.resources.iter().any(|item| &item.resource_id == id));
     save_preset_inner(home, &SavePresetRequest { preset, expected_checksum: Some(expected.into()) }, true)
 }

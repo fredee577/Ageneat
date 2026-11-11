@@ -25,8 +25,8 @@ export function ResourceCopyDialog({ resource, items, copy, onClose, onCreated }
     } catch { setError(t('skillCopy.createFailed')) }
     finally { saving.current = false; setBusy(false) }
   }
-  return <ActionDialog title={t('skillCopy.title', { kind: resource.kind === 'mcp' ? 'MCP' : 'Skill' })} busy={busy} onClose={onClose} footer={<><Button variant="secondary" disabled={busy} onClick={onClose}>{t('skillCopy.cancel')}</Button><Button disabled={busy || Boolean(validation)} onClick={() => void submit()}>{busy ? t('skillCopy.creating') : t('skillCopy.create')}</Button></>}>
-    <FormField className="skill-copy-name" label={t('skillCopy.name', { kind: resource.kind === 'mcp' ? 'MCP' : 'Skill' })}><Input autoComplete="off" value={name} disabled={busy} maxLength={128} aria-invalid={Boolean(validation)} aria-describedby={errorId} onChange={event => { setName(event.target.value); setError(undefined) }} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() } }} /></FormField>
+  return <ActionDialog title={t('skillCopy.title', { kind: t(`newProject.categories.${resource.kind === 'mcp' ? 'mcp' : 'skill'}`) })} busy={busy} onClose={onClose} footer={<><Button variant="secondary" disabled={busy} onClick={onClose}>{t('skillCopy.cancel')}</Button><Button disabled={busy || Boolean(validation)} onClick={() => void submit()}>{busy ? t('skillCopy.creating') : t('skillCopy.create')}</Button></>}>
+    <FormField className="skill-copy-name" label={t('skillCopy.name', { kind: t(`newProject.categories.${resource.kind === 'mcp' ? 'mcp' : 'skill'}`) })}><Input autoComplete="off" value={name} disabled={busy} maxLength={128} aria-invalid={Boolean(validation)} aria-describedby={errorId} onChange={event => { setName(event.target.value); setError(undefined) }} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() } }} /></FormField>
     <FieldError id={errorId} message={validation ?? error} />
   </ActionDialog>
 }

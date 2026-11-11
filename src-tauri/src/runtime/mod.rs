@@ -51,6 +51,7 @@ pub(crate) mod library_only;
 pub(crate) mod library_tree;
 
 pub(crate) mod library_tags;
+pub(crate) mod library_note;
 
 pub(crate) mod resource_usage;
 
@@ -81,3 +82,6 @@ pub(crate) mod library_archive;
 pub(crate) mod library_skill_delete;
 
 pub(crate) mod mcp_probe;
+
+pub(crate) mod mcp_transport;
+pub(crate) mod library_mcp_import;

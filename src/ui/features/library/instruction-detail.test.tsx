@@ -1,3 +1,4 @@
+import { EditableDetailField } from '../../components/editable-detail-field'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { InstructionDetail } from './instruction-detail'
@@ -46,4 +47,29 @@ it.each([false, true])('MCP 复用 JSON 编辑器和最大化，readonly=%s', as
     expect(save).toHaveBeenCalledWith({ resourceId: 'mcp/demo', path: '~/library/mcp/demo', expectedChecksum: 'old', body: '{"command":"new"}' })
     expect(render().props.className).not.toContain('is-editor-maximized')
   }
+})
+
+it.each([false, true])('MCP 备注保存保留连接草稿，readonly=%s', async readOnly => {
+  const save = vi.fn(async () => ({ ok: true as const, value: { body: '{}', description: '备注', checksum: 'note-version', tags: [] } }))
+  const onDescriptionSaved = vi.fn()
+  const render = () => {
+    hooks.cursor = 0
+    return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: 'source description', ...(readOnly ? { access: 'readOnly' as const } : {}), tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onDescriptionSaved, onReveal: vi.fn(), onDirtyChange: vi.fn() })
+  }
+  const fields = (node: unknown): ReactElement<any>[] => {
+    if (Array.isArray(node)) return node.flatMap(fields)
+    if (!node || typeof node !== 'object' || !('props' in node)) return []
+    const el = node as ReactElement<any>
+    return el.type === EditableDetailField ? [el] : fields(el.props.children)
+  }
+  find(render(), InstructionEditor)!.props.onChange('{"command":"draft"}')
+  const note = fields(render()).find(field => field.props.label === 'libraryPage.note')!
+  expect(note.props.value).toBe('')
+  await note.props.update('备注')
+  expect(save).toHaveBeenLastCalledWith({ resourceId: 'mcp/demo', path: '~/library/mcp/demo', expectedChecksum: 'old', description: '备注' })
+  expect(onDescriptionSaved).toHaveBeenCalledWith('备注')
+  if (readOnly) return
+  find(render(), InstructionEditor)!.props.onSave()
+  await Promise.resolve()
+  expect(save).toHaveBeenLastCalledWith({ resourceId: 'mcp/demo', path: '~/library/mcp/demo', expectedChecksum: 'note-version', body: '{"command":"draft"}' })
 })

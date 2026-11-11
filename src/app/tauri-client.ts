@@ -245,6 +245,14 @@ export class TauriNativeGateway implements NativeGateway {
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
 
+  async inspectMcpImport(body: string): Promise<GatewayResult<import('../contracts/library-instruction').McpImportInspection>> {
+    try { return { ok: true, value: await invoke('inspect_mcp_import', { body }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async createLibraryMcp(request: import('../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('create_library_mcp', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readLibraryMcp(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_library_mcp', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
@@ -346,6 +354,10 @@ export class TauriNativeGateway implements NativeGateway {
   }
   async deleteLibraryPlugin(request: import('../contracts/resource-delete').ResourceDeleteRequest): Promise<GatewayResult<void>> {
     try { await invoke('delete_library_plugin', { request }); return { ok: true, value: undefined } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async saveLibraryNote(request: import('../contracts/library').SaveLibraryNoteRequest): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('save_library_note', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async readLibrary(): Promise<GatewayResult<import('../contracts/library').LibraryCatalog>> {

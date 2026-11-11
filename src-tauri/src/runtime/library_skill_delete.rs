@@ -239,6 +239,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
                 .as_array_mut()
                 .ok_or_else(fail)?
                 .retain(|r| r["resourceId"] != id);
+            if let Some(modes) = after.get_mut("skillModes").and_then(Value::as_object_mut) { modes.remove(id); }
             plan.items.push(DeleteItem {
                 scope: "preset".into(),
                 item: "reference".into(),
@@ -999,6 +1000,10 @@ command='keep'
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("keep"), "keep").unwrap();
         std::os::unix::fs::symlink(&outside, copy.join("external")).unwrap();
+        let preset_path = f.home.join(".ageneat/library/presets/demo.json");
+        let mut preset: Value = serde_json::from_str(&text(&preset_path).unwrap()).unwrap();
+        preset["skillModes"] = json!({"skill/demo":"symlink", "skill/keep":"copy"});
+        fs::write(&preset_path, preset.to_string()).unwrap();
         let preview = prepare(&f.home, "skill/demo").unwrap();
         assert_eq!(preview.items.len(), 5);
         delete(
@@ -1018,6 +1023,8 @@ command='keep'
             assert!(fs::symlink_metadata(p).is_err());
         }
         assert!(outside.join("keep").exists());
+        let preset: Value = serde_json::from_str(&text(&preset_path).unwrap()).unwrap();
+        assert_eq!(preset["skillModes"], json!({"skill/keep":"copy"}));
         for p in [
             f.home.join(".ageneat/library/presets/demo.json"),
             f.project.join(".ageneat/claude/project-lock.json"),

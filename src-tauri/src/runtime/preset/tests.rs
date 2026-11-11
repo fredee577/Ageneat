@@ -197,7 +197,7 @@ fn ignores_plugin_version_and_preserves_metadata_update_guards() {
     );
     request.expected_checksum = saved.checksum;
     request.preset.name = "Renamed".to_owned();
-    assert!(save_preset_at_home(&fixture.0, &request).is_err());
+    assert_eq!(save_preset_at_home(&fixture.0, &request).unwrap().name, "Renamed");
 }
 
 #[test]
@@ -437,6 +437,16 @@ fn removes_only_readonly_references_with_fresh_checksum() {
     fs::write(&path, &text).unwrap();
     assert!(remove_readonly_references(&f.0, "preset/cleanup", "stale").is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    let definition: PresetDefinition = serde_json::from_str(&text).unwrap();
+    let mut edit = SavePresetRequest { preset: definition, expected_checksum: Some(sha256(text.as_bytes())) };
+    edit.preset.description = Some("Updated".into());
+    let kept = save_preset_at_home(&f.0, &edit).unwrap();
+    assert_eq!(kept.preset.as_ref().unwrap().resources.len(), 2);
+    edit.expected_checksum = None;
+    edit.preset.resource_id = "preset/forbidden-copy".into();
+    edit.preset.name = "Forbidden copy".into();
+    assert!(save_preset_at_home(&f.0, &edit).is_err());
+    fs::write(&path, &text).unwrap();
     let saved = remove_readonly_references(&f.0, "preset/cleanup", &sha256(text.as_bytes())).unwrap();
     let result = saved.preset.unwrap();
     assert_eq!(result.agent_id, "all");
@@ -444,4 +454,25 @@ fn removes_only_readonly_references_with_fresh_checksum() {
     assert_eq!(result.resources[0].order, Some(2));
     assert_eq!(result.description.as_deref(), Some("Keep note"));
     assert!(plugin_root.join("resource-meta.json").exists());
+}
+
+#[test]
+fn edit_metadata_and_skill_modes_keep_identity_and_require_fresh_checksum() {
+    let fixture = Fixture::new();
+    let mut request = fixture.request();
+    let created = save_preset_at_home(&fixture.0, &request).unwrap();
+    request.expected_checksum = created.checksum;
+    request.preset.name = "Updated name".into();
+    request.preset.description = Some("Updated note".into());
+    let skill = request.preset.resources.iter().find(|item| item.resource_id.starts_with("skill/")).unwrap().resource_id.clone();
+    request.preset.skill_modes.insert(skill.clone(), "symlink".into());
+    let saved = save_preset_at_home(&fixture.0, &request).unwrap();
+    assert_eq!(saved.id, request.preset.resource_id);
+    assert_eq!(saved.preset.unwrap().skill_modes.get(&skill).unwrap(), "symlink");
+    assert!(save_preset_at_home(&fixture.0, &request).is_err());
+    request.preset.skill_modes.insert("skill/missing".into(), "copy".into());
+    assert!(validate_definition(&request.preset).is_err());
+    request.preset.skill_modes.remove("skill/missing");
+    request.preset.skill_modes.insert(skill, "unknown".into());
+    assert!(validate_definition(&request.preset).is_err());
 }

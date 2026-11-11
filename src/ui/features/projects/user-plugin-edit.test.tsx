@@ -1,7 +1,7 @@
 import { NativeResourceRow } from '../../components/configuration-resource-row'
 import { expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
-import { NewProjectPage } from './new-project-page'
+import { ProjectConfigurationPage as NewProjectPage } from './new-project-page'
 import { ProjectWriteControls } from './project-write-controls'
 import { Checkbox } from '../../components/form-controls'
 import { Switch } from '../../components/switch'

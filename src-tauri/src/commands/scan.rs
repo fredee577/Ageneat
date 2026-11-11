@@ -187,3 +187,17 @@ pub async fn delete_library_mcp(request: crate::runtime::library_skill_delete::D
 pub async fn delete_library_plugin(request: crate::runtime::library_skill_delete::DeleteRequest) -> Result<(), AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_skill_delete::delete(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn save_library_note(request: crate::runtime::library_note::SaveLibraryNoteRequest) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_note::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+
+#[tauri::command]
+pub async fn inspect_mcp_import(body: String) -> Result<crate::runtime::library_mcp_import::Inspection, AppError> {
+    crate::runtime::library_mcp_import::inspect(&body)
+}
+#[tauri::command]
+pub async fn create_library_mcp(request: crate::runtime::library_instruction::CreateInstructionRequest) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp_import::create(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

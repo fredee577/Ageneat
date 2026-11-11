@@ -53,7 +53,7 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
     finally { setBusy(false) }
   }
   const saveMetadata = async (field: 'name' | 'description', value: string): Promise<GatewayResult<string>> => {
-    if (!document || busy || metadataReadOnly) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
+    if (!document || busy || (field === 'name' && metadataReadOnly) || (field === 'description' && readOnly && resource.kind !== 'mcp')) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
     setBusy(true)
     try {
       const result = await services.save({ resourceId: resource.id, path: resource.path!, expectedChecksum: document.checksum, [field]: value })
@@ -69,10 +69,10 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
   return <div className={`library-instruction-detail${resource.kind === 'mcp' ? ' library-mcp-detail' : ''}${maximized ? ' is-editor-maximized' : ''}`}>
     <div className="library-instruction-metadata" inert={maximized || undefined} aria-hidden={maximized || undefined}><div className="library-instruction-metadata__inner">
     <button className="library-skill-path" type="button" title={t('libraryDetail.revealInFinder')} onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
-    <dl className="library-api-key-detail__fields library-instruction-description">
+    <dl className="library-detail-fields library-api-key-detail__fields library-instruction-description">
       <EditableDetailField label={t('libraryDetail.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('libraryDetail.nameFailed')} value={document?.name ?? resource.name} maxLength={100} required update={document && !busy && !metadataReadOnly ? value => saveMetadata('name', value) : undefined} />
       <div><dt>{t('libraryDetail.tags')}</dt><dd><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={!document || busy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></dd></div>
-      {resource.kind === 'instruction' && <EditableDetailField label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryDetail.descriptionFailed')} value={document?.description ?? resource.description} maxLength={2000} update={document && !busy && !metadataReadOnly ? value => saveMetadata('description', value) : undefined} />}
+      <EditableDetailField label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryDetail.descriptionFailed')} value={document?.description ?? (resource.kind === 'mcp' ? resource.note ?? '' : resource.description)} maxLength={2000} update={document && !busy && (!readOnly || resource.kind === 'mcp') ? value => saveMetadata('description', value) : undefined} />
     </dl>
     {resource.kind === 'mcp' && <><DottedDivider className="library-skill-usage-divider" />
       <div className="library-skill-usage"><ResourceUsageSection resourceId={resource.id} usage={usage} agentConfig={agentConfig} /></div>

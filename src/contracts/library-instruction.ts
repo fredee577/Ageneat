@@ -4,7 +4,7 @@ export interface SaveInstructionRequest {
   path: string
   expectedChecksum: string
   // 省略的字段保持磁盘原值。 / Omitted fields retain their stored values.
-  // 仅 Library Instruction 支持单独编辑描述。 / Only Library Instructions support description edits.
+  // Instruction 保存描述，MCP 将此字段保存为独立备注。 / Instructions store descriptions; MCP stores this field as a separate note.
   name?: string
   description?: string
   body?: string
@@ -16,3 +16,5 @@ export interface InstructionDeletePreview { checksum: string; presets: Referenci
 export type DeleteInstructionRequest = Pick<SaveInstructionRequest, 'resourceId' | 'path' | 'expectedChecksum'> & { expectedPresets: ReferencingPreset[] }
 
 export interface CreateInstructionRequest { name: string; description: string; tags: string[]; body: string }
+
+export interface McpImportInspection { name: string | null; transport: 'stdio' | 'http' | 'streamableHttp' | 'sse' }

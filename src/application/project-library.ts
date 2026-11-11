@@ -6,6 +6,7 @@ import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 
 export interface ProjectLibraryServices extends ProjectWriteServices {
+  presetEditor?: import('./preset-editor').PresetEditorServices
   discovery?: import('./resource-discovery').ResourceDiscovery
   showModifiedStatusInOverview?: boolean
   resetAutoMaintenance?: () => void

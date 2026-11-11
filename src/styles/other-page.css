@@ -233,3 +233,22 @@
 @media (max-width: 700px) { .plugin-scan-layout { grid-template-columns: 150px minmax(0, 1fr); } .plugin-scan-scroll table { min-width: 420px; } }
 
 .plugin-scan-empty--initial { font-size: 14px; color: var(--foreground); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; text-align: center; pointer-events: none; }
+
+.new-instruction-dialog__fields[hidden] { display: none; }
+.new-instruction-dialog__name-transport { display: flex; align-items: center; gap: 24px; }
+.new-instruction-dialog__name-transport input { flex: 1; min-width: 0; }
+.new-instruction-dialog__transport { display: inline-flex; align-items: center; gap: 16px; white-space: nowrap; }
+.new-instruction-dialog__transport strong { font-weight: 500; }
+.new-instruction-dialog.is-editor-maximized .instruction-editor { margin-top: 16px; }
+
+.new-instruction-dialog__transport .is-placeholder { color: var(--foreground-placeholder); }
+
+.preset-editor-fields { align-items: center; column-gap: 16px; row-gap: 12px; grid-template-columns: max-content minmax(0, 1.15fr) max-content minmax(0, 1fr); }
+.preset-editor-fields .project-field { display: contents; }
+.preset-editor-note input { grid-column: 2 / -1; }
+.preset-editor-fields input::placeholder { text-align: left; }
+.preset-editor-fields .project-field > .preset-editor-owner { font-weight: 200; }
+.preset-editor-fields .form-input { min-width: 0; flex: 1; }
+.preset-editor-layout .project-preview__actions { justify-content: flex-end; }
+
+.preset-editor-fields .required-mark { color: var(--danger); }

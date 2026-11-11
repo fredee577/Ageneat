@@ -24,7 +24,8 @@ export function PageScrollbars({ enabled, root }: { enabled: boolean; root?: Ref
     const refresh = () => {
       frame = 0
       const roots = root ? (root.current ? [root.current] : []) : [document.body]
-      const candidates = new Set(roots.flatMap(root => [root, ...root.querySelectorAll<HTMLElement>(scrollSelectors)]))
+      // 内嵌编辑器接管滚动后释放外层实例，避免保留旧覆盖层。 / Release outer instances when nested editors take ownership of scrolling.
+      const candidates = new Set(roots.flatMap(root => [root, ...root.querySelectorAll<HTMLElement>(scrollSelectors)]).filter(element => element.getAttribute('data-scrollbar-disabled') !== 'true'))
       for (const [element, entry] of instances) {
         if (!element.isConnected || !candidates.has(element)) { entry.instance.destroy(); entry.overlay.destroy(); element.style.position = entry.position; instances.delete(element) }
         else {
@@ -67,7 +68,7 @@ export function PageScrollbars({ enabled, root }: { enabled: boolean; root?: Ref
       if (!relevant) return
       scheduleRefresh()
     })
-    observer.observe(root?.current ?? document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-busy'] })
+    observer.observe(root?.current ?? document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'aria-busy', 'data-scrollbar-disabled'] })
     window.addEventListener('resize', scheduleRefresh)
     refresh()
     return () => { window.removeEventListener('resize', scheduleRefresh); observer.disconnect(); cancelAnimationFrame(frame); instances.forEach(({ instance, position, overlay }, element) => { instance.destroy(); overlay.destroy(); element.style.position = position }) }

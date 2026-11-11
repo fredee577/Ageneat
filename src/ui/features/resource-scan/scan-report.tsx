@@ -549,7 +549,7 @@ function PluginComponents({ resource }: { resource: Extract<ScanResource, { kind
 
   return (
     <span className="plugin-component-list">
-      {components.map(({ count, kind }) => <span key={kind}>{t('scanReport.componentCount', { count, kind })}</span>)}
+      {components.map(({ count, kind }) => <span key={kind}>{t('scanReport.componentCount', { count, kind: t(`scanReport.componentKinds.${kind}`) })}</span>)}
     </span>
   )
 }

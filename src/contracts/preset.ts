@@ -12,6 +12,8 @@ export interface PresetDefinition {
   name: string
   description?: string
   agentId: ExecutableAgentId | 'all'
+  // 应用预设时的 Skill 写入方式；未指定时沿用当前偏好。 / Skill modes for application; omitted entries use current preferences.
+  skillModes?: Record<string, import('./project-write').SkillWriteMode>
   resources: PresetResourceReference[]
 }
 

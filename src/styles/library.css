@@ -91,7 +91,6 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-copy-button img { opacity: .4; }
 .library-copy-button:hover:not(:disabled) img { opacity: 1; }
 
-.library-skill-source dd { overflow-wrap: anywhere; }
 
 .library-api-key-detail { min-width: 0; padding: 0 20px; font-size: 12px; }
 .library-api-key-detail__fields { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 16px; margin: 22px 0; }
@@ -155,3 +154,11 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-archive-heading { border-bottom: 1px solid var(--border); flex-shrink: 0; font-size: 14px; font-weight: 400; line-height: 20px; margin: 0; padding: 2px 4px 8px; }
 
 .library-detail-readonly { color: var(--foreground-placeholder); font-size: 14px; font-weight: 400; white-space: nowrap; }
+
+.library-skill-info .library-skill-note { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; align-items: center; }
+
+.library-detail-fields,
+.library-detail-fields > div { align-items: center; }
+.library-detail-fields dt,
+.library-detail-fields dd { line-height: 1.5; }
+.library-detail-fields > .library-detail-fields__multiline { align-self: start; }

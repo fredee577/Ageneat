@@ -1,3 +1,6 @@
+import { NewProjectPage } from '../projects/new-project-page'
+import { presetDraft } from '../../../application/preset-editor'
+import type { LibraryResource } from '../../../contracts/library'
 import { ExternalDomainLink } from '../../components/external-domain-link'
 import { ResourceDeleteDialog } from '../library/resource-delete-dialog'
 import { ResourceTypeBadge } from '../../components/resource-type-badge'
@@ -73,7 +76,7 @@ const previewConflictItems: readonly ConflictCheckItem[] = [{
   id: 'demo-skill',
   kind: 'skill',
   newName: 'demo-skill-01',
-  reason: 'same skill name but different content',
+  reason: '技能同名，但内容不同',
   reference: { name: 'demo-skill', path: '~/.ageneat/library/skills/demo-skill', source: 'Ageneat library' },
   resolution: 'replace',
 }]
@@ -268,6 +271,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           </div>
         </ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
+        <ComponentRow name="Preset editor" description="仅内存保存，验证新建、编辑、另存为和离开确认。"><PresetEditorDemo /></ComponentRow>
+        <ComponentRow name="Editor initial overflow" description="首次挂载即加载长内容；对比切换、重建和最大化后的滚动条。"><InitialOverflowEditorDemo /></ComponentRow>
         <ComponentRow name="PageScrollbars" description="灰色滑块，覆盖默认、悬停和拖动状态。"><ExistingScrollDemo /></ComponentRow>
         <ComponentRow name="ListContainer"><div style={{ height: 150, maxWidth: 560, width: '100%' }}><ListContainer
           activeId={galleryListActive} label={t('resourceList.categories')} onSelect={setGalleryListActive}
@@ -322,7 +327,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="NativeInstructionDialog"><Button onClick={() => setInstructionDialogOpen(true)}>打开 Instruction 编辑弹窗</Button></ComponentRow>
         <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
         <ComponentRow name="SkillImportDialog" description="空任务或全部 Imported 可直接关闭；未完成时关闭确认使用 Keep working / Close，Clear 保留原有确认文案。"><SkillImportDemo /></ComponentRow>
-        <ComponentRow name="ExternalDomainLink"><ExternalDomainLink url="https://platform.deepseek.com/api_keys" onOpen={url => showToast(url)} /><header className="api-provider-brand"><div><img src="/asset/provider-logo/deepseek.svg" alt="" /><h3>DeepSeek</h3></div><ExternalDomainLink url="https://www.deepseek.com" onOpen={url => showToast(url)} /></header></ComponentRow>
+        <ComponentRow name="ExternalDomainLink"><ExternalDomainLink url="https://github.com/example/skill" label="https://github.com/example/skill" onOpen={url => showToast(url)} /><ExternalDomainLink url="https://platform.deepseek.com/api_keys" onOpen={url => showToast(url)} /><header className="api-provider-brand"><div><img src="/asset/provider-logo/deepseek.svg" alt="" /><h3>DeepSeek</h3></div><ExternalDomainLink url="https://www.deepseek.com" onOpen={url => showToast(url)} /></header></ComponentRow>
         <ComponentRow name="ResourceCopyDialog"><Button onClick={() => { setCopyKind('skill'); setSkillCopyOpen(true) }}>Skill copy</Button><Button onClick={() => { setCopyKind('mcp'); setSkillCopyOpen(true) }}>MCP copy</Button>{skillCopyOpen && <ResourceCopyDialog resource={{ id: `${copyKind}/demo`, kind: copyKind, name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `${copyKind}/${name}`, path: `~/.ageneat/library/${copyKind}/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
         <ComponentRow name="ResourceDeleteDialog"><Button onClick={() => setDeleteKind('skill')}>Delete Skill</Button><Button onClick={() => setDeleteKind('mcp')}>Delete MCP</Button>{deleteKind && <ResourceDeleteDialog resourceId={`${deleteKind}/demo`} name="demo" services={{ prepare: async resourceId => ({ ok: true, value: { resourceId, checksum: 'demo', items: [{ scope: 'library', item: 'files', path: `~/.ageneat/library/${deleteKind}/demo` }, { scope: 'preset', item: 'reference', path: '~/.ageneat/library/presets/demo.json' }, { scope: 'project', item: deleteKind === 'mcp' ? 'entry' : 'link', path: deleteKind === 'mcp' ? '~/project/.mcp.json' : '~/project/.claude/skills/demo' }] } }), remove: async () => ({ ok: true, value: undefined }) }} onClose={() => setDeleteKind(null)} onDeleted={() => { setDeleteKind(null); showToast('删除演示：不写入文件') }} onArchive={async () => { showToast('归档演示：不写入文件'); return true }} />}</ComponentRow>
         <ComponentRow name="LinkedSkillsRemovalDialog"><LinkedRemovalDemo /></ComponentRow>
@@ -372,7 +377,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         </div></div></ComponentRow>
         <ComponentRow name="PresetControls"><PresetControls current={null} agentIcons={galleryAgentIcons} modified={false} busy={false} canUpdate={false} canSave onUpdate={() => showToast('更新预设演示')} onSave={() => showToast('新建预设演示')} /></ComponentRow>
         <ComponentRow name="CollapsibleStage"><CollapsibleStage description="Static display only" status={<span>ready</span>} title="Organization stage"><span>Preview content</span></CollapsibleStage></ComponentRow>
-        <ComponentRow name="ConflictCheck"><ConflictCheck items={previewConflictItems} onNewNameChange={() => undefined} onResolutionChange={() => undefined} /></ComponentRow>
+        <ComponentRow name="ConflictCheck"><ConflictCheckDemo /></ComponentRow>
       </GallerySection>
     </GalleryContent>
   </main></ResourcePreviewRevealContext.Provider></ResourcePreviewLoaderContext.Provider></ResourcePreviewModeContext.Provider>
@@ -514,11 +519,37 @@ function AsyncResourcePreviewDemo() {
   </ResourcePreviewReaderContext.Provider><Button variant="secondary" onClick={() => setRevision(value => value + 1)}>重置首次加载</Button></div>
 }
 
+function InitialOverflowEditorDemo() {
+  const [language, setLanguage] = useState<'markdown' | 'json'>('markdown')
+  const [revision, setRevision] = useState(0)
+  const [maximized, setMaximized] = useState(false)
+  const [body, setBody] = useState(() => initialOverflowBody('markdown'))
+  const reset = (next: 'markdown' | 'json') => {
+    setLanguage(next)
+    setBody(initialOverflowBody(next))
+    setMaximized(false)
+    setRevision(value => value + 1)
+  }
+  return <div style={{ width: '100%' }}>
+    <Button variant="secondary" onClick={() => reset('markdown')}>首次加载长 Instruction</Button>
+    <Button variant="secondary" onClick={() => reset('json')}>首次加载长 MCP</Button>
+    <div style={{ height: maximized ? 560 : 300, display: 'flex', marginTop: 12 }}>
+      <InstructionEditor key={revision} language={language} body={body} onChange={setBody} onSave={() => {}} maximized={maximized} onToggleMaximize={() => setMaximized(value => !value)} />
+    </div>
+  </div>
+}
+
+function initialOverflowBody(language: 'markdown' | 'json') {
+  const lines = Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行：首次加载长内容，检查滚动条。`)
+  return language === 'json' ? JSON.stringify({ command: 'example', args: lines }, null, 2) : ['# 长内容首次加载', ...lines].join('\n')
+}
+
 function ExistingScrollDemo() {
   const root = useRef<HTMLDivElement>(null)
   const [enabled, setEnabled] = useState(true)
+  const [outerDisabled, setOuterDisabled] = useState(false)
   const [long, setLong] = useState(true)
-  return <div ref={root} data-scrollbar-scope><PageScrollbars enabled={enabled} root={root} /><label><Checkbox checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用替换</label><label><Checkbox checked={long} onChange={event => setLong(event.target.checked)} />长内容</label><div data-scrollbar-preview style={{ width: 300, height: 140, padding: '8px 20px 12px 6px', overflow: 'auto', border: '1px solid var(--border)', borderRadius: 14 }}>{Array.from({ length: long ? 20 : 1 }, (_, index) => <p key={index}>保留不对称边距 · 示例 {index + 1}</p>)}<Input placeholder="定位到底部，检查圆角避让" /></div></div>
+  return <div ref={root} data-scrollbar-scope><PageScrollbars enabled={enabled} root={root} /><label><Checkbox checked={enabled} onChange={event => setEnabled(event.target.checked)} />启用替换</label><label><Checkbox checked={long} onChange={event => setLong(event.target.checked)} />长内容</label><label><Checkbox checked={outerDisabled} onChange={event => setOuterDisabled(event.target.checked)} />关闭外层滚动（模拟进入编辑器）</label><div data-scrollbar-preview data-scrollbar-disabled={outerDisabled ? 'true' : undefined} style={{ width: 300, height: 140, padding: '8px 20px 12px 6px', overflow: outerDisabled ? 'hidden' : 'auto', border: '1px solid var(--border)', borderRadius: 14 }}>{Array.from({ length: long ? 20 : 1 }, (_, index) => <p key={index}>保留不对称边距 · 示例 {index + 1}</p>)}<Input placeholder="定位到底部，检查圆角避让" /></div></div>
 }
 
 function ApiKeyValueInputDemo() {
@@ -529,4 +560,41 @@ function ApiKeyValueInputDemo() {
 
 function ApiKeyValueExample({ children, label }: { children: ReactNode, label: string }) {
   return <div className="component-gallery__api-key-value-example"><span>{label}</span>{children}</div>
+}
+
+function PresetEditorDemo() {
+  const [open, setOpen] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [demo] = useState(() => {
+    const base = { description: '', tags: [], estimatedTokens: 20, path: 'gallery/demo' }
+    let resources: LibraryResource[] = [
+      { ...base, id: 'instruction/demo', kind: 'instruction', name: 'Demo instruction' },
+      { ...base, id: 'skill/demo', kind: 'skill', name: 'Demo skill', skillMetrics: { skillTotalBytes: 1024, preloadBytes: 100, fullLoadBytes: 1000, extraFileCount: 1 } },
+      { ...base, id: 'mcp/demo', kind: 'mcp', name: 'Demo MCP' },
+      { ...base, id: 'plugin/claude/demo', kind: 'plugin', name: 'Claude plugin' },
+      { ...base, id: 'plugin/codex/demo', kind: 'plugin', name: 'Codex plugin' },
+    ]
+    let sequence = 0
+    return {
+      load: async () => ({ ok: true as const, value: { resources, unavailableCount: 0 } }),
+      owner: (items: readonly LibraryResource[]) => { const owners = new Set(items.filter(item => item.kind === 'plugin').map(item => item.id.split('/')[1])); return owners.size > 1 ? null : owners.has('claude') ? 'claude' as const : owners.has('codex') ? 'codex' as const : 'all' as const },
+      save: async (draft: ReturnType<typeof presetDraft>, current?: LibraryResource) => {
+        const id = current?.id ?? `preset/demo-${++sequence}`
+        const saved: LibraryResource = { ...base, id, kind: 'preset', name: draft.name, checksum: String(sequence), preset: { resourceId: id, type: 'preset', name: draft.name, description: draft.note, agentId: 'all', resources: draft.selectedIds.map((resourceId, order) => ({ resourceId, ...(resourceId.startsWith('instruction/') ? { order } : {}) })), skillModes: draft.skillModes } }
+        resources = [...resources.filter(item => item.id !== id), saved]
+        return { ok: true as const, value: saved }
+      },
+    }
+  })
+  const [pins] = useState(() => ({ load: async () => ({ ok: true as const, value: { pinnedResourceIds: [] } }), set: async () => ({ ok: true as const, value: { pinnedResourceIds: [] } }) }))
+  return <><Button onClick={() => setOpen(true)}>打开 Preset 编辑演示</Button>{open && <div style={{ position: 'fixed', inset: 24, zIndex: 600, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}><span>{dirty ? '有未保存修改' : '已保存 / 空白'}</span><NewProjectPage mode="preset" agentConfig={{ schemaVersion: 1, agents: { claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } }, codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli'] } } } }} services={demo} pinSettings={pins} onDirtyChange={setDirty} onBusyChange={() => {}} onCancel={() => setOpen(false)} /></div>}</>
+}
+
+function ConflictCheckDemo() {
+  const [items, setItems] = useState(previewConflictItems)
+  return <ConflictCheck
+    items={items}
+    onNewNameChange={(id, newName) => setItems(current => current.map(item => item.id === id ? { ...item, newName } : item))}
+    onResolutionChange={(id, resolution) => setItems(current => current.map(item => item.id === id ? { ...item, resolution } : item))}
+  />
 }

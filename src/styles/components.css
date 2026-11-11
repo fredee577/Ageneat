@@ -520,13 +520,9 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .instruction-editor footer .instruction-editor__tokens { color: white; margin-right: auto; padding-left: 20px; white-space: nowrap; }
 .instruction-editor__tokens small { font-size: inherit; color: #c7cbd4; }
 .instruction-editor footer .instruction-editor__token-count { font-size: 20px; color: inherit; }
-.code-editor .cm-scroller { color-scheme: dark; scrollbar-color: #606060 transparent; }
+.code-editor .cm-scroller { color-scheme: dark; scrollbar-width: none; }
 @supports selector(::-webkit-scrollbar) {
-  .code-editor .cm-scroller { scrollbar-color: auto; scrollbar-width: auto; }
-  .code-editor .cm-scroller::-webkit-scrollbar { width: 4px; height: 4px; }
-  .code-editor .cm-scroller::-webkit-scrollbar-track { background: transparent; }
-  .code-editor .cm-scroller::-webkit-scrollbar-thumb { background: #606060; border: 0; border-radius: 999px; }
-  .code-editor .cm-scroller::-webkit-scrollbar-thumb:hover, .code-editor .cm-scroller::-webkit-scrollbar-thumb:active { background: #787878; }
+  .code-editor .cm-scroller::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 
 .native-instruction-dialog .modal { width: min(680px, 90vw); max-width: none; height: min(820px, 90vh); max-height: 90vh; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; }

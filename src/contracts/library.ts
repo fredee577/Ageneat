@@ -22,6 +22,7 @@ export interface ResourceSource {
   repository?: { ref?: { type: 'branch' | 'tag'; name: string }; provider: string; url: string; path: string; commitSha?: string; verification: 'verified' | 'detected' }
 }
 export interface LibraryResource {
+  note?: string
   // 仅控制候选列表可见性，不参与资源校验。 / Visibility only; excluded from resource validation.
   archivedAt?: string
   // 轻量发现的身份匹配，不表示内容一致；仅用于 Overview。 / Identity match only, not content equality; Overview-only.
@@ -76,3 +77,5 @@ export interface LibraryTree {
   resource: LibraryResource
   nodes: LibraryFileNode[]
 }
+
+export interface SaveLibraryNoteRequest { resourceId: string; path: string; expectedNote: string; note: string }

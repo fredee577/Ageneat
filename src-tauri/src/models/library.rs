@@ -42,6 +42,8 @@ pub struct LibraryResource {
     pub kind: String,
     pub name: String,
     pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     pub path: String,
     pub tags: Vec<String>,
     pub estimated_tokens: u64,

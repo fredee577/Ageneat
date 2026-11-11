@@ -34,7 +34,7 @@ fn source(
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
     let (_, text, meta, tags) = source(home, id, path)?;
     Ok(InstructionDocument { name: None,
-        description: None,
+        description: meta["note"].as_str().map(str::to_owned),
         body: serde_json::to_string_pretty(&meta["spec"]["connection"])
             .map_err(|_| AppError::operation_failed())?,
         tags,
@@ -46,14 +46,18 @@ pub(crate) fn save(
     request: &SaveInstructionRequest,
 ) -> Result<InstructionDocument, AppError> {
     let (path, text, mut meta, _) = source(home, &request.resource_id, &request.path)?;
-    if super::resource_policy::metadata_access(&meta) == "readOnly" { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
+    // 只读资源允许维护 Library 备注，连接、标签及名称仍不可改。 / Readonly resources allow Library notes only; protect connection, tags and name.
+    let note_only = request.description.is_some() && request.body.is_none() && request.tags.is_none() && request.name.is_none();
+    if super::resource_policy::metadata_access(&meta) == "readOnly" && !note_only { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     if sha256(text.as_bytes()) != request.expected_checksum {
         return Err(AppError::precondition_failed());
     }
     // 仅编辑 Library 的连接对象，不改标识或已有 Agent/Project 配置。 / Edit only the Library connection, never identity or deployed configurations.
-    if request.name.is_some() || request.description.is_some() {
+    if request.name.is_some() {
         return Err(AppError::invalid_request());
     }
+    // 编辑器的备注字段写入独立 note，保留来源描述和连接参数。 / Store editor notes separately from source descriptions and connection data.
+    if let Some(note) = &request.description { meta["note"] = serde_json::json!(super::library_note::normalize(note)?); }
     if let Some(body) = &request.body {
         if body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
         let connection: serde_json::Value = serde_json::from_str(body).map_err(|_| AppError::invalid_request())?;
@@ -98,6 +102,7 @@ pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRe
         "tags": tags, "importOrigin": "ageneat", "createdAt": chrono::Utc::now().to_rfc3339(),
         "spec": meta["spec"]
     });
+    if let Some(note) = meta.get("note") { copied["note"] = note.clone(); }
     if let Some(description) = meta.get("description") { copied["description"] = description.clone(); }
     let bytes = serde_json::to_vec_pretty(&copied).map_err(|_| AppError::operation_failed())?;
     if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
@@ -117,6 +122,26 @@ pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn readonly_mcp_allows_only_library_note_updates() {
+        let home = std::env::temp_dir().join(format!("mcp-note-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".ageneat/library/mcp/node-repl");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("resource-meta.json"), r#"{"resourceId":"mcp/node-repl","type":"mcp","name":"node_repl","source":{"discoveredBy":"codex"},"spec":{"connection":{"command":"node"}}}"#).unwrap();
+        let path = "~/.ageneat/library/mcp/node-repl";
+        let doc = read(&home, "mcp/node-repl", path).unwrap();
+        let mut request = SaveInstructionRequest { resource_id: "mcp/node-repl".into(), path: path.into(), expected_checksum: doc.checksum, name: None, description: Some("备注".into()), body: None, tags: None };
+        let saved = save(&home, &request).unwrap();
+        assert_eq!(saved.description.as_deref(), Some("备注"));
+        assert_eq!(saved.body, doc.body);
+        request.expected_checksum = saved.checksum;
+        request.body = Some("{}".into());
+        assert!(save(&home, &request).is_err());
+        request.body = None;
+        request.tags = Some(vec![]);
+        assert!(save(&home, &request).is_err());
+        std::fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn copy_preserves_connection_rejects_readonly_and_never_overwrites() {
         let home = std::env::temp_dir().join(format!("mcp-copy-{}", uuid::Uuid::new_v4()));
@@ -159,7 +184,7 @@ mod tests {
         let dir = home.join(".ageneat/library/mcp/demo");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("resource-meta.json");
-        std::fs::write(&file, r#"{"resourceId":"mcp/demo","type":"mcp","name":"Demo","source":{"keep":true},"spec":{"connection":{"command":"old"}}}"#).unwrap();
+        std::fs::write(&file, r#"{"resourceId":"mcp/demo","type":"mcp","name":"Demo","description":"original","source":{"keep":true},"spec":{"connection":{"command":"old"}}}"#).unwrap();
         let path = "~/.ageneat/library/mcp/demo";
         let doc = read(&home, "mcp/demo", path).unwrap();
         assert!(!doc.body.contains("resourceId"));
@@ -186,8 +211,19 @@ mod tests {
         assert_eq!(tagged.body, updated.body);
         assert_eq!(tagged.tags, vec!["coding"]);
         assert!(save(&home, &request).is_err());
+        request.expected_checksum = tagged.checksum;
+        request.tags = None;
+        request.description = Some(" 自定义备注 ".into());
+        let noted = save(&home, &request).unwrap();
+        assert_eq!(noted.description.as_deref(), Some("自定义备注"));
+        assert_eq!(noted.body, updated.body);
+        assert_eq!(noted.tags, vec!["coding"]);
+        request.expected_checksum = noted.checksum;
+        request.description = Some(String::new());
+        assert_eq!(save(&home, &request).unwrap().description.as_deref(), Some(""));
         let meta: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(meta["description"], "original");
         assert_eq!(meta["source"]["keep"], true);
         assert_eq!(meta["spec"]["connection"]["command"], "new");
         request.path = "~/.ageneat/library/../outside".into();

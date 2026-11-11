@@ -20,6 +20,7 @@ export interface PresetSaveInput {
   selectedIds: string[]
   name: string
   description?: string
+  skillModes?: PresetDefinition['skillModes']
   current?: LibraryResource
 }
 
@@ -71,6 +72,7 @@ export function isPresetModified(current: LibraryResource | null, agentId: Agent
   if (!current?.preset || !agentId) return false
   const references = presetReferences(selection)
   if (!references.ok) return true
+  if (selection.some(item => item.kind === 'skill' && current.preset?.skillModes?.[item.id] && item.skillMode && current.preset.skillModes[item.id] !== item.skillMode)) return true
   return selectionSignature(references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? agentId : 'all', references.value) !== selectionSignature(presetAgent(current.preset), current.preset.resources)
 }
 
@@ -143,7 +145,7 @@ export async function savePreset(
     return await write({
       preset: {
         resourceId: input.current?.id ?? `preset/${slug}`, type: 'preset', name,
-        ...(description ? { description } : {}), agentId: references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? input.agentId as ExecutableAgentId : 'all', resources: references.value,
+        ...(description ? { description } : {}), agentId: references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? input.agentId as ExecutableAgentId : 'all', resources: references.value, ...((input.skillModes ?? input.current?.preset?.skillModes) ? { skillModes: Object.fromEntries(Object.entries(input.skillModes ?? input.current?.preset?.skillModes ?? {}).filter(([id]) => references.value.some(ref => ref.resourceId === id))) } : {}),
       },
       expectedChecksum: input.current?.checksum ?? null,
     })

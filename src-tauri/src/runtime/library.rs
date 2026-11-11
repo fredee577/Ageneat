@@ -289,6 +289,7 @@ pub(crate) fn read_resource(
         }
         return Ok(LibraryResource {
             source: None,
+            note: None,
             access: "managed".into(),
             id: id.to_owned(),
             kind: kind.to_owned(),
@@ -305,6 +306,7 @@ pub(crate) fn read_resource(
     }
     let mut access = "managed".to_string();
     let mut source = None;
+    let mut note = None;
     let mut version = None;
     let mut description = String::new();
     let mut tags = Vec::new();
@@ -335,6 +337,7 @@ pub(crate) fn read_resource(
             return Err(AppError::precondition_failed());
         }
         access = super::resource_policy::metadata_access(&meta);
+        note = meta["note"].as_str().map(str::to_owned);
         source = serde_json::from_value(meta["source"].clone()).ok();
         if let Some(value) = meta["description"].as_str() {
             description = value.to_owned();
@@ -379,6 +382,7 @@ pub(crate) fn read_resource(
     tags.dedup();
     Ok(LibraryResource {
         source,
+        note,
         access,
         id: id.to_owned(),
         kind: kind.to_owned(),

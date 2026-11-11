@@ -1,3 +1,4 @@
+import { PresetEditorMode, type PresetEditorModeProps } from './preset-editor-mode'
 import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetAgent } from '../../../domain/preset-scope'
 import { configurationEditRows, configurationResourceDrafts, nativeResourcePresentation, nextNativeResourceAction } from '../../../application/configuration-resources'
@@ -60,7 +61,7 @@ export function defaultResourcePickerCategory(resources: readonly Pick<LibraryRe
   return resources.some(resource => resource.kind === 'skill') ? 'skill' : availableCategories.find(kind => resources.some(resource => resource.kind === kind)) ?? null
 }
 
-export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t, i18n } = useTranslation()
   const linkedTargets = useRef<Record<string, string | undefined>>({})
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
@@ -275,6 +276,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
       const applied = applyPresetPluginStates(userPlugins, pluginStates, prepared.pluginIdentifiers ?? [])
       setPluginStates(applied.enabled); setPluginIssues(applied.issues)
     }
+    setSkillModes(prepared.resource.preset?.skillModes ?? {})
     setAppliedPreset(prepared.resource)
     setPendingPreset(null)
     setPresetError(null)
@@ -299,7 +301,7 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     presetOperation.current = true
     setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
-      const result = await services.savePreset({ agentId, selectedIds: presetSelected.map(resource => resource.id), name: presetName, description: presetDescription, ...(update && appliedPreset ? { current: appliedPreset } : {}) })
+      const result = await services.savePreset({ agentId, selectedIds: presetSelected.map(resource => resource.id), name: presetName, description: presetDescription, skillModes: Object.fromEntries(presetSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode ?? defaultSkillWriteMode])), ...(update && appliedPreset ? { current: appliedPreset } : {}) })
       if (!mounted.current) return
       if (!result.ok) { showPresetError(result.error, !update); return }
       setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
@@ -553,4 +555,9 @@ export function NewProjectPage({ pinSettings, defaultSkillWriteMode = 'symlink',
     {unavailableResourcesVisible && <ActionDialog title={t('newProject.unavailableResourcesTitle')} onClose={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}
       footer={<Button onClick={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}>{t('operationError.close')}</Button>}><p>{t('newProject.unavailableResources', { count: state.status === 'ready' ? state.catalog.unavailableCount : 0 })}</p></ActionDialog>}
   </ResourcePreviewScopeContext.Provider>
+}
+
+// Preset 模式只接收预设服务，不挂载项目扫描和写入流程。 / Preset mode receives only preset services and never mounts project workflows.
+export function NewProjectPage(props: React.ComponentProps<typeof ProjectConfigurationPage> | ({ mode: 'preset' } & PresetEditorModeProps)) {
+  return 'mode' in props ? <PresetEditorMode {...props} /> : <ProjectConfigurationPage {...props} />
 }

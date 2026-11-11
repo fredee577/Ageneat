@@ -30,7 +30,7 @@ export function ApiKeyDetail({ entry, readValue, updateNote, onNoteSaved, update
       {provider && <ExternalDomainLink url={provider.websiteUrl} onOpen={url => void openLink(url)} />}
     </header>
     <DottedDivider />
-    <dl className="library-api-key-detail__fields">
+    <dl className="library-detail-fields library-api-key-detail__fields">
       <EditableDetailField label={t('apiKeyImport.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('apiKeyImport.nameFailed')} value={entry.displayName} maxLength={128} required update={updateName ? value => updateName(entry.recordId, value) : undefined} onSaved={onNameSaved} />
       <div><dt>{t('apiKeyLibrary.apiKey')}</dt><dd><ApiKeyValue maskedValue={entry.maskedValue} value={null} loadValue={readValue ? async () => { const result = await readValue(entry.recordId); if (!result.ok) throw new Error('read failed'); return result.value } : undefined} /></dd></div>
       <div><dt>{t('apiKeyImport.plan')}</dt><dd>{service ? t(`apiKeyImport.${service.plan}`) : '—'}</dd></div>

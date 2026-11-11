@@ -66,6 +66,8 @@ export interface NativeGateway {
    */
   initializeAgeneatData(): Promise<GatewayResult<void>>
   readResourcePreview?(request: import('../../contracts/resource-preview').ResourcePreviewRequest): Promise<GatewayResult<import('../../contracts/resource-preview').ResourcePreviewDocument>>
+  inspectMcpImport?(body: string): Promise<GatewayResult<import('../../contracts/library-instruction').McpImportInspection>>
+  createLibraryMcp?(request: import('../../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>>
   readLibraryMcp?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryMcp?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   prepareDeleteLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDeletePreview>>
@@ -73,6 +75,7 @@ export interface NativeGateway {
   readLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   createLibraryInstruction?(request: import('../../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>>
   saveLibraryInstruction?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  saveLibraryNote?(request: import('../../contracts/library').SaveLibraryNoteRequest): Promise<GatewayResult<string>>
   saveLibraryTags?(request: import('../../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginSource>>
   readNativePluginTree?(agentId: import('../../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginFiles>>

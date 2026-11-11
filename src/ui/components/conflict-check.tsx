@@ -37,7 +37,7 @@ export function ConflictCheck({
   const groups = groupConflictItems(items)
   return <div className="conflict-check">
     {groups.map(([kind, group]) => <section className="conflict-check__group" key={kind}>
-      <h3><span aria-hidden="true" className="conflict-check__marker">·</span>{t('conflictCheck.conflict', { kind: kind.toUpperCase() })} <span className="conflict-check__count">x {group.length}</span></h3>
+      <h3><span aria-hidden="true" className="conflict-check__marker">·</span>{t('conflictCheck.conflict', { kind: t(`scanReport.kinds.${kind}`) })} <span className="conflict-check__count">x {group.length}</span></h3>
       <div className="conflict-check__cards">
         {group.map((item) => <ConflictCard
           item={item}
@@ -80,7 +80,7 @@ function ConflictCard({
         className={`conflict-card__action${item.resolution === resolution ? ' is-selected' : ''}`}
         key={resolution}
         onClick={() => onResolutionChange(item.id, resolution)}
-      >{resolution}</Button>)}
+      >{t(`conflictCheck.actions.${resolution}`)}</Button>)}
     </div>
   </article>
 }

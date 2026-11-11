@@ -2,7 +2,7 @@ use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue},
     Client, Response, Url,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -21,20 +21,7 @@ const SESSION_LIFETIME: Duration = Duration::from_secs(180);
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const PROTOCOL: &str = "2025-03-26";
 
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct ProbeConfig {
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
-    pub command: Option<String>,
-    #[serde(default)]
-    pub args: Vec<String>,
-    #[serde(default)]
-    pub env: HashMap<String, String>,
-    pub url: Option<String>,
-    #[serde(default)]
-    pub headers: HashMap<String, String>,
-}
+pub use super::mcp_transport::ProbeConfig;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -407,22 +394,6 @@ fn sessions() -> &'static Sessions {
     SESSIONS.get_or_init(Default::default)
 }
 
-fn transport_kind(config: &ProbeConfig) -> Result<&str, ProbeError> {
-    let has_command = config
-        .command
-        .as_ref()
-        .is_some_and(|s| !s.trim().is_empty());
-    let has_url = config.url.as_ref().is_some_and(|s| !s.trim().is_empty());
-    match (config.kind.as_deref(), has_command, has_url) {
-        (None | Some("stdio"), true, false) if config.headers.is_empty() => Ok("stdio"),
-        (None | Some("http") | Some("streamableHttp") | Some("sse"), false, true)
-            if config.args.is_empty() && config.env.is_empty() =>
-        {
-            Ok(config.kind.as_deref().unwrap_or("http"))
-        }
-        _ => Err(error("invalidConfig")),
-    }
-}
 async fn connect(config: &ProbeConfig, kind: &str) -> Result<Transport, ProbeError> {
     if kind == "stdio" {
         if config
@@ -568,7 +539,7 @@ async fn handshake(transport: &mut Transport) -> Result<Value, ProbeError> {
 
 pub async fn open_mcp_probe(config: ProbeConfig) -> Result<Handshake, ProbeError> {
     let started = Instant::now();
-    let kind = transport_kind(&config)?;
+    let kind = super::mcp_transport::transport_kind(&config).map_err(|_| error("invalidConfig"))?;
     let mut used = if kind == "http" {
         "streamableHttp"
     } else {
@@ -713,6 +684,7 @@ pub async fn close_mcp_probe(session_id: String) {
 
 #[cfg(test)]
 mod tests {
+    use crate::runtime::mcp_transport::transport_kind;
     use super::*;
     fn config(value: Value) -> ProbeConfig {
         serde_json::from_value(value).unwrap()

@@ -2,10 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 import { NewInstructionDialog } from './new-instruction-dialog'
 import { InstructionEditor } from '../../components/instruction-editor'
+import { Input } from '../../components/form-controls'
 import { ActionDialog } from '../../components/action-dialog'
 import { UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
-const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0 }))
+const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, effect: undefined as undefined | (() => void | (() => void)) }))
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(),
+  useEffect: (effect: () => void | (() => void)) => { hooks.effect = effect },
   useState: (initial: unknown) => { const i = hooks.cursor++; if (!(i in hooks.values)) hooks.values[i] = initial; return [hooks.values[i], (next: unknown) => { hooks.values[i] = next }] },
   useRef: (initial: unknown) => { const i = hooks.cursor++; if (!(i in hooks.values)) hooks.values[i] = { current: initial }; return hooks.values[i] },
 }))
@@ -20,6 +22,7 @@ beforeEach(() => { hooks.values = []; hooks.cursor = 0 })
 it('空白直接关闭；有正文时取消立即确认，继续编辑保留正文，放弃不创建', () => {
   const onClose = vi.fn(), create = vi.fn(), onCreated = vi.fn()
   const render = () => { hooks.cursor = 0; return NewInstructionDialog({ create, onClose, onCreated, availableTags: [] }) }
+  expect(find(render(), ActionDialog)!.props.closeOnBackdrop).toBe(true)
   find(render(), ActionDialog)!.props.onClose()
   expect(onClose).toHaveBeenCalledOnce(); onClose.mockClear()
   find(render(), InstructionEditor)!.props.onChange('draft')
@@ -44,6 +47,37 @@ it('空名称提交提示必填，不调用创建', async () => {
     await find(render(), InstructionEditor)!.props.onSave()
     expect(create).not.toHaveBeenCalled()
     const fields = find(render(), 'dl')!
-    expect(fields.props.children[0].props.children[1].props.children.props['aria-invalid']).toBe(true)
+    expect(fields.props.children[0].props.children[1].props.children[0].props['aria-invalid']).toBe(true)
   } finally { vi.unstubAllGlobals() }
+})
+
+it('MCP 自动识别并带出名称，手动命名不覆盖，沿用关闭确认和 JSON 编辑器', async () => {
+  vi.useFakeTimers()
+  const inspectMcp = vi.fn(async () => ({ ok: true as const, value: { name: 'example', transport: 'stdio' as const } }))
+  const create = vi.fn(async () => ({ ok: true as const, value: 'mcp/example' }))
+  const onCreated = vi.fn(), onClose = vi.fn()
+  const render = () => { hooks.cursor = 0; return NewInstructionDialog({ create, inspectMcp, onCreated, onClose, availableTags: [] }) }
+  try {
+    expect(find(render(), ActionDialog)!.props.closeOnBackdrop).toBe(true)
+    expect(find(render(), InstructionEditor)!.props.language).toBe('json')
+    find(render(), InstructionEditor)!.props.onChange('{"command":"node"}')
+    render(); const cleanup = hooks.effect?.()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(find(render(), Input)!.props.value).toBe('example')
+    expect(JSON.stringify(find(render(), 'dl')!.props.children)).toContain('stdio')
+    find(render(), Input)!.props.onChange({ target: { value: 'my-name' } })
+    if (cleanup) cleanup()
+    find(render(), InstructionEditor)!.props.onChange('{"command":"other"}')
+    render(); const cleanup2 = hooks.effect?.()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(find(render(), Input)!.props.value).toBe('my-name')
+    find(render(), ActionDialog)!.props.onClose()
+    expect(find(render(), UnsavedChangesDialog)).toBeDefined()
+    expect(onClose).not.toHaveBeenCalled()
+    await find(render(), InstructionEditor)!.props.onSave()
+    await Promise.resolve()
+    expect(create).toHaveBeenCalledWith({ name: 'my-name', description: '', tags: [], body: '{"command":"other"}' })
+    expect(onCreated).toHaveBeenCalledWith('mcp/example')
+    if (cleanup2) cleanup2()
+  } finally { vi.useRealTimers() }
 })

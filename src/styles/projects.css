@@ -111,7 +111,7 @@
 .project-agent-option:disabled { color: var(--foreground-muted); cursor: not-allowed; }
 .project-agent-option:disabled img { opacity: .38; }
 .project-agent-option small { color: var(--foreground-placeholder); font-size: 10px; font-weight: var(--font-weight-small); white-space: nowrap; }
-.project-preview { border: 1px solid var(--foreground-secondary); border-radius: 13px; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 22px 12px; }
+.project-preview { border: 1px solid var(--foreground-secondary); border-radius: 13px; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 12px 22px 18px; }
 .project-preview__header { align-items: center; border-bottom: 1px solid var(--foreground-secondary); display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 12px; justify-content: space-between; padding-bottom: 8px; }
 .project-preview__header h1 { font-size: 26px; font-weight: 300;  margin: 0; }
 .project-preset { align-items: center; display: flex; font-size: 12px; gap: 8px; }
@@ -137,7 +137,7 @@
 .project-preview-resource__size-header { justify-self: end; }
 .project-preview-resource__size { color: var(--foreground-placeholder); flex: 0 0 60px; font-weight: var(--font-weight-small); font-size: 10px; text-align: right; white-space: nowrap; }
 .project-preview-resource__preload { color: var(--foreground-placeholder); flex: 0 0 104px; font-weight: var(--font-weight-small); font-size: 10px; text-align: right; white-space: nowrap; }
-.project-preview__footer { border-top: 1px solid var(--foreground-secondary); box-sizing: border-box; flex: 0 0 62px; height: 62px; padding-top: 12px; }
+.project-preview__footer { border-top: 1px solid var(--foreground-secondary); box-sizing: border-box; flex: 0 0 auto; padding-top: 12px; }
 .project-preview__footer-row { align-items: flex-start; display: flex; gap: 12px; justify-content: space-between; }
 .project-git-ignore { color: var(--foreground-placeholder); font-size: 11px; font-weight: 300; min-width: 0; position: relative; }
 .project-git-ignore.is-enabled { color: var(--foreground); }
@@ -154,8 +154,8 @@
 .project-git-ignore__disabled { align-items: center; color: var(--foreground-placeholder); cursor: help; display: inline-flex; gap: 7px; }
 .project-token-estimate { font-size: 14px; margin: 0; white-space: nowrap; }
 .project-token-estimate span { margin-left: 10px; }
-.project-preview__actions { display: flex; gap: 14px; }
-.project-preview__actions .button { min-width: 98px; }
+.project-preview__actions { align-items: center; display: flex; gap: 14px; }
+.project-preview__actions .button { height: 32px; min-height: 32px; max-height: 32px; min-width: 0; font-size: 16px; line-height: 1; padding: 5px 16px; }
 .project-preview__cancel--step { position: relative; z-index: 32; }
 .project-preview__actions .button img { height: 20px; margin-right: 3px; width: 20px; }
 .initial-session-card-backdrop { align-items: center; background: var(--overlay-background); display: flex; inset: 0; justify-content: center; position: fixed; z-index: 60; }
