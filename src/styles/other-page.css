@@ -1,4 +1,4 @@
-.agents-shared-entry { align-items: center; background: none; border: 1px solid var(--border); border-radius: 14px; color: var(--foreground-placeholder); cursor: pointer; display: flex; font: inherit; font-size: 12px; gap: 6px; margin-top: auto; padding: 7px 12px; text-align: left; }
+.agents-shared-entry { align-items: center; background: none; border: 1px solid var(--border); border-radius: 14px; color: var(--foreground-placeholder); cursor: pointer; display: flex; font: inherit; font-size: 12px; gap: 6px; margin-top: auto; padding: 5px 12px; text-align: left; }
 .agents-shared-entry__icon { background: currentColor; flex: 0 0 14px; height: 14px; width: 14px; mask: url("../../asset/folder-tree.svg") center / contain no-repeat; }
 .agents-shared-entry:not(.is-active) > span:nth-child(2) { font-weight: 500; }
 .agents-shared-entry > span:last-child { margin-left: auto; }
