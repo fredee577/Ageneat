@@ -1264,6 +1264,7 @@ export const zhCn = {
     "preconditionFailed": "目标已变化，请检查最新状态后重新初始化。",
     "operationFailed": "操作未完成。",
     "restoreFailed": "备份恢复失败。",
+    "symlinkPermissionRequired": "无法创建软链接，请开启 Windows 开发者模式或改用复制模式。",
     "filePermissionDenied": "无法访问文件或目录，请检查权限后重新初始化。",
     "filesystemReadOnly": "此位置为只读，请选择可写的磁盘或目录后重新初始化。",
     "filesystemIoFailed": "本地文件操作失败，请检查磁盘及相关文件后重新初始化。",

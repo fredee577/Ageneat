@@ -1173,8 +1173,11 @@ pub(crate) fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result
     Ok(skill_target_label(home, &target))
 }
 fn skill_target_label(home: &Path, target: &Path) -> String {
-    if target.starts_with(home.join(".ageneat/library")) {
-        target.strip_prefix(home).unwrap().to_string_lossy().into_owned()
+    // canonicalize 可在 Windows 返回扩展路径；两端使用相同基准。 / Canonical paths may use Windows verbatim prefixes; compare the same bases.
+    let canonical_home = fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
+    let relative = target.strip_prefix(&canonical_home).or_else(|_| target.strip_prefix(home)).ok();
+    if let Some(relative) = relative.filter(|path| path.starts_with(".ageneat/library")) {
+        super::filesystem::path_to_manifest_string(relative)
     } else { target.to_string_lossy().into_owned() }
 }
 fn skill_file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFile, AppError> {
@@ -1799,7 +1802,7 @@ fn stage_skill(
     let prepared = (|| -> Result<(), AppError> {
         if *mode == SkillWriteMode::Symlink {
             fs::create_dir_all(stage_path.parent().unwrap()).map_err(|_| failure("writeFailed", &stage))?;
-            crate::platform::create_directory_symlink(&source, &stage_path).map_err(|_| failure("writeFailed", &stage))?;
+            crate::platform::create_directory_symlink(&source, &stage_path).map_err(|error| crate::errors::AppError::filesystem(crate::errors::FilesystemOperation::Write, &stage_path, &error))?;
             return Ok(());
         }
         copy_skill_tree(&source, &stage_path, "")?;

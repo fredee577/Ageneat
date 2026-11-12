@@ -1,3 +1,4 @@
+import { isAbsoluteProjectPath } from '../../domain/project-path'
 import { codexRules } from '../agent-rules'
 const policy = codexRules.sessionPolicy
 import type { SessionReference, SessionSnapshot, SessionSummary, TerminalCommand } from '../../contracts/project-session'
@@ -21,7 +22,7 @@ export function sessionMetadata(content: string, expectedId: string) {
   // 子会话可继承父元数据，验证自身身份后直接跳过。 / Child sessions may inherit parent metadata; skip after validating their own identity.
   if (meta.source === 'subagent' || (meta.source && typeof meta.source === 'object' && 'subagent' in meta.source)) return null
   if (records.some((record) => (record.payload?.id ?? record.payload?.session_id) !== expectedId)) throw new Error('Invalid session identity')
-  const cwd = typeof meta.cwd === 'string' && /^(\/|[a-z]:[\\/])/i.test(meta.cwd) ? meta.cwd : null
+  const cwd = typeof meta.cwd === 'string' && isAbsoluteProjectPath(meta.cwd) ? meta.cwd : null
   const origin = policy.desktopClients.some(client => client.originator === meta.originator && client.source === meta.source) ? 'desktop' : policy.cliOrigins.includes(meta.originator) && policy.cliSources.includes(meta.source) ? 'cli' : 'unknown'
   return { origin: origin as 'desktop' | 'cli' | 'unknown', id: expectedId, path: cwd ? (/^[a-z]:[\\/]$/i.test(cwd) ? cwd : cwd.replace(/[\\/]+$/, '') || '/') : null, timestamp: meta.timestamp }
 }

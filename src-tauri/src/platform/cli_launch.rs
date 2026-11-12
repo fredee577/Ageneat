@@ -23,24 +23,7 @@ fn shell_script(rule: &CliLaunchRule, marker: &str) -> String {
 }
 
 fn terminate(child: &mut std::process::Child) {
-    #[cfg(unix)]
-    {
-        let _ = Command::new("/bin/kill")
-            .args(["-KILL", "--", &format!("-{}", child.id())])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill.exe")
-            .args(["/PID", &child.id().to_string(), "/T", "/F"])
-            .creation_flags(0x08000000)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
-    }
+    super::terminate_process_tree(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -228,16 +211,17 @@ mod tests {
             interpret(&rule(), "m", "", true).status,
             CliLaunchStatus::Timeout
         );
-        let success = "m:path:/bin/codex\nm:begin\ncodex-cli 1.2.3\nm:exit:0\n";
+        let path = if cfg!(windows) { "C:\\tools\\codex.exe" } else { "/bin/codex" };
+        let success = format!("m:path:{path}\nm:begin\ncodex-cli 1.2.3\nm:exit:0\n");
         assert_eq!(
-            interpret(&rule(), "m", success, false).status,
+            interpret(&rule(), "m", &success, false).status,
             CliLaunchStatus::Available
         );
         assert_eq!(
-            interpret(&rule(), "m", success, false)
+            interpret(&rule(), "m", &success, false)
                 .command_path
                 .as_deref(),
-            Some("/bin/codex")
+            Some(path)
         );
         assert_eq!(
             interpret(&rule(), "m", &success.replace("codex-cli", "other"), false).status,

@@ -60,7 +60,7 @@ pub(crate) fn renamed(text: &str, name: &str) -> Result<String, AppError> {
     Ok(output)
 }
 pub(crate) fn copy(home: &Path, request: &SkillCopyRequest) -> Result<SkillCopyResult, AppError> {
-    if request.name.is_empty() || request.name.len() > 128 || !request.name.split('-').all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())) || !request.resource_id.starts_with("skill/") { return Err(AppError::invalid_request()); }
+    if !crate::platform::is_portable_file_name(&request.name) || request.name.is_empty() || request.name.len() > 128 || !request.name.split('-').all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())) || !request.resource_id.starts_with("skill/") { return Err(AppError::invalid_request()); }
     let relative = request.path.strip_prefix("~/.ageneat/library/").ok_or_else(AppError::path_out_of_bounds)?;
     let current = read_resource(home, &request.resource_id, &serde_json::json!({"type":"skill","path":relative}), &mut (3 * super::constants::MAX_TEXT_FILE_BYTES))?;
     if current.access == "readOnly" { return Err(fail("readOnlyResource")); }

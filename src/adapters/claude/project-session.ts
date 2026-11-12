@@ -1,3 +1,4 @@
+import { isAbsoluteProjectPath } from '../../domain/project-path'
 import type { SessionReference, SessionSnapshot, SessionSummary, TerminalCommand } from '../../contracts/project-session'
 
 export function parseSession(reference: SessionReference, snapshot: SessionSnapshot): SessionSummary {
@@ -16,7 +17,7 @@ export function parseSession(reference: SessionReference, snapshot: SessionSnaps
     if (record.type === 'custom-title' && typeof record.customTitle === 'string') customTitle = record.customTitle
     if (record.type === 'ai-title' && typeof record.aiTitle === 'string') generatedTitle = record.aiTitle
     if (record.type === 'summary' && typeof record.summary === 'string') generatedTitle = record.summary
-    if (!projectPath && typeof record.cwd === 'string' && /^(\/|[a-z]:[\\/])/i.test(record.cwd)) projectPath = /^[a-z]:[\\/]$/i.test(record.cwd) ? record.cwd : record.cwd.replace(/[\\/]+$/, '') || '/'
+    if (!projectPath && typeof record.cwd === 'string' && isAbsoluteProjectPath(record.cwd)) projectPath = /^[a-z]:[\\/]$/i.test(record.cwd) ? record.cwd : record.cwd.replace(/[\\/]+$/, '') || '/'
     const time = typeof record.timestamp === 'string' ? Date.parse(record.timestamp) : NaN
     if (Number.isFinite(time)) {
       if (!createdAt || time < Date.parse(createdAt)) createdAt = new Date(time).toISOString()

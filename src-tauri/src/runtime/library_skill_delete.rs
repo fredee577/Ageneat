@@ -630,7 +630,7 @@ pub(crate) fn recover(home: &Path) -> Result<(), AppError> {
                     .file_type()
                     .is_symlink()
                 {
-                    fs::remove_file(&stage)
+                    crate::platform::remove_directory_symlink(&stage)
                 } else {
                     fs::remove_dir_all(&stage)
                 }

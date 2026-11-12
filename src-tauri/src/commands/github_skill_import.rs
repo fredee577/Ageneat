@@ -105,7 +105,7 @@ fn directory_size(path: &Path) -> std::io::Result<u64> {
     Ok(size)
 }
 pub(super) fn stop_git(child: &mut std::process::Child) {
-    #[cfg(unix)] unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL); }
+    crate::platform::terminate_process_tree(child.id());
     let _ = child.kill(); let _ = child.wait();
 }
 fn clone_timed_out(total: Duration, idle: Duration) -> bool {
@@ -118,7 +118,7 @@ fn clone_repo(repo: &str, target: &Path, flag: &AtomicBool, progress: &tauri::ip
     let mut command = Command::new("git");
     command.args(["-c", &format!("core.hooksPath={}", hooks.display()), "-c", "protocol.file.allow=never", "clone", "--depth", "1", "--single-branch", "--no-tags", "--progress", "--template=", "--", &format!("https://github.com/{repo}.git")]).arg(target)
         .env("GIT_TERMINAL_PROMPT", "0").env("GIT_LFS_SKIP_SMUDGE", "1").env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
-    #[cfg(unix)] { use std::os::unix::process::CommandExt; command.process_group(0); }
+    crate::platform::configure_background_process(&mut command);
     let mut child = command.spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { fail("gitUnavailable") } else { io(e) })?;
     let stderr = child.stderr.take().unwrap(); let (send, receive) = std::sync::mpsc::channel();
     let reader = std::thread::spawn(move || { let mut reader = std::io::BufReader::new(stderr); let mut byte = [0]; let mut line = Vec::new(); while reader.read(&mut byte).unwrap_or(0) != 0 { if byte[0] == b'\r' || byte[0] == b'\n' { let _ = send.send(String::from_utf8_lossy(&line).into_owned()); line.clear(); } else if line.len() < 4096 { line.push(byte[0]); } } });

@@ -137,3 +137,17 @@ it('加载与刷新列表只读取管理状态，显示外部纳管后的最新�
   expect(read).toHaveBeenCalledTimes(3)
   expect(isManaged).toHaveBeenCalledTimes(3)
 })
+
+
+it('merges Windows separators without merging case-sensitive directory names', async () => {
+  const adapter = new ClaudeAdapter()
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [
+    { agentId: 'claude', source: 'one', path: String.raw`c:\work\demo`, sessionIds: ['a'] },
+    { agentId: 'claude', source: 'two', path: 'C:/work/demo', sessionIds: ['b'] },
+    { agentId: 'claude', source: 'three', path: 'C:/work/Demo', sessionIds: ['c'] },
+  ] })
+  const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }))
+  const result = await service.load()
+  expect(result.projects).toHaveLength(2)
+  expect(result.projects.find(project => project.name === 'demo')?.sessionCount).toBe(2)
+})

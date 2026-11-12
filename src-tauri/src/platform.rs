@@ -61,6 +61,7 @@ impl PlatformCommandResolver {
     fn candidate_names(&self, command_name: &str) -> Vec<OsString> {
         match self.platform {
             SupportedPlatform::Macos => vec![OsString::from(command_name)],
+            SupportedPlatform::Windows if Path::new(command_name).extension().is_some() => vec![OsString::from(command_name)],
             SupportedPlatform::Windows => self
                 .windows_extensions
                 .iter()
@@ -192,4 +193,103 @@ pub(crate) fn publish_directory(source: &Path, target: &Path) -> std::io::Result
     { std::fs::rename(source, target) }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     { let _ = (source, target); Err(std::io::ErrorKind::Unsupported.into()) }
+}
+
+// 不跟随链接，兼容失效的文件和目录链接。 / Remove the link itself, including dangling file/directory links.
+pub(crate) fn remove_symlink(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTypeExt;
+        if std::fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
+            return remove_directory_symlink(path);
+        }
+    }
+    std::fs::remove_file(path)
+}
+
+// 调用方仅传入自身创建的进程组或进程树。 / Callers pass only process groups or trees they created.
+pub(crate) fn terminate_process_tree(pid: u32) {
+    #[cfg(unix)]
+    unsafe { libc::kill(-(pid as i32), libc::SIGKILL); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill.exe")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x08000000)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null()).status();
+    }
+}
+
+pub(crate) fn configure_background_process(command: &mut std::process::Command) {
+    #[cfg(unix)]
+    { use std::os::unix::process::CommandExt; command.process_group(0); }
+    #[cfg(windows)]
+    { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
+}
+
+// 命令查找使用子进程自己的 PATH/PATHEXT；绝对路径交由系统直接启动。 / Resolve with the child's PATH/PATHEXT; preserve explicit paths.
+pub(crate) fn resolve_process_command(command: &str, environment: &std::collections::HashMap<String, String>) -> std::io::Result<PathBuf> {
+    if !cfg!(windows) || command.contains(['/', '\\']) { return Ok(PathBuf::from(command)); }
+    let get = |key: &str| environment.iter().find(|(name, _)| name.eq_ignore_ascii_case(key))
+        .map(|(_, value)| OsString::from(value)).or_else(|| env::var_os(key));
+    let resolver = PlatformCommandResolver {
+        path_entries: get("PATH").map(|value| env::split_paths(&value).collect()).unwrap_or_default(),
+        platform: SupportedPlatform::Windows,
+        windows_extensions: windows_path_extensions(get("PATHEXT")),
+    };
+    resolver.find_executable(&[command.to_owned()]).map_err(|_| std::io::ErrorKind::InvalidInput)?
+        .ok_or_else(|| std::io::ErrorKind::NotFound.into())
+}
+
+// 资源名称跨平台可用，避免在实际写入时才触发设备名错误。 / Reject device names before writing portable resources.
+pub(crate) fn is_portable_file_name(name: &str) -> bool {
+    if name.is_empty() || name.ends_with(['.', ' ']) || name.chars().any(|c| c < ' ' || "<>:\"/\\|?*".contains(c)) { return false; }
+    let stem = name.split('.').next().unwrap_or_default().to_ascii_uppercase();
+    !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        && !["COM", "LPT"].iter().any(|prefix| stem.strip_prefix(prefix).is_some_and(|tail| matches!(tail, "1"|"2"|"3"|"4"|"5"|"6"|"7"|"8"|"9"|"¹"|"²"|"³")))
+}
+
+#[cfg(test)]
+mod portability_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_windows_device_names_and_invalid_components() {
+        for name in ["con", "NUL.md", "com1", "LPT9", "aux", "test.", "test ", "a:b", "a/b"] {
+            assert!(!is_portable_file_name(name), "{name}");
+        }
+        for name in ["console", "com10", "my-skill", "笔记.md"] { assert!(is_portable_file_name(name)); }
+    }
+
+    #[test]
+    fn resolves_explicit_windows_extensions_without_appending_again() {
+        let root = env::temp_dir().join(format!("ageneat-command-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let executable = root.join("npx.cmd");
+        std::fs::write(&executable, "@echo off").unwrap();
+        let resolver = PlatformCommandResolver::for_test(SupportedPlatform::Windows, vec![root.clone()], vec![".cmd".into()]);
+        assert_eq!(resolver.find_executable(&["npx".into()]).unwrap(), Some(executable.clone()));
+        assert_eq!(resolver.find_executable(&["npx.cmd".into()]).unwrap(), Some(executable));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_directory_links_preserves_targets_and_handles_dangling_links() {
+        let root = env::temp_dir().join(format!("ageneat-links-{}", uuid::Uuid::new_v4()));
+        let target = root.join("target");
+        let link = root.join("link");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("keep"), "data").unwrap();
+        create_directory_symlink(&target, &link).unwrap();
+        remove_symlink(&link).unwrap();
+        assert!(target.join("keep").is_file());
+        create_directory_symlink(&root.join("missing"), &link).unwrap();
+        remove_symlink(&link).unwrap();
+        assert!(std::fs::symlink_metadata(link).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

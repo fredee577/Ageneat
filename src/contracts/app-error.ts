@@ -9,6 +9,7 @@ export type AppErrorCode =
   | 'scanFailed'
   | 'backupFailed'
   | 'filePermissionDenied'
+  | 'symlinkPermissionRequired'
   | 'filesystemReadOnly'
   | 'filesystemIoFailed'
   | 'pathOutOfBounds'

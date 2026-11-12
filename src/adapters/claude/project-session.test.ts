@@ -31,3 +31,8 @@ describe('Claude session summaries', () => {
     expect(parseSession(reference, { content: `damaged\n${JSON.stringify(user('one'))}`, checksum: 'hash' }).userMessageCount).toBe(1)
   })
 })
+
+it('retains UNC project paths for session resume', () => {
+  const cwd = String.raw`\\server\share\project`
+  expect(parse([{ ...user('one'), cwd }]).projectPath).toBe(cwd)
+})

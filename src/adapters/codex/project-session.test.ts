@@ -47,3 +47,8 @@ it('按来源组合识别 Desktop、CLI，未知值不猜测', () => {
     ['codex_sdk_ts', 'exec', 'unknown'], ['other', 'vscode', 'unknown'], ['', 'cli', 'unknown'],
   ]) expect(parse([{ ...meta, payload: { ...meta.payload, originator, source } }]).origin).toBe(expected)
 })
+
+it('retains UNC project paths for session resume', () => {
+  const cwd = String.raw`\\server\share\project`
+  expect(parse([{ ...meta, payload: { ...meta.payload, cwd } }]).projectPath).toBe(cwd)
+})

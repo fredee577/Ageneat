@@ -3274,3 +3274,11 @@ fn user_lock_cleanup_preserves_native_mcp_and_other_baselines() {
     assert_eq!(fs::read(f.home.join(".codex/config.toml")).unwrap(), native);
     assert_eq!(encode(&ensure_agent_lock(&f.home, "codex").unwrap()).unwrap(), encode(&cleaned).unwrap());
 }
+
+#[test]
+fn library_link_labels_use_manifest_separators() {
+    let home = std::env::temp_dir().join(format!("ageneat-label-{}", uuid::Uuid::new_v4()));
+    assert_eq!(super::skill_target_label(&home, &home.join(".ageneat/library/skills/demo")), ".ageneat/library/skills/demo");
+    let external = home.join("other/demo");
+    assert_eq!(super::skill_target_label(&home, &external), external.to_string_lossy());
+}

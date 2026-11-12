@@ -936,6 +936,7 @@ export const enUs = {
     preconditionFailed: 'The target changed. Review the latest state and restart initialization.',
     operationFailed: 'The operation could not be completed.',
     restoreFailed: 'The backup could not be restored.',
+    symlinkPermissionRequired: 'Cannot create a symlink. Enable Windows Developer Mode or choose Copy mode.',
     filePermissionDenied: 'Ageneat cannot access this file or folder. Check file permissions, then restart initialization.',
     filesystemReadOnly: 'This location is read-only. Choose a writable disk or folder, then restart initialization.',
     filesystemIoFailed: 'A local file operation failed. Check the disk and the affected file, then restart initialization.',

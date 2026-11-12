@@ -33,7 +33,7 @@ fn install(work: &Path, input: &str, session: &str, progress: &tauri::ipc::Chann
     if let Some(path) = std::env::var_os("PATH") { paths.extend(std::env::split_paths(&path)); }
     command.env("PATH",std::env::join_paths(paths).map_err(|_|fail("npxUnavailable"))?).env("npm_config_ignore_scripts","true");
     command.current_dir(work).env("HOME", work.join("home")).env("USERPROFILE",work.join("home")).env("XDG_CONFIG_HOME",work.join("config")).env("CODEX_HOME",work.join("home/codex")).env("TMPDIR",work.join("tmp")).env("TMP",work.join("tmp")).env("TEMP",work.join("tmp")).env("npm_config_cache",work.join("cache")).env("npm_config_userconfig",work.join("empty-npmrc")).env("DISABLE_TELEMETRY","1").env("DO_NOT_TRACK","1").env("CI","1").env("GIT_TERMINAL_PROMPT","0").env("GIT_LFS_SKIP_SMUDGE","1").stdin(Stdio::null()).stdout(log.try_clone().map_err(|_| fail("readWriteFailed"))?).stderr(log);
-    #[cfg(unix)] { use std::os::unix::process::CommandExt; command.process_group(0); }
+    crate::platform::configure_background_process(&mut command);
     emit(progress,"installing",0,None);
     let mut child = command.spawn().map_err(|_| fail("npxUnavailable"))?; let start = Instant::now();
     loop {

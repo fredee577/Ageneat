@@ -18,7 +18,7 @@ pub(crate) struct Candidate { pub id: String, pub name: String, pub description:
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ImportRequest { pub session: String, pub candidate: String, pub checksum: String, pub name: String, pub tags: Vec<String>, pub replacement_checksum: Option<String> }
-fn valid_name(name: &str) -> bool { !name.is_empty() && name.len() <= 128 && name.split('-').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) }
+fn valid_name(name: &str) -> bool { crate::platform::is_portable_file_name(name) && !name.is_empty() && name.len() <= 128 && name.split('-').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())) }
 // 任务路径只允许内部生成的 UUID，逐级拒绝软链接。 / UUID-only task paths reject symlinks at every ancestor.
 pub(crate) fn root(home: &Path, session: &str) -> Result<PathBuf, AppError> {
     uuid::Uuid::parse_str(session).map_err(|_| AppError::invalid_request())?;

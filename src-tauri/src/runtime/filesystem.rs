@@ -223,9 +223,11 @@ pub(crate) fn copy_symlink(source: &Path, destination: &Path) -> Result<(), AppE
     }
     #[cfg(windows)]
     {
-        let target_is_directory = fs::metadata(source)
-            .map(|metadata| metadata.is_dir())
-            .unwrap_or(false);
+        use std::os::windows::fs::FileTypeExt;
+        // 失效链接仍须保留节点类型。 / Preserve the node type even when its target is missing.
+        let target_is_directory = fs::symlink_metadata(source)
+            .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?
+            .file_type().is_symlink_dir();
         if target_is_directory {
             std::os::windows::fs::symlink_dir(target, destination)
         } else {

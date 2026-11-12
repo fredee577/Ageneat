@@ -931,7 +931,7 @@ pub(crate) fn remove_skill_source(
         None
     };
     if candidate.expected_entry_type == BackupEntryType::Symlink {
-        fs::remove_file(&consumer_path).map_err(|error| {
+        crate::platform::remove_directory_symlink(&consumer_path).map_err(|error| {
             AppError::filesystem(FilesystemOperation::Remove, &consumer_path, &error)
         })?;
     }
@@ -1018,19 +1018,19 @@ fn replace_skill_link_with_library_target(
             std::process::id()
         ));
         fs::rename(&consumer_path, &displaced_path).map_err(|_| {
-            let _ = fs::remove_file(&staged_path);
+            let _ = crate::platform::remove_directory_symlink(&staged_path);
             AppError::filesystem(FilesystemOperation::Move, &consumer_path, &error)
         })?;
         if let Err(replace_error) = fs::rename(&staged_path, &consumer_path) {
             let _ = fs::rename(&displaced_path, &consumer_path);
-            let _ = fs::remove_file(&staged_path);
+            let _ = crate::platform::remove_directory_symlink(&staged_path);
             return Err(AppError::filesystem(
                 FilesystemOperation::Move,
                 &consumer_path,
                 &replace_error,
             ));
         }
-        fs::remove_file(&displaced_path).map_err(|cleanup_error| {
+        crate::platform::remove_directory_symlink(&displaced_path).map_err(|cleanup_error| {
             AppError::filesystem(FilesystemOperation::Remove, &displaced_path, &cleanup_error)
         })?;
     }

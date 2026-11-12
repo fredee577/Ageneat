@@ -85,7 +85,7 @@ pub(crate) fn save(
 pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRequest) -> Result<super::library_skill_copy::SkillCopyResult, AppError> {
     use std::fs;
     let fail = |reason: &str| AppError::precondition_failed().with_reason(reason);
-    if !request.resource_id.starts_with("mcp/") || request.name.is_empty() || request.name.len() > 128
+    if !crate::platform::is_portable_file_name(&request.name) || !request.resource_id.starts_with("mcp/") || request.name.is_empty() || request.name.len() > 128
         || !request.name.split('-').all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())) {
         return Err(AppError::invalid_request());
     }

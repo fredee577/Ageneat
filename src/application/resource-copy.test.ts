@@ -52,3 +52,8 @@ it('MCP 从01编号、跳过归档同名项，Readonly 不调用复制', async (
   expect((await copyLibraryResource({ ...mcp, access: 'readOnly' }, 'demo-01', write)).ok).toBe(false)
   expect(write).not.toHaveBeenCalled()
 })
+
+it('拒绝 Windows 保留名，允许相似的普通名称', () => {
+  for (const name of ['con', 'nul', 'aux', 'com1', 'lpt9']) expect(resourceCopyNameError(name, [])).toContain('Windows')
+  for (const name of ['console', 'com10', 'con-02']) expect(resourceCopyNameError(name, [])).toBeUndefined()
+})

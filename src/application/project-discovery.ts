@@ -1,3 +1,4 @@
+import { projectPathKey } from '../domain/project-path'
 import type { GatewayResult } from './ports/native-gateway'
 import type { AgentAdapter } from './ports/agent-adapter'
 import type { DiscoveredProject, ProjectDiscoveryServices, ProjectHistoryRequest, ProjectHistorySnapshot, ProjectListFilterDefinition, ProjectListItem } from '../contracts/project-discovery'
@@ -27,7 +28,7 @@ export function createProjectDiscoveryServices(adapters: AgentAdapter[], read: (
         if (project.filterReasons?.some((reason) => activeFilters.has(reason))) continue
           // 空历史目录不作为项目展示。 / Hide empty history directories without a resolved path.
         if (!project.path && project.sessionIds.length === 0) continue
-        const id = `${project.agentId}:${project.path ?? `unknown:${project.source}`}`
+        const id = `${project.agentId}:${project.path ? projectPathKey(project.path) : `unknown:${project.source}`}`
         const existing = projects.get(id)
         const sessionIds = [...new Set([...(existing?.sessionIds ?? []), ...project.sessionIds])]
         const sessionFiles = [...new Map([...(existing?.sessionFiles ?? []), ...(project.sessionFiles ?? [])].map((file) => [file.id, file])).values()]

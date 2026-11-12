@@ -19,6 +19,7 @@ export function resourceCopyNameError(name: string, items: readonly LibraryBrows
   if (/[^a-z0-9-]/.test(name)) return 'Only lowercase letters, numbers, and hyphens (-) are allowed.'
   if (/^-|-$/.test(name)) return 'The name cannot start or end with a hyphen.'
   if (name.includes('--')) return 'Use single hyphens; consecutive hyphens are not allowed.'
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(name)) return 'This name is reserved by Windows. Choose another name.'
   if (items.some(item => item.kind === kind && (item.name === name || item.id === `${kind}/${name}`))) return `A ${kind === 'mcp' ? 'MCP' : 'Skill'} with this name already exists.`
 }
 export async function copyLibraryResource(resource: LibraryBrowserItem, name: string, write: (request: ResourceCopyRequest) => Promise<GatewayResult<ResourceCopyResult>>): Promise<GatewayResult<ResourceCopyResult>> {

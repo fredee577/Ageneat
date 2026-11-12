@@ -7,8 +7,9 @@ use std::{
 
 // 检测命令无 shell 拼接，限制耗时与输出。 / No shell interpolation; bound probe duration and output.
 pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
-    let mut child = Command::new(program)
-        .args(args)
+    let mut command = Command::new(program);
+    super::configure_background_process(&mut command);
+    let mut child = command.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -29,6 +30,7 @@ pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
                 std::thread::sleep(Duration::from_millis(20))
             }
             _ => {
+                super::terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
                 break false;

@@ -136,12 +136,8 @@ impl Transport {
     async fn close(&mut self) {
         match self {
             Self::Stdio { child, .. } => {
-                #[cfg(unix)]
                 if let Some(pid) = child.id() {
-                    // 仅终止本次测试创建的进程组。 / Kill only the process group created by this probe.
-                    unsafe {
-                        libc::kill(-(pid as i32), libc::SIGKILL);
-                    }
+                    let _ = tokio::task::spawn_blocking(move || crate::platform::terminate_process_tree(pid)).await;
                 }
                 let _ = child.kill().await;
                 let _ = child.wait().await;
@@ -404,7 +400,9 @@ async fn connect(config: &ProbeConfig, kind: &str) -> Result<Transport, ProbeErr
         {
             return Err(error("invalidConfig"));
         }
-        let mut command = Command::new(config.command.as_ref().unwrap());
+        let executable = crate::platform::resolve_process_command(config.command.as_ref().unwrap(), &config.env)
+            .map_err(|_| error("processStartFailed"))?;
+        let mut command = Command::new(executable);
         command
             .args(&config.args)
             .envs(&config.env)
@@ -412,11 +410,7 @@ async fn connect(config: &ProbeConfig, kind: &str) -> Result<Transport, ProbeErr
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.as_std_mut().process_group(0);
-        }
+        crate::platform::configure_background_process(command.as_std_mut());
         let mut child = command.spawn().map_err(|_| error("processStartFailed"))?;
         return Ok(Transport::Stdio {
             input: child.stdin.take().unwrap(),

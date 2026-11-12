@@ -1,3 +1,4 @@
+import { isAbsoluteProjectPath } from '../../domain/project-path'
 import { claudeRules } from '../agent-rules'
 import type { DiscoveredProject, ProjectHistorySnapshot } from '../../contracts/project-discovery'
 
@@ -32,7 +33,7 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
           const record = JSON.parse(line)
           if (!record || record.sessionId !== id) continue
           if (record.isSidechain === true) { sidechain = true; break }
-          if (typeof record.cwd === 'string' && /^(\/|[a-z]:[\\/])/i.test(record.cwd)) {
+          if (typeof record.cwd === 'string' && isAbsoluteProjectPath(record.cwd)) {
             path = /^[a-z]:[\\/]$/i.test(record.cwd) ? record.cwd : record.cwd.replace(/[\\/]+$/, '') || '/'
             break
           }

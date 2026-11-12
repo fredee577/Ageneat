@@ -590,6 +590,9 @@ pub(crate) fn remove_node(path: &Path) -> Result<(), AppError> {
         .map_err(|_| AppError::restore_failed())?
         .file_type()
     {
+        file_type if file_type.is_symlink() => {
+            crate::platform::remove_symlink(path).map_err(|_| AppError::restore_failed())
+        }
         file_type if file_type.is_dir() => {
             fs::remove_dir_all(path).map_err(|_| AppError::restore_failed())
         }

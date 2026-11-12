@@ -23,6 +23,8 @@ impl FilesystemOperation {
 }
 
 pub fn classify(error: &io::Error) -> &'static str {
+    #[cfg(windows)]
+    if error.raw_os_error() == Some(1314) { return "symlinkPermissionRequired"; }
     match error.kind() {
         io::ErrorKind::PermissionDenied => "filePermissionDenied",
         io::ErrorKind::ReadOnlyFilesystem => "filesystemReadOnly",
