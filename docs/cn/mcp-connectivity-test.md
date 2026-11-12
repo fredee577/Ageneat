@@ -1,6 +1,6 @@
 # MCP 连通性测试
 
-本模块独立测试 MCP 连接，不接入 UI，不影响入库，也不修改 Library、lock 或 Agent 配置。
+Probe 独立测试 MCP 连接，本身不修改文件。Library MCP 详情页复用 Probe 获取工具清单，由独立保存命令写入该资源的 `catalog.json`，不修改 lock 或 Agent 配置。
 
 ## 分层与入口
 
@@ -90,3 +90,16 @@ cargo test --manifest-path src-tauri/Cargo.toml --offline pencil_smoke -- --igno
 ```
 
 协议测试使用本地 Python 3 测试服务，覆盖 stdio、HTTP JSON、HTTP SSE、旧 SSE 回退、认证失败、跨源拒绝、分页、空列表、不支持、部分失败及进程回收。Pencil 实测需要本机对应程序，只获取清单，不调用工具。
+
+## Library 工具清单
+
+- Configuration 上方显示 Components；未获取时提供 Get tools，成功后显示 `tools × N`，成功的空清单显示 `tools × 0`。
+- `createMcpLibraryServices.fetchTools` 调用 `probe.run(config, ['tools'])`；只列出工具，不调用工具，不读取其他清单。分页未完成或失败不保存部分结果。
+- `save_library_mcp_tools` 独立校验资源路径和元数据校验值，原子写入资源目录下的 `catalog.json`。沿用顶层 `tools` 数组，仅保存名称、说明，新增 `fetchedAt`、`connectionChecksum`，保留其他清单字段。
+- 尚未获取的旧空数组没有 `fetchedAt`，不视为成功结果。连接配置指纹不匹配时不展示旧数量；修改备注和标签不会让清单失效。
+- Readonly MCP 也允许维护这份 Library 探测记录，不修改原生配置。
+- 401 提示检查认证凭证，403 提示检查权限；超时、连接失败及进程启动失败提示连接问题；其他错误和保存失败分别提示，不回传服务端原始敏感错误。
+
+## 环境变量
+
+Probe 在 Rust 内将 command、args、env 值、url、headers 值中的 `${NAME}` 展开为当前 Ageneat 进程的环境变量。缺失变量返回 `missingEnvironmentVariable`，不发送字面占位符、不启动连接。解析不递归、不运行 shell，不自动读取 `.env` 或 shell 配置；桌面启动的进程不保证继承终端中临时设置的变量。展开后的凭证不会写入 catalog 或替换资源原配置。

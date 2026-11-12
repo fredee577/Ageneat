@@ -15,14 +15,13 @@ import type { LibraryFileNode, LibraryResource, LibraryTree } from '../../../con
 import type { PluginComponent } from '../../../contracts/plugin-files'
 import type { AppError } from '../../../contracts/app-error'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
-import { formatFileSize } from '../../formatters/file-size'
 import { DottedDivider } from '../../components/dotted-divider'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { formatNumber } from '../../formatters/locale'
 
 export type ReadLibraryTree = (id: string, path: string) => Promise<GatewayResult<LibraryTree>>
 
-export function DirectoryResourceDetail({ resource, onResourceRead, usage, agentConfig, readPluginFiles, readTree, onReveal, availableTags, onSaveTags, onSaveNote }: { onSaveNote?: (note: string) => Promise<GatewayResult<string>>; resource: LibraryBrowserItem; onResourceRead: (resource: LibraryResource) => void; usage?: ResourceUsage; agentConfig: AgentConfig; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
+export function DirectoryResourceDetail({ onMissing, resource, onResourceRead, usage, agentConfig, readPluginFiles, readTree, onReveal, availableTags, onSaveTags, onSaveNote }: { onMissing?: () => void; onSaveNote?: (note: string) => Promise<GatewayResult<string>>; resource: LibraryBrowserItem; onResourceRead: (resource: LibraryResource) => void; usage?: ResourceUsage; agentConfig: AgentConfig; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; availableTags: string[]; onSaveTags: (tags: string[]) => Promise<GatewayResult<string[]>>; readTree: ReadLibraryTree; onReveal: (path: string) => Promise<GatewayResult<void>> }) {
   const { i18n, t } = useTranslation()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [savingTags, setSavingTags] = useState(false)
@@ -49,7 +48,8 @@ export function DirectoryResourceDetail({ resource, onResourceRead, usage, agent
     if (isPlugin) {
       void readPluginFiles(resource.id, resource.path ?? '').then(result => {
         if (!active) return
-        if (result.ok && result.value) { setNativePath(result.value.path); setNodes(result.value.nodes); setComponents(result.value.components ?? []) }
+        if (result.ok && result.value?.missing) { setUnavailable(true); onMissing?.() }
+        else if (result.ok && result.value) { setNativePath(result.value.path); setNodes(result.value.nodes); setComponents(result.value.components ?? []) }
         else setUnavailable(true)
       }).catch(() => { if (active) setUnavailable(true) })
       return () => { active = false }
@@ -65,7 +65,7 @@ export function DirectoryResourceDetail({ resource, onResourceRead, usage, agent
   const importFrom = origin?.method ? { local: 'Local', github: 'GitHub', npx: 'npx' }[origin.method] : origin?.discoveredBy ? 'Scanned' : undefined
   const repositoryUrl = origin?.method === 'github' ? origin.repository?.url ?? origin.sourceUrl : undefined
   const metrics = freshResource?.skillMetrics
-  const [sizeValue, sizeUnit] = metrics ? formatFileSize(metrics.skillTotalBytes).split(' ') : ['—', '']
+  const [sizeValue, sizeUnit] = metrics ? [(metrics.skillTotalBytes / 1024).toFixed(1), 'KB'] : ['—', '']
   return <div className="library-skill-detail">
     {resource.kind === 'skill' && <><div className="library-skill-metrics">
       <div><span>{t('libraryDetail.preload')}</span><strong>{metrics ? formatNumber(estimateTokensFromBytes(metrics.preloadBytes), i18n.language) : '—'}</strong><small>{t('libraryDetail.estimatedTokens')}</small></div>

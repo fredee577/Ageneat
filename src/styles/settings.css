@@ -1,7 +1,7 @@
 .settings-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
 .settings-sidebar { border: 1px solid var(--border); border-radius: 13px; padding: 0 12px 20px; align-self: stretch; }
-.settings-sidebar h1 { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 300; margin: 0 -12px 12px; padding: 9px 18px; border-bottom: 1px solid var(--border); }
-.settings-sidebar button { display: block; width: 100%; border: 0; background: transparent; color: var(--foreground); padding: 10px 12px; text-align: left; font: inherit; font-size: 14px; border-radius: 6px; cursor: pointer; }
+.settings-sidebar h1 { line-height: 24px; display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 300; margin: 0 -12px 12px; padding: 9px 18px; border-bottom: 1px solid var(--border); }
+.settings-sidebar button { display: block; width: 100%; border: 0; background: transparent; color: var(--foreground); padding: 10px 12px; text-align: left; font: inherit; line-height: var(--line-height-control); font-size: 14px; border-radius: 6px; cursor: pointer; }
 .settings-sidebar button[aria-current] { background: var(--foreground); color: var(--background); }
 .settings-content { min-width: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 28px 32px; }
 .settings-section { scroll-margin-top: 28px; margin-bottom: 44px; }
@@ -11,7 +11,7 @@
 .settings-section .resource-preview-section__divider { display: none; }
 .settings-row { margin-left: 30px; display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 0; border-bottom: 1px solid var(--border-subtle); }
 .settings-row > div { min-width: 0; }
-.settings-row__label { font-size: 14px; font-weight: 300; }
+.settings-row__label { line-height: var(--line-height-control); font-size: 14px; font-weight: 300; }
 .settings-row p, .settings-management-scope { color: color-mix(in srgb, var(--foreground-placeholder) 70%, var(--background)); font-size: 12px; font-weight: 300; line-height: 1.5; margin: 8px 0 0 15px; }
 .settings-status { font-size: 13px; color: var(--foreground-muted); min-height: 20px; }
 @media (max-width: 1100px) { .settings-layout { grid-template-columns: 190px minmax(0, 1fr); } .settings-content { padding: 24px; } .settings-row { gap: 16px; } }

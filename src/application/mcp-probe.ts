@@ -3,7 +3,7 @@ import type { McpHandshakeResult, McpListKind, McpListing, McpProbeConfig, McpPr
 
 const listKinds: McpListKind[] = ['tools', 'prompts', 'resources', 'resourceTemplates']
 const errorCodes = new Set([
-  'invalidConfig', 'invalidRequest', 'processStartFailed', 'connectionFailed', 'connectionClosed',
+  'missingEnvironmentVariable', 'invalidConfig', 'invalidRequest', 'processStartFailed', 'connectionFailed', 'connectionClosed',
   'invalidResponse', 'responseTooLarge', 'protocolMismatch', 'authenticationFailed', 'httpError',
   'methodNotFound', 'rpcError', 'invalidEndpoint', 'unsupportedProtocol', 'timeout', 'sessionExpired',
   'itemLimit', 'pageLimit', 'invalidCursor',

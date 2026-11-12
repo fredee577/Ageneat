@@ -11,6 +11,8 @@ use std::{io::Read, path::Path};
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct InstructionDocument {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tools_catalog: Option<serde_json::Value>,
     pub body: String,
     pub name: Option<String>,
     pub description: Option<String>,
@@ -398,7 +400,7 @@ fn source(
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
     recover_delete(home)?;
     let (_, text, tags) = source(home, id, path)?;
-    Ok(InstructionDocument {
+    Ok(InstructionDocument { tools_catalog: None,
         name: frontmatter_value(split_frontmatter(&text).0, "name"),
         body: split_frontmatter(&text).1.to_owned(),
         description: Some(frontmatter_value(split_frontmatter(&text).0, "description").unwrap_or_default()),

@@ -33,7 +33,7 @@ fn source(
 }
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
     let (_, text, meta, tags) = source(home, id, path)?;
-    Ok(InstructionDocument { name: None,
+    Ok(InstructionDocument { tools_catalog: read_catalog(home, path, &meta)?, name: None,
         description: meta["note"].as_str().map(str::to_owned),
         body: serde_json::to_string_pretty(&meta["spec"]["connection"])
             .map_err(|_| AppError::operation_failed())?,
@@ -122,6 +122,32 @@ pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tools_catalog_validates_source_and_expires_after_connection_change() {
+        let home = std::env::temp_dir().join(format!("mcp-tools-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".ageneat/library/mcp/demo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let meta = dir.join("resource-meta.json");
+        std::fs::write(&meta, r#"{"resourceId":"mcp/demo","type":"mcp","name":"Demo","spec":{"connection":{"command":"old"}}}"#).unwrap();
+        std::fs::write(dir.join("catalog.json"), r#"{"tools":[],"prompts":[{"name":"kept"}]}"#).unwrap();
+        let path = "~/.ageneat/library/mcp/demo";
+        let doc = read(&home, "mcp/demo", path).unwrap();
+        assert!(doc.tools_catalog.is_none());
+        let saved = save_tools(&home, SaveToolsRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum.clone(), tools: vec![] }).unwrap();
+        let catalog = saved.tools_catalog.unwrap();
+        assert_eq!(catalog["tools"], serde_json::json!([]));
+        assert!(catalog["fetchedAt"].is_string());
+        assert_eq!(catalog["prompts"][0]["name"], "kept");
+        let updated = save(&home, &SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum.clone(), body: Some(r#"{"command":"new"}"#.into()), name: None, description: None, tags: None }).unwrap();
+        assert!(updated.tools_catalog.is_none());
+        assert!(save_tools(&home, SaveToolsRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum, tools: vec![] }).is_err());
+        #[cfg(unix)] {
+            std::fs::remove_file(dir.join("catalog.json")).unwrap();
+            std::os::unix::fs::symlink(&meta, dir.join("catalog.json")).unwrap();
+            assert!(save_tools(&home, SaveToolsRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: updated.checksum, tools: vec![] }).is_err());
+        }
+        std::fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn readonly_mcp_allows_only_library_note_updates() {
         let home = std::env::temp_dir().join(format!("mcp-note-{}", uuid::Uuid::new_v4()));
@@ -238,4 +264,40 @@ mod tests {
         }
         std::fs::remove_dir_all(home).unwrap();
     }
+}
+
+fn read_catalog(home: &Path, path: &str, meta: &serde_json::Value) -> Result<Option<serde_json::Value>, AppError> {
+    let relative = path.strip_prefix("~/.ageneat/library/").ok_or_else(AppError::path_out_of_bounds)?;
+    let file = guarded_library_path(home, &format!("{relative}/catalog.json"))?;
+    if !file.exists() { return Ok(None); }
+    let mut budget = MAX_TEXT_FILE_BYTES;
+    let value: serde_json::Value = serde_json::from_str(&read_text(&file, &mut budget)?).map_err(|_| AppError::precondition_failed())?;
+    // 配置指纹只校验有效性，不保存解析后的凭证。 / Fingerprint validates freshness without persisting resolved credentials.
+    let checksum = sha256(serde_json::to_string(&meta["spec"]["connection"]).unwrap().as_bytes());
+    Ok((value["connectionChecksum"].as_str() == Some(&checksum) && value["fetchedAt"].is_string() && serde_json::from_value::<Vec<ToolSummary>>(value["tools"].clone()).is_ok()).then_some(value))
+}
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SaveToolsRequest {
+    resource_id: String, path: String, expected_checksum: String, tools: Vec<ToolSummary>,
+}
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ToolSummary { name: String, #[serde(skip_serializing_if = "Option::is_none")] description: Option<String> }
+pub(crate) fn save_tools(home: &Path, request: SaveToolsRequest) -> Result<InstructionDocument, AppError> {
+    let (_, text, meta, _) = source(home, &request.resource_id, &request.path)?;
+    if sha256(text.as_bytes()) != request.expected_checksum { return Err(AppError::precondition_failed()); }
+    if request.tools.len() > 10000 || request.tools.iter().any(|t| t.name.trim().is_empty()) { return Err(AppError::invalid_request()); }
+    let relative = request.path.strip_prefix("~/.ageneat/library/").ok_or_else(AppError::path_out_of_bounds)?;
+    let file = guarded_library_path(home, &format!("{relative}/catalog.json"))?;
+    let mut budget = MAX_TEXT_FILE_BYTES;
+    let mut catalog = if file.exists() { serde_json::from_str::<serde_json::Value>(&read_text(&file, &mut budget)?).map_err(|_| AppError::precondition_failed())? } else { serde_json::json!({}) };
+    if !catalog.is_object() { return Err(AppError::precondition_failed()); }
+    catalog["tools"] = serde_json::to_value(request.tools).map_err(|_| AppError::invalid_request())?;
+    catalog["fetchedAt"] = serde_json::json!(chrono::Utc::now().to_rfc3339());
+    catalog["connectionChecksum"] = serde_json::json!(sha256(serde_json::to_string(&meta["spec"]["connection"]).unwrap().as_bytes()));
+    let bytes = serde_json::to_vec_pretty(&catalog).map_err(|_| AppError::operation_failed())?;
+    if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
+    replace_file_atomically(&file, &bytes)?;
+    read(home, &request.resource_id, &request.path)
 }

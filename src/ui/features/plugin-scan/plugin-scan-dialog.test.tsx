@@ -37,3 +37,36 @@ it.each([true, false])('扫描后按 New 选择并正确禁用导入：%s', asyn
     expect(find(render(), e => e.type === Checkbox && e.props['aria-label'] === 'Demo')).toBeUndefined()
   }
 })
+
+it('New 与 Unavailable 互斥选择，全选只处理当前类型，确认后才删除', async () => {
+  const base = { agentId: 'claude' as const, description: '', path: '/demo', identifier: 'demo@market', readOnly: false, tags: [] }
+  const rows: PluginScanRow[] = [
+    { ...base, id: 'new', name: 'New', status: 'new', selected: true },
+    { ...base, id: 'gone', name: 'Gone', status: 'invalid', selected: false },
+    { ...base, id: 'readonly', name: 'Readonly', status: 'invalid', selected: false, readOnly: true },
+  ]
+  const removal = { prepare: vi.fn(async () => ({ entries: [{ row: rows[1], preview: { resourceId: 'gone', checksum: 'x', items: [] } }], skipped: [] })), remove: vi.fn(async (_entries, update) => update('gone', true)) }
+  const services: PluginScanServices = { supports: () => true, scan: vi.fn(async () => ({ ok: true as const, value: { rows, tags: [], failures: [] } })), importSelected: vi.fn(), removal }
+  const onImported = vi.fn()
+  const render = () => { state.cursor = 0; state.refCursor = 0; return PluginScanDialog({ services, agents: ['claude'], config: { schemaVersion: 1, agents: {} }, onClose: vi.fn(), onImported }) }
+  const checkbox = (name: string) => find(render(), e => e.type === Checkbox && e.props['aria-label'] === name)
+  find(render(), e => e.props.children === 'pluginScan.start')!.props.onClick(); await tick()
+  expect(checkbox('Gone')!.props.disabled).toBe(true)
+  expect(checkbox('Readonly')).toBeUndefined()
+  expect(find(render(), e => e.props.title === 'pluginRemoval.unavailableHint')).toBeDefined()
+  checkbox('pluginScan.selectAll')!.props.onChange({ target: { checked: false } })
+  expect(checkbox('Gone')!.props.disabled).toBe(false)
+  checkbox('Gone')!.props.onChange({ target: { checked: true } })
+  expect(checkbox('New')!.props.disabled).toBe(true)
+  expect(find(render(), e => e.props.children?.[1] === 'skillImport.import')).toBeUndefined()
+  checkbox('pluginScan.selectAll')!.props.onChange({ target: { checked: true } })
+  expect(checkbox('New')!.props.checked).toBe(false)
+  find(render(), e => e.props.children?.[1] === 'missingPlugin.remove')!.props.onClick(); await tick()
+  expect(removal.prepare).toHaveBeenCalledWith([expect.objectContaining({ id: 'gone' })])
+  expect(removal.remove).not.toHaveBeenCalled()
+  find(render(), e => e.props.children === 'missingPlugin.remove')!.props.onClick(); await tick()
+  expect(removal.remove).toHaveBeenCalledOnce()
+  expect(onImported).toHaveBeenCalledOnce()
+  expect(checkbox('Gone')).toBeUndefined()
+  expect(checkbox('New')!.props.disabled).toBe(false)
+})

@@ -162,6 +162,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
     </header>
 
     <GalleryContent>
+      <GallerySection title="中英文排版">
+        <ComponentRow name="LocaleLayout" description="切换语言，检查单行控件高度、文字裁切及正文换行。"><LocaleLayoutDemo /></ComponentRow>
+      </GallerySection>
       <GallerySection title="按钮与操作">
         <ComponentRow name="Button">
           <div className="component-gallery__button-variants">
@@ -356,7 +359,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
         <ComponentRow name="Configuration resource rows"><ConfigurationRowsDemo /></ComponentRow>
         <ComponentRow name="Configuration Overview"><ConfigurationOverviewDemo /></ComponentRow>
-        <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%' }}>
+        <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%', maxWidth: 420 }}>
           <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 1, agents: {
             claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
             codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli', 'desktop'] } },
@@ -365,6 +368,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             { scope: 'user', agentId: 'claude', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'copy' },
             { scope: 'user', agentId: 'codex', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
             { scope: 'project', agentId: 'codex', path: '/Projects/example', projectId: 'example', projectName: 'Example', skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
+            { scope: 'project', agentId: 'claude', path: '/Projects/design-workspace', projectId: 'design-workspace', projectName: 'Design workspace', skillMode: 'copy' },
+            { scope: 'project', agentId: 'codex', path: '/Projects/review-workspace', projectId: 'review-workspace', projectName: 'Review workspace', skillMode: 'copy' },
           ] } }} />
           <ResourceUsageSection resourceId="mcp/empty" agentConfig={{ schemaVersion: 1, agents: {} }} usage={{ incomplete: false, issues: [], byResourceId: {} }} />
           <ResourceUsageSection resourceId="skill/unavailable" agentConfig={{ schemaVersion: 1, agents: {} }} />
@@ -597,4 +602,33 @@ function ConflictCheckDemo() {
     onNewNameChange={(id, newName) => setItems(current => current.map(item => item.id === id ? { ...item, newName } : item))}
     onResolutionChange={(id, resolution) => setItems(current => current.map(item => item.id === id ? { ...item, resolution } : item))}
   />
+}
+
+function LocaleLayoutDemo() {
+  const [chinese, setChinese] = useState(true)
+  const [selected, setSelected] = useState<string | null>('skill')
+  const [choice, setChoice] = useState('all')
+  const [dialog, setDialog] = useState(false)
+  const labels = chinese
+    ? { title: '资源配置', save: '保存预设', cancel: '取消', disabled: '暂不可用', name: '名称', value: '资源库 Ageneat', all: '所有 Agent', skill: '技能', instruction: '指令', plugin: '插件', long: '这是一个较长的资源名称，用于检查单行省略效果', body: '正文应保留自然换行。切换语言后，说明可以增加行数，但不能裁切文字，也不能遮挡下方操作。', open: '打开弹窗' }
+    : { title: 'Resource configuration', save: 'Save preset', cancel: 'Cancel', disabled: 'Unavailable', name: 'Name', value: 'Ageneat Library', all: 'All agents', skill: 'Skill', instruction: 'Instruction', plugin: 'Plugin', long: 'A longer resource name for checking single-line truncation', body: 'Body text should wrap naturally. Switching languages may add lines, but must not clip text or overlap the actions below.', open: 'Open dialog' }
+  return <div className="component-gallery__locale-demo">
+    <Button variant="secondary" aria-pressed={chinese} onClick={() => setChinese(value => !value)}>中文 / English</Button>
+    <section className="component-gallery__locale-sample" data-locale-layout={chinese ? 'zh-CN' : 'en-US'}>
+      <PanelHeader title={labels.title} />
+      <div className="component-gallery__locale-actions">
+        <Button>{labels.save}</Button><Button variant="secondary">{labels.cancel}</Button><Button disabled>{labels.disabled}</Button>
+      </div>
+      <FormField label={labels.name}><Input key={`name-${chinese}`} defaultValue={labels.value} /></FormField>
+      <FormField label={labels.name}><Input key={`compact-${chinese}`} density="compact" defaultValue={labels.value} /></FormField>
+      <Input density="compact" disabled value={labels.disabled} aria-label={labels.disabled} />
+      <SearchInput placeholder={labels.name} aria-label={labels.name} />
+      <Select label={labels.all} value={choice} onChange={setChoice} options={[{ value: 'all', label: labels.all }, { value: 'long', label: labels.long }, { value: 'disabled', label: labels.disabled, disabled: true }]} />
+      <ListContainer label={labels.title} activeId={selected} onSelect={setSelected} items={[{ id: 'skill', label: labels.skill }, { id: 'instruction', label: labels.instruction }, { id: 'long', label: labels.long, title: labels.long }, { id: 'plugin', label: labels.plugin, disabled: true }]} />
+      <p>{labels.body}</p>
+      <Textarea key={`body-${chinese}`} defaultValue={labels.body} aria-label={labels.name} />
+      <Button variant="secondary" onClick={() => setDialog(true)}>{labels.open}</Button>
+    </section>
+    {dialog && <ActionDialog title={labels.title} onClose={() => setDialog(false)} footer={<Button onClick={() => setDialog(false)}>{labels.cancel}</Button>}><p>{labels.body}</p></ActionDialog>}
+  </div>
 }

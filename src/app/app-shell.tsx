@@ -1,3 +1,5 @@
+import { createPluginRemovalServices } from '../application/plugin-removal'
+import { mcpProbe } from './mcp-probe'
 import { createPresetEditorServices } from '../application/preset-editor'
 import { createMcpLibraryServices } from '../application/library-mcp-import'
 import { createPluginScanServices } from '../application/plugin-scan'
@@ -283,7 +285,7 @@ export function AppShell() {
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
   const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, preferences?.showModifiedStatusInOverview ?? false, userResources), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies, preferences?.showModifiedStatusInOverview, userResources])
-  const mcpServices = useMemo(() => createMcpLibraryServices(nativeGateway), [nativeGateway])
+  const mcpServices = useMemo(() => createMcpLibraryServices(nativeGateway, mcpProbe), [nativeGateway])
   const nativeInstructionServices = useMemo(() => createNativeInstructionServices(nativeGateway, target => revealLocalFile({ boundary: target.scope === 'user' ? 'userScan' : 'projectFolder', path: target.filePath }, nativeGateway)), [nativeGateway])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
   const readPluginFiles = useMemo(() => (id: string, path: string) => loadPluginFiles(id, path, adapterRegistry, nativeGateway), [adapterRegistry, nativeGateway])
@@ -315,10 +317,10 @@ export function AppShell() {
   useEffect(() => { userAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => userAutoImport.setEnabled(false) }, [userAutoImport, preferences?.autoImportProjectResources])
   useEffect(() => { projectAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => projectAutoImport.setEnabled(false) }, [projectAutoImport, preferences?.autoImportProjectResources])
   const projectModifiedCache = useMemo(() => createProjectModifiedCache(), [projectMaintenance, preferences?.showModifiedStatusInOverview])
-  const pluginScan = useMemo(() => createPluginScanServices(adapterRegistry, nativeGateway, resourcePolicies), [adapterRegistry, nativeGateway, resourcePolicies])
   const resourceDelete = useMemo(() => createResourceDeleteServices(adapterRegistry, nativeGateway, () => {
     projectResources.invalidate(); userResources.invalidate(); projectMaintenance.reset(); userMaintenance.reset(); projectModifiedCache.invalidate()
   }), [adapterRegistry, nativeGateway, projectResources, userResources, projectMaintenance, userMaintenance, projectModifiedCache])
+  const pluginScan = useMemo(() => ({ ...createPluginScanServices(adapterRegistry, nativeGateway, resourcePolicies), removal: createPluginRemovalServices(adapterRegistry, nativeGateway, resourceDelete) }), [adapterRegistry, nativeGateway, resourcePolicies, resourceDelete])
   const projectLibrary = useMemo(() => ({
     discovery: projectResources,
     autoManage: projectMaintenance.run,

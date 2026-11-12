@@ -29,6 +29,14 @@ import type { ConfigurationWriteServices } from '../../../application/project-wr
 const supportedAgents = [
   { name: 'Codex', logo: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href, primary: '~/.codex/skills/' },
   { name: 'Pi Agent', logo: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href, primary: '~/.pi/agent/skills/' },
+  { name: 'Gemini CLI', logo: new URL('../../../../asset/agentlogo/gemini.svg', import.meta.url).href, primary: '~/.gemini/skills/' },
+  { name: 'Cursor', logo: new URL('../../../../asset/agentlogo/cursor.svg', import.meta.url).href, primary: '~/.cursor/skills/' },
+  { name: 'OpenCode', logo: new URL('../../../../asset/agentlogo/opencode.svg', import.meta.url).href, primary: '~/.config/opencode/skills/' },
+  { name: 'Amp', logo: new URL('../../../../asset/agentlogo/amp.svg', import.meta.url).href, primary: '~/.config/agents/skills/' },
+  { name: 'Grok Build', logo: new URL('../../../../asset/agentlogo/grok.svg', import.meta.url).href, primary: '~/.grok/skills/' },
+  { name: 'Kimi Code CLI', logo: new URL('../../../../asset/agentlogo/kimi.svg', import.meta.url).href, primary: '~/.kimi-code/skills/' },
+  { name: 'MiniMax Code', logo: new URL('../../../../asset/agentlogo/minimax.svg', import.meta.url).href, primary: '~/.minimax/skills/' },
+  { name: 'DeepSeek Harness', logo: new URL('../../../../asset/agentlogo/deepseek.svg', import.meta.url).href, primary: '~/.dsh/skills/' },
 ]
 export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport, maintenance, maintenanceRound = 0, autoImportEnabled = false, services, active, onCount, defaultMode = 'symlink' }: { navigationGuardRef?: import('react').RefObject<((navigate: () => void) => void) | null>; pinSettings?: LibraryPinSettings; maintenanceRound?: number; maintenance?: ReturnType<typeof import('../../../application/project-resource-maintenance').createProjectResourceMaintenance>; autoImport?: import('../../../application/project-auto-import').ProjectAutoImportServices; autoImportEnabled?: boolean; services: SharedSkillsServices; active: boolean; onCount: (count: number | null, acknowledged?: boolean) => void; defaultMode?: SkillWriteMode }) {
   const { t } = useTranslation()
@@ -183,7 +191,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
       <h2>{t('sharedSkills.supported')}<span className="shared-skills-details__intro">{t('sharedSkills.supportedDetail')}</span></h2>
       <div className="shared-skills-supported__header">{t('sharedSkills.primary')}</div>
       <ul className="shared-skills-supported">{supportedAgents.map(agent => <li key={agent.name}><span className="shared-skills-supported__agent"><img src={agent.logo} alt="" />{agent.name}</span><span className="shared-skills-supported__path">{agent.primary}</span></li>)}</ul>
-      {tip && <aside className="shared-skills-tip"><CloseButton label={t('operationError.close')} onClick={() => setTip(false)} /><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p>{t('sharedSkills.tipRisk')}</p><DottedDivider /><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
+      {tip && <aside className="shared-skills-tip"><CloseButton label={t('operationError.close')} onClick={() => setTip(false)} /><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
     </section>
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />

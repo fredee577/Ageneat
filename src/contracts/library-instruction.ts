@@ -1,4 +1,6 @@
-export interface InstructionDocument { body: string; name?: string; description?: string; tags: string[]; checksum: string }
+// 工具清单仅保存展示信息；未获取时字段省略。 / Display-only summaries; omitted until fetched.
+export interface McpToolsCatalog { tools: { name: string; description?: string }[]; fetchedAt: string }
+export interface InstructionDocument { toolsCatalog?: McpToolsCatalog; body: string; name?: string; description?: string; tags: string[]; checksum: string }
 export interface SaveInstructionRequest {
   resourceId: string
   path: string

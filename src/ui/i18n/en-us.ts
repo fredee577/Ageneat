@@ -1,4 +1,12 @@
 export const enUs = {
+  pluginRemoval: {"unavailableHint": "No valid installation was found.", "title": "Remove {{count}} unavailable plugins?", "skipped": "Could not confirm these plugins are missing. Kept: {{names}}", "failed": "Some plugins could not be removed. They remain in the list."},
+
+  pluginScanInvalid: "Unavailable",
+
+  missingPlugin: {"title": "Plugin “{{name}}” not found", "description": "This plugin is no longer detected in its native agent.", "keep": "Keep in Library", "remove": "Remove"},
+
+  mcpTools: {"components": "Components", "getTools": "Get tools", "authentication": "Authentication required. Check your credentials.", "permission": "Access denied. Check your permissions.", "connection": "Could not connect. Try again.", "environment": "An environment variable is missing. Set it before trying again.", "failed": "Could not fetch tools. Try again.", "saveFailed": "Could not save the tool list. Try again."},
+
   skillImport: {
     closeTitle: 'Close skill import?', closeBody: 'Temporary files will be removed. Imported skills will remain in your Library.', keepWorking: 'Keep working', close: 'Close',
     npxHint: "step1. Download → step2. Select → step3.Import",
@@ -103,8 +111,8 @@ export const enUs = {
     "subtitle": "Loaded by supported agents",
     "supported": "In addition to primary,",
     "tipIntro": "If you use multiple Agents:",
-    "recommend": "We strongly recommend",
-    "tipBody": "keeping your shared skills directory minimal or empty. Use Ageneat for precise configuration.",
+    "recommend": "I strongly recommend",
+    "tipBody": "keeping your shared skills directory minimal or empty.",
     "tipRisk": "Misunderstanding these sharing rules can lead to skill loading issues and wasted tokens.",
     "ignore": "Ignore this tip only if",
     "tipException": "you explicitly need sharing and understand the rules.",

@@ -22,7 +22,7 @@ async function fixture(items: ResourceDeletePreview['items'] = [{scope:'library'
   const prepare=vi.fn(async()=>({ok:true as const,value:preview}))
   const remove=vi.fn(async()=>({ok:true as const,value:undefined}))
   const onDeleted=vi.fn(),onClose=vi.fn(),onArchive=vi.fn(async()=>true)
-  const props={resourceId,name:'Demo',services:{prepare,remove},onDeleted,onClose,onArchive}
+  const props: Parameters<typeof ResourceDeleteDialog>[0]={resourceId,name:'Demo',services:{prepare,remove},onDeleted,onClose,onArchive}
   const render=()=>{state.cursor=0;return ResourceDeleteDialog(props)}
   const initial=render(); expect(find(initial,e=>e.props.children==='projects.clearDelete')!.props.disabled).toBe(true)
   state.effects.forEach(e=>e());state.mounted=true;await new Promise(resolve=>setTimeout(resolve,0))
@@ -83,4 +83,23 @@ it.each([false, true])('Plugin 提示按实际引用显示，不展示不可撤�
   expect(Boolean(find(tree, e => e.props.children === 'libraryPage.deletePluginPresets'))).toBe(references)
   expect(find(tree, e => e.props.children === 'libraryPage.deleteSkillNote4')).toBeUndefined()
   expect(find(tree, e => e.props.children === 'libraryPage.deletePluginUninstallHint')).toBeDefined()
+})
+
+it('缺失插件确认使用保留与移除，恢复后复检阻止清理', async () => {
+  const f = await fixture([], 'plugin/codex/gone')
+  f.props.missingPlugin = true
+  f.props.beforeRemove = vi.fn(async () => false)
+  const tree = f.render()
+  expect(find(tree, e => e.type === ActionDialog)!.props.title).toBe('missingPlugin.title')
+  expect(find(tree, e => e.props.children === 'libraryPage.archive')).toBeUndefined()
+  find(tree, e => e.props.children === 'missingPlugin.keep')!.props.onClick()
+  expect(f.remove).not.toHaveBeenCalled()
+  find(tree, e => e.props.children === 'missingPlugin.remove')!.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(f.props.beforeRemove).toHaveBeenCalledOnce()
+  expect(f.remove).not.toHaveBeenCalled()
+  f.props.beforeRemove = vi.fn(async () => true)
+  find(f.render(), e => e.props.children === 'missingPlugin.remove')!.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(f.remove).toHaveBeenCalledOnce()
 })

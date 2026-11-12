@@ -48,6 +48,7 @@ pub(crate) fn read_library_tree(
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PluginSource {
+    directory_missing: bool,
     agent_id: String,
     identifier: String,
 }
@@ -80,7 +81,21 @@ pub(crate) fn plugin_source(home: &Path, id: &str, path: &str) -> Result<PluginS
         .as_str()
         .filter(|value| !value.is_empty())
         .ok_or_else(AppError::precondition_failed)?;
+    // 仅明确不存在才标记；权限错误和未知路径不视为卸载。 / Only NotFound confirms absence, never permissions or unknown paths.
+    let directory_missing = meta["source"]["observedPath"].as_str().filter(|p| {
+        !Path::new(p).is_absolute() && !Path::new(p).components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && super::path_guard::boundary(agent_id).is_ok_and(|scope| scope.plugin_roots.iter().any(|root| super::path_guard::is_within(p, root)))
+    }).is_some_and(|p| {
+        let path = home.join(p);
+        if !std::fs::metadata(&path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) { return false; }
+        // 旧版本路径失效但同包其他版本仍在时，不判断为已卸载。 / Other cached versions prevent a false uninstall prompt.
+        path.parent().is_some_and(|parent| match std::fs::read_dir(parent) {
+            Ok(mut entries) => entries.next().is_none(),
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        })
+    });
     Ok(PluginSource {
+        directory_missing,
         agent_id: agent_id.into(),
         identifier: identifier.into(),
     })
@@ -156,6 +171,20 @@ fn walk(path: &Path, depth: usize, count: &mut usize) -> Result<Vec<LibraryFileN
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn plugin_absence_does_not_confuse_version_updates_with_uninstall() {
+        let home = std::env::temp_dir().join(format!("plugin-absence-{}", uuid::Uuid::new_v4()));
+        let root = home.join(".ageneat/library/plugins/codex/demo");
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("resource-meta.json"), r#"{"resourceId":"plugin/codex/demo","type":"plugin","name":"demo","source":{"observedPath":".codex/plugins/cache/market/demo/old"},"spec":{"identifier":"demo@market","plugin":{}}}"#).unwrap();
+        let path = "~/.ageneat/library/plugins/codex/demo";
+        assert!(plugin_source(&home, "plugin/codex/demo", path).unwrap().directory_missing);
+        fs::create_dir_all(home.join(".codex/plugins/cache/market/demo/new")).unwrap();
+        assert!(!plugin_source(&home, "plugin/codex/demo", path).unwrap().directory_missing);
+        fs::create_dir_all(home.join(".codex/plugins/cache/market/demo/old")).unwrap();
+        assert!(!plugin_source(&home, "plugin/codex/demo", path).unwrap().directory_missing);
+        fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn native_tree_is_bounded_and_does_not_follow_nested_links() {
         let home =

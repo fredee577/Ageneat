@@ -69,6 +69,7 @@ export interface NativeGateway {
   inspectMcpImport?(body: string): Promise<GatewayResult<import('../../contracts/library-instruction').McpImportInspection>>
   createLibraryMcp?(request: import('../../contracts/library-instruction').CreateInstructionRequest): Promise<GatewayResult<string>>
   readLibraryMcp?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
+  saveLibraryMcpTools?(request: { resourceId: string; path: string; expectedChecksum: string; tools: import('../../contracts/library-instruction').McpToolsCatalog['tools'] }): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveLibraryMcp?(request: import('../../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   prepareDeleteLibraryInstruction?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDeletePreview>>
   deleteLibraryInstruction?(request: import('../../contracts/library-instruction').DeleteInstructionRequest): Promise<GatewayResult<void>>

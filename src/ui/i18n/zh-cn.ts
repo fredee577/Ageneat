@@ -1,4 +1,12 @@
 export const zhCn = {
+  pluginRemoval: {"unavailableHint": "未找到有效的安装。", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中。"},
+
+  pluginScanInvalid: "失效",
+
+  missingPlugin: {"title": "未找到插件“{{name}}”", "description": "原生 Agent 中已检测不到此插件。", "keep": "保留在 Library", "remove": "移除"},
+
+  mcpTools: {"components": "组件", "getTools": "获取工具", "authentication": "需要认证，请检查凭证。", "permission": "访问被拒绝，请检查权限。", "connection": "连接失败，请重试。", "environment": "缺少环境变量，请设置后重试。", "failed": "获取工具失败，请重试。", "saveFailed": "保存工具清单失败，请重试。"},
+
   "skillImport": {
     "closeTitle": "关闭技能导入？",
     "closeBody": "临时文件将被清理，已导入的技能会保留在资源库中。",
@@ -122,8 +130,8 @@ export const zhCn = {
     "subtitle": "由支持的 Agent 读取",
     "supported": "除各自的主目录外，",
     "tipIntro": "使用多个 Agent 时：",
-    "recommend": "建议",
-    "tipBody": "保持共享技能目录精简或为空，通过 Ageneat 按需配置。",
+    "recommend": "强烈建议",
+    "tipBody": "保持共享技能目录精简或为空。",
     "tipRisk": "共享规则使用不当可能导致加载异常和 Token 浪费。",
     "ignore": "仅在以下情况忽略：",
     "tipException": "确需共享，且了解相关规则。",
@@ -1281,8 +1289,8 @@ export const zhCn = {
     "projectScope": "项目级",
     "userScope": "用户级",
     "symlink": "链接",
-    "usedByAgent": "使用此资源的 Agent",
-    "usedByProject": "使用此资源的项目",
+    "usedByAgent": "已配置的Agent",
+    "usedByProject": "已配置的项目",
     "unavailable": "不可用",
     "incomplete": "使用情况数据不完整。"
   },

@@ -257,6 +257,10 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('read_library_mcp', { resourceId, path }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async saveLibraryMcpTools(request: Parameters<NonNullable<import('../application/ports/native-gateway').NativeGateway['saveLibraryMcpTools']>>[0]): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
+    try { return { ok: true, value: await invoke('save_library_mcp_tools', { request }) } }
+    catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async saveLibraryMcp(request: import('../contracts/library-instruction').SaveInstructionRequest): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('save_library_mcp', { request }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }

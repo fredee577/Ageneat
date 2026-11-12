@@ -539,6 +539,7 @@ async fn handshake(transport: &mut Transport) -> Result<Value, ProbeError> {
 
 pub async fn open_mcp_probe(config: ProbeConfig) -> Result<Handshake, ProbeError> {
     let started = Instant::now();
+    let config = resolve_environment(config)?;
     let kind = super::mcp_transport::transport_kind(&config).map_err(|_| error("invalidConfig"))?;
     let mut used = if kind == "http" {
         "streamableHttp"
@@ -930,5 +931,40 @@ mod tests {
         assert_eq!(tools.status, "success");
         assert!(!tools.items.is_empty());
         close_mcp_probe(opened.session_id).await;
+    }
+}
+
+// 只展开当前进程环境，不运行 shell，也不回传凭证。 / Expand process variables without a shell or credential exposure.
+fn expand_environment(value: &str, lookup: impl Fn(&str) -> Option<String>) -> Result<String, ProbeError> {
+    let mut remaining = value;
+    let mut result = String::new();
+    while let Some(start) = remaining.find("${") {
+        result.push_str(&remaining[..start]);
+        let tail = &remaining[start + 2..];
+        let end = tail.find('}').ok_or_else(|| error("invalidConfig"))?;
+        let name = &tail[..end];
+        if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') { return Err(error("invalidConfig")); }
+        result.push_str(&lookup(name).ok_or_else(|| error("missingEnvironmentVariable"))?);
+        remaining = &tail[end + 1..];
+    }
+    result.push_str(remaining);
+    Ok(result)
+}
+fn resolve_environment(mut config: ProbeConfig) -> Result<ProbeConfig, ProbeError> {
+    let expand = |s: &str| expand_environment(s, |name| std::env::var(name).ok());
+    config.command = config.command.as_deref().map(expand).transpose()?;
+    config.url = config.url.as_deref().map(expand).transpose()?;
+    for value in config.args.iter_mut().chain(config.env.values_mut()).chain(config.headers.values_mut()) { *value = expand(value)?; }
+    Ok(config)
+}
+#[cfg(test)]
+mod environment_tests {
+    use super::*;
+    #[test]
+    fn expands_variables_without_leaking_or_recursing() {
+        assert_eq!(expand_environment("Bearer ${TOKEN}", |_| Some("secret".into())).unwrap(), "Bearer secret");
+        assert_eq!(expand_environment("${TOKEN}", |_| Some("${OTHER}".into())).unwrap(), "${OTHER}");
+        assert_eq!(expand_environment("${MISSING}", |_| None).unwrap_err().code, "missingEnvironmentVariable");
+        assert!(expand_environment("${BROKEN", |_| None).is_err());
     }
 }

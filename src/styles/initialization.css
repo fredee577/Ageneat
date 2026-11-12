@@ -48,7 +48,7 @@
 }
 
 .initialization-step.is-active, .initialization-step.is-completed { border-color: var(--foreground); color: var(--foreground); }
-.step-label { font-size: 20px; font-weight: 200; letter-spacing: -.045em; line-height: 1.06; max-width: calc(100% - 58px); }
+.step-label { font-size: 20px; font-weight: 200; letter-spacing: -.045em; line-height: var(--line-height-control); max-width: calc(100% - 58px); }
 .step-number { font-size: 10px; font-weight: 600; line-height: 1; position: absolute; right: 14px; top: 8px; }
 .step-status { align-items: center; color: var(--foreground-muted); display: flex; font-size: 9px; font-weight: var(--font-weight-small); gap: 4px; line-height: 1; position: absolute; right: 15px; top: 55%; transform: translateY(-50%); }
 .initialization-step:not(.is-active):not(.is-completed) .step-label,
@@ -486,7 +486,7 @@
 .scan-detail-dialog h2 { font-size: 25px; font-weight: 400; margin: 5px 0 0; padding-bottom: 0; }
 .scan-detail-table { width: 100%; min-width: 0; }
 .scan-detail-row { align-items: center; border-bottom: 1px solid var(--border-soft); display: grid; gap: 16px; min-height: 38px; padding: 9px 8px; position: relative; }
-.scan-detail-row span { font-size: 11px; font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.scan-detail-row span { line-height: var(--line-height-body); font-size: 11px; font-weight: 200; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .scan-resource-name { display: flex; align-items: center; padding-left: 15px; position: relative; }
 .scan-resource-name > .hover-info { align-items: center; flex-shrink: 0; }
 /* NEW 固定在首列外侧，不参与名称列宽计算。 / NEW sits outside the first column without consuming name width. */
@@ -523,7 +523,7 @@
 .discovery-results__heading p { margin: 8px 0 0; font-size: 20px; }
 .discovery-results__note { display: inline-block; color: var(--foreground-muted); font-size: 10px; font-weight: var(--font-weight-small); margin-left: 12px; }
 .discovery-results__table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
-.discovery-results__table th { padding: 8px 16px; border-bottom: 1px solid currentColor; font-size: 12px; font-weight: 400; }
+.discovery-results__table th { line-height: var(--line-height-body); padding: 8px 16px; border-bottom: 1px solid currentColor; font-size: 12px; font-weight: 400; }
 .discovery-results__table td { padding: 16px 16px; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
 .discovery-results__table tr:last-child td { border-bottom: 0; }
 .discovery-results__table th:first-child { width: 22%;padding-left: 21px; }

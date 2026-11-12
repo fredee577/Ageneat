@@ -9,10 +9,11 @@ import { resolveResourcePolicy } from './resource-policy'
 
 export interface PluginScanRow {
   id: string; agentId: AgentId; name: string; description: string; path: string; identifier: string; readOnly: boolean
-  status: 'new' | 'inLibrary' | 'archived' | 'imported' | 'failed'; selected: boolean; tags: string[]; error?: AppError
+  status: 'new' | 'inLibrary' | 'archived' | 'imported' | 'failed' | 'invalid'; selected: boolean; tags: string[]; error?: AppError
 }
 export interface PluginScanResult { rows: PluginScanRow[]; tags: string[]; failures: { agentId: AgentId; error: AppError }[] }
 export interface PluginScanServices {
+  removal?: import('./plugin-removal').PluginRemovalServices
   cancel?(): void
   supports(agentId: AgentId): boolean
   scan(agentIds: AgentId[]): Promise<GatewayResult<PluginScanResult>>
@@ -49,6 +50,13 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
           if (cancelled) break
           const scanned = await scanUserResourceStage(agentId, 'plugin', adapters, gateway)
           if (!scanned.ok) { failures.push({ agentId, error: scanned.error }); continue }
+          if (scanned.value.rootAvailable && !scanned.value.skippedPaths?.length) {
+            for (const resource of catalog.value.resources.filter(r => r.kind === 'plugin' && r.id.startsWith(`plugin/${agentId}/`))) {
+              const source = await gateway.readPluginSource?.(resource.id, resource.path)
+              if (!source?.ok || scanned.value.resources.some(r => r.kind === 'plugin' && r.id === `plugin:${source.value.identifier}`)) continue
+              rows.set(resource.id, { id: resource.id, agentId, name: resource.name, description: resource.description, path: resource.path, identifier: source.value.identifier, readOnly: resource.access === 'readOnly', status: 'invalid', selected: false, tags: resource.tags })
+            }
+          }
           for (const resource of scanned.value.resources) {
             if (cancelled) break
             if (resource.kind !== 'plugin') continue

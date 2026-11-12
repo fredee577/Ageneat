@@ -29,7 +29,7 @@ function fixture() {
   vi.mocked(scanUserResourceStage).mockReset().mockImplementation(async agentId => ok({ agentId, rootAvailable: true, skippedPaths: [], resources: ['new', 'existing', 'archived', 'readonly'].map(name => ({ kind: 'plugin', name, id: name, sourcePath: `/plugins/${name}`, resolvedPath: `/plugins/${name}`, description: name, agentCount: 0, enabled: true, hookFileCount: 0, marketplace: 'market', mcpCount: 0, scope: 'user', skillCount: 0, version: null })) } as ScanReport))
   const policies = { ...emptyResourcePolicies, builtIn: { ...emptyResourcePolicies.builtIn, topRules: [{ agentId: 'claude' as const, kind: 'plugin' as const, resourceId: 'plugin:readonly@market', access: 'readOnly' as const, scan: true, import: true }] } }
   const service = createPluginScanServices(registry, gateway, policies)
-  return { resources, service, importLibraryOnly, saveLibraryTags, readSourceSnapshots }
+  return { gateway, resources, service, importLibraryOnly, saveLibraryTags, readSourceSnapshots }
 }
 it('完整身份匹配区分 Agent，归档不重复导入，默认只选中 New（包括只读）', async () => {
   const f = fixture()
@@ -86,4 +86,24 @@ it('取消入库等待当前写入完成，不再开始下一项', async () => {
   await f.service.importSelected(result.value.rows, row => updates.push(row))
   expect(f.importLibraryOnly).toHaveBeenCalledTimes(1)
   expect(updates[0].status).toBe('imported')
+})
+
+it('扫描复用当前结果标记失效 Library 插件，不选择也不入库', async () => {
+  const f = fixture()
+  f.resources.push({ id: 'plugin/claude/gone', kind: 'plugin', name: 'gone', description: '', path: '/library/gone', tags: [] } as unknown as LibraryResource)
+  f.gateway.readPluginSource = vi.fn(async () => ok({ agentId: 'claude' as const, identifier: 'gone@market', directoryMissing: true }))
+  const result = await f.service.scan(['claude'])
+  if (!result.ok) throw Error('scan failed')
+  const row = result.value.rows.find(row => row.name === 'gone')!
+  expect(row).toMatchObject({ status: 'invalid', selected: false })
+  await f.service.importSelected([{ ...row, selected: true }], vi.fn())
+  expect(f.importLibraryOnly).not.toHaveBeenCalled()
+  expect(scanUserResourceStage).toHaveBeenCalledTimes(1)
+})
+it('扫描失败不会把 Library 插件标为失效', async () => {
+  const f = fixture()
+  f.resources.push({ id: 'plugin/claude/gone', kind: 'plugin', tags: [] } as unknown as LibraryResource)
+  vi.mocked(scanUserResourceStage).mockResolvedValue({ ok: false, error: { code: 'scanFailed', params: {} }, phase: 'nativeScan' })
+  const result = await f.service.scan(['claude'])
+  expect(result.ok && result.value.rows).toEqual([])
 })

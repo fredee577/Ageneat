@@ -1,6 +1,8 @@
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { InstructionDocument, SaveInstructionRequest } from '../contracts/library-instruction'
 export interface InstructionServices {
+  fetchTools?: (id: string, path: string, document: InstructionDocument) => Promise<InstructionDocument>
+
   inspectMcp?: (body: string) => Promise<GatewayResult<import('../contracts/library-instruction').McpImportInspection>>
   create?: (request: import('../contracts/library-instruction').CreateInstructionRequest) => Promise<GatewayResult<string>>
   prepareRemove?: (id: string, path: string) => Promise<GatewayResult<import('../contracts/library-instruction').InstructionDeletePreview>>

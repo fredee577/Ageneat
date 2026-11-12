@@ -73,3 +73,57 @@ it.each([false, true])('MCP 备注保存保留连接草稿，readonly=%s', async
   await Promise.resolve()
   expect(save).toHaveBeenLastCalledWith({ resourceId: 'mcp/demo', path: '~/library/mcp/demo', expectedChecksum: 'note-version', body: '{"command":"draft"}' })
 })
+
+it('获取工具后展示数量，不把未获取误作零', async () => {
+  const { Button } = await import('../../components/button')
+  const fetchTools = vi.fn(async () => ({ body: '{}', tags: [], checksum: 'old', toolsCatalog: { tools: [{ name: 'demo' }], fetchedAt: '2026-11-12T00:00:00Z' } }))
+  const render = () => {
+    hooks.cursor = 0
+    return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: '', tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save: vi.fn(), fetchTools }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onReveal: vi.fn(), onDirtyChange: vi.fn() })
+  }
+  expect(find(render(), Button)!.props.disabled).toBe(false)
+  find(render(), Button)!.props.onClick()
+  expect(find(render(), Button)!.props.disabled).toBe(true)
+  await Promise.resolve()
+  expect(find(render(), Button)).toBeUndefined()
+  expect(JSON.stringify(render())).toContain('tools × ')
+})
+
+it.each([
+  [{ code: 'authenticationFailed', httpStatus: 401 }, 'authentication'],
+  [{ code: 'authenticationFailed', httpStatus: 403 }, 'permission'],
+  [{ code: 'timeout' }, 'connection'],
+  [{ code: 'missingEnvironmentVariable' }, 'environment'],
+])('获取失败显示分类并允许重试 %j', async (error, key) => {
+  const { Button } = await import('../../components/button')
+  const render = () => {
+    hooks.cursor = 0
+    return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: '', tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save: vi.fn(), fetchTools: vi.fn(async () => { throw error }) }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onReveal: vi.fn(), onDirtyChange: vi.fn() })
+  }
+  find(render(), Button)!.props.onClick()
+  await Promise.resolve()
+  expect(find(render(), Button)!.props.disabled).toBe(false)
+  expect(JSON.stringify(render())).toContain(`mcpTools.${key}`)
+})
+
+it('工具数量打开弹窗，所有工具默认收起', async () => {
+  const { ActionDialog } = await import('../../components/action-dialog')
+  hooks.values[0] = { body: '{}', checksum: 'old', tags: [], toolsCatalog: { fetchedAt: 'now', tools: [{ name: 'example', description: 'Example description' }] } }
+  const render = () => {
+    hooks.cursor = 0
+    return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: '', tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save: vi.fn() }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onReveal: vi.fn(), onDirtyChange: vi.fn() })
+  }
+  function countButton(node: any): any {
+    if (Array.isArray(node)) return node.map(countButton).find(Boolean)
+    if (!node?.props) return
+    return node.props.className === 'library-mcp-tools-count' ? node : countButton(node.props.children)
+  }
+  expect(find(render(), ActionDialog)).toBeUndefined()
+  countButton(render()).props.onClick()
+  const dialog = find(render(), ActionDialog)!
+  expect(dialog).toBeDefined()
+  expect(find(dialog, 'details')!.props.open).toBeUndefined()
+  expect(find(dialog, 'summary')!.props.children).toBe('example')
+  dialog.props.onClose()
+  expect(find(render(), ActionDialog)).toBeUndefined()
+})

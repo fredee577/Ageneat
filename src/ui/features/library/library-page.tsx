@@ -42,8 +42,11 @@ const trashMask = { maskImage: `url(${JSON.stringify(trashIcon)})`, WebkitMaskIm
 const actionMask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 const categories = libraryResourceKinds
 
+const missingPluginPrompts = new Set<string>()
+
 export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArchive, updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, readApiKeyValue, onPluginScan, onAddApiKey, onImportSkill, copyResource, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryNote, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
+  const [missingPluginId, setMissingPluginId] = useState<string | null>(null)
   const [resourceDeleteTarget, setSkillDeleteTarget] = useState<LibraryBrowserItem | null>(null)
   const [skipArchiveConfirmation, setSkipArchiveConfirmation] = useState(false)
   const [dontAskAgain, setDontAskAgain] = useState(false)
@@ -145,6 +148,7 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
     finally { setDeleteBusy(false) }
   }
   const prepareDelete = async (resource: LibraryBrowserItem) => {
+    setMissingPluginId(null)
     if (deleteBusy) return
     if (resource.kind === 'skill' || resource.kind === 'mcp' || resource.kind === 'plugin') { if (resourceDelete) setSkillDeleteTarget(resource); return }
     if (['preset', 'apiKey'].includes(resource.kind)) {
@@ -253,7 +257,10 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
         </div>
       </>}
       {(selected?.kind === 'instruction' || selected?.kind === 'mcp') && <InstructionDetail onNameSaved={name => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, name } : item) }))} onDescriptionSaved={description => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, ...(selected.kind === 'mcp' ? { note: description } : { description }) } : item) }))} usage={data.usage} agentConfig={agentConfig} key={`${selected.id}:${editorRevision}`} resource={selected} services={selected.kind === 'mcp' ? mcpServices : instructionServices} onDirtyChange={updateDirty} availableTags={[...new Set(data.items.flatMap(item => item.tags))]} onReveal={onRevealLibraryPath} onTagsSaved={tags => { setSelectedId(selected.id); setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags } : item) })) }} />}
-      {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail onSaveNote={saveLibraryNote ? async note => {
+      {(selected?.kind === 'skill' || selected?.kind === 'plugin') && <DirectoryResourceDetail onMissing={() => {
+        if (!resourceDelete || selected.access === 'readOnly' || missingPluginPrompts.has(selected.id)) return
+        missingPluginPrompts.add(selected.id); setMissingPluginId(selected.id); setSkillDeleteTarget(selected)
+      }} onSaveNote={saveLibraryNote ? async note => {
         const result = await saveLibraryNote(selected, note)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, note: result.value } : item) }))
         return result
@@ -277,7 +284,12 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
     }} />}
     {pending && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPending(null)} onDiscard={() => { updateDirty(false); setEditorRevision(value => value + 1); pending(); setPending(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { pending(); setPending(null) } } finally { setPending(null); setSaveBeforeLeaveBusy(false) } }} />}
     {deleteTarget && <ActionDialog initialFocus="container" title={<span className="projects-clear-dialog__warning">{t(deleteTarget.resource.kind === 'preset' ? 'libraryPage.deletePresetTitle' : deleteTarget.resource.kind === 'apiKey' ? 'libraryPage.deleteApiKeyTitle' : 'libraryPage.deleteInstructionTitle')}</span>} busy={deleteBusy} onClose={() => setDeleteTarget(null)} footer={<><Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleteTarget(null)}>{t('projects.clearCancel')}</Button><Button className="projects-clear-confirm" disabled={deleteBusy} onClick={() => void confirmDelete()}>{t('projects.clearDelete')}</Button></>}>{deleteTarget.resource.kind === 'apiKey' ? <ul className="library-delete-notes"><li>{t('libraryPage.apiKeyDeleteRecord')}</li><li>{t('libraryPage.apiKeyDeletionNote')}</li><li>{t('libraryPage.apiKeyDeleteIrreversible')}</li></ul> : <>{deleteTarget.presets.length ? <><p>{t('libraryPage.usedByPresets', { name: deleteTarget.resource.name, count: deleteTarget.presets.length })}</p>{deleteTarget.presets.map(preset => <p key={preset.resourceId}>[ {preset.name} ]</p>)}</> : <p>{t('libraryPage.deleteFromLibrary', { name: deleteTarget.resource.name })}</p>}<ul className="library-delete-notes">{deleteTarget.presets.length > 0 && <li>{t('libraryPage.referencesRemoved')}</li>}<li>{t(deleteTarget.resource.kind === 'instruction' ? 'libraryPage.writtenFilesUnaffected' : deleteTarget.resource.kind === 'preset' ? 'libraryPage.presetDeletionNote' : 'libraryPage.apiKeyDeletionNote')}</li><li>{t('libraryPage.irreversible')}</li></ul></>}</ActionDialog>}
-    {resourceDeleteTarget && resourceDelete && <ResourceDeleteDialog resourceId={resourceDeleteTarget.id} name={resourceDeleteTarget.name} services={resourceDelete} onClose={() => setSkillDeleteTarget(null)} onArchive={setArchive ? () => changeArchive(resourceDeleteTarget, true) : undefined} onDeleted={() => {
+    {resourceDeleteTarget && resourceDelete && <ResourceDeleteDialog missingPlugin={missingPluginId === resourceDeleteTarget.id} beforeRemove={missingPluginId === resourceDeleteTarget.id ? async () => {
+      const checked = await readPluginFiles(resourceDeleteTarget.id, resourceDeleteTarget.path!)
+      if (checked.ok && checked.value?.missing) return true
+      setSkillDeleteTarget(null); setMissingPluginId(null); setEditorRevision(value => value + 1)
+      return false
+    } : undefined} resourceId={resourceDeleteTarget.id} name={resourceDeleteTarget.name} services={resourceDelete} onClose={() => setSkillDeleteTarget(null)} onArchive={setArchive ? () => changeArchive(resourceDeleteTarget, true) : undefined} onDeleted={() => {
       const id = resourceDeleteTarget.id
       setSkillDeleteTarget(null); setSelectedId(null); setPins(current => current.filter(pin => pin !== id))
       setData(current => ({ ...current, items: current.items.filter(item => item.id !== id) }))
