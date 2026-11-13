@@ -17,8 +17,8 @@ function find(node: unknown, match: (element: ReactElement<Record<string, any>>)
   return match(element)?element:Object.values(element.props).map(n=>find(n,match)).find(Boolean)
 }
 beforeEach(()=>{state.values=[];state.cursor=0;state.effects=[];state.mounted=false;state.ref.current=false})
-async function fixture(items: ResourceDeletePreview['items'] = [{scope:'library',item:'files',path:'/library/demo'}], resourceId = 'skill/demo') {
-  const preview={resourceId,checksum:'fresh',items}
+async function fixture(items: ResourceDeletePreview['items'] = [{scope:'library',item:'files',path:'/library/demo'}], resourceId = 'skill/demo', readOnly = false) {
+  const preview={readOnly,resourceId,checksum:'fresh',items}
   const prepare=vi.fn(async()=>({ok:true as const,value:preview}))
   const remove=vi.fn(async()=>({ok:true as const,value:undefined}))
   const onDeleted=vi.fn(),onClose=vi.fn(),onArchive=vi.fn(async()=>true)
@@ -35,7 +35,7 @@ it('展示三列清单并提交经确认的校验值，双击不重复删除', a
   const button=find(tree,e=>e.props.children==='projects.clearDelete')!
   expect(button.props.disabled).toBe(false)
   button.props.onClick();button.props.onClick();await new Promise(resolve=>setTimeout(resolve,0))
-  expect(f.remove).toHaveBeenCalledExactlyOnceWith({resourceId:'skill/demo',checksum:'fresh'})
+  expect(f.remove).toHaveBeenCalledExactlyOnceWith({resourceId:'skill/demo',checksum:'fresh',ignoreAutoImport:false})
   expect(f.onDeleted).toHaveBeenCalledOnce()
 })
 it('取消不删除，Archive 只调用归档',async()=>{
@@ -102,4 +102,17 @@ it('缺失插件确认使用保留与移除，恢复后复检阻止清理', asyn
   find(f.render(), e => e.props.children === 'missingPlugin.remove')!.props.onClick()
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(f.remove).toHaveBeenCalledOnce()
+})
+
+it.each([['skill/demo', false, false], ['mcp/demo', false, false], ['plugin/codex/demo', false, false], ['mcp/demo', true, true], ['plugin/codex/demo', true, true]])('忽略选项默认值与只读范围一致 %s %s', async (id, readOnly, expected) => {
+  const f = await fixture(undefined, id as string, readOnly as boolean)
+  const tree = f.render()
+  const label = find(tree, e => e.props.className === 'resource-delete-ignore')!
+  const checkbox = find(label.props.children, e => typeof e.props.onChange === 'function')!
+  expect(checkbox.props.checked).toBe(expected)
+  expect(Boolean(find(tree, e => e.props.children === 'libraryPage.deleteReadonlyKeep'))).toBe(readOnly)
+  checkbox.props.onChange({ target: { checked: !expected } })
+  find(f.render(), e => e.props.children === 'projects.clearDelete')!.props.onClick()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(f.remove).toHaveBeenCalledWith(expect.objectContaining({ ignoreAutoImport: !expected }))
 })

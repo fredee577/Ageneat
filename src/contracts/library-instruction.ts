@@ -1,5 +1,5 @@
-// 工具清单仅保存展示信息；未获取时字段省略。 / Display-only summaries; omitted until fetched.
-export interface McpToolsCatalog { tools: { name: string; description?: string }[]; fetchedAt: string }
+// 保存展示摘要及完整工具 JSON 的 UTF-8 字节数；未获取时省略。 / Store display summaries and full tool JSON UTF-8 byte size; omit until fetched.
+export interface McpToolsCatalog { tools: { name: string; description?: string; sizeBytes: number }[]; fetchedAt: string }
 export interface InstructionDocument { toolsCatalog?: McpToolsCatalog; body: string; name?: string; description?: string; tags: string[]; checksum: string }
 export interface SaveInstructionRequest {
   resourceId: string

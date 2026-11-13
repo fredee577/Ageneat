@@ -13,6 +13,7 @@ pub(super) fn import_in(home: &Path, path: &str, agent: &str, candidate: &AutoIm
     if scope == WriteScope::User { super::super::resource_policy::ensure_managed(agent, &candidate.kind, &candidate.name)?; }
     let expected = if candidate.kind == "skill" { format!("skill/{}", candidate.name) } else { super::super::resource::mcp_resource_id(&candidate.name, "") };
     if expected != candidate.resource_id { return Err(AppError::invalid_request()); }
+    if super::super::auto_import_ignore::read(home)?.contains(&expected) { return Ok(false); }
     let lock_file = read_file(&root, &scope.lock_path(agent)?)?;
     let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
     validate_import_lock(lock.as_ref(), agent, scope)?;

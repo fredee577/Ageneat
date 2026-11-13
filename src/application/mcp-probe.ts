@@ -18,9 +18,9 @@ function safeError(reason: unknown): McpProbeError {
 }
 
 export function createMcpProbe(gateway: McpProbeGateway) {
-  async function connect(config: McpProbeConfig): Promise<McpHandshakeResult> {
+  async function connect(config: McpProbeConfig, allowAnonymousTools?: boolean): Promise<McpHandshakeResult> {
     const start = performance.now()
-    try { return { status: 'success', value: await gateway.open(config) } }
+    try { return { status: 'success', value: await (allowAnonymousTools ? gateway.open(config, true) : gateway.open(config)) } }
     catch (reason) { return { status: 'failed', error: safeError(reason), elapsedMs: Math.round(performance.now() - start) } }
   }
   async function list(sessionId: string, kinds: McpListKind[] = listKinds): Promise<Partial<Record<McpListKind, McpListing>>> {
@@ -33,8 +33,8 @@ export function createMcpProbe(gateway: McpProbeGateway) {
     }
     return lists
   }
-  async function run(config: McpProbeConfig, kinds: McpListKind[] = listKinds): Promise<McpProbeResult> {
-    const handshake = await connect(config)
+  async function run(config: McpProbeConfig, kinds: McpListKind[] = listKinds, allowAnonymousTools?: boolean): Promise<McpProbeResult> {
+    const handshake = await connect(config, allowAnonymousTools)
     const result: McpProbeResult = { handshake, lists: {} }
     if (handshake.status === 'failed') return result
     try { result.lists = await list(handshake.value.sessionId, kinds) }

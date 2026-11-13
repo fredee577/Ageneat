@@ -489,6 +489,11 @@ export class TauriNativeGateway implements NativeGateway {
     }
   }
 
+  async readAutoImportIgnoredResources(): Promise<GatewayResult<string[]>> {
+    try { return { ok: true, value: await invoke<string[]>('read_auto_import_ignored_resources') } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async readResourcePolicy(): Promise<GatewayResult<unknown>> {
     try { return { ok: true, value: await invoke<unknown>('read_resource_policy') } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

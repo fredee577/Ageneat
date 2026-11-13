@@ -5,7 +5,7 @@ export const zhCn = {
 
   missingPlugin: {"title": "未找到插件“{{name}}”", "description": "原生 Agent 中已检测不到此插件。", "keep": "保留在 Library", "remove": "移除"},
 
-  mcpTools: {"components": "组件", "getTools": "获取工具", "authentication": "需要认证，请检查凭证。", "permission": "访问被拒绝，请检查权限。", "connection": "连接失败，请重试。", "environment": "缺少环境变量，请设置后重试。", "failed": "获取工具失败，请重试。", "saveFailed": "保存工具清单失败，请重试。"},
+  mcpTools: {"timeout": "请求超时，请重试。", "invalidConfig": "配置无效，请检查 MCP 参数。", "components": "组件", "getTools": "获取工具", "authentication": "需要认证，请检查凭证。", "permission": "访问被拒绝，请检查权限。", "connection": "连接失败，请重试。", "environment": "缺少环境变量，请设置后重试。", "failed": "获取工具失败，请重试。", "saveFailed": "保存工具清单失败，请重试。"},
 
   "skillImport": {
     "closeTitle": "关闭技能导入？",
@@ -1390,6 +1390,9 @@ export const zhCn = {
     }
   },
   "libraryPage": {
+    "skipAutoImports": "不再自动导入此资源",
+    "deleteReadonlyRecord": "仅删除该资源的 Library 记录。",
+    "deleteReadonlyKeep": "保留文件及已有配置。",
     "pluginsScan": "扫描插件",
     "addMcp": "添加 MCP",
     "addMcpAction": "添加",

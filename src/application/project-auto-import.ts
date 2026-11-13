@@ -7,6 +7,7 @@ import type { ResourcePolicies } from '../contracts/resource-policy'
 import { resolveResourcePolicy } from './resource-policy'
 
 export interface ProjectAutoImportGateway {
+  readAutoImportIgnoredResources?(): Promise<GatewayResult<string[]>>
   silentDiscoveryErrors?: boolean
   invalidateDiscovery?(path?: string, agent?: AgentId): void;
   scan(request: AutoImportRequest): Promise<GatewayResult<AutoImportScan>>
@@ -49,8 +50,12 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       const catalog = await gateway.readLibrary()
       if (!current()) return
       if (!catalog.ok) { emit(id, { rows: [], issues: [...parsed.issues, { kind: 'library', path: 'Library', reason: reason(catalog.error) }] }); return }
+      const ignored = await gateway.readAutoImportIgnoredResources?.()
+      if (!current()) return
+      if (ignored && !ignored.ok) { emit(id, { rows: [], issues: [{ kind: 'library', path: 'Library', reason: reason(ignored.error) }] }); return }
+      const ignoredIds = new Set(ignored?.ok ? ignored.value : [])
       const known = new Set(catalog.value.resources.map(resource => resource.id))
-      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, scope, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, directTarget: scan.value.directTargets?.[item.path], status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
+      const view: AutoImportView = { issues: parsed.issues, rows: parsed.candidates.filter(item => { const policy = resolveResourcePolicy({ agentId: agent, scope, kind: item.kind, resourceId: `${item.kind}:${item.name}` }, policies); return !ignoredIds.has(item.resourceId) && policy.scan && policy.import && policy.access !== 'readOnly' }).map(item => ({ ...item, directTarget: scan.value.directTargets?.[item.path], status: item.error ? 'failed' : known.has(item.resourceId) ? undefined : 'notInLibrary' })) }
       emit(id, view)
       for (const row of view.rows) {
         if (!current()) return

@@ -5,7 +5,7 @@ export const enUs = {
 
   missingPlugin: {"title": "Plugin “{{name}}” not found", "description": "This plugin is no longer detected in its native agent.", "keep": "Keep in Library", "remove": "Remove"},
 
-  mcpTools: {"components": "Components", "getTools": "Get tools", "authentication": "Authentication required. Check your credentials.", "permission": "Access denied. Check your permissions.", "connection": "Could not connect. Try again.", "environment": "An environment variable is missing. Set it before trying again.", "failed": "Could not fetch tools. Try again.", "saveFailed": "Could not save the tool list. Try again."},
+  mcpTools: {"timeout": "Request timed out. Try again.", "invalidConfig": "Invalid configuration. Check the MCP settings.", "components": "Components", "getTools": "Get tools", "authentication": "Authentication required. Check your credentials.", "permission": "Access denied. Check your permissions.", "connection": "Could not connect. Try again.", "environment": "An environment variable is missing. Set it before trying again.", "failed": "Could not fetch tools. Try again.", "saveFailed": "Could not save the tool list. Try again."},
 
   skillImport: {
     closeTitle: 'Close skill import?', closeBody: 'Temporary files will be removed. Imported skills will remain in your Library.', keepWorking: 'Keep working', close: 'Close',
@@ -1047,6 +1047,9 @@ export const enUs = {
     status: { new: 'New', inLibrary: 'In library', archived: 'Archived', imported: 'Imported', failed: 'Import failed' },
   },
   libraryPage: {
+    skipAutoImports: 'Skip future auto-imports',
+    deleteReadonlyRecord: 'Only remove its Library record.',
+    deleteReadonlyKeep: 'Keep files and existing configurations unchanged.',
     pluginsScan: 'Plugins scan',
     addMcp: 'Add MCP',
     addMcpAction: 'Add',

@@ -9,7 +9,7 @@
 .api-key-entry-dialog .modal__footer { gap: 10px; margin-top: 22px; }
 
 
-.library-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
+.library-layout { display: grid; grid-template-columns: 240px 260px minmax(0, 1fr); gap: 15px; height: calc(100dvh - var(--app-top-bar-height) - 14px); padding-top: 10px; min-height: 0; }
 .library-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .library-panel { border: 1px solid var(--border); border-radius: 13px; min-width: 0; min-height: 0; }
 .library-categories { flex-shrink: 0; }
@@ -170,10 +170,23 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-mcp-tools-count { border: 0; background: none; color: inherit; font: inherit; padding: 0; cursor: pointer; white-space: nowrap; }
 .library-mcp-tools-count:hover { text-decoration: underline; }
 .library-mcp-tools-list details { border-bottom: 1px solid var(--border); padding: 10px 0; }
-.library-mcp-tools-list summary { cursor: pointer; overflow-wrap: anywhere; }
+.library-mcp-tools-list summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.library-mcp-tools-list summary::-webkit-details-marker { display: none; }
+.library-mcp-tool-chevron { flex: 0 0 12px; width: 12px; height: 12px; }
+.library-mcp-tools-list details[open] .library-mcp-tool-chevron { transform: rotate(90deg); }
+.library-mcp-tool-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.library-mcp-tool-size { flex-shrink: 0; font-size: 12px; color: var(--foreground-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.library-mcp-tools-total { flex-shrink: 0; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 4px 20px; font-weight: 400; }
+.library-mcp-tools-dialog .modal { width: min(680px, calc(100vw - 48px)); max-width: 680px; }
 .library-mcp-tools-list p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 12px 0 4px; color: var(--foreground-secondary); }
-.library-mcp-tools-dialog .modal__body { max-height: 60vh; overflow-y: auto; }
+.library-mcp-tools-dialog .modal__body { display: flex; flex-direction: column; height: 60vh; max-height: 60vh; overflow: hidden; }
+.library-mcp-tools-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.library-mcp-tools-list { height: 100%; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 16px; }
+.library-mcp-tools-list details:last-child { border-bottom: 0; }
 
 .library-mcp-detail > .instruction-editor { min-height: 350px; }
 
 .library-mcp-detail { overflow-y: auto; overflow-x: hidden; }
+
+.skill-delete-dialog .resource-delete-ignore { margin-left: var(--modal-body-indent); display: inline-flex; flex-direction: row; flex: 0 0 auto; align-self: center; align-items: center; gap: 8px; margin-right: auto; white-space: nowrap; font-size: 12px; color: var(--foreground-muted); }
+.skill-delete-dialog .resource-delete-ignore .form-checkbox { width: 12px; height: 12px; flex-shrink: 0; }

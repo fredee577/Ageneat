@@ -76,7 +76,7 @@ it.each([false, true])('MCP 备注保存保留连接草稿，readonly=%s', async
 
 it('获取工具后展示数量，不把未获取误作零', async () => {
   const { Button } = await import('../../components/button')
-  const fetchTools = vi.fn(async () => ({ body: '{}', tags: [], checksum: 'old', toolsCatalog: { tools: [{ name: 'demo' }], fetchedAt: '2026-11-12T00:00:00Z' } }))
+  const fetchTools = vi.fn(async () => ({ body: '{}', tags: [], checksum: 'old', toolsCatalog: { tools: [{ name: 'demo', sizeBytes: 1024 }], fetchedAt: '2026-11-12T00:00:00Z' } }))
   const render = () => {
     hooks.cursor = 0
     return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: '', tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save: vi.fn(), fetchTools }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onReveal: vi.fn(), onDirtyChange: vi.fn() })
@@ -92,7 +92,8 @@ it('获取工具后展示数量，不把未获取误作零', async () => {
 it.each([
   [{ code: 'authenticationFailed', httpStatus: 401 }, 'authentication'],
   [{ code: 'authenticationFailed', httpStatus: 403 }, 'permission'],
-  [{ code: 'timeout' }, 'connection'],
+  [{ code: 'timeout' }, 'timeout'],
+  [{ code: 'invalidConfig' }, 'invalidConfig'],
   [{ code: 'missingEnvironmentVariable' }, 'environment'],
 ])('获取失败显示分类并允许重试 %j', async (error, key) => {
   const { Button } = await import('../../components/button')
@@ -108,7 +109,7 @@ it.each([
 
 it('工具数量打开弹窗，所有工具默认收起', async () => {
   const { ActionDialog } = await import('../../components/action-dialog')
-  hooks.values[0] = { body: '{}', checksum: 'old', tags: [], toolsCatalog: { fetchedAt: 'now', tools: [{ name: 'example', description: 'Example description' }] } }
+  hooks.values[0] = { body: '{}', checksum: 'old', tags: [], toolsCatalog: { fetchedAt: 'now', tools: [{ name: 'example', description: 'Example description', sizeBytes: 2048 }] } }
   const render = () => {
     hooks.cursor = 0
     return InstructionDetail({ resource: { id: 'mcp/demo', kind: 'mcp', name: 'Demo', description: '', tags: [], path: '~/library/mcp/demo' }, services: { read: vi.fn(), save: vi.fn() }, agentConfig: {} as AgentConfig, availableTags: [], onTagsSaved: vi.fn(), onReveal: vi.fn(), onDirtyChange: vi.fn() })
@@ -123,7 +124,10 @@ it('工具数量打开弹窗，所有工具默认收起', async () => {
   const dialog = find(render(), ActionDialog)!
   expect(dialog).toBeDefined()
   expect(find(dialog, 'details')!.props.open).toBeUndefined()
-  expect(find(dialog, 'summary')!.props.children).toBe('example')
+  const summary = find(dialog, 'summary')!
+  expect(summary.props.children[1].props.children).toBe('example')
+  expect(summary.props.children[2].props.children).toEqual(['≈ ', '512', ' tokens'])
+  expect(summary.props.children[0].props.className).toContain('ui-symbol--chevron-right')
   dialog.props.onClose()
   expect(find(render(), ActionDialog)).toBeUndefined()
 })

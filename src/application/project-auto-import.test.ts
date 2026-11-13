@@ -116,3 +116,15 @@ it('用户与共享入口受同一开关控制，路径由规则提供，开启�
   await flush()
   expect(gateway.scan).toHaveBeenCalledTimes(3)
 })
+
+it('忽略精确资源 ID，不触发入库；清除记录并刷新后恢复', async () => {
+  const { service, gateway } = setup()
+  gateway.readAutoImportIgnoredResources = vi.fn(async () => ({ ok: true as const, value: ['skill/demo', 'plugin/codex/demo'] }))
+  service.setEnabled(true)
+  await service.run('/p', 'claude')
+  expect(gateway.importResource).not.toHaveBeenCalled()
+  vi.mocked(gateway.readAutoImportIgnoredResources).mockResolvedValue({ ok: true, value: ['mcp/demo'] })
+  service.invalidate()
+  await service.run('/p', 'claude')
+  expect(gateway.importResource).toHaveBeenCalledOnce()
+})

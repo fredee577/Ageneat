@@ -1,4 +1,4 @@
-.home-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 64px); padding-top: 10px; min-height: 0; }
+.home-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 12px; height: calc(100dvh - var(--app-top-bar-height) - 14px); padding-top: 10px; min-height: 0; }
 .home-sidebar { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 24px; }
 .home-version { border: 1px solid var(--border); border-radius: 13px; padding: 10px 18px 12px; }
 .home-version h1 { line-height: 24px; font-size: 18px; font-weight: 300; margin: 0 0 2px; padding-bottom: 2px; color:#dddddd}

@@ -251,6 +251,7 @@ export function AppShell() {
     scan: request => projectResources.scan(request.path, request.agentId),
     invalidateDiscovery: projectResources.invalidate,
     silentDiscoveryErrors: true,
+    readAutoImportIgnoredResources: () => nativeGateway.readAutoImportIgnoredResources(),
     readLibrary: () => nativeGateway.readLibrary(),
     importResource: (path, agent, candidate) => nativeGateway.importProjectResource!(path, agent, candidate),
   }, resourcePolicies), [adapterRegistry, nativeGateway, resourcePolicies])
@@ -302,6 +303,7 @@ export function AppShell() {
     scan: request => userResources.scan(request.path, request.agentId),
     invalidateDiscovery: userResources.invalidate,
     silentDiscoveryErrors: true,
+    readAutoImportIgnoredResources: () => nativeGateway.readAutoImportIgnoredResources(),
     readLibrary: () => nativeGateway.readLibrary(),
     importResource: (_path, agent, candidate) => nativeGateway.importUserResource(agent, candidate),
   }, resourcePolicies, agent => {

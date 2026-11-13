@@ -94,7 +94,7 @@ fn insert_resource(
     let target = guarded_library_path(home, relative)?;
     // 已发现或已有本体均不覆盖，包括不同版本。 / Never overwrite discovered or existing resources, including different versions.
     if inventory.path(id)?.is_some() || fs::symlink_metadata(&target).is_ok() {
-        return Ok(());
+        return super::auto_import_ignore::clear(home, id);
     }
     let staging = guarded_library_path(
         home,
@@ -124,7 +124,8 @@ fn insert_resource(
         Ok(())
     })();
     let _ = fs::remove_dir_all(staging);
-    result
+    result?;
+    super::auto_import_ignore::clear(home, id)
 }
 
 #[cfg(test)]
@@ -195,7 +196,9 @@ mod tests {
             name: "node_repl".into(), definition: serde_json::json!({"command":"node"}),
             definition_transport: "stdio".into(), ..Default::default()
         };
+        fs::write(home.0.join(".ageneat/setting.json"), serde_json::json!({"autoImportIgnoredResources":[resource::mcp_resource_id("node_repl", "stdio")]}).to_string()).unwrap();
         import_at_home(&home.0, &LibraryOnlyRequest::Mcp(candidate)).unwrap();
+        assert!(super::super::auto_import_ignore::read(&home.0).unwrap().is_empty());
         let catalog = crate::runtime::library::read_library_at_home(&home.0).unwrap();
         let item = catalog.resources.iter().find(|r| r.kind == "mcp").unwrap();
         assert_eq!(item.access, "readOnly");

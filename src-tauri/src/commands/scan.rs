@@ -206,3 +206,8 @@ pub async fn create_library_mcp(request: crate::runtime::library_instruction::Cr
 pub async fn save_library_mcp_tools(request: crate::runtime::library_mcp::SaveToolsRequest) -> Result<crate::runtime::library_instruction::InstructionDocument, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::library_mcp::save_tools(&crate::platform::current_user_home()?, request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_auto_import_ignored_resources() -> Result<Vec<String>, crate::errors::AppError> {
+    tauri::async_runtime::spawn_blocking(|| crate::runtime::auto_import_ignore::read(&crate::platform::current_user_home()?)).await.map_err(|_| crate::errors::AppError::operation_failed())?
+}

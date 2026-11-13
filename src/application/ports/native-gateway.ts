@@ -90,6 +90,7 @@ export interface NativeGateway {
   updatePresetDetails?(request: import('../../contracts/preset').UpdatePresetDetailsRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   removeReadonlyPresetReferences?(resourceId: string, expectedChecksum: string): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
   savePreset?(request: import('../../contracts/preset').SavePresetRequest): Promise<GatewayResult<import('../../contracts/library').LibraryResource>>
+  readAutoImportIgnoredResources?(): Promise<GatewayResult<string[]>>
   readResourcePolicy?(): Promise<GatewayResult<unknown>>
   readProjectListFilters?(): Promise<GatewayResult<ProjectListFilterSettings>>
   saveProjectListFilters?(settings: ProjectListFilterSettings): Promise<GatewayResult<ProjectListFilterSettings>>

@@ -1,4 +1,4 @@
-use super::{constants::MAX_TEXT_FILE_BYTES, library::guarded_library_path, library_instruction::CreateInstructionRequest, mcp_transport::{ProbeConfig, transport_kind}};
+use super::{constants::MAX_TEXT_FILE_BYTES, library::guarded_library_path, library_instruction::CreateInstructionRequest, mcp_transport::{parse_connection, transport_kind}};
 use crate::errors::AppError;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
@@ -7,18 +7,10 @@ use std::{fs, path::Path};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Inspection { pub name: Option<String>, pub transport: String }
 
-fn parse(body: &str) -> Result<(Inspection, Value), AppError> {
+pub(crate) fn parse(body: &str) -> Result<(Inspection, Value), AppError> {
     if body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
-    let mut connection: Value = serde_json::from_str(body).map_err(|_| AppError::invalid_request())?;
-    let mut name = None;
-    if let Some(servers) = connection.get("mcpServers") {
-        let entries = servers.as_object().ok_or_else(AppError::invalid_request)?;
-        if entries.len() != 1 { return Err(AppError::invalid_request().with_reason("multipleMcpEntries")); }
-        let (key, value) = entries.iter().next().unwrap();
-        name = Some(key.clone());
-        connection = value.clone();
-    }
-    let config: ProbeConfig = serde_json::from_value(connection.clone()).map_err(|_| AppError::invalid_request())?;
+    let value: Value = serde_json::from_str(body).map_err(|_| AppError::invalid_request())?;
+    let (name, connection, config) = parse_connection(value).map_err(|reason| AppError::invalid_request().with_reason(reason))?;
     let transport = transport_kind(&config).map_err(|_| AppError::invalid_request())?.to_owned();
     if let Some(url) = config.url {
         let url = reqwest::Url::parse(&url).map_err(|_| AppError::invalid_request())?;
@@ -67,6 +59,7 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
         fs::write(stage.join("resource-meta.json"), bytes).map_err(|_| AppError::operation_failed())?;
         if guarded_library_path(home, &relative)? != target { return Err(AppError::path_out_of_bounds()); }
         crate::platform::publish_directory(&stage, &target).map_err(|_| AppError::operation_failed())?;
+        super::auto_import_ignore::clear(home, &id)?;
         Ok(id)
     })();
     let _ = fs::remove_dir_all(stage);

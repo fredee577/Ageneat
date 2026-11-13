@@ -5,6 +5,7 @@ import type { ResourceDeletePreview } from '../../../contracts/resource-delete'
 import type { AppError } from '../../../contracts/app-error'
 import { ActionDialog } from '../../components/action-dialog'
 import { Button } from '../../components/button'
+import { Checkbox } from '../../components/form-controls'
 import { HoverInfo } from '../../components/hover-info'
 
 export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, resourceId, name, services, onClose, onDeleted, onArchive }: { missingPlugin?: boolean; beforeRemove?: () => Promise<boolean>; resourceId: string; name: string; services: ResourceDeleteServices; onClose: () => void; onDeleted: () => void; onArchive?: () => Promise<boolean> }) {
@@ -14,6 +15,7 @@ export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, reso
   const [preview, setPreview] = useState<ResourceDeletePreview | null>(null)
   const [error, setError] = useState<AppError | null>(null)
   const [loading, setLoading] = useState(true)
+  const [ignoreAutoImport, setIgnoreAutoImport] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [revision, setRevision] = useState(0)
@@ -30,7 +32,7 @@ export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, reso
     pending.current = true; setBusy(true); setError(null)
     try {
       if (beforeRemove && !await beforeRemove()) return
-      const result = await services.remove({ resourceId: preview.resourceId, checksum: preview.checksum })
+      const result = await services.remove({ resourceId: preview.resourceId, checksum: preview.checksum, ignoreAutoImport: ignoreAutoImport ?? Boolean(preview.readOnly && (mcp || plugin)) })
       if (result.ok) onDeleted()
       else { setError(result.error); setPreview(null) }
     } catch { setError({ code: 'operationFailed', params: {} }); setPreview(null) }
@@ -42,12 +44,13 @@ export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, reso
     try { if (await onArchive()) onClose() } catch { setError({ code: 'operationFailed', params: {} }) } finally { pending.current = false; setBusy(false) }
   }
   return <ActionDialog initialFocus="container" className="skill-delete-dialog" title={t(missingPlugin ? 'missingPlugin.title' : 'libraryPage.deleteSkillTitle', { name })} busy={busy} onClose={onClose} footer={<>
+    <label className="resource-delete-ignore"><Checkbox checked={ignoreAutoImport ?? Boolean(preview?.readOnly && (mcp || plugin))} disabled={busy || loading} onChange={event => setIgnoreAutoImport(event.target.checked)} />{t('libraryPage.skipAutoImports')}</label>
     <Button variant="secondary" disabled={busy} onClick={onClose}>{t(missingPlugin ? 'missingPlugin.keep' : 'projects.clearCancel')}</Button>
     {!missingPlugin && <Button variant="secondary" disabled={busy || !onArchive} onClick={() => void archive()}>{t('libraryPage.archive')}</Button>}
     <Button className="projects-clear-confirm" disabled={busy || loading || !preview} onClick={() => void remove()}>{t(missingPlugin ? 'missingPlugin.remove' : 'projects.clearDelete')}</Button>
   </>}>
     {missingPlugin && <p>{t('missingPlugin.description')}</p>}
-    {plugin ? <ul className="skill-delete-notes">
+    {preview?.readOnly ? <ul className="skill-delete-notes"><li>{t('libraryPage.deleteReadonlyRecord')}</li><li>{t('libraryPage.deleteReadonlyKeep')}</li></ul> : plugin ? <ul className="skill-delete-notes">
       <li>{t('libraryPage.deletePluginInfo')}</li>
       {preview?.items.some(item => item.scope === 'project' && item.item === 'entry') && <li>{t('libraryPage.deletePluginProjects')}</li>}
       {preview?.items.some(item => item.scope === 'preset' && item.item === 'reference') && <li>{t('libraryPage.deletePluginPresets', { name })}</li>}
@@ -55,6 +58,6 @@ export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, reso
     <h3 className="skill-delete-heading">{t('libraryPage.deleteSkillItems')}</h3>
     {loading ? <p role="status">{t('libraryPage.loading')}</p> : preview && <table className="skill-delete-table"><colgroup><col className="skill-delete-table__scope" /><col className="skill-delete-table__item" /><col /></colgroup><thead><tr>{['scope', 'item', 'path'].map(field => <th key={field}>{t(`libraryPage.deleteSkillColumn.${field}`)}</th>)}</tr></thead><tbody>{preview.items.map((item, index) => <tr key={`${item.path}:${index}`}><td>{t(`libraryPage.deleteSkillScope.${item.scope}`)}</td><td>{t(plugin && item.scope === 'library' ? 'libraryPage.deletePluginRecord' : plugin && item.item === 'entry' ? 'libraryPage.deletePluginEntry' : mcp && item.scope === 'library' ? 'libraryPage.deleteMcpResource' : `libraryPage.deleteSkillItem.${item.item}`)}</td><td><HoverInfo content={item.path} fitViewport><span className="skill-delete-path">{item.path}</span></HoverInfo></td></tr>)}</tbody></table>}
     {error && <div role="alert" className="skill-delete-error"><p>{t(error.params.reason === 'skillDeleteChanged' ? 'libraryPage.deleteSkillChanged' : error.params.reason === 'skillDeleteIncomplete' ? 'libraryPage.deleteSkillIncomplete' : 'libraryPage.deleteSkillFailed')}</p><Button variant="text" disabled={busy} onClick={() => setRevision(value => value + 1)}>{t('libraryPage.deleteSkillRefresh')}</Button></div>}
-    {!missingPlugin && <p>{t(plugin ? 'libraryPage.deletePluginUninstallHint' : 'libraryPage.deleteSkillArchiveHint')}</p>}
+    {!missingPlugin && !preview?.readOnly && <p>{t(plugin ? 'libraryPage.deletePluginUninstallHint' : 'libraryPage.deleteSkillArchiveHint')}</p>}
   </ActionDialog>
 }

@@ -132,6 +132,7 @@ pub fn run() {
             commands::project::read_agent_settings,
             commands::project::add_missing_user_plugins,
             commands::project::read_user_plugin_prompt_dismissed,
+            commands::scan::read_auto_import_ignored_resources,
             commands::project::dismiss_user_plugin_prompt,
             commands::project::apply_project,
             commands::project::pending_project,

@@ -28,6 +28,7 @@ pub(crate) struct DeletePreview {
     pub checksum: String,
     pub items: Vec<DeleteItem>,
     pub configurations: Vec<ConfigurationCheck>,
+    pub read_only: bool,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +49,9 @@ pub(crate) struct ConfigurationWrite {
 pub(crate) struct DeleteRequest {
     #[serde(default)]
     pub configurations: Vec<ConfigurationWrite>,
+    // 未传入时保留偏好；交互删除明确提交勾选值。 / Omission preserves preferences; interactive deletion sends the checkbox value.
+    #[serde(default)]
+    pub ignore_auto_import: Option<bool>,
     pub resource_id: String,
     pub checksum: String,
 }
@@ -68,6 +72,7 @@ struct Change {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Plan {
+    read_only: bool,
     resource_id: String,
     items: Vec<DeleteItem>,
     changes: Vec<Change>,
@@ -190,7 +195,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         .iter()
         .find(|r| r.id == id)
         .ok_or_else(AppError::not_found)?;
-    if resource.kind != if plugin { "plugin" } else if mcp { "mcp" } else { "skill" } || resource.access == "readOnly" {
+    if resource.kind != if plugin { "plugin" } else if mcp { "mcp" } else { "skill" } || (resource.access == "readOnly" && !mcp && !plugin) {
         return Err(fail());
     }
     let relative = format!(
@@ -202,6 +207,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
     }
     let path = guard(home, &relative)?;
     let mut plan = Plan {
+        read_only: resource.access == "readOnly",
         resource_id: id.into(),
         items: vec![DeleteItem {
             scope: "library".into(),
@@ -221,6 +227,8 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         after: None,
         fingerprint: fingerprint(&path)?,
     });
+    // 只读资源仅删除 Library 本体，保留所有原生配置及引用。 / Read-only removal preserves native configuration and references.
+    if resource.access == "readOnly" { clean_library_metadata(home, id, &mut plan)?; return Ok(plan); }
     let mut resources: Vec<_> = inventory.catalog.resources.iter().collect();
     resources.sort_by(|a, b| a.id.cmp(&b.id));
     for resource in resources {
@@ -443,6 +451,10 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             after,
         ));
     }
+    clean_library_metadata(home, id, &mut plan)?;
+    Ok(plan)
+}
+fn clean_library_metadata(home: &Path, id: &str, plan: &mut Plan) -> Result<(), AppError> {
     for (rel, kind) in [
         (".ageneat/library/archive.json", "archive"),
         (".ageneat/setting.json", "settings"),
@@ -469,7 +481,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             ));
         }
     }
-    Ok(plan)
+    Ok(())
 }
 fn checksum(plan: &Plan) -> Result<String, AppError> {
     Ok(sha256(
@@ -480,6 +492,7 @@ pub(crate) fn prepare(home: &Path, id: &str) -> Result<DeletePreview, AppError> 
     recover(home)?;
     let plan = build(home, id)?;
     Ok(DeletePreview {
+        read_only: plan.read_only,
         resource_id: id.into(),
         checksum: checksum(&plan)?,
         configurations: plan.changes.iter().filter_map(|change| change.output.as_ref().map(|output| ConfigurationCheck {
@@ -612,8 +625,8 @@ pub(crate) fn recover(home: &Path) -> Result<(), AppError> {
                 return Err(fail());
             }
         } else if !journal.committed {
-            let current = text(&path)?;
-            if Some(&current) != change.before.as_ref() && Some(&current) != change.after.as_ref() {
+            let current = if path.exists() { Some(text(&path)?) } else { None };
+            if current != change.before && current != change.after {
                 return Err(fail());
             }
         }
@@ -639,7 +652,7 @@ pub(crate) fn recover(home: &Path) -> Result<(), AppError> {
                 fs::rename(stage, path).map_err(|_| AppError::operation_failed())?;
             }
         } else if !journal.committed {
-            replace_file_atomically(&path, change.before.as_ref().ok_or_else(fail)?.as_bytes())?;
+            if let Some(before) = &change.before { replace_file_atomically(&path, before.as_bytes())?; } else if path.exists() { fs::remove_file(&path).map_err(|_| AppError::operation_failed())?; }
         }
     }
     fs::remove_file(journal_path).map_err(|_| AppError::operation_failed())
@@ -659,6 +672,17 @@ pub(crate) fn delete(home: &Path, request: &DeleteRequest) -> Result<(), AppErro
         if write.expected_hash != change.fingerprint || write.bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES { return Err(fail()); }
         validate_configuration(change, &request.resource_id, &write.bytes)?;
         change.after = Some(String::from_utf8(write.bytes.clone()).map_err(|_| AppError::invalid_request())?);
+    }
+    if let Some(ignored) = request.ignore_auto_import {
+        let rel = super::auto_import_ignore::PATH;
+        let path = guard(home, rel)?;
+        let existing = plan.changes.iter().position(|change| change.kind == "settings");
+        let before = if path.exists() { Some(text(&path)?) } else { None };
+        let base = existing.and_then(|index| plan.changes[index].after.as_deref()).or(before.as_deref()).unwrap_or("{}");
+        let mut after: Value = serde_json::from_str(base).map_err(|_| fail())?;
+        super::auto_import_ignore::update(&mut after, &request.resource_id, ignored)?;
+        if let Some(index) = existing { plan.changes[index].after = Some(after.to_string()); }
+        else { plan.changes.push(Change { output: None, root: home.to_string_lossy().into(), relative: rel.into(), scope: "library".into(), agent: String::new(), kind: "settings".into(), fingerprint: before.as_deref().map(|text| sha256(text.as_bytes())).unwrap_or_default(), before, after: Some(after.to_string()) }); }
     }
     let mut journal = Journal {
         id: uuid::Uuid::new_v4().to_string(),
@@ -684,7 +708,7 @@ pub(crate) fn delete(home: &Path, request: &DeleteRequest) -> Result<(), AppErro
                         .map_err(|_| AppError::operation_failed())?;
                 }
             } else {
-                if text(&path)? != *change.before.as_ref().ok_or_else(fail)? {
+                if (if path.exists() { Some(text(&path)?) } else { None }) != change.before {
                     return Err(fail());
                 }
                 replace_file_atomically(&path, change.after.as_ref().ok_or_else(fail)?.as_bytes())?;
@@ -830,7 +854,7 @@ command='keep'
             let body = if file.path.ends_with(".toml") { toml::to_string(&value).unwrap() } else { value.to_string() };
             ConfigurationWrite { root: config.root, agent_id: config.agent_id, write: crate::models::project::ProjectClearWrite { path: file.path.clone(), expected_hash: file.hash.clone().unwrap(), bytes: body.into_bytes() } }
         }).collect();
-        DeleteRequest { resource_id: preview.resource_id, checksum: preview.checksum, configurations }
+        DeleteRequest { ignore_auto_import: None, resource_id: preview.resource_id, checksum: preview.checksum, configurations }
     }
     fn plugin_fixture(agent: &str) -> (Fixture, PathBuf, PathBuf, String) {
         let (f, _, lock_path) = mcp_fixture(agent, "project");
@@ -905,16 +929,28 @@ command='keep'
     }
 
     #[test]
-    fn plugin_delete_rejects_stale_overbroad_and_readonly() {
+    fn plugin_delete_rejects_stale_overbroad_and_limits_readonly() {
         let (f, config, _, id) = plugin_fixture("codex");
         let mut request = mcp_request(prepare(&f.home, &id).unwrap());
         request.configurations[0].write.bytes = b"".to_vec();
         assert!(delete(&f.home, &request).is_err());
         let request = mcp_request(prepare(&f.home, &id).unwrap());
-        fs::write(config, "other=false").unwrap();
+        fs::write(&config, "other=false").unwrap();
         assert!(delete(&f.home, &request).is_err());
         write(&f.home.join(".ageneat/library/plugins/codex/demo/resource-meta.json"), json!({"resourceId":id,"type":"plugin","name":"demo","source":{"discoveredBy":"codex"},"spec":{"identifier":"browser@openai-bundled","plugin":{}}}));
-        assert!(prepare(&f.home, &id).is_err());
+        let preview = prepare(&f.home, &id).unwrap();
+        assert!(preview.read_only);
+        assert_eq!(preview.items.len(), 1);
+        assert!(preview.configurations.is_empty());
+        let config_before = fs::read(&config).unwrap();
+        let preset = f.home.join(".ageneat/library/presets/demo.json");
+        let preset_before = fs::read(&preset).unwrap();
+        let mut request = mcp_request(preview);
+        request.ignore_auto_import = Some(true);
+        delete(&f.home, &request).unwrap();
+        assert_eq!(fs::read(&config).unwrap(), config_before);
+        assert_eq!(fs::read(preset).unwrap(), preset_before);
+        assert!(super::super::auto_import_ignore::read(&f.home).unwrap().contains(&id));
         assert!(name("plugin/claude/../demo").is_err());
     }
 
@@ -972,7 +1008,7 @@ command='keep'
         assert!(f.home.join(".ageneat/library/mcp/demo").exists());
     }
     #[test]
-    fn mcp_delete_blocks_readonly_and_rolls_back_interrupted_changes() {
+    fn mcp_delete_limits_readonly_and_rolls_back_interrupted_changes() {
         let (f, config, _) = mcp_fixture("claude", "user");
         let original = fs::read(&config).unwrap();
         let mut plan = build(&f.home, "mcp/demo").unwrap();
@@ -987,7 +1023,52 @@ command='keep'
         assert!(library.exists());
         assert_eq!(fs::read(&config).unwrap(), original);
         write(&library.join("resource-meta.json"), json!({"resourceId":"mcp/demo","type":"mcp","name":"node_repl","source":{"discoveredBy":"codex"},"spec":{"connection":{"command":"x"}}}));
-        assert!(prepare(&f.home, "mcp/demo").is_err());
+        let preview = prepare(&f.home, "mcp/demo").unwrap();
+        assert!(preview.read_only);
+        assert_eq!(preview.items.len(), 1);
+        let lock = f.home.join(".ageneat/agents/claude/agent-lock.json");
+        let lock_before = fs::read(&lock).unwrap();
+        delete(&f.home, &mcp_request(preview)).unwrap();
+        assert_eq!(fs::read(config).unwrap(), original);
+        assert_eq!(fs::read(lock).unwrap(), lock_before);
+        assert!(!library.exists());
+    }
+    #[test]
+    fn delete_preferences_create_clear_and_preserve_unrelated_settings() {
+        for ignored in [true, false] {
+            let f = Fixture::new();
+            let path = f.home.join(".ageneat/setting.json");
+            write(&path, json!({"keep":true,"autoImportIgnoredResources":["skill/demo","mcp/demo"]}));
+            let preview = prepare(&f.home, "skill/demo").unwrap();
+            let request = DeleteRequest { resource_id: preview.resource_id, checksum: preview.checksum, configurations: vec![], ignore_auto_import: Some(ignored) };
+            delete(&f.home, &request).unwrap();
+            let entries = super::super::auto_import_ignore::read(&f.home).unwrap();
+            assert_eq!(entries.contains(&"skill/demo".into()), ignored);
+            assert!(entries.contains(&"mcp/demo".into()));
+            assert_eq!(serde_json::from_str::<Value>(&text(&path).unwrap()).unwrap()["keep"], true);
+        }
+        let f = Fixture::new();
+        fs::remove_file(f.home.join(".ageneat/setting.json")).unwrap();
+        let preview = prepare(&f.home, "skill/demo").unwrap();
+        delete(&f.home, &DeleteRequest { resource_id: preview.resource_id, checksum: preview.checksum, configurations: vec![], ignore_auto_import: Some(true) }).unwrap();
+        assert_eq!(super::super::auto_import_ignore::read(&f.home).unwrap(), vec!["skill/demo"]);
+    }
+    #[test]
+    fn interrupted_delete_restores_ignore_preferences() {
+        let f = Fixture::new();
+        let path = f.home.join(".ageneat/setting.json");
+        let before = text(&path).unwrap();
+        let mut plan = build(&f.home, "skill/demo").unwrap();
+        let change = plan.changes.iter_mut().find(|change| change.kind == "settings").unwrap();
+        let mut after: Value = serde_json::from_str(change.after.as_ref().unwrap()).unwrap();
+        super::super::auto_import_ignore::update(&mut after, "skill/demo", true).unwrap();
+        change.after = Some(after.to_string());
+        let journal = Journal { id: uuid::Uuid::new_v4().to_string(), committed: false, plan };
+        store(&f.home, &journal).unwrap();
+        fs::write(&path, after.to_string()).unwrap();
+        recover(&f.home).unwrap();
+        assert_eq!(text(&path).unwrap(), before);
+        assert!(f.home.join(".ageneat/library/skills/demo").exists());
     }
     #[cfg(unix)]
     #[test]
@@ -1008,7 +1089,7 @@ command='keep'
         assert_eq!(preview.items.len(), 5);
         delete(
             &f.home,
-            &DeleteRequest { configurations: vec![],
+            &DeleteRequest { ignore_auto_import: None, configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum,
             },
@@ -1061,7 +1142,7 @@ command='keep'
         std::os::unix::fs::symlink(f.home.join(".ageneat/library/skills/demo"), &path).unwrap();
         assert!(delete(
             &f.home,
-            &DeleteRequest { configurations: vec![],
+            &DeleteRequest { ignore_auto_import: None, configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum
             }
@@ -1075,7 +1156,7 @@ command='keep'
         let preview = prepare(&f.home, "skill/demo").unwrap();
         delete(
             &f.home,
-            &DeleteRequest { configurations: vec![],
+            &DeleteRequest { ignore_auto_import: None, configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum,
             },
@@ -1093,7 +1174,7 @@ command='keep'
         write(&path, value);
         assert!(delete(
             &f.home,
-            &DeleteRequest { configurations: vec![],
+            &DeleteRequest { ignore_auto_import: None, configurations: vec![],
                 resource_id: "skill/demo".into(),
                 checksum: preview.checksum
             }

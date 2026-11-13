@@ -1,4 +1,6 @@
+import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { ActionDialog } from '../../components/action-dialog'
+import { CloseButton } from '../../components/close-button'
 import { Button } from '../../components/button'
 import { EditableDetailField } from '../../components/editable-detail-field'
 import { InstructionEditor } from '../../components/instruction-editor'
@@ -54,8 +56,9 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
     catch (reason) {
       const error = reason as { code?: string; httpStatus?: number }
       const key = error.httpStatus === 403 ? 'permission' : error.code === 'authenticationFailed' || error.httpStatus === 401 ? 'authentication'
-        : error.code === 'missingEnvironmentVariable' ? 'environment' : error.code === 'saveFailed' ? 'saveFailed'
-        : ['connectionFailed', 'connectionClosed', 'timeout', 'processStartFailed'].includes(error.code ?? '') ? 'connection' : 'failed'
+        : error.code === 'invalidConfig' ? 'invalidConfig' : error.code === 'missingEnvironmentVariable' ? 'environment' : error.code === 'saveFailed' ? 'saveFailed'
+        : error.code === 'timeout' ? 'timeout'
+        : ['connectionFailed', 'connectionClosed', 'processStartFailed'].includes(error.code ?? '') ? 'connection' : 'failed'
       setToolsError(t(`mcpTools.${key}`))
     } finally { setToolsBusy(false) }
   }
@@ -101,11 +104,11 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
       <h3 className="library-detail-label library-mcp-configuration-title">{t('libraryDetail.mcpConfiguration')}</h3></>}
     </div></div>
     {document ? <><InstructionEditor maximized={maximized} onToggleMaximize={() => setMaximized(value => !value)} body={body} onChange={setBody} onSave={() => void save()} busy={busy || toolsBusy} dirty={dirty} readOnly={readOnly} language={resource.kind === 'mcp' ? 'json' : 'markdown'} /></> : <p role="status">{failed ? <button onClick={() => { setError(null); setAttempt(value => value + 1) }}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
-    {toolsOpen && document?.toolsCatalog && <ActionDialog closeOnBackdrop initialFocus="container" className="library-mcp-tools-dialog" title={`tools × ${document.toolsCatalog.tools.length}`} onClose={() => setToolsOpen(false)} footer={<Button onClick={() => setToolsOpen(false)}>{t('skillImport.close')}</Button>}>
-      <div className="library-mcp-tools-list">{document.toolsCatalog.tools.map((tool, index) => <details key={`${tool.name}:${index}`}>
-        <summary>{tool.name}</summary>
+    {toolsOpen && document?.toolsCatalog && <ActionDialog closeOnBackdrop initialFocus="container" className="library-mcp-tools-dialog" title={<>tools × {document.toolsCatalog.tools.length}<CloseButton placement="dialog" label={t('skillImport.close')} onClick={() => setToolsOpen(false)} /></>} onClose={() => setToolsOpen(false)} footer={null}>
+      <div className="library-mcp-tools-viewport"><div className="library-mcp-tools-list" data-custom-scrollbar>{document.toolsCatalog.tools.map((tool, index) => <details key={`${tool.name}:${index}`}>
+        <summary><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right library-mcp-tool-chevron" /><span className="library-mcp-tool-name">{tool.name}</span><span className="library-mcp-tool-size">≈ {estimateTokensFromBytes(tool.sizeBytes).toLocaleString()} tokens</span></summary>
         <p>{tool.description || '–'}</p>
-      </details>)}</div>
+      </details>)}</div></div><div className="library-mcp-tools-total"><span>All</span><span className="library-mcp-tool-size">≈ {document.toolsCatalog.tools.reduce((total, tool) => total + estimateTokensFromBytes(tool.sizeBytes), 0).toLocaleString()} tokens</span></div>
     </ActionDialog>}
     {picker && <TagPicker selectedTags={document?.tags ?? []} availableTags={availableTags} onApply={tags => void save(tags)} onClose={() => setPicker(false)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

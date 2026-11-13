@@ -260,6 +260,7 @@ pub(crate) fn commit(home: &Path, request: &ImportRequest) -> Result<String, App
             if fs::symlink_metadata(&target).is_ok() { return Err(fail("resourceConflict")); }
             crate::platform::publish_directory(&stage, &target).map_err(io)?;
         }
+        super::auto_import_ignore::clear(home, &format!("skill/{}", request.name))?;
         Ok("imported".into())
     })();
     let _ = fs::remove_dir_all(stage);
@@ -350,7 +351,9 @@ mod tests {
         let expected_bytes = fs::metadata(source.join("SKILL.md")).unwrap().len() + fs::metadata(source.join("scripts/run.sh")).unwrap().len();
         assert_eq!(items[0].size_bytes, Some(expected_bytes));
         assert_eq!(serde_json::to_value(&items[0]).unwrap()["sizeBytes"], expected_bytes);
+        fs::write(f.home.join(".ageneat/setting.json"), r#"{"autoImportIgnoredResources":["skill/demo","mcp/demo"]}"#).unwrap();
         assert_eq!(commit(&f.home, &f.request(&items[0], "demo")).unwrap(), "imported");
+        assert_eq!(super::super::auto_import_ignore::read(&f.home).unwrap(), vec!["mcp/demo"]);
         assert!(source.join("SKILL.md").exists()); assert!(source.join("scripts/run.sh").exists());
         let catalog = super::super::library::read_library_at_home(&f.home).unwrap(); assert_eq!(catalog.resources[0].tags, vec!["test"]);
         assert_eq!(f.prepare(&source)[0].status, "alreadyInLibrary");

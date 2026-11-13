@@ -2214,6 +2214,13 @@ fn auto_import_copies_new_resources_without_project_or_lock_changes() {
             if managed { fs::create_dir_all(f.root.join(".ageneat").join(agent)).unwrap(); fs::write(f.root.join(".ageneat").join(agent).join("project-lock.json"), r#"{"schemaVersion":"1.0","projectId":"test","agentId":"AGENT","updatedAt":"","resources":[],"outputs":[]}"#.replace("AGENT", agent)).unwrap(); }
             let request = auto_import::AutoImportRequest { path: f.root.to_string_lossy().into_owned(), agent_id: agent.into(), skill_root: skills.into(), mcp_paths: vec![config.into()] };
             let scan = auto_import::scan(&f.home, &request).unwrap(); assert_eq!(scan.skills.len(), 1); assert!(scan.issues.is_empty());
+            if !managed {
+                fs::write(f.home.join(".ageneat/setting.json"), r#"{"autoImportIgnoredResources":["skill/demo","mcp/demo"]}"#).unwrap();
+                assert!(!auto_import::import_resource(&f.home, &request.path, agent, &scan.skills[0]).unwrap());
+                let ignored_mcp = auto_import::AutoImportCandidate { kind: "mcp".into(), name: "demo".into(), path: config.into(), resource_id: "mcp/demo".into(), target: None, error: None };
+                assert!(!auto_import::import_resource(&f.home, &request.path, agent, &ignored_mcp).unwrap());
+                fs::write(f.home.join(".ageneat/setting.json"), "{}").unwrap();
+            }
             assert_eq!(auto_import::import_resource(&f.home, &request.path, agent, &scan.skills[0]).unwrap(), !managed);
             let mcp = auto_import::AutoImportCandidate { kind: "mcp".into(), name: "demo".into(), path: config.into(), resource_id: "mcp/demo".into(), target: None, error: None };
             assert_eq!(auto_import::import_resource(&f.home, &request.path, agent, &mcp).unwrap(), !managed);
@@ -2504,6 +2511,10 @@ fn user_auto_import_uses_native_scope_and_never_creates_locks() {
         assert_eq!(scan.skills.len(), 1);
         assert_eq!(scan.files.len(), usize::from(mcp.is_some()));
         assert!(!f.home.join(".ageneat/library/skills/auto").exists());
+        fs::write(f.home.join(".ageneat/setting.json"), r#"{"autoImportIgnoredResources":["skill/auto"]}"#).unwrap();
+        assert!(!auto_import::import_user(&f.home, agent, &scan.skills[0]).unwrap());
+        assert!(!f.home.join(".ageneat/library/skills/auto").exists());
+        fs::write(f.home.join(".ageneat/setting.json"), "{}").unwrap();
         assert!(auto_import::import_user(&f.home, agent, &scan.skills[0]).unwrap());
         assert_eq!(fs::read_to_string(skill.join("SKILL.md")).unwrap(), content);
         assert_eq!(fs::read_to_string(f.home.join(".ageneat/library/skills/auto/SKILL.md")).unwrap(), content);

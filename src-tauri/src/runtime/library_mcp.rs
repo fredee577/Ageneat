@@ -59,10 +59,9 @@ pub(crate) fn save(
     // 编辑器的备注字段写入独立 note，保留来源描述和连接参数。 / Store editor notes separately from source descriptions and connection data.
     if let Some(note) = &request.description { meta["note"] = serde_json::json!(super::library_note::normalize(note)?); }
     if let Some(body) = &request.body {
-        if body.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
-        let connection: serde_json::Value = serde_json::from_str(body).map_err(|_| AppError::invalid_request())?;
-        if !connection.is_object() { return Err(AppError::invalid_request()); }
+        let (inspection, connection) = super::library_mcp_import::parse(body)?;
         meta["spec"]["connection"] = connection;
+        meta["transport"] = serde_json::json!(inspection.transport);
     }
     if let Some(tags) = &request.tags {
         let mut tags: Vec<_> = tags
@@ -122,6 +121,30 @@ pub(crate) fn copy(home: &Path, request: &super::library_skill_copy::SkillCopyRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn save_unwraps_single_server_and_rejects_invalid_without_writing() {
+        let home = std::env::temp_dir().join(format!("mcp-save-config-{}", uuid::Uuid::new_v4()));
+        let dir = home.join(".ageneat/library/mcp/demo");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("resource-meta.json");
+        std::fs::write(&file, r#"{"resourceId":"mcp/demo","type":"mcp","name":"Demo","spec":{"connection":{"command":"old"}}}"#).unwrap();
+        let path = "~/.ageneat/library/mcp/demo";
+        for wrapper in ["mcpServers", "servers"] {
+            let doc = read(&home, "mcp/demo", path).unwrap();
+            let request = SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum, body: Some(serde_json::json!({wrapper:{"demo":{"type":"http","url":"https://example.test/mcp"}}}).to_string()), name: None, description: None, tags: None };
+            let saved = save(&home, &request).unwrap();
+            let body: serde_json::Value = serde_json::from_str(&saved.body).unwrap();
+            assert_eq!(body["url"], "https://example.test/mcp");
+            assert!(body.get(wrapper).is_none());
+            let before = std::fs::read(&file).unwrap();
+            let mut invalid = request;
+            invalid.expected_checksum = saved.checksum;
+            invalid.body = Some(r#"{"servers":{"a":{"command":"node"},"b":{"command":"node"}}}"#.into());
+            assert!(save(&home, &invalid).is_err());
+            assert_eq!(std::fs::read(&file).unwrap(), before);
+        }
+        std::fs::remove_dir_all(home).unwrap();
+    }
     #[test]
     fn tools_catalog_validates_source_and_expires_after_connection_change() {
         let home = std::env::temp_dir().join(format!("mcp-tools-{}", uuid::Uuid::new_v4()));
@@ -283,7 +306,7 @@ pub(crate) struct SaveToolsRequest {
 }
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ToolSummary { name: String, #[serde(skip_serializing_if = "Option::is_none")] description: Option<String> }
+struct ToolSummary { name: String, size_bytes: u64, #[serde(skip_serializing_if = "Option::is_none")] description: Option<String> }
 pub(crate) fn save_tools(home: &Path, request: SaveToolsRequest) -> Result<InstructionDocument, AppError> {
     let (_, text, meta, _) = source(home, &request.resource_id, &request.path)?;
     if sha256(text.as_bytes()) != request.expected_checksum { return Err(AppError::precondition_failed()); }

@@ -38,7 +38,7 @@ if (connected.status === 'success') {
 }
 ```
 
-入口配置是单个服务对象，不是整个 `mcpServers` 配置文件。应用层不解释各 Agent 的配置格式。
+入口支持单个服务对象，或只含一个服务的 `mcpServers`／`servers` 包装。Rust 通用解析统一提取连接对象，导入、编辑保存与 Probe 共用；空列表、多服务及包装与其他字段混用均拒绝。编辑保存只记录提取后的连接参数，Probe 不改写原配置；格式错误返回 `invalidConfig`，不误报连接失败。
 
 ## 连接规则
 
@@ -49,6 +49,8 @@ if (connected.status === 'success') {
 - 未声明类型且只有 `command` 时使用 stdio；命令、URL 同时存在或类型与字段冲突，返回 `invalidConfig`。
 - HTTP 仅支持 http/https，认证通过 `headers` 提供；不启动 OAuth 登录流程。不跟随重定向，不将认证头转发到其他来源。旧 SSE 的消息地址必须与连接地址同源。
 - HTTP 401/403 直接返回认证失败，不回退、不自动重试。
+- Library 的 Get tools 使用 `run(config, ['tools'], true)` 开启匿名目录读取：仅 HTTP／SSE 中 `Authorization`、`X-API-Key`、`API-Key`（忽略大小写）引用缺失环境变量时，临时省略对应请求头。原配置不变，凭证完整时不增加请求；URL、其他请求头及 stdio 参数仍严格校验。默认 Probe 不开启此策略。
+- 匿名读取成功仅代表目录可获取，不代表认证通过或工具可执行；成功清单仍由现有保存流程写入 `catalog.json`。
 - 握手请求使用协议 `2025-03-26`；接受 `2024-11-05`、`2025-03-26`、`2025-06-18`、`2025-11-25` 的服务端协商结果，其他版本返回 `unsupportedProtocol`。
 - Streamable HTTP 支持 JSON 和 SSE 响应，保留会话标识，并发送协商后的协议版本。关闭时尝试 DELETE 会话；服务端不支持 DELETE 不影响检查结果。
 
@@ -72,7 +74,7 @@ if (connected.status === 'success') {
 
 ## 边界与清理
 
-- 连接及单次请求超时 10 秒；单类清单总计 30 秒，最多 20 页、10,000 条、8 MiB JSON 条目。
+- 建立连接超时 10 秒；握手（初始化及通知）总计 30 秒；单页清单请求 20 秒，单类清单总计 30 秒，最多 20 页、10,000 条、8 MiB JSON 条目。
 - 单条 stdio/HTTP JSON 消息或 SSE 数据缓冲最多 4 MiB。
 - 未关闭会话在建立 180 秒后开始自动回收；若正在读取，等待该次有界读取结束。正常调用应使用 `finally` 主动关闭。
 - stdio 在 Unix 上创建独立进程组，关闭时结束该组并回收子进程；Windows 当前关闭直接启动的子进程。
@@ -98,8 +100,12 @@ cargo test --manifest-path src-tauri/Cargo.toml --offline pencil_smoke -- --igno
 - `save_library_mcp_tools` 独立校验资源路径和元数据校验值，原子写入资源目录下的 `catalog.json`。沿用顶层 `tools` 数组，仅保存名称、说明，新增 `fetchedAt`、`connectionChecksum`，保留其他清单字段。
 - 尚未获取的旧空数组没有 `fetchedAt`，不视为成功结果。连接配置指纹不匹配时不展示旧数量；修改备注和标签不会让清单失效。
 - Readonly MCP 也允许维护这份 Library 探测记录，不修改原生配置。
-- 401 提示检查认证凭证，403 提示检查权限；超时、连接失败及进程启动失败提示连接问题；其他错误和保存失败分别提示，不回传服务端原始敏感错误。
+- 401 提示检查认证凭证，403 提示检查权限；超时单独提示请求超时，连接失败及进程启动失败提示连接问题；其他错误和保存失败分别提示，不回传服务端原始敏感错误。
 
 ## 环境变量
 
 Probe 在 Rust 内将 command、args、env 值、url、headers 值中的 `${NAME}` 展开为当前 Ageneat 进程的环境变量。缺失变量返回 `missingEnvironmentVariable`，不发送字面占位符、不启动连接。解析不递归、不运行 shell，不自动读取 `.env` 或 shell 配置；桌面启动的进程不保证继承终端中临时设置的变量。展开后的凭证不会写入 catalog 或替换资源原配置。
+
+## 工具目录 Token 显示
+
+Get tools 按每个完整工具对象（包含 inputSchema 等字段）紧凑 JSON 的 UTF-8 字节数计算 `sizeBytes`，与名称、描述一起写入 `catalog.json`。工具弹窗复用 `estimateTokensFromBytes`，按完整定义字节数除以 4 向上取整，显示 `≈ N tokens`；这是通用估算，不是特定模型 tokenizer 的精确计数，也不只计算描述。旧清单缺少该字段时重新获取，不估算旧数据大小。

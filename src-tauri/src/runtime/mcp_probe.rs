@@ -16,7 +16,10 @@ use tokio::{
     sync::Mutex,
 };
 
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+// 握手包含初始化及通知，独立预算避免慢响应误判。 / Handshake includes initialization and notification; give it a separate budget.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+const LIST_REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_LIFETIME: Duration = Duration::from_secs(180);
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const PROTOCOL: &str = "2025-03-26";
@@ -35,8 +38,8 @@ fn error(code: &str) -> ProbeError {
         http_status: None,
     }
 }
-fn network(_: reqwest::Error) -> ProbeError {
-    error("connectionFailed")
+fn network(reason: reqwest::Error) -> ProbeError {
+    error(if reason.is_timeout() { "timeout" } else { "connectionFailed" })
 }
 
 #[derive(Serialize)]
@@ -449,7 +452,7 @@ async fn connect(config: &ProbeConfig, kind: &str) -> Result<Transport, ProbeErr
     let client = Client::builder()
         .default_headers(headers)
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(REQUEST_TIMEOUT)
+        .connect_timeout(CONNECT_TIMEOUT)
         .build()
         .map_err(network)?;
     if kind != "sse" {
@@ -531,6 +534,28 @@ async fn handshake(transport: &mut Transport) -> Result<Value, ProbeError> {
     Ok(result)
 }
 
+// 工具目录允许缺少认证头时匿名读取，不改变原配置或认证失败结果。 / Allow anonymous tool discovery only for missing auth variables, preserving config and auth errors.
+pub async fn open_mcp_tools_probe(config: ProbeConfig) -> Result<Handshake, ProbeError> {
+    let config = prepare_tools_config(config, |name| std::env::var(name).ok())?;
+    open_mcp_probe(config).await
+}
+
+fn prepare_tools_config(mut config: ProbeConfig, lookup: impl Fn(&str) -> Option<String>) -> Result<ProbeConfig, ProbeError> {
+    let kind = super::mcp_transport::transport_kind(&config).map_err(|_| error("invalidConfig"))?;
+    if kind == "stdio" { return Ok(config); }
+    let mut omitted = Vec::new();
+    for (name, value) in &config.headers {
+        if !["authorization", "x-api-key", "api-key"].iter().any(|header| name.eq_ignore_ascii_case(header)) { continue; }
+        match expand_environment(value, &lookup) {
+            Err(e) if e.code == "missingEnvironmentVariable" => omitted.push(name.clone()),
+            Err(e) => return Err(e),
+            Ok(_) => {},
+        }
+    }
+    for name in omitted { config.headers.remove(&name); }
+    Ok(config)
+}
+
 pub async fn open_mcp_probe(config: ProbeConfig) -> Result<Handshake, ProbeError> {
     let started = Instant::now();
     let config = resolve_environment(config)?;
@@ -540,19 +565,19 @@ pub async fn open_mcp_probe(config: ProbeConfig) -> Result<Handshake, ProbeError
     } else {
         kind
     };
-    let mut transport = tokio::time::timeout(REQUEST_TIMEOUT, connect(&config, used))
+    let mut transport = tokio::time::timeout(CONNECT_TIMEOUT, connect(&config, used))
         .await
         .map_err(|_| error("timeout"))??;
-    let mut result = tokio::time::timeout(REQUEST_TIMEOUT, handshake(&mut transport))
+    let mut result = tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake(&mut transport))
         .await
         .unwrap_or_else(|_| Err(error("timeout")));
     if kind == "http" && result.as_ref().is_err_and(|e| e.code == "protocolMismatch") {
         transport.close().await;
         used = "sse";
-        transport = tokio::time::timeout(REQUEST_TIMEOUT, connect(&config, used))
+        transport = tokio::time::timeout(CONNECT_TIMEOUT, connect(&config, used))
             .await
             .map_err(|_| error("timeout"))??;
-        result = tokio::time::timeout(REQUEST_TIMEOUT, handshake(&mut transport))
+        result = tokio::time::timeout(HANDSHAKE_TIMEOUT, handshake(&mut transport))
             .await
             .unwrap_or_else(|_| Err(error("timeout")));
     }
@@ -623,7 +648,7 @@ pub async fn list_mcp_probe(session_id: String, kind: String) -> Result<Listing,
         let mut total_bytes = 0;
         for _ in 0..20 {
             session.sequence += 1;
-            let result = tokio::time::timeout(REQUEST_TIMEOUT,session.transport.exchange(json!({"jsonrpc":"2.0","id":session.sequence,"method":method,"params":cursor.as_ref().map(|c|json!({"cursor":c})).unwrap_or(json!({}))}))).await.map_err(|_|error("timeout"))??;
+            let result = tokio::time::timeout(LIST_REQUEST_TIMEOUT,session.transport.exchange(json!({"jsonrpc":"2.0","id":session.sequence,"method":method,"params":cursor.as_ref().map(|c|json!({"cursor":c})).unwrap_or(json!({}))}))).await.map_err(|_|error("timeout"))??;
             let page = result
                 .get(key)
                 .and_then(Value::as_array)
@@ -954,6 +979,32 @@ fn resolve_environment(mut config: ProbeConfig) -> Result<ProbeConfig, ProbeErro
 #[cfg(test)]
 mod environment_tests {
     use super::*;
+    #[test]
+    fn anonymous_tools_only_omits_missing_http_auth_headers() {
+        for kind in ["http", "streamableHttp", "sse"] {
+            let config: ProbeConfig = serde_json::from_value(json!({"type":kind,"url":"https://example.test/mcp","headers":{"Authorization":"Bearer ${TOKEN}","X-Tenant":"${TENANT}","Accept":"application/json"}})).unwrap();
+            let original = config.clone();
+            let prepared = prepare_tools_config(config, |_| None).unwrap();
+            assert!(!prepared.headers.contains_key("Authorization"));
+            assert_eq!(prepared.headers["X-Tenant"], "${TENANT}");
+            assert_eq!(prepared.headers["Accept"], "application/json");
+            assert!(original.headers.contains_key("Authorization"));
+            let supplied = prepare_tools_config(original, |_| Some("secret".into())).unwrap();
+            assert_eq!(supplied.headers["Authorization"], "Bearer ${TOKEN}");
+        }
+    }
+    #[test]
+    fn anonymous_tools_preserves_stdio_and_required_fields() {
+        let config: ProbeConfig = serde_json::from_value(json!({"command":"${COMMAND}","env":{"TOKEN":"${TOKEN}"}})).unwrap();
+        let prepared = prepare_tools_config(config, |_| None).unwrap();
+        assert_eq!(prepared.env["TOKEN"], "${TOKEN}");
+        assert_eq!(prepared.command.as_deref(), Some("${COMMAND}"));
+        let config: ProbeConfig = serde_json::from_value(json!({"url":"${URL}","headers":{"Authorization":"${TOKEN}"}})).unwrap();
+        let prepared = prepare_tools_config(config, |_| None).unwrap();
+        assert_eq!(prepared.url.as_deref(), Some("${URL}"));
+        let config: ProbeConfig = serde_json::from_value(json!({"url":"https://example.test","headers":{"Authorization":"${BROKEN"}})).unwrap();
+        assert!(prepare_tools_config(config, |_| None).is_err());
+    }
     #[test]
     fn expands_variables_without_leaking_or_recursing() {
         assert_eq!(expand_environment("Bearer ${TOKEN}", |_| Some("secret".into())).unwrap(), "Bearer secret");
