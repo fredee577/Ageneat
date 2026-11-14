@@ -1,5 +1,7 @@
 # API Key 写入基础
 
+文件职责与关系速查：[Provider、模型与 Agent 规则](provider-model-rules.md)。
+
 本轮提供独立的配置预览、写入与中断恢复服务，暂不接入 Edit 或资源选择器。以最新稳定版 CLI 的默认配置目录为准，不检测或切换官方订阅登录，不修改登录凭据、系统环境变量和 Shell 配置。
 
 ## 支持范围
@@ -17,10 +19,10 @@ Codex 的项目配置不支持覆盖 `model_provider`、`model_providers`，因�
 
 | 文件 | 管理内容 |
 | --- | --- |
-| `src/domain/providers/catalog.json` | Provider、服务身份与协议 endpoint |
-| `src/domain/providers/integrations/claude.json` | 每个服务的默认模型及 Opus、Sonnet、Haiku、Fable、Subagent 映射 |
-| `src/domain/providers/integrations/codex.json` | 每个服务的默认模型 |
-| `src/adapters/agent-boundaries.json` 的 `apiConfiguration` | Agent 的范围、文件格式、原生字段路径、固定值和需要移除的冲突字段 |
+| `src/domain/providers/provider-catalog.json` | Provider、服务身份与平级协议 endpoints |
+| `src/domain/providers/integrations/claude.json` | 有序 supportedProtocols、每个服务的默认模型及 Opus、Sonnet、Haiku、Fable、Subagent 映射 |
+| `src/domain/providers/integrations/codex.json` | 有序 supportedProtocols、每个服务的默认模型 |
+| `src/adapters/agent-boundaries.json` 的 `apiConfiguration` | Agent 的范围、文件格式及 protocols 下各协议的字段路径、固定值和冲突字段 |
 | `src/adapters/{claude,codex}/api-config.ts` | Adapter 解析入口与支持范围 |
 | `src/application/api-configuration.ts` | 编排服务，依赖 AdapterRegistry 与 NativeGateway 接口 |
 | `src/app/api-configuration.ts` | 组装 Adapter 与 Tauri 实现，不依赖 React |
@@ -59,6 +61,7 @@ if (prepared.ok) {
 
 - `resourceId`：API Key Registry 记录引用。
 - `serviceId`：Provider 服务身份，可从 catalog 推导 Provider。
+- `protocol`：实际选中的原生接口协议。
 - `model`、`roles`：本次写入的模型和角色映射。
 - `targetPath`、`managedFields`：写入文件及受管字段范围。
 
@@ -75,3 +78,28 @@ if (prepared.ok) {
 - [Kimi 按量付费的 Codex 配置](https://platform.kimi.com/docs/guide/codex-kimi)
 - [Kimi 的 Claude Code 配置](https://platform.kimi.com/docs/guide/claude-code-kimi)
 - [Kimi Coding 的 Codex 配置](https://www.kimi.com/code/docs/third-party-tools/codex.html)
+
+## 协议规则与本轮边界
+
+Service 的接口统一放在平级 `endpoints.openaiChat/openaiResponses/anthropicMessages.baseUrl`，不再保留顶层 `baseUrl`、`protocol`。模型列表仍使用独立的完整 `modelsUrl`。
+
+Integrations 的 `supportedProtocols` 按优先级排序，首项为首选。准备阶段选择 Agent 列表中第一个在 Service 存在的协议入口；无交集返回 `unsupported`，不进行协议转换、不跨范围降级。Adapter 的 `protocols` 只声明每个协议如何写入，不重复保存优先级。缺少对应写入规则时拒绝执行；一致性测试覆盖每个声明协议及服务映射。
+
+Rust 从随程序打包的 Integrations 和 Service 独立重新选择并核对请求中的协议，预览校验值包含协议，lock 绑定保存相同协议。现有 Agent 各只有一种已实现的原生协议，不为演示回退而虚构支持。
+
+移除 Service 的 `capabilities` 及服务级能力展示。模型资料改为独立维护，不增加网络探测或自动维护。
+
+旧 API 配置绑定缺少新增的 `protocol` 字段，不做兼容迁移。若测试环境已有此类绑定，应清除旧 API 绑定后重新配置；不要因此删除原生配置中的其他内容。
+
+## 模型资料与分类
+
+- `src/domain/providers/model-category-rules.json`：分类允许的输入、输出、能力和参数名称。目前仅实现 Language；Image、Video、TTS、STT、Audio、Embedding 为空对象预留，不参与界面功能。
+- `src/domain/providers/model-catalog.json`：按 Provider、模型 ID 维护已确认的资料、来源和核实日期。分类定义允许填写的范围；模型只填写范围内已确认支持的项。新增范围外的值，先更新分类规则。
+- 能力、输入输出数组仅记录确认支持的值；省略值不显示，不解释为“不支持”，也不作为阻止写入的依据。参数未填写同样不展示。
+- 现阶段不记录 `protocolCapabilities`，不维护 `jsonOutput`、`jsonSchemaOutput`。Capabilities 只展示模型能力，不混入接口协议。
+- `protocolOverrides[serviceId].supportedProtocols` 为可选的服务级例外名单；省略继承 Service，填写则限定可用协议，不能新增 Service 未提供的入口。目前没有未经证实的模型例外。
+- 实际协议按 Integration 优先级，取 Service、主模型和所有角色模型例外的交集。TS 与 Rust 独立执行相同判断，无交集拒绝写入；不进行格式转换。
+- API 导入与 Library 共用模型详情。只增强 Fetch models 返回的模型，已知型号可展开，未收录型号仍展示原始 ID；本地清单不会冒充账号可用模型列表。
+- 本地参数仅用于资料展示，不自动写入 Agent 上下文配置。模型清单不保存 API Key，不影响已有 Registry 格式。
+
+新增已确认能力时补充模型记录及来源即可；新增能力字段或正式启用其他分类时，同步类型、展示文案和一致性测试。实测可用但官方文档未列出的协议，不因文档遗漏而禁止。

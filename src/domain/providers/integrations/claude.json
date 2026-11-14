@@ -1,52 +1,58 @@
 {
-  "kimi-payg-china": {
-    "defaultModel": "kimi-k3.1-pro",
-    "roles": {
-      "opus": "kimi-k3.1-pro",
-      "sonnet": "kimi-k3.1-pro",
-      "haiku": "kimi-k3.1-pro",
-      "fable": "kimi-k3.1-pro",
-      "subagent": "kimi-k3.1-pro"
-    }
-  },
-  "kimi-payg-global": {
-    "defaultModel": "kimi-k3.1-pro",
-    "roles": {
-      "opus": "kimi-k3.1-pro",
-      "sonnet": "kimi-k3.1-pro",
-      "haiku": "kimi-k3.1-pro",
-      "fable": "kimi-k3.1-pro",
-      "subagent": "kimi-k3.1-pro"
-    }
-  },
-  "kimi-coding-china": {
-    "defaultModel": "kimi-for-coding",
-    "roles": {
-      "opus": "kimi-for-coding",
-      "sonnet": "kimi-for-coding",
-      "haiku": "kimi-for-coding",
-      "fable": "kimi-for-coding",
-      "subagent": "kimi-for-coding"
-    }
-  },
-  "kimi-coding-global": {
-    "defaultModel": "kimi-for-coding",
-    "roles": {
-      "opus": "kimi-for-coding",
-      "sonnet": "kimi-for-coding",
-      "haiku": "kimi-for-coding",
-      "fable": "kimi-for-coding",
-      "subagent": "kimi-for-coding"
-    }
-  },
-  "deepseek-payg": {
-    "defaultModel": "deepseek-v4-pro",
-    "roles": {
-      "opus": "deepseek-v4-pro",
-      "sonnet": "deepseek-v4-pro",
-      "haiku": "deepseek-flash",
-      "fable": "deepseek-v4-pro",
-      "subagent": "deepseek-v4-pro"
+  "agentId": "claude",
+  "supportedProtocols": [
+    "anthropicMessages"
+  ],
+  "services": {
+    "kimi-payg-china": {
+      "defaultModel": "kimi-k3.1-pro",
+      "roles": {
+        "opus": "kimi-k3.1-pro",
+        "sonnet": "kimi-k3.1-pro",
+        "haiku": "kimi-k3.1-pro",
+        "fable": "kimi-k3.1-pro",
+        "subagent": "kimi-k3.1-pro"
+      }
+    },
+    "kimi-payg-global": {
+      "defaultModel": "kimi-k3.1-pro",
+      "roles": {
+        "opus": "kimi-k3.1-pro",
+        "sonnet": "kimi-k3.1-pro",
+        "haiku": "kimi-k3.1-pro",
+        "fable": "kimi-k3.1-pro",
+        "subagent": "kimi-k3.1-pro"
+      }
+    },
+    "kimi-coding-china": {
+      "defaultModel": "kimi-for-coding",
+      "roles": {
+        "opus": "kimi-for-coding",
+        "sonnet": "kimi-for-coding",
+        "haiku": "kimi-for-coding",
+        "fable": "kimi-for-coding",
+        "subagent": "kimi-for-coding"
+      }
+    },
+    "kimi-coding-global": {
+      "defaultModel": "kimi-for-coding",
+      "roles": {
+        "opus": "kimi-for-coding",
+        "sonnet": "kimi-for-coding",
+        "haiku": "kimi-for-coding",
+        "fable": "kimi-for-coding",
+        "subagent": "kimi-for-coding"
+      }
+    },
+    "deepseek-payg": {
+      "defaultModel": "deepseek-v4-pro",
+      "roles": {
+        "opus": "deepseek-v4-pro",
+        "sonnet": "deepseek-v4-pro",
+        "haiku": "deepseek-flash",
+        "fable": "deepseek-v4-pro",
+        "subagent": "deepseek-v4-pro"
+      }
     }
   }
 }

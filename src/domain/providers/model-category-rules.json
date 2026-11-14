@@ -1,0 +1,32 @@
+{
+  "modelCategories": {
+    "language": {
+      "label": "Language",
+      "inputModalities": [
+        "text",
+        "image",
+        "audio",
+        "video"
+      ],
+      "outputModalities": [
+        "text",
+        "audio"
+      ],
+      "capabilities": [
+        "chat",
+        "reasoning",
+        "toolCalling"
+      ],
+      "parameters": [
+        "contextWindow",
+        "maxOutputTokens"
+      ]
+    },
+    "image": {},
+    "video": {},
+    "tts": {},
+    "stt": {},
+    "audio": {},
+    "embedding": {}
+  }
+}

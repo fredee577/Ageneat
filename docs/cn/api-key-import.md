@@ -8,7 +8,7 @@
 
 ## 数据和职责
 
-- `src/domain/providers/catalog.json` 是前端和 Rust 共用的编译期服务预设：Provider 身份、服务 ID、套餐、区域、平台网址、协议、请求地址、模型列表地址、Capabilities 和文档来源。
+- `src/domain/providers/provider-catalog.json` 是前端和 Rust 共用的编译期服务预设：Provider 身份、服务 ID、套餐、区域、平台网址、协议、请求地址、模型列表地址和文档来源。
 - `capabilities` 属于服务，不代表用户账户已开通所有能力；生图、TTS 等枚举已预留，但首批服务不填写无依据的能力。
 - `src/application/api-key-import.ts` 规范化表单、校验服务关联，通过接口保存与获取模型，不依赖 React 或 Tauri。
 - React 只处理展示、选择、异步结果和弹窗状态。入口在 app 层组装服务；Gallery 使用模拟服务，不访问真实文件或网络。

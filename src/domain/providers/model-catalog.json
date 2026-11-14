@@ -1,0 +1,209 @@
+{
+  "providers": {
+    "kimi": {
+      "models": {
+        "kimi-k2.6": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 262144
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://huggingface.co/moonshotai/Kimi-K2.6"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "kimi-k2.7-code": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 262144
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://huggingface.co/moonshotai/Kimi-K2.7-Code"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "kimi-k2.7-code-highspeed": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 262144
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://huggingface.co/moonshotai/Kimi-K2.7-Code"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "kimi-k3": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 1000000
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://platform.kimi.com/docs/guide/kimi-k3-quickstart",
+            "https://platform.kimi.com/docs/guide/response_format"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "kimi-k3.1-pro": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 1000000
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart",
+            "https://platform.kimi.com/docs/guide/response_format"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "kimi-k3.1-pro-highspeed": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image",
+            "video"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 1000000
+          },
+          "sources": [
+            "https://platform.kimi.com/docs/api/models-overview",
+            "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart"
+          ],
+          "verifiedAt": "2026-11-14"
+        }
+      }
+    },
+    "deepseek": {
+      "models": {
+        "deepseek-flash": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 1048576,
+            "maxOutputTokens": 393216
+          },
+          "sources": [
+            "https://api-docs.deepseek.com/api/list-models/",
+            "https://api-docs.deepseek.com/quick_start/pricing/",
+            "https://api-docs.deepseek.com/api/create-response/",
+            "https://api-docs.deepseek.com/api/create-chat-completion/"
+          ],
+          "verifiedAt": "2026-11-14"
+        },
+        "deepseek-v4-pro": {
+          "category": "language",
+          "inputModalities": [
+            "text"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 1048576,
+            "maxOutputTokens": 393216
+          },
+          "sources": [
+            "https://api-docs.deepseek.com/api/list-models/",
+            "https://api-docs.deepseek.com/quick_start/pricing/",
+            "https://api-docs.deepseek.com/api/create-response/",
+            "https://api-docs.deepseek.com/api/create-chat-completion/"
+          ],
+          "verifiedAt": "2026-11-14"
+        }
+      }
+    }
+  }
+}

@@ -1149,8 +1149,27 @@ export const enUs = {
     capability: { chat: 'Chat', reasoning: 'Reasoning', vision: 'Vision', toolCalling: 'Tool calling', webSearch: 'Web search', imageGeneration: 'Image generation', speechSynthesis: 'TTS' },
     errors: { unauthorized: 'Authentication failed. Check the API key and selected service.', forbidden: 'Access denied. Check the plan, region and account permissions.', rateLimited: 'Too many requests. Try again later.', timeout: 'Request timed out.', network: 'Could not connect to the service.', unsupported: 'Model listing is unavailable for this service.', server: 'The service could not complete the request.', invalidResponse: 'The service returned an unsupported model list.' },
   },
+  "modelInfo": {
+    "category": "Category",
+    "input": "Input",
+    "output": "Output",
+    "capabilities": "Capabilities",
+    "contextWindow": "Context window",
+    "maxOutputTokens": "Max output",
+    "modalities": {
+      "text": "Text",
+      "image": "Image",
+      "audio": "Audio",
+      "video": "Video"
+    },
+    "features": {
+      "chat": "Chat",
+      "reasoning": "Reasoning",
+      "toolCalling": "Tool calling"
+    }
+  },
   apiKeyLibrary: {
-    usage: 'Usage', noUsage: 'No recorded usage.', projectScope: 'Project scope', userScope: 'User scope',
+    modelList: 'Model list', usage: 'Usage', noUsage: 'No recorded usage.', projectScope: 'Project scope', userScope: 'User scope',
     library: 'Library', description: 'Your organized resources will appear here.', apiKeys: 'API keys', entryDescription: 'Store an API key in your local Ageneat registry.', add: 'Add API key', saved: 'Saved {{name}} · {{value}}', cancel: 'Cancel', saving: 'Saving…', save: 'Save key', provider: 'Provider', apiKey: 'API key', saveFailed: 'Could not save this API key. Check the input and local file access.',
   },
   skillCopy: {

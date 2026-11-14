@@ -1,3 +1,4 @@
+import { ModelList } from './model-list'
 import { ExternalDomainLink } from '../../components/external-domain-link'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -135,17 +136,15 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
             {linkError && <p role="alert" className="api-key-dialog__error">{t('apiKeyImport.linkFailed')}</p>}
           </div>
           <DottedDivider />
-          <div className="api-key-dialog__capabilities"><div className="api-key-dialog__row"><span>{t('apiKeyImport.capabilities')}</span><div>{service.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>)}</div></div></div>
-          <DottedDivider />
           <div className="api-key-dialog__fields">
             <div className="api-key-dialog__names"><label><span>{t('apiKeyImport.name')}<span className="api-key-dialog__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || undefined} density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" placeholder="optional" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
             <label htmlFor="api-key-secret">API key<span className="api-key-dialog__required" aria-hidden="true">*</span></label>
-            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false); if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div><Button variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching && <span className="api-key-dialog__spinner" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
+            <div className="api-key-dialog__secret-row"><div className="api-key-dialog__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false); if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div><Button className="api-key-fetch-models" variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching ? <span className="api-key-dialog__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
             <FieldError id={duplicateErrorId} message={duplicateKey === value ? t('apiKeyImport.duplicateKey') : undefined} />
             <div className="api-key-dialog__model-result" aria-live="polite">
               {fetchError && <p className="api-key-dialog__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
               {import.meta.env.DEV && fetchDiagnostic && <p className="api-key-dialog__diagnostic">{fetchDiagnostic}</p>}
-              {models && (models.length ? <ul>{models.map(model => <li key={model.id} title={model.id}>{model.name}{model.name !== model.id && <small> · {model.id}</small>}</li>)}</ul> : <p>{t('apiKeyImport.noModels')}</p>)}
+              {models && (models.length ? <ModelList models={models} serviceId={service.id} /> : <p>{t('apiKeyImport.noModels')}</p>)}
             </div>
           </div>
         </fieldset>

@@ -41,6 +41,7 @@ impl Fixture {
             project_path: None,
             resource_id: format!("apiKey/{}", entry.record_id),
             service_id: service.into(),
+            protocol: if agent == "claude" { "anthropicMessages" } else { "openaiResponses" }.into(),
             model: "fixture-model".into(),
             roles,
         }
@@ -244,4 +245,46 @@ fn deleted_key_reference_never_attaches_to_replacement() {
     assert_ne!(request.resource_id, replacement.resource_id);
     assert!(apply(&f.0, &preview).is_err());
     assert!(!f.0.join(".claude/settings.json").exists());
+}
+
+#[test]
+fn protocol_priority_and_no_common_protocol() {
+    let rules = Integration { agent_id: "test".into(), supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let service = json!({"endpoints":{"openaiChat":{"baseUrl":"https://example.com"}}});
+    assert_eq!(select_model_protocol(&rules, &service, &json!({}), &[]).unwrap(), "openaiChat");
+    let service = json!({"endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
+    assert_eq!(select_model_protocol(&rules, &service, &json!({}), &[]).unwrap(), "openaiResponses");
+    assert!(select_model_protocol(&rules, &json!({"endpoints":{}}), &json!({}), &[]).is_err());
+}
+
+#[test]
+fn rejects_forged_protocol_and_records_selected_protocol() {
+    let f = Fixture::new();
+    let mut request = f.request("claude", "deepseek-payg");
+    request.protocol = "openaiResponses".into();
+    assert!(prepare(&f.0, &request).is_err());
+    assert!(!f.0.join(".claude/settings.json").exists());
+    request.protocol = "anthropicMessages".into();
+    let preview = prepare(&f.0, &request).unwrap();
+    assert_eq!(preview.request.protocol, "anthropicMessages");
+    let result = apply(&f.0, &preview).unwrap();
+    assert_eq!(result.binding.protocol, "anthropicMessages");
+    let lock: Value = serde_json::from_str(&fs::read_to_string(f.0.join(".ageneat/agents/claude/agent-lock.json")).unwrap()).unwrap();
+    assert_eq!(lock["apiConfiguration"]["protocol"], "anthropicMessages");
+}
+
+
+#[test]
+fn model_exceptions_are_service_specific_and_include_roles() {
+    let rules = Integration { agent_id: "test".into(), supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let service = json!({"id":"service", "providerId":"provider", "endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
+    let catalog = json!({"providers":{"provider":{"models":{
+        "restricted":{"protocolOverrides":{"service":{"supportedProtocols":["openaiChat"]}}},
+        "otherService":{"protocolOverrides":{"other":{"supportedProtocols":[]}}}
+    }}}});
+    assert_eq!(select_model_protocol(&rules, &service, &catalog, &["unknown"]).unwrap(), "openaiResponses");
+    assert_eq!(select_model_protocol(&rules, &service, &catalog, &["otherService"]).unwrap(), "openaiResponses");
+    assert_eq!(select_model_protocol(&rules, &service, &catalog, &["unknown", "restricted"]).unwrap(), "openaiChat");
+    let responses_only = json!({"id":"service","providerId":"provider","endpoints":{"openaiResponses":{"baseUrl":"https://example.com"}}});
+    assert!(select_model_protocol(&rules, &responses_only, &catalog, &["restricted"]).is_err());
 }

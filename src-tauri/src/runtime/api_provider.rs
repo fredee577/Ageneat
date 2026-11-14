@@ -14,7 +14,7 @@ struct Catalog { services: Vec<ApiService> }
 
 pub(crate) fn service(id: &str) -> Result<ApiService, AppError> {
     // 与界面共用编译期预设，不接受前端传入请求地址。 / Share bundled presets; never accept a client-provided URL.
-    let catalog: Catalog = serde_json::from_str(include_str!("../../../src/domain/providers/catalog.json"))
+    let catalog: Catalog = serde_json::from_str(include_str!("../../../src/domain/providers/provider-catalog.json"))
         .map_err(|_| AppError::operation_failed())?;
     catalog.services.into_iter().find(|service| service.id == id).ok_or_else(AppError::invalid_request)
 }

@@ -37,7 +37,7 @@ describe('API key 添加', () => {
     expect(selectApiService('kimi', 'codingPlan', 'global').id).toBe('kimi-coding-global')
     expect(selectApiService('deepseek', 'codingPlan', 'china').id).toBe('deepseek-payg')
     expect(new Set(apiServices.map(item => item.id)).size).toBe(apiServices.length)
-    expect(apiServices.every(item => item.modelsUrl.startsWith('https://') && item.capabilities.length)).toBe(true)
+    expect(apiServices.every(item => item.modelsUrl.startsWith('https://') && Object.values(item.endpoints).every(endpoint => endpoint.baseUrl.startsWith('https://')))).toBe(true)
   })
 })
 

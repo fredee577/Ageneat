@@ -1,6 +1,6 @@
-import catalog from './catalog.json'
+import catalog from './provider-catalog.json'
 
-export type ApiCapability = 'chat' | 'reasoning' | 'vision' | 'toolCalling' | 'webSearch' | 'imageGeneration' | 'speechSynthesis'
+export type ApiProtocol = 'openaiChat' | 'openaiResponses' | 'anthropicMessages'
 export interface ApiProvider { id: string; name: string; websiteUrl: string; logo: string }
 export interface ApiServicePreset {
   id: string
@@ -8,12 +8,8 @@ export interface ApiServicePreset {
   plan: 'payAsYouGo' | 'codingPlan'
   region: 'china' | 'global' | null
   platformUrl: string
-  baseUrl: string
-  protocol: 'openaiChat'
-  endpoints: { responses: string; anthropicMessages: string }
+  endpoints: Partial<Record<ApiProtocol, { baseUrl: string }>>
   modelsUrl: string
-  // 服务支持的能力，不代表当前凭据已获授权。 / Service capabilities do not assert credential entitlement.
-  capabilities: ApiCapability[]
   documentationUrl: string
 }
 export const apiProviders = catalog.providers as ApiProvider[]

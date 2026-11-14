@@ -1564,8 +1564,28 @@ export const zhCn = {
       "invalidResponse": "服务返回了无法识别的模型列表。"
     }
   },
+  "modelInfo": {
+    "category": "分类",
+    "input": "输入",
+    "output": "输出",
+    "capabilities": "能力",
+    "contextWindow": "上下文窗口",
+    "maxOutputTokens": "最大输出",
+    "modalities": {
+      "text": "文本",
+      "image": "图片",
+      "audio": "音频",
+      "video": "视频"
+    },
+    "features": {
+      "chat": "对话",
+      "reasoning": "推理",
+      "toolCalling": "工具调用"
+    }
+  },
   "apiKeyLibrary": {
     "usage": "使用情况",
+    "modelList": "模型列表",
     "noUsage": "暂无使用记录。",
     "projectScope": "项目级",
     "userScope": "用户级",

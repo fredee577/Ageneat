@@ -28,6 +28,7 @@ pub struct Request {
     pub project_path: Option<String>,
     pub resource_id: String,
     pub service_id: String,
+    pub protocol: String,
     pub model: String,
     pub roles: BTreeMap<String, String>,
 }
@@ -63,7 +64,11 @@ struct Rules {
     format: String,
     user_path: String,
     project_path: Option<String>,
-    endpoint: String,
+    protocols: BTreeMap<String, ProtocolRules>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProtocolRules {
     fields: BTreeMap<String, Vec<String>>,
     constants: BTreeMap<String, Value>,
     remove_paths: Vec<Vec<String>>,
@@ -211,7 +216,8 @@ fn toml_set(
 }
 fn patch(
     before: Option<&str>,
-    rules: &Rules,
+    format: &str,
+    rules: &ProtocolRules,
     values: &BTreeMap<String, Value>,
 ) -> Result<String, AppError> {
     let mut patches: Vec<(Vec<String>, Option<Value>)> = rules
@@ -231,7 +237,7 @@ fn patch(
             Some(values.get(key).ok_or_else(fail)?.clone()),
         ));
     }
-    match rules.format.as_str() {
+    match format {
         "json" => {
             let mut value: Value =
                 serde_json::from_str(before.unwrap_or("{}")).map_err(|_| fail())?;
@@ -264,6 +270,44 @@ fn patch(
         _ => Err(AppError::unsupported()),
     }
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Integration {
+    agent_id: String,
+    supported_protocols: Vec<String>,
+    services: BTreeMap<String, Value>,
+}
+
+fn integration(agent: &str) -> Result<Integration, AppError> {
+    for source in [
+        include_str!("../../../src/domain/providers/integrations/claude.json"),
+        include_str!("../../../src/domain/providers/integrations/codex.json"),
+    ] {
+        let value: Integration = serde_json::from_str(source).map_err(|_| fail())?;
+        if value.agent_id == agent {
+            return Ok(value);
+        }
+    }
+    Err(AppError::unsupported())
+}
+
+// 独立复核首个共同协议，防止客户端绕过优先级或提交不支持的协议。 / Recheck native protocol priority independently of the client.
+// 型号未收录或服务无例外时继承主规则；仅显式名单参与限制。 / Missing models or overrides inherit service protocols.
+fn model_allows_protocol(catalog: &Value, service: &Value, model: &str, protocol: &str) -> bool {
+    let provider = service["providerId"].as_str().unwrap_or_default();
+    let service_id = service["id"].as_str().unwrap_or_default();
+    let Some(overrides) = catalog["providers"][provider]["models"][model].get("protocolOverrides") else { return true };
+    let Some(exception) = overrides.get(service_id) else { return true };
+    exception["supportedProtocols"].as_array().is_some_and(|items| items.iter().any(|item| item.as_str() == Some(protocol)))
+}
+
+fn select_model_protocol<'a>(integration: &'a Integration, service: &Value, catalog: &Value, models: &[&str]) -> Result<&'a str, AppError> {
+    integration.supported_protocols.iter().find(|protocol| {
+        service["endpoints"][protocol.as_str()]["baseUrl"].as_str().is_some_and(|url| !url.is_empty())
+            && models.iter().all(|model| model_allows_protocol(catalog, service, model, protocol))
+    }).map(String::as_str).ok_or_else(AppError::unsupported)
+}
+
 fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     let ctx = context(home, &request.target())?;
     if ctx.journal.exists() {
@@ -278,7 +322,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         return Err(fail());
     }
     let catalog: Value =
-        serde_json::from_str(include_str!("../../../src/domain/providers/catalog.json"))
+        serde_json::from_str(include_str!("../../../src/domain/providers/provider-catalog.json"))
             .map_err(|_| fail())?;
     let service = catalog["services"]
         .as_array()
@@ -286,6 +330,15 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         .iter()
         .find(|s| s["id"].as_str() == Some(&request.service_id))
         .ok_or_else(AppError::unsupported)?;
+    let integration = integration(&request.agent_id)?;
+    let model_catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/model-catalog.json")).map_err(|_| fail())?;
+    let models: Vec<&str> = std::iter::once(request.model.as_str()).chain(request.roles.values().map(String::as_str)).collect();
+    if !integration.services.contains_key(&request.service_id)
+        || select_model_protocol(&integration, service, &model_catalog, &models)? != request.protocol
+    {
+        return Err(AppError::unsupported());
+    }
+    let rules = ctx.rules.protocols.get(&request.protocol).ok_or_else(AppError::unsupported)?;
     let key_id = request
         .resource_id
         .strip_prefix("apiKey/")
@@ -296,8 +349,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     {
         return Err(fail());
     }
-    let role_keys: Vec<_> = ctx
-        .rules
+    let role_keys: Vec<_> = rules
         .fields
         .keys()
         .filter(|k| !["secret", "baseUrl", "model", "default"].contains(&k.as_str()))
@@ -321,7 +373,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     values.insert("default".into(), json!(request.model));
     values.insert(
         "baseUrl".into(),
-        service["endpoints"][&ctx.rules.endpoint].clone(),
+        service["endpoints"][&request.protocol]["baseUrl"].clone(),
     );
     if !values["baseUrl"]
         .as_str()
@@ -331,7 +383,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     }
     values.insert("secret".into(), json!(entry.value));
     let before = read(&guard(&ctx.root, &ctx.path)?)?;
-    let after = patch(before.as_deref(), &ctx.rules, &values)?;
+    let after = patch(before.as_deref(), &ctx.rules.format, rules, &values)?;
     let identity = if request.scope == "project" {
         super::project::identity(home, &ctx.root, false)?
     } else {
@@ -375,24 +427,24 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         .map(|v| serde_json::from_value(v.clone()))
         .transpose()
         .map_err(|_| fail())?;
-    let mut fields: Vec<_> = ctx
-        .rules
+    let mut fields: Vec<_> = rules
         .fields
         .values()
         .cloned()
         .chain(
-            ctx.rules
+            rules
                 .constants
                 .keys()
                 .map(|k| k.split('.').map(String::from).collect()),
         )
-        .chain(ctx.rules.remove_paths.clone())
+        .chain(rules.remove_paths.clone())
         .collect();
     fields.sort();
     fields.dedup();
     let binding = Binding {
         resource_id: request.resource_id.clone(),
         service_id: request.service_id.clone(),
+        protocol: request.protocol.clone(),
         model: request.model.clone(),
         roles: request.roles.clone(),
         target_path: ctx.path.clone(),

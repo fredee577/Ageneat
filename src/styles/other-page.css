@@ -117,14 +117,13 @@
 .api-key-dialog__providers img { width: 16px; height: 16px; flex-shrink: 0; object-fit: contain; }
 .api-key-dialog form.api-key-dialog__details { margin: 0; gap: 0; min-height: 0; --api-key-panel-padding: 16px; padding: var(--api-key-panel-padding); display: flex; flex-direction: column; overflow: hidden; position: relative; }
 .api-key-dialog fieldset { padding: 0; margin: 0; border: 0; min-width: 0; min-height: 0; overflow: visible; }
-.api-key-dialog__service, .api-key-dialog__capabilities { padding: 16px 0; }
+.api-key-dialog__service { padding: 16px 0; }
 .api-key-dialog__service { display: grid; gap: 8px; }
 .api-key-dialog__row { display: flex; align-items: center; gap: 14px; font-size: 12px; min-height: 26px; }
 .api-key-dialog__row > span { font-weight: 500; min-width: 85px; }
 .api-key-dialog__options { display: flex; gap: 8px; flex-wrap: wrap; }
 .api-key-dialog__options button { font: inherit; line-height: var(--line-height-control); border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; color: var(--foreground); background: var(--background); cursor: pointer; }
 .api-key-dialog__options button[aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
-.api-key-dialog__capabilities .api-key-dialog__row > div { display: flex; gap: 8px 14px; flex-wrap: wrap; }
 .api-key-dialog__fields { padding-top: 16px; }
 .api-key-dialog__names { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
 .api-key-dialog label { display: block; font-size: 12px; font-weight: 500; }
@@ -132,7 +131,7 @@
 .api-key-dialog__secret-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .api-key-dialog__secret-row input.form-input { margin: 0; }
 .api-key-dialog__secret { flex: 1; min-width: 0; position: relative; }
-.api-key-dialog__secret-row .button { font-size: 11px;border-radius: 5px; height: 26px; min-height: 26px; padding: 0 10px; flex-shrink: 0; gap: 5px; }
+.button.api-key-fetch-models { font-size: 11px;border-radius: 5px; height: 26px; min-height: 26px; padding: 0 8px 0 5px; flex-shrink: 0; gap: 5px; }
 .api-key-dialog__model-result { font-size: 11px; color: var(--foreground-muted); min-height: 48px; }
 .api-key-dialog__model-result ul { list-style: none; border-left: 1px solid var(--border); padding: 4px 10px; margin: 10px 0;  }
 .api-key-dialog__model-result li { padding: 4px 0; overflow-wrap: anywhere; }
@@ -141,7 +140,7 @@
 .api-key-dialog__details footer { background: transparent; bottom: var(--api-key-panel-padding); display: flex; justify-content: flex-end; margin: 0; padding: 0; position: absolute; right: var(--api-key-panel-padding); z-index: 1; }
 .api-key-dialog__details footer .button { min-height: 32px; font-size: 15px; padding: 5px 14px; }
 .api-key-dialog button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.api-key-dialog button:disabled { cursor: default; opacity: .45; }
+.api-key-dialog button:disabled, .button.api-key-fetch-models:disabled { cursor: default; opacity: .45; }
 .api-key-dialog__spinner { width: 10px; height: 10px; border: 1.5px solid var(--border); border-top-color: currentColor; border-radius: 50%; animation: api-key-spin .8s linear infinite; }
 @keyframes api-key-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .api-key-dialog__spinner { animation: none; } }
@@ -257,3 +256,14 @@
 
 .button.plugin-scan-remove { background: var(--danger); border-color: var(--danger); color: white; }
 .button.plugin-scan-remove:hover:not(:disabled) { background: var(--danger); filter: brightness(.9); }
+
+.api-key-fetch-models__icon { width: 14px; height: 14px; flex-shrink: 0; background: currentColor; mask: url("../../asset/chevrons-down.svg") center / contain no-repeat; -webkit-mask: url("../../asset/chevrons-down.svg") center / contain no-repeat; }
+
+.api-model-list summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; color: var(--foreground-secondary); }
+.api-model-list summary::-webkit-details-marker { display: none; }
+.api-model-list__chevron { flex: 0 0 12px; width: 12px; height: 12px; }
+.api-model-list details[open] .api-model-list__chevron { transform: rotate(90deg); }
+.api-model-list__details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 12px 32px; font-size: 11px; }
+.api-model-list__details dt { font-size: inherit; font-weight: 400; }
+.api-model-list__details dd { margin: 0; overflow-wrap: anywhere; color: var(--foreground-muted); }
+.api-model-list__parameter { display: contents; }

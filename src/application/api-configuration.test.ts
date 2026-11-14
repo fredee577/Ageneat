@@ -1,3 +1,6 @@
+import { selectApiProtocol } from '../adapters/api-configuration'
+import claudeIntegration from '../domain/providers/integrations/claude.json'
+import codexIntegration from '../domain/providers/integrations/codex.json'
 import { describe, expect, it, vi } from 'vitest'
 import { createApiConfigurationServices } from './api-configuration'
 import { ClaudeAdapter } from '../adapters/claude/adapter'
@@ -13,7 +16,7 @@ describe('API 配置独立服务', () => {
     const gateway = { prepareApiConfiguration: vi.fn().mockResolvedValue({ ok: true, value: {} }), applyApiConfiguration: vi.fn(), recoverApiConfiguration: vi.fn() }
     const service = createApiConfigurationServices(registry, gateway)
     await service.prepare(input)
-    expect(gateway.prepareApiConfiguration).toHaveBeenCalledWith({ ...input, model: 'deepseek-v4-pro', roles: { opus: 'deepseek-v4-pro', sonnet: 'deepseek-v4-pro', fable: 'deepseek-v4-pro', haiku: 'deepseek-flash', subagent: 'deepseek-v4-pro' } })
+    expect(gateway.prepareApiConfiguration).toHaveBeenCalledWith({ ...input, protocol: 'anthropicMessages', model: 'deepseek-v4-pro', roles: { opus: 'deepseek-v4-pro', sonnet: 'deepseek-v4-pro', fable: 'deepseek-v4-pro', haiku: 'deepseek-flash', subagent: 'deepseek-v4-pro' } })
     const preview = { checksum: 'test' } as ApiConfigurationPreview
     service.apply(preview); service.recover(input)
     expect(gateway.applyApiConfiguration).toHaveBeenCalledWith(preview)
@@ -29,15 +32,33 @@ describe('API 配置独立服务', () => {
   })
   for (const adapter of adapters) it(`${adapter.agentId} 服务预设、角色和原生声明一致`, () => {
     const rules = boundaries[adapter.agentId].apiConfiguration
-    const roles = Object.keys(rules.fields).filter(key => !['secret', 'baseUrl', 'model', 'default'].includes(key)).sort()
+    const integration = adapter.agentId === 'claude' ? claudeIntegration : codexIntegration
+    expect(new Set(integration.supportedProtocols).size).toBe(integration.supportedProtocols.length)
+    expect(integration.supportedProtocols.every(protocol => Object.hasOwn(rules.protocols, protocol))).toBe(true)
+    expect(Object.keys(integration.services).every(id => apiServices.some(service => service.id === id))).toBe(true)
+    const protocolRules = rules.protocols as Record<string, { fields: Record<string, string[]> }>
+    const roles = Object.keys(protocolRules[integration.supportedProtocols[0]!]!.fields).filter(key => !['secret', 'baseUrl', 'model', 'default'].includes(key)).sort()
     for (const service of apiServices) {
       const request = adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id })
       expect(Object.keys(request.roles).sort()).toEqual(roles)
-      expect(service.endpoints[rules.endpoint as keyof typeof service.endpoints]).toMatch(/^https:\/\//)
+      expect(service.endpoints[request.protocol]?.baseUrl).toMatch(/^https:\/\//)
     }
   })
   it('Claude 项目写入受支持，模型与角色可以独立指定', () => {
     const resolved = adapters[0]!.apiConfiguration.resolve({ ...input, scope: 'project', projectPath: '/workspace', model: 'custom-model', roles: { haiku: 'fast-model' } })
     expect(resolved.model).toBe('custom-model'); expect(resolved.roles.haiku).toBe('fast-model'); expect(resolved.roles.opus).toBe('deepseek-v4-pro')
   })
+})
+
+it('协议按顺序选择共同入口，不转换协议', () => {
+  expect(selectApiProtocol(['openaiResponses', 'openaiChat'], {
+    openaiChat: { baseUrl: 'https://example.com' },
+  })).toBe('openaiChat')
+  expect(selectApiProtocol(['openaiResponses', 'openaiChat'], {
+    openaiResponses: { baseUrl: 'https://example.com' },
+    openaiChat: { baseUrl: 'https://example.com' },
+  })).toBe('openaiResponses')
+  expect(() => selectApiProtocol(['anthropicMessages'], {
+    openaiChat: { baseUrl: 'https://example.com' },
+  })).toThrow('unsupported')
 })

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 pub struct Binding {
     pub resource_id: String,
     pub service_id: String,
+    pub protocol: String,
     pub model: String,
     pub roles: BTreeMap<String, String>,
     pub target_path: String,

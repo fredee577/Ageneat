@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import capabilities from '../../src-tauri/capabilities/default.json'
-import catalog from '../domain/providers/catalog.json'
+import catalog from '../domain/providers/provider-catalog.json'
 
 it('官网与 Platform 链接均在桌面原生外链白名单内', () => {
   const permission = capabilities.permissions.find(item => typeof item !== 'string' && item.identifier === 'opener:allow-open-url')

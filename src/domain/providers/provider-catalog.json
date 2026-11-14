@@ -1,0 +1,118 @@
+{
+  "providers": [
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "websiteUrl": "https://www.kimi.com",
+      "logo": "kimi.svg"
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "websiteUrl": "https://www.deepseek.com",
+      "logo": "deepseek.svg"
+    }
+  ],
+  "services": [
+    {
+      "id": "kimi-payg-china",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.moonshot.cn/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.moonshot.cn/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.moonshot.cn/anthropic"
+        }
+      },
+      "providerId": "kimi",
+      "plan": "payAsYouGo",
+      "region": "china",
+      "platformUrl": "https://platform.kimi.com/console/api-keys",
+      "modelsUrl": "https://api.moonshot.cn/v1/models",
+      "documentationUrl": "https://platform.kimi.com/docs/get-api-key"
+    },
+    {
+      "id": "kimi-payg-global",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.moonshot.ai/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.moonshot.ai/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.moonshot.ai/anthropic"
+        }
+      },
+      "providerId": "kimi",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://platform.kimi.ai/console/api-keys",
+      "modelsUrl": "https://api.moonshot.ai/v1/models",
+      "documentationUrl": "https://platform.kimi.ai/docs/get-your-api-key"
+    },
+    {
+      "id": "kimi-coding-china",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.kimi.com/coding/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.kimi.com/coding/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.kimi.com/coding"
+        }
+      },
+      "providerId": "kimi",
+      "plan": "codingPlan",
+      "region": "china",
+      "platformUrl": "https://www.kimi.com/code/console",
+      "modelsUrl": "https://api.kimi.com/coding/v1/models",
+      "documentationUrl": "https://www.kimi.com/code/docs/"
+    },
+    {
+      "id": "kimi-coding-global",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.kimi.ai/coding/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.kimi.ai/coding/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.kimi.ai/coding"
+        }
+      },
+      "providerId": "kimi",
+      "plan": "codingPlan",
+      "region": "global",
+      "platformUrl": "https://www.kimi.com/code/console",
+      "modelsUrl": "https://api.kimi.ai/coding/v1/models",
+      "documentationUrl": "https://www.kimi.com/code/docs/en/"
+    },
+    {
+      "id": "deepseek-payg",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.deepseek.com"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.deepseek.com"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.deepseek.com/anthropic"
+        }
+      },
+      "providerId": "deepseek",
+      "plan": "payAsYouGo",
+      "region": null,
+      "platformUrl": "https://platform.deepseek.com/api_keys",
+      "modelsUrl": "https://api.deepseek.com/models",
+      "documentationUrl": "https://api-docs.deepseek.com/"
+    }
+  ]
+}

@@ -1,22 +1,28 @@
 {
-  "kimi-payg-china": {
-    "defaultModel": "kimi-k3.1-pro",
-    "roles": {}
-  },
-  "kimi-payg-global": {
-    "defaultModel": "kimi-k3.1-pro",
-    "roles": {}
-  },
-  "kimi-coding-china": {
-    "defaultModel": "kimi-for-coding",
-    "roles": {}
-  },
-  "kimi-coding-global": {
-    "defaultModel": "kimi-for-coding",
-    "roles": {}
-  },
-  "deepseek-payg": {
-    "defaultModel": "deepseek-v4-pro",
-    "roles": {}
+  "agentId": "codex",
+  "supportedProtocols": [
+    "openaiResponses"
+  ],
+  "services": {
+    "kimi-payg-china": {
+      "defaultModel": "kimi-k3.1-pro",
+      "roles": {}
+    },
+    "kimi-payg-global": {
+      "defaultModel": "kimi-k3.1-pro",
+      "roles": {}
+    },
+    "kimi-coding-china": {
+      "defaultModel": "kimi-for-coding",
+      "roles": {}
+    },
+    "kimi-coding-global": {
+      "defaultModel": "kimi-for-coding",
+      "roles": {}
+    },
+    "deepseek-payg": {
+      "defaultModel": "deepseek-v4-pro",
+      "roles": {}
+    }
   }
 }

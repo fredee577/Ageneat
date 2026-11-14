@@ -3301,7 +3301,7 @@ fn resource_apply_preserves_api_binding_and_user_lock_conversion() {
     let path = f.root.join(".ageneat/claude/project-lock.json");
     let mut lock: ProjectLock = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     let binding = crate::models::api_configuration::Binding {
-        resource_id: "apiKey/fixture".into(), service_id: "deepseek-payg".into(), model: "fixture-model".into(),
+        protocol: "anthropicMessages".into(), resource_id: "apiKey/fixture".into(), service_id: "deepseek-payg".into(), model: "fixture-model".into(),
         roles: Default::default(), target_path: ".claude/settings.local.json".into(), managed_fields: vec![vec!["model".into()]],
     };
     lock.api_configuration = Some(binding.clone());

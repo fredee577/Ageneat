@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { ModelList } from '../api-key/model-list'
+import { useEffect, useRef, useState } from 'react'
 import { ExternalDomainLink } from '../../components/external-domain-link'
 import { openExternalUrl } from '../../open-external-url'
 import { EditableDetailField } from '../../components/editable-detail-field'
@@ -7,6 +8,8 @@ import { useTranslation } from 'react-i18next'
 import type { ApiKeySummary } from '../../../contracts/api-key-registry'
 import { apiProviders, findApiService } from '../../../domain/providers/catalog'
 import { ApiKeyValue } from '../../components/api-key-value'
+import { Button } from '../../components/button'
+import type { ApiModel } from '../../../contracts/api-key-registry'
 import { DottedDivider } from '../../components/dotted-divider'
 
 
@@ -15,9 +18,31 @@ export const providerLogos: Record<string, string> = {
   deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
 }
 
-export function ApiKeyDetail({ entry, readValue, updateNote, onNoteSaved, updateName, onNameSaved }: { updateName?: ApiKeyImportServices['updateName']; onNameSaved?: (name: string) => void; updateNote?: ApiKeyImportServices['updateNote']; onNoteSaved?: (note: string) => void; entry: ApiKeySummary; readValue?: (recordId: string) => Promise<import('../../../application/ports/native-gateway').GatewayResult<string>> }) {
+export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNoteSaved, updateName, onNameSaved }: { fetchModels?: ApiKeyImportServices['fetchModels']; updateName?: ApiKeyImportServices['updateName']; onNameSaved?: (name: string) => void; updateNote?: ApiKeyImportServices['updateNote']; onNoteSaved?: (note: string) => void; entry: ApiKeySummary; readValue?: (recordId: string) => Promise<import('../../../application/ports/native-gateway').GatewayResult<string>> }) {
   const { t } = useTranslation()
   const [linkError, setLinkError] = useState(false)
+  const [models, setModels] = useState<ApiModel[] | null>(null)
+  const [fetching, setFetching] = useState(false)
+  const [fetchError, setFetchError] = useState<string | null>(null)
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const loadModels = async () => {
+    if (!readValue || !fetchModels || fetching) return
+    setFetching(true); setFetchError(null)
+    try {
+      const secret = await readValue(entry.recordId)
+      if (!alive.current) return
+      if (!secret.ok) { setFetchError('network'); return }
+      const result = await fetchModels({ serviceId: entry.serviceId, value: secret.value })
+      if (!alive.current) return
+      if (result.ok) setModels(result.value)
+      else {
+        const reason = String(result.error.params.reason ?? 'network')
+        setFetchError(['unauthorized', 'forbidden', 'rateLimited', 'timeout', 'network', 'unsupported', 'server', 'invalidResponse'].includes(reason) ? reason : 'network')
+      }
+    } catch { if (alive.current) setFetchError('network') }
+    finally { if (alive.current) setFetching(false) }
+  }
   const openLink = async (url: string) => setLinkError(!await openExternalUrl(url))
   const provider = apiProviders.find(item => item.id === entry.providerId)
   const service = findApiService(entry.serviceId)
@@ -40,12 +65,15 @@ export function ApiKeyDetail({ entry, readValue, updateNote, onNoteSaved, update
     </dl>
     {linkError && <p role="alert">{t('apiKeyImport.linkFailed')}</p>}
     <DottedDivider />
-    <section><h3>{t('apiKeyImport.capabilities')}</h3>
-      <div className="library-api-key-detail__capabilities">{service?.capabilities.map(capability => <span key={capability}>{t(`apiKeyImport.capability.${capability}`)}</span>) ?? '—'}</div>
-    </section>
-    <DottedDivider />
-    <section><h3>{t('apiKeyLibrary.usage')}</h3>
-      {entry.usages.length ? <ul className="library-api-key-detail__usages">{entry.usages.map((usage, index) => <li key={`${usage.sourcePath}-${usage.envVar}-${index}`}><span>{usage.agentId}</span><span>{t(usage.scope === 'project' ? 'apiKeyLibrary.projectScope' : 'apiKeyLibrary.userScope')}</span><code>{usage.sourcePath}</code></li>)}</ul> : <p className="library-api-key-detail__hint">{t('apiKeyLibrary.noUsage')}</p>}
+    <section>
+      <div className="library-api-key-detail__models-heading">
+        <h3>{t('apiKeyLibrary.modelList')}</h3>
+        <Button className="api-key-fetch-models" variant="secondary" disabled={!readValue || !fetchModels || fetching} onClick={() => void loadModels()}>{fetching ? <span className="api-key-dialog__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button>
+      </div>
+      <div className="api-key-dialog__model-result" aria-live="polite">
+        {fetchError && <p role="alert" className="api-key-dialog__error">{t(`apiKeyImport.errors.${fetchError}`)}</p>}
+        {models && (models.length ? <ModelList models={models} serviceId={entry.serviceId} /> : <p>{t('apiKeyImport.noModels')}</p>)}
+      </div>
     </section>
   </div>
 }
