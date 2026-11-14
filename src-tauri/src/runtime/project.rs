@@ -345,7 +345,7 @@ impl WriteScope {
         }
         let lock: AgentLock =
             serde_json::from_slice(bytes).map_err(|_| AppError::invalid_request())?;
-        Ok(ProjectLock {
+        Ok(ProjectLock { api_configuration: lock.api_configuration,
             schema_version: lock.schema_version,
             project_id: lock.agent_id.clone(),
             agent_id: lock.agent_id,
@@ -360,7 +360,7 @@ impl WriteScope {
         if self == Self::Project {
             return encode(lock);
         }
-        encode(&AgentLock {
+        encode(&AgentLock { api_configuration: lock.api_configuration.clone(),
             schema_version: lock.schema_version.clone(),
             agent_id: lock.agent_id.clone(),
             updated_at: lock.updated_at.clone(),
@@ -414,7 +414,7 @@ pub(crate) fn ensure_agent_lock(home: &Path, agent: &str) -> Result<AgentLock, A
         return Ok(lock);
     }
     let relative = WriteScope::User.lock_path(agent)?;
-    let lock = AgentLock {
+    let lock = AgentLock { api_configuration: None,
         schema_version: "1.0".into(), agent_id: agent.into(),
         updated_at: chrono::Utc::now().to_rfc3339(), resources: vec![], outputs: vec![],
     };
@@ -564,7 +564,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             );
         }
     }
-    let lock = AgentLock { schema_version: "1.0".into(), agent_id: request.agent_id.clone(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs: outputs.into_values().collect() };
+    let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: request.agent_id.clone(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs: outputs.into_values().collect() };
     let path = guard(home, &lock_path)?;
     fs::create_dir_all(path.parent().unwrap()).map_err(|_| failure("writeFailed", &lock_path))?;
     let path = guard(home, &lock_path)?;
@@ -944,7 +944,7 @@ pub(crate) fn clear_with_plan(home: &Path, request: &ProjectClearRequest, mode: 
     failed_paths.dedup();
     Ok(ProjectClearResult { failed_paths })
 }
-fn identity(home: &Path, root: &Path, create: bool) -> Result<Option<ProjectInfo>, AppError> {
+pub(super) fn identity(home: &Path, root: &Path, create: bool) -> Result<Option<ProjectInfo>, AppError> {
     let path = root.to_string_lossy().into_owned();
     let directory = guard(home, ".ageneat/projects")?;
     if directory.exists() {
@@ -2582,7 +2582,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
         })
         .cloned()
         .collect::<Vec<_>>();
-    let lock = ProjectLock {
+    let lock = ProjectLock { api_configuration: fresh.lock.as_ref().and_then(|lock| lock.api_configuration.clone()),
         schema_version: "1.0".into(),
         project_id: fresh.project_id.clone(),
         agent_id: fresh.input.agent_id.clone(),

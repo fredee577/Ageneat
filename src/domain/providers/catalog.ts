@@ -10,6 +10,7 @@ export interface ApiServicePreset {
   platformUrl: string
   baseUrl: string
   protocol: 'openaiChat'
+  endpoints: { responses: string; anthropicMessages: string }
   modelsUrl: string
   // 服务支持的能力，不代表当前凭据已获授权。 / Service capabilities do not assert credential entitlement.
   capabilities: ApiCapability[]

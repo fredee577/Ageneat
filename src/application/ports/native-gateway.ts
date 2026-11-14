@@ -21,6 +21,10 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  prepareApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationRequest): Promise<GatewayResult<import('../../contracts/api-configuration').ApiConfigurationPreview>>
+  applyApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationPreview): Promise<GatewayResult<import('../../contracts/api-configuration').ApiConfigurationResult>>
+  recoverApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationTarget): Promise<GatewayResult<void>>
+
   prepareDeleteLibrarySkill?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
   prepareDeleteLibraryMcp?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>
   prepareDeleteLibraryPlugin?(resourceId: string): Promise<GatewayResult<import('../../contracts/resource-delete').ResourceDeletePreview>>

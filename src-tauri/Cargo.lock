@@ -26,6 +26,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "toml 0.8.2",
+ "toml_edit 0.20.2",
  "uuid",
  "zip",
  "zstd",

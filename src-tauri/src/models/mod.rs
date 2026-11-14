@@ -20,3 +20,5 @@ pub mod project_filters;
 pub mod ui_state;
 
 pub mod library_only;
+
+pub mod api_configuration;

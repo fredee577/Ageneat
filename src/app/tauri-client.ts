@@ -1,3 +1,4 @@
+import type { ApiConfigurationTarget, ApiConfigurationRequest, ApiConfigurationPreview, ApiConfigurationResult } from '../contracts/api-configuration'
 import type { SourceReference, SourceSnapshot } from '../contracts/source-snapshot'
 import { invoke } from '@tauri-apps/api/core'
 import type { ProjectListFilterSettings } from '../contracts/project-discovery'
@@ -39,6 +40,18 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async prepareApiConfiguration(request: ApiConfigurationRequest): Promise<GatewayResult<ApiConfigurationPreview>> {
+    try { return { ok: true, value: await invoke('prepare_api_configuration', { request }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async applyApiConfiguration(preview: ApiConfigurationPreview): Promise<GatewayResult<ApiConfigurationResult>> {
+    try { return { ok: true, value: await invoke('apply_api_configuration', { preview }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async recoverApiConfiguration(target: ApiConfigurationTarget): Promise<GatewayResult<void>> {
+    try { await invoke('recover_api_configuration', { target }); return { ok: true, value: undefined } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async readAgentSettings(agentId: import('../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
     try { return { ok: true, value: await invoke('read_agent_settings', { agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

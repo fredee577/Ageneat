@@ -28,3 +28,5 @@ pub(crate) mod github_skill_import;
 pub(crate) mod npx_skill_import;
 
 pub(crate) mod mcp_probe;
+
+pub mod api_configuration;

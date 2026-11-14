@@ -110,6 +110,9 @@ pub struct ProjectOutput {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectLock {
+    // API 绑定不含密钥，独立于资源清单。 / API bindings contain no secret and are independent of resources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_configuration: Option<super::api_configuration::Binding>,
     pub schema_version: String,
     pub project_id: String,
     pub agent_id: String,
@@ -252,6 +255,9 @@ pub struct ProjectNewSessionRequest {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentLock {
+    // API 绑定不含密钥，独立于资源清单。 / API bindings contain no secret and are independent of resources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_configuration: Option<super::api_configuration::Binding>,
     pub schema_version: String,
     pub agent_id: String,
     pub updated_at: String,

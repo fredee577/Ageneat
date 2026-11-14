@@ -245,7 +245,7 @@ pub(crate) fn initialize(home: &Path) -> Result<(), AppError> {
     }
     let fresh = read(home)?;
     if encode(&fresh.inspection)? != encode(&overview.inspection)? { return Err(failure("previewExpired", &overview.path)); }
-    let lock = AgentLock { schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs };
+    let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: chrono::Utc::now().to_rfc3339(), resources, outputs };
     let target = guard(home, &lock_path)?;
     fs::create_dir_all(target.parent().unwrap()).map_err(|_| failure("writeFailed", &lock_path))?;
     let target = guard(home, &lock_path)?;
@@ -342,7 +342,7 @@ mod tests {
         let result = discover(&f.0).unwrap();
         assert_eq!(result.names, vec!["library-only", "new-skill"]);
         assert_eq!(result.new_names, vec!["new-skill"]);
-        let lock = AgentLock { schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![crate::models::preset::PresetResourceReference { resource_id: "skill/new-skill".into(), order: None, version: None }], outputs: vec![] };
+        let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![crate::models::preset::PresetResourceReference { resource_id: "skill/new-skill".into(), order: None, version: None }], outputs: vec![] };
         store(&f.0, &SCOPE.lock_path(SOURCE).unwrap(), &encode(&lock).unwrap()).unwrap();
         assert!(discover(&f.0).unwrap().new_names.is_empty());
         fs::remove_dir_all(f.0.join(".agents/skills/new-skill")).unwrap();
@@ -379,7 +379,7 @@ mod tests {
         fs::create_dir_all(f.0.join(".claude/skills")).unwrap();
         std::os::unix::fs::symlink("../../.agents/skills/demo", f.0.join(".claude/skills/demo")).unwrap();
         let plan = f.plan(true, SkillWriteMode::Copy);
-        let lock = AgentLock { schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![], outputs: vec![] };
+        let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![], outputs: vec![] };
         let bytes = encode(&lock).unwrap();
         let op = Operation {
             linked_removals: inspect_links(&f.0, &plan).unwrap(), schema_version: "1.0".into(), project_id: SOURCE.into(), agent_id: SOURCE.into(), path: f.0.to_string_lossy().into_owned(), created_at: "now".into(), files: vec![], retained: vec![],

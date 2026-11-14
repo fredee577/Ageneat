@@ -184,7 +184,7 @@ impl Fixture {
     fn interrupted(&self) -> Operation {
         let plan = self.plan();
         let id = &plan.snapshot.project_id;
-        let lock = ProjectLock {
+        let lock = ProjectLock { api_configuration: None,
             schema_version: "1.0".into(),
             project_id: id.clone(),
             agent_id: "claude".into(),
@@ -2987,7 +2987,7 @@ fn auto_maintenance_skips_owned_skill_contents_in_all_scopes() {
         fs::write(root.join(&path).join("SKILL.md"), "---\nname: owned\n---\nOwned").unwrap();
         std::os::unix::fs::symlink("/missing-outside-skill", root.join(&path).join("invalid-link")).unwrap();
         let info = scope.identity(&f.home, root, agent, true).unwrap().unwrap();
-        let lock = ProjectLock { schema_version: "1.0".into(), project_id: info.project_id, agent_id: agent.into(), updated_at: String::new(), resources: vec![PresetResourceReference { resource_id: "skill/owned".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), hash: Some("baseline".into()), mode: Some(SkillWriteMode::Copy), target: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
+        let lock = ProjectLock { api_configuration: None, schema_version: "1.0".into(), project_id: info.project_id, agent_id: agent.into(), updated_at: String::new(), resources: vec![PresetResourceReference { resource_id: "skill/owned".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), hash: Some("baseline".into()), mode: Some(SkillWriteMode::Copy), target: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
         store(root, &scope.lock_path(agent).unwrap(), &scope.encode_lock(&lock).unwrap()).unwrap();
         let fresh = format!("{prefix}/fresh");
         fs::create_dir_all(root.join(&fresh)).unwrap();
@@ -3218,7 +3218,7 @@ fn auto_relink_updates_owned_link_lock_and_rejects_stale_or_parent_links() {
     preferences.auto_relink_skills = true;
     super::super::preferences::save(&f.home, &preferences).unwrap();
     let info = WriteScope::Project.identity(&f.home, &f.root, "claude", true).unwrap().unwrap();
-    let lock = ProjectLock { schema_version: "1.0".into(), project_id: info.project_id, agent_id: "claude".into(), updated_at: "old".into(), resources: vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), mode: Some(SkillWriteMode::Symlink), target: Some(external.to_string_lossy().into_owned()), hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
+    let lock = ProjectLock { api_configuration: None, schema_version: "1.0".into(), project_id: info.project_id, agent_id: "claude".into(), updated_at: "old".into(), resources: vec![PresetResourceReference { resource_id: "skill/demo".into(), order: None, version: None }], outputs: vec![ProjectOutput { path: path.clone(), mode: Some(SkillWriteMode::Symlink), target: Some(external.to_string_lossy().into_owned()), hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] }], git_ignore_mode: None, git_ignore_entries: vec![] };
     store(&f.root, &lock_path("claude").unwrap(), &encode(&lock).unwrap()).unwrap();
     let mut request = auto_relink::Request { path: f.root.to_string_lossy().into_owned(), agent_id: "claude".into(), user_scope: false, candidates: vec![auto_relink::Candidate { name: "demo".into(), path: path.clone(), expected_target: external.to_string_lossy().into_owned(), expected_link: "stale".into() }] };
     assert!(auto_relink::apply(&f.home, &request).unwrap().is_empty());
@@ -3292,4 +3292,24 @@ fn library_link_labels_use_manifest_separators() {
     assert_eq!(super::skill_target_label(&home, &home.join(".ageneat/library/skills/demo")), ".ageneat/library/skills/demo");
     let external = home.join("other/demo");
     assert_eq!(super::skill_target_label(&home, &external), external.to_string_lossy());
+}
+
+#[test]
+fn resource_apply_preserves_api_binding_and_user_lock_conversion() {
+    let f = Fixture::new();
+    apply(&f.home, &f.plan()).unwrap();
+    let path = f.root.join(".ageneat/claude/project-lock.json");
+    let mut lock: ProjectLock = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let binding = crate::models::api_configuration::Binding {
+        resource_id: "apiKey/fixture".into(), service_id: "deepseek-payg".into(), model: "fixture-model".into(),
+        roles: Default::default(), target_path: ".claude/settings.local.json".into(), managed_fields: vec![vec!["model".into()]],
+    };
+    lock.api_configuration = Some(binding.clone());
+    fs::write(&path, encode(&lock).unwrap()).unwrap();
+    let mut next = f.plan(); next.writes[0].bytes = Some(b"Updated context\n".to_vec());
+    apply(&f.home, &next).unwrap();
+    let lock: ProjectLock = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(lock.api_configuration, Some(binding.clone()));
+    let encoded = WriteScope::User.encode_lock(&lock).unwrap();
+    assert_eq!(WriteScope::User.decode_lock(&encoded).unwrap().api_configuration, Some(binding));
 }

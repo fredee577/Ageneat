@@ -1,3 +1,4 @@
+import { apiConfiguration } from './api-config'
 import { presetSupportsAgent } from '../../domain/preset-scope'
 import { projectClearWrites } from '../project-clear'
 import { skillDescription } from '../skill-metadata'
@@ -37,6 +38,7 @@ const pathsByKind: Record<ScanResourceKind, string[]> = {
   plugin: [claudeRules.pluginConfigPath, claudeRules.pluginRegistryPath],
 }
 export class ClaudeAdapter implements AgentAdapter {
+  readonly apiConfiguration = apiConfiguration
   createProjectClearWrites(check: import('../../contracts/project-write').ProjectClearCheck) { return projectClearWrites(check, claudeRules, JSON.parse, value => JSON.stringify(value, null, 2) + '\n') }
   readonly userSettingsPath = userSettingsPath
   readAgentSettings = readAgentSettings

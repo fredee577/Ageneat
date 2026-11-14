@@ -1,3 +1,4 @@
+import { apiConfiguration } from './api-config'
 import { presetSupportsAgent } from '../../domain/preset-scope'
 import { projectClearWrites } from '../project-clear'
 import { skillDescription } from '../skill-metadata'
@@ -34,6 +35,7 @@ const configPath = codexRules.pluginConfigPath
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  readonly apiConfiguration = apiConfiguration
   createProjectClearWrites(check: import('../../contracts/project-write').ProjectClearCheck) { return projectClearWrites(check, codexRules, parse, value => stringify(value as Parameters<typeof stringify>[0])) }
   readonly pluginConfigurationPath = codexRules.pluginConfigPath
   readonly discovery = discovery

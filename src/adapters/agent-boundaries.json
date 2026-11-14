@@ -1,5 +1,90 @@
 {
   "claude": {
+    "apiConfiguration": {
+      "format": "json",
+      "userPath": ".claude/settings.json",
+      "projectPath": ".claude/settings.local.json",
+      "endpoint": "anthropicMessages",
+      "fields": {
+        "model": [
+          "model"
+        ],
+        "baseUrl": [
+          "env",
+          "ANTHROPIC_BASE_URL"
+        ],
+        "secret": [
+          "env",
+          "ANTHROPIC_AUTH_TOKEN"
+        ],
+        "default": [
+          "env",
+          "ANTHROPIC_MODEL"
+        ],
+        "opus": [
+          "env",
+          "ANTHROPIC_DEFAULT_OPUS_MODEL"
+        ],
+        "sonnet": [
+          "env",
+          "ANTHROPIC_DEFAULT_SONNET_MODEL"
+        ],
+        "haiku": [
+          "env",
+          "ANTHROPIC_DEFAULT_HAIKU_MODEL"
+        ],
+        "fable": [
+          "env",
+          "ANTHROPIC_DEFAULT_FABLE_MODEL"
+        ],
+        "subagent": [
+          "env",
+          "CLAUDE_CODE_SUBAGENT_MODEL"
+        ]
+      },
+      "constants": {},
+      "removePaths": [
+        [
+          "apiKeyHelper"
+        ],
+        [
+          "env",
+          "ANTHROPIC_API_KEY"
+        ],
+        [
+          "env",
+          "ANTHROPIC_SMALL_FAST_MODEL"
+        ],
+        [
+          "env",
+          "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME"
+        ],
+        [
+          "env",
+          "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"
+        ],
+        [
+          "env",
+          "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME"
+        ],
+        [
+          "env",
+          "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"
+        ],
+        [
+          "env",
+          "CLAUDE_CODE_USE_BEDROCK"
+        ],
+        [
+          "env",
+          "CLAUDE_CODE_USE_VERTEX"
+        ],
+        [
+          "env",
+          "CLAUDE_CODE_USE_FOUNDRY"
+        ]
+      ]
+    },
     "userInstructionPath": ".claude/CLAUDE.md",
     "projectInstructionPath": ".claude/CLAUDE.md",
     "userMcpPath": ".claude.json",
@@ -97,6 +182,78 @@
     "nativeAgent": false
   },
   "codex": {
+    "apiConfiguration": {
+      "format": "toml",
+      "userPath": ".codex/config.toml",
+      "projectPath": null,
+      "endpoint": "responses",
+      "fields": {
+        "model": [
+          "model"
+        ],
+        "baseUrl": [
+          "model_providers",
+          "ageneat",
+          "base_url"
+        ],
+        "secret": [
+          "model_providers",
+          "ageneat",
+          "experimental_bearer_token"
+        ]
+      },
+      "constants": {
+        "model_provider": "ageneat",
+        "model_providers.ageneat.name": "Ageneat",
+        "model_providers.ageneat.wire_api": "responses",
+        "model_providers.ageneat.requires_openai_auth": false
+      },
+      "removePaths": [
+        [
+          "model_providers",
+          "ageneat",
+          "env_key"
+        ],
+        [
+          "model_providers",
+          "ageneat",
+          "auth"
+        ],
+        [
+          "model_providers",
+          "ageneat",
+          "gateway_oauth"
+        ],
+        [
+          "model_providers",
+          "ageneat",
+          "http_headers"
+        ],
+        [
+          "model_providers",
+          "ageneat",
+          "env_http_headers"
+        ],
+        [
+          "model_catalog_json"
+        ],
+        [
+          "model_context_window"
+        ],
+        [
+          "model_auto_compact_token_limit"
+        ],
+        [
+          "model_reasoning_effort"
+        ],
+        [
+          "model_reasoning_summary"
+        ],
+        [
+          "profile"
+        ]
+      ]
+    },
     "userInstructionPath": ".codex/AGENTS.md",
     "userInstructionOverridePath": ".codex/AGENTS.override.md",
     "projectInstructionPath": "AGENTS.md",

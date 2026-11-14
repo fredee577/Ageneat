@@ -37,6 +37,7 @@ export interface ProjectOutput {
   expectedHash?: string
 }
 export interface ProjectLock {
+  apiConfiguration?: import('./api-configuration').ApiConfigurationBinding
   schemaVersion: string; projectId: string; agentId: AgentId; updatedAt: string
   resources: PresetResourceReference[]; outputs: ProjectOutput[]
   gitIgnoreMode?: ProjectGitIgnoreMode | null

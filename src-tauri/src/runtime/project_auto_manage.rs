@@ -85,7 +85,7 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
     }
     if !super::super::preferences::read(home)?.auto_manage_project_resources { return Ok(0); }
     let info = scope.identity(home, &root, &request.agent_id, true)?.ok_or_else(AppError::precondition_failed)?;
-    let mut lock = before.lock.unwrap_or(ProjectLock {
+    let mut lock = before.lock.unwrap_or(ProjectLock { api_configuration: None,
         schema_version: "1.0".into(), project_id: info.project_id.clone(), agent_id: request.agent_id.clone(), updated_at: String::new(),
         resources: vec![], outputs: vec![], git_ignore_mode: None, git_ignore_entries: vec![],
     });

@@ -10,6 +10,7 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  readonly apiConfiguration?: import('../../contracts/api-configuration').ApiConfigurationAdapter
   createProjectClearWrites?(check: import('../../contracts/project-write').ProjectClearCheck): import('../../contracts/project-write').ProjectClearWrite[]
   readonly userSettingsPath?: string
   readAgentSettings?(file: import('../../contracts/project-write').ProjectFile): import('../../contracts/agent-settings').AgentSetting[]

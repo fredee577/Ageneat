@@ -234,20 +234,12 @@ pub(crate) fn validate_secret_value(value: &str) -> Result<String, AppError> {
     Ok(value)
 }
 
-fn next_record_id(entries: &[ApiKeyRegistryEntry]) -> String {
-    let next = entries
-        .iter()
-        .filter_map(|entry| {
-            entry
-                .record_id
-                .strip_prefix("api-key-")?
-                .parse::<u64>()
-                .ok()
-        })
-        .max()
-        .unwrap_or_default()
-        + 1;
-    format!("api-key-{next:06}")
+fn next_record_id(_entries: &[ApiKeyRegistryEntry]) -> String {
+    // 不复用已删除记录的标识，避免 Lock 关联到另一把密钥。 / Never reuse deleted IDs referenced by locks.
+    format!("api-key-{}", uuid::Uuid::new_v4())
+}
+pub(crate) fn read_entry_at_home(home: &Path, record_id: &str) -> Result<ApiKeyRegistryEntry, AppError> {
+    read_registry_at_home(home)?.entries.into_iter().find(|entry| entry.record_id == record_id).ok_or_else(AppError::invalid_request)
 }
 
 fn provider_display_name(provider_id: &str) -> String {

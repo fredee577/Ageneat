@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createApiConfigurationServices } from './api-configuration'
+import { ClaudeAdapter } from '../adapters/claude/adapter'
+import { CodexAdapter } from '../adapters/codex/adapter'
+import boundaries from '../adapters/agent-boundaries.json'
+import { apiServices } from '../domain/providers/catalog'
+import type { ApiConfigurationPreview } from '../contracts/api-configuration'
+const adapters = [new ClaudeAdapter(), new CodexAdapter()]
+const registry = { get: (id: string) => adapters.find(a => a.agentId === id), has: (id: string) => adapters.some(a => a.agentId === id) }
+const input = { agentId: 'claude', scope: 'user' as const, resourceId: 'apiKey/test', serviceId: 'deepseek-payg' }
+describe('API 配置独立服务', () => {
+  it('在 application 中解析规则，然后交给端口；不读取或传递密钥', async () => {
+    const gateway = { prepareApiConfiguration: vi.fn().mockResolvedValue({ ok: true, value: {} }), applyApiConfiguration: vi.fn(), recoverApiConfiguration: vi.fn() }
+    const service = createApiConfigurationServices(registry, gateway)
+    await service.prepare(input)
+    expect(gateway.prepareApiConfiguration).toHaveBeenCalledWith({ ...input, model: 'deepseek-v4-pro', roles: { opus: 'deepseek-v4-pro', sonnet: 'deepseek-v4-pro', fable: 'deepseek-v4-pro', haiku: 'deepseek-flash', subagent: 'deepseek-v4-pro' } })
+    const preview = { checksum: 'test' } as ApiConfigurationPreview
+    service.apply(preview); service.recover(input)
+    expect(gateway.applyApiConfiguration).toHaveBeenCalledWith(preview)
+    expect(gateway.recoverApiConfiguration).toHaveBeenCalledWith(input)
+  })
+  it('拒绝不支持的范围和无效输入，不触发原生写入', async () => {
+    const gateway = { prepareApiConfiguration: vi.fn(), applyApiConfiguration: vi.fn(), recoverApiConfiguration: vi.fn() }
+    const service = createApiConfigurationServices(registry, gateway)
+    expect(await service.prepare({ ...input, agentId: 'codex', scope: 'project', projectPath: '/project' })).toMatchObject({ ok: false, error: { code: 'unsupported' } })
+    expect(await service.prepare({ ...input, model: '\n' })).toMatchObject({ ok: false, error: { code: 'invalidRequest' } })
+    expect(await service.prepare({ ...input, roles: { arbitrary: 'value' } })).toMatchObject({ ok: false })
+    expect(gateway.prepareApiConfiguration).not.toHaveBeenCalled()
+  })
+  for (const adapter of adapters) it(`${adapter.agentId} 服务预设、角色和原生声明一致`, () => {
+    const rules = boundaries[adapter.agentId].apiConfiguration
+    const roles = Object.keys(rules.fields).filter(key => !['secret', 'baseUrl', 'model', 'default'].includes(key)).sort()
+    for (const service of apiServices) {
+      const request = adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id })
+      expect(Object.keys(request.roles).sort()).toEqual(roles)
+      expect(service.endpoints[rules.endpoint as keyof typeof service.endpoints]).toMatch(/^https:\/\//)
+    }
+  })
+  it('Claude 项目写入受支持，模型与角色可以独立指定', () => {
+    const resolved = adapters[0]!.apiConfiguration.resolve({ ...input, scope: 'project', projectPath: '/workspace', model: 'custom-model', roles: { haiku: 'fast-model' } })
+    expect(resolved.model).toBe('custom-model'); expect(resolved.roles.haiku).toBe('fast-model'); expect(resolved.roles.opus).toBe('deepseek-v4-pro')
+  })
+})
