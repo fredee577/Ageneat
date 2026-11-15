@@ -1,3 +1,6 @@
+import { providerLogos } from '../library/api-key-detail'
+import { filterLibraryBrowser, type LibraryBrowserData } from '../../../application/library-browser'
+import type { GatewayResult } from '../../../application/ports/native-gateway'
 import { PresetEditorMode, type PresetEditorModeProps } from './preset-editor-mode'
 import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetAgent } from '../../../domain/preset-scope'
@@ -36,7 +39,7 @@ import { Button } from '../../components/button'
 import { Checkbox, Input, Radio, Textarea } from '../../components/form-controls'
 import { AgentPicker } from '../../components/agent-picker'
 import { LoadingDots } from '../../components/loading-dots'
-import { ResourceList } from '../../components/resource-list'
+import { ResourceList, ResourceListNotice } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
 import { HoverInfo } from '../../components/hover-info'
 import { formatFileSize } from '../../formatters/file-size'
@@ -61,7 +64,7 @@ export function defaultResourcePickerCategory(resources: readonly Pick<LibraryRe
   return resources.some(resource => resource.kind === 'skill') ? 'skill' : availableCategories.find(kind => resources.some(resource => resource.kind === kind)) ?? null
 }
 
-export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { loadApiKeyLibrary?: () => Promise<GatewayResult<LibraryBrowserData>>; pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
   const { t, i18n } = useTranslation()
   const linkedTargets = useRef<Record<string, string | undefined>>({})
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
@@ -72,6 +75,26 @@ export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 
   const [gitIgnoreMode, setGitIgnoreMode] = useState<ProjectGitIgnoreMode | null>(null)
   const [gitInfoExcludeAvailable, setGitInfoExcludeAvailable] = useState<boolean | null>(null)
   const [category, setCategory] = useState<string | null>(null)
+  const showApiKeys = Boolean(initialProject && loadApiKeyLibrary)
+  const apiUnsupported = Boolean(agentId && services.supportsApiConfiguration?.(agentId, scope) === false)
+  const pickerNotice = category === 'api' && apiUnsupported
+    ? t('resourceList.apiScopeUnsupported', { agent: t(`initialization.agents.${agentId}`).replace(/^./u, letter => letter.toLocaleUpperCase()), scope: t(scope === 'project' ? 'resourceList.projectScope' : 'resourceList.userScope') })
+    : category === 'plugin' && scope === 'user' ? t('resourceList.userPluginNotice') : null
+  const [apiLibrary, setApiLibrary] = useState<LibraryBrowserData | null>(null)
+  const [apiLoading, setApiLoading] = useState(false)
+  const [apiFailed, setApiFailed] = useState(false)
+  const [apiReload, setApiReload] = useState(0)
+  useEffect(() => {
+    if (!showApiKeys || apiUnsupported || category !== 'api' || !loadApiKeyLibrary) return
+    let active = true
+    setApiLoading(true); setApiFailed(false); setApiLibrary(null)
+    void loadApiKeyLibrary().then(result => {
+      if (!active) return
+      if (result.ok) setApiLibrary(result.value)
+      else setApiFailed(true)
+    }).catch(() => { if (active) setApiFailed(true) }).finally(() => { if (active) setApiLoading(false) })
+    return () => { active = false }
+  }, [showApiKeys, apiUnsupported, category, loadApiKeyLibrary, apiReload])
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
   const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(new Set())
@@ -247,7 +270,7 @@ export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 
   const visible = orderPinnedResources(filterLibraryResources(pickerResources, category ?? '', query, tag), pins)
   const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
   const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
-  const presetSelected = scope === 'user' ? [...activeSelected, ...resources.filter(resource => resource.kind === 'plugin' && userPlugins?.plugins.some(plugin => plugin.identifier === resource.pluginIdentifier && plugin.validation.passed && (pluginStates[plugin.identifier] ?? plugin.enabled)))] : activeSelected
+  const presetSelected = scope === 'user' ? [...activeSelected, ...resources.filter(resource => resource.kind === 'plugin' && userPlugins?.plugins.some(plugin => plugin.identifier === resource.pluginIdentifier && !plugin.readOnly && plugin.validation.passed && (pluginStates[plugin.identifier] ?? plugin.enabled)))] : activeSelected
   const modified = isPresetModified(appliedPreset, agentId, presetSelected)
   const references = presetReferences(activeSelected)
   const canSavePreset = Boolean(agentId && presetReferences(presetSelected).ok && selected.length === selectedIds.size && state.status === 'ready')
@@ -451,13 +474,14 @@ export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 
         </button>)}</div>
       </div>
     </section> : <ResourceList pinnedIds={new Set(pins)} onTogglePin={id => void togglePin(id)} pinDisabled={!pinsReady || pinBusy || interactionBusy} title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
-      categories={categories.filter(id => scope !== 'user' || !['api', 'plugin'].includes(id)).map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
+      displayOnly={category === 'api'}
+      categories={categories.filter(id => id !== 'api' || showApiKeys).map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
-      tags={tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !nativeIds.has(id) && !removedIds.has(id) && !existingPluginIdentifiers.has(resources.find(resource => resource.id === id)?.pluginIdentifier ?? '')).concat(adoptedNative.map(resource => resource.resourceId)).concat(resources.filter(resource => resource.kind === 'plugin' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '') && !removedExistingPlugins.has(resource.pluginIdentifier!)).map(resource => resource.id)))}
-      onToggleItem={category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
-      items={visible.map((resource) => ({ id: resource.id, label: resource.name, preview: libraryPreview(resource), description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[presetAgent(resource.preset)] : undefined }))}
-      loading={state.status === 'loading'} emptyMessage={emptyMessage}
-      status={state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
+      tags={pickerNotice || category === 'api' ? [] : tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !nativeIds.has(id) && !removedIds.has(id) && !existingPluginIdentifiers.has(resources.find(resource => resource.id === id)?.pluginIdentifier ?? '')).concat(adoptedNative.map(resource => resource.resourceId)).concat(resources.filter(resource => resource.kind === 'plugin' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '') && !removedExistingPlugins.has(resource.pluginIdentifier!)).map(resource => resource.id)))}
+      onToggleItem={category === 'api' ? () => {} : category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
+      items={pickerNotice ? [] : category === 'api' ? filterLibraryBrowser(apiLibrary?.items ?? [], 'apiKey', tag, query, pins).map(item => ({ id: item.id, label: item.name, description: item.description, icon: item.apiKey ? providerLogos[item.apiKey.providerId] : undefined })) : visible.map((resource) => ({ id: resource.id, label: resource.name, preview: libraryPreview(resource), description: resource.description, disabled: interactionBusy || resource.disabled, icon: resource.preset ? agentIcons[presetAgent(resource.preset)] : undefined }))}
+      loading={pickerNotice ? false : category === 'api' ? apiLoading : state.status === 'loading'} emptyMessage={category === 'api' ? t('newProject.emptyResources') : emptyMessage}
+      status={pickerNotice ? <ResourceListNotice message={pickerNotice} /> : category === 'api' ? apiFailed ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setApiReload(value => value + 1)}>{t('newProject.retry')}</Button></div> : undefined : state.status === 'loading' ? <p className="resource-list__message" role="status">{t('newProject.loading')}<LoadingDots /></p>
         : state.status === 'error' && scope === 'project' ? <div className="resource-list__message resource-list__message--error" role="alert"><p>{t('newProject.loadFailed')}</p><Button onClick={() => setReload((value) => value + 1)}>{t('newProject.retry')}</Button></div> : undefined}
     />}
     <section className="project-preview" aria-labelledby="new-project-title">
@@ -492,7 +516,7 @@ export function ProjectConfigurationPage({ pinSettings, defaultSkillWriteMode = 
           {kind === 'plugin' && scope === 'user' ? <>
             {pluginIssues.map(issue => <p className="user-plugin-reason" role="status" key={issue.identifier}>{issue.identifier}: {t(`userPlugins.reasons.${issue.reason}`)}</p>)}
             {userPlugins?.incomplete && <p className="user-plugin-reason">{t('userPlugins.incomplete')}</p>}
-            {userPlugins?.plugins.map(plugin => <div className="project-preview-resource projects-overview-plugin" key={plugin.identifier}>
+            {userPlugins?.plugins.filter(plugin => !plugin.readOnly).map(plugin => <div className="project-preview-resource projects-overview-plugin" key={plugin.identifier}>
               <span className="project-preview-resource__name"><EditResourcePreview item={nativePluginPreview(plugin, resources)} />{!plugin.validation.passed && <span className="user-plugin-reason">{t(`userPlugins.reasons.${plugin.validation.configuration.reason ?? plugin.validation.installationCheck.reason ?? 'installationUnconfirmed'}`)}</span>}</span>
               {plugin.enabled === null ? <span className="user-plugin-reason">{t('userPlugins.unknown')}</span> : <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={pluginStates[plugin.identifier] ?? plugin.enabled} disabled={interactionBusy || !plugin.validation.passed} onCheckedChange={enabled => setPluginStates(current => ({ ...current, [plugin.identifier]: enabled }))} />}
             </div>)}

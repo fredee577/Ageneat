@@ -16,7 +16,7 @@ export function selectApiProtocol(protocols: string[], endpoints: ApiServicePres
 }
 
 export function createApiConfigurationAdapter(agentId: string, projectSupported: boolean, integration: ApiIntegration): ApiConfigurationAdapter {
-  return { resolve(input: ApiConfigurationInput) {
+  return { supportedScopes: projectSupported ? ['user', 'project'] : ['user'], resolve(input: ApiConfigurationInput) {
     const preset = integration.services[input.serviceId]
     const service = findApiService(input.serviceId)
     if (input.agentId !== agentId || integration.agentId !== agentId || !service || !preset || (input.scope !== 'user' && input.scope !== 'project') || (input.scope === 'project' && (!projectSupported || !input.projectPath))) throw new Error('unsupported')

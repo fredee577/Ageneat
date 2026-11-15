@@ -3,6 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ModelList } from './model-list'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+it('型号版本升序排列，同版本普通版在前且不修改输入列表', () => {
+  const ids = ['kimi-k3.1-pro-highspeed', 'kimi-k2.7-code-highspeed', 'kimi-k10', 'kimi-k3', 'kimi-k2.6', 'kimi-k3.1-pro', 'kimi-k2.7-code']
+  const models = ids.map(id => ({ id, name: id }))
+  const html = renderToStaticMarkup(<ModelList serviceId="kimi-payg-china" models={models} />)
+  const expected = ['kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k10']
+  const positions = expected.map(id => html.indexOf(`>${id}<`))
+  expect(positions.every(position => position >= 0)).toBe(true)
+  expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  expect(models.map(model => model.id)).toEqual(ids)
+})
 it('只显示返回型号，未知型号保留 ID', () => {
   const html = renderToStaticMarkup(<ModelList serviceId="deepseek-payg" models={[{ id: 'custom-model', name: 'Friendly name' }]} />)
   expect(html).toContain('custom-model')

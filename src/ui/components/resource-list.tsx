@@ -13,6 +13,7 @@ export interface ResourceListCategory { id: string; label: string }
 export interface ResourceListItem { preview?: import('../../contracts/resource-preview').ResourcePreviewItem; id: string; label: string; description?: string; icon?: string; disabled?: boolean }
 
 interface ResourceListProps {
+  displayOnly?: boolean
   pinnedIds?: ReadonlySet<string>
   onTogglePin?: (id: string) => void
   pinDisabled?: boolean
@@ -34,7 +35,7 @@ interface ResourceListProps {
   emptyMessage: string
 }
 
-export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, title, subtitle, categories, activeCategory, onCategoryChange, items, selectedIds, onToggleItem, tags, activeTag, onTagChange, query, onQueryChange, status, loading, emptyMessage }: ResourceListProps) {
+export function ResourceList({ displayOnly = false, pinnedIds, onTogglePin, pinDisabled = false, title, subtitle, categories, activeCategory, onCategoryChange, items, selectedIds, onToggleItem, tags, activeTag, onTagChange, query, onQueryChange, status, loading, emptyMessage }: ResourceListProps) {
   const { t } = useTranslation()
   const listId = useId()
   return <section className="resource-list" aria-label={title}>
@@ -50,15 +51,20 @@ export function ResourceList({ pinnedIds, onTogglePin, pinDisabled = false, titl
           <div className="resource-list__search"><SearchInput value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label={t('resourceList.search')} placeholder={t('resourceList.search')} /></div>
           <div data-custom-scrollbar className="resource-list__items">
             {status}
-            {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}><button type="button" disabled={item.disabled}
+            {!loading && items.map((item) => <div key={item.id} className={`resource-list__row${onTogglePin ? ' has-bookmark' : ''}`}>{displayOnly ? <div className="resource-list__item resource-list__item--display" title={item.description || item.label}>{item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.label}</span></div> : <button type="button" disabled={item.disabled}
               aria-pressed={selectedIds.has(item.id)} title={item.preview ? undefined : item.description || item.label}
               className={`resource-list__item${selectedIds.has(item.id) ? ' is-selected' : ''}`} onClick={() => onToggleItem(item.id)}>
               {item.icon && <img className="resource-list__item-icon" alt="" src={item.icon} />}<span className="resource-list__item-label">{item.preview ? <EditResourcePreview item={item.preview}>{item.label}</EditResourcePreview> : item.label}</span><span aria-hidden="true" className="resource-list__item-action" style={{ maskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})`, WebkitMaskImage: `url(${JSON.stringify(selectedIds.has(item.id) ? checkIcon : plusIcon)})` }} />
-            </button>{onTogglePin && <span className="resource-list__bookmark"><BookmarkButton name={item.label} pinned={pinnedIds?.has(item.id) ?? false} disabled={pinDisabled} onClick={() => onTogglePin(item.id)} /></span>}</div>)}
+            </button>}{onTogglePin && <span className="resource-list__bookmark"><BookmarkButton name={item.label} pinned={pinnedIds?.has(item.id) ?? false} disabled={pinDisabled} onClick={() => onTogglePin(item.id)} /></span>}</div>)}
             {!loading && !status && items.length === 0 && <p className="resource-list__message" role="status">{emptyMessage}</p>}
           </div>
         </> : <p className="resource-list__message">{t('resourceList.chooseCategory')}</p>}
       </div>
     </div>
   </section>
+}
+
+
+export function ResourceListNotice({ message }: { message: string }) {
+  return <div className="resource-list__message resource-list__message--centered" role="status"><span className="resource-list__notice-icon" aria-hidden="true" /><p className="resource-list__notice-text">{message}</p></div>
 }

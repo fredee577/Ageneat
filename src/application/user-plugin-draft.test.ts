@@ -12,3 +12,9 @@ it('只提交实际变化，切回原值不产生写入；不允许无效项进�
   expect(userPluginDraft(overview, { 'one@market': false })).toBeUndefined()
   expect(userPluginDraft(overview, { 'one@market': true, 'bad@market': true })).toEqual({ path: '.codex/config.toml', expectedHash: 'base', changes: [{ identifier: 'one@market', enabled: true }] })
 })
+
+it('只读插件不进入草稿，Preset 跳过且不新增错误提示', () => {
+  const protectedOverview = { ...overview, plugins: overview.plugins.map(plugin => ({ ...plugin, readOnly: plugin.identifier === 'one@market' })) }
+  expect(userPluginDraft(protectedOverview, { 'one@market': true, 'two@market': true })?.changes).toEqual([{ identifier: 'two@market', enabled: true }])
+  expect(applyPresetPluginStates(protectedOverview, {}, ['one@market'])).toEqual({ enabled: {}, issues: [] })
+})

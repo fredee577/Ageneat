@@ -40,7 +40,7 @@ import { PanelHeader } from '../../components/panel-header'
 import { DottedDivider } from '../../components/dotted-divider'
 import { FailureCount } from '../../components/failure-count'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
-import { ResourceList } from '../../components/resource-list'
+import { ResourceList, ResourceListNotice } from '../../components/resource-list'
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
 import type { ResourcePreviewItem } from '../../../contracts/resource-preview'
 import type { AppError } from '../../../contracts/app-error'
@@ -284,9 +284,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="ResourceList"><div className="component-gallery__resource-list-demo"><ResourceList
           pinnedIds={resourcePins} onTogglePin={id => setResourcePins(current => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           title="Choose Resource" subtitle="Ageneat Library"
-          categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }]}
+          displayOnly={resourceCategory === 'api'}
+          categories={[{ id: 'skill', label: 'skill' }, { id: 'plugin', label: 'plugin' }, { id: 'api', label: 'API Key' }, { id: 'notice', label: 'Scope notice' }]}
           activeCategory={resourceCategory} onCategoryChange={setResourceCategory}
-          items={orderPinnedResources((resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }, ...Array.from({ length: 16 }, (_, index) => ({ id: `scroll-demo-${index}`, label: `scroll-example-${index + 1}` }))]).filter((item) => item.label.includes(resourceQuery)).map(item => ({ ...item, preview: { name: item.label, kind: resourceCategory === 'plugin' ? 'plugin' as const : 'skill' as const, description: 'Read-only resource preview.' } })), [...resourcePins])}
+          status={resourceCategory === 'notice' ? <ResourceListNotice message={t('resourceList.userPluginNotice')} /> : undefined}
+          items={resourceCategory === 'notice' ? [] : orderPinnedResources((resourceCategory === 'api' ? [{ id: 'apiKey/demo', label: 'Demo API Key' }] : resourceCategory === 'plugin' ? [{ id: 'plugin-demo', label: 'demo-plugin' }] : [{ id: 'review', label: 'code-review' }, { id: 'design', label: 'design-review' }, ...Array.from({ length: 16 }, (_, index) => ({ id: `scroll-demo-${index}`, label: `scroll-example-${index + 1}` }))]).filter((item) => item.label.includes(resourceQuery)).map(item => ({ ...item, preview: { name: item.label, kind: resourceCategory === 'plugin' ? 'plugin' as const : 'skill' as const, description: 'Read-only resource preview.' } })), [...resourcePins])}
           selectedIds={resourceSelection} onToggleItem={(id) => setResourceSelection((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next })}
           tags={['engineering']} activeTag={resourceTag} onTagChange={setResourceTag}
           query={resourceQuery} onQueryChange={setResourceQuery} emptyMessage="No resources"

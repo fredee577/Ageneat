@@ -416,6 +416,9 @@ export const enUs = {
     },
   },
   resourceList: {
+    apiScopeUnsupported: '{{scope}} API key configuration\nunsupported in {{agent}}',
+    projectScope: 'Project-scope', userScope: 'User-scope',
+    userPluginNotice: 'At user scope, Ageneat only provides enable/disable switches for installed plugins.',
     categories: 'Resource categories', tags: 'Filter by tag', allTags: 'All tags', search: 'Search resources', chooseCategory: 'Choose a resource category.',
   },
   newProject: {

@@ -1,3 +1,4 @@
+import { ResourceList, ResourceListNotice } from '../../components/resource-list'
 import { NativeResourceRow } from '../../components/configuration-resource-row'
 import { expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
@@ -46,7 +47,7 @@ it('用户 Edit 开关只生成批量草稿，取消不写入且不修改原始�
   const services = { loadUserPlugins: vi.fn(async () => ({ ok: true, value: data })), instructionTarget: () => '.codex/AGENTS.md', applyProject } as unknown as ConfigurationLibraryServices
   const onCancel = vi.fn()
   const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'codex', path: '/home' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel, onSaved: vi.fn() }) }
-  render(); hooks.effects[1]()
+  render(); hooks.effects[2]()
   await Promise.resolve(); await Promise.resolve()
   const initial = render()
   expect(find(initial, Switch)!.props.checked).toBe(false)
@@ -79,7 +80,7 @@ it('Lock 已有资源删除后可原位恢复，新选资源直接移出', async
   const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
   render(); hooks.effects.forEach(effect => effect()); await settle()
   render(); hooks.effects.forEach(effect => effect()); await settle()
-  const { ResourceList } = await import('../../components/resource-list')
+  const { ResourceList, ResourceListNotice } = await import('../../components/resource-list')
   const row = (node: ReactNode): ReactElement<Record<string, unknown>> | undefined => {
     if (Array.isArray(node)) return node.map(row).find(Boolean)
     if (!node || typeof node !== 'object' || !('props' in node)) return undefined
@@ -190,4 +191,71 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('Plugin ma
   expect(find(render(), ProjectWriteControls)!.props.pluginRemoval).toMatchObject({ identifiers: ['demo@market'], retainedIdentifiers: [] })
   ;(find(render(), ReversibleRemove)!.props.onToggle as () => void)()
   expect(find(render(), ProjectWriteControls)!.props.pluginRemoval).toEqual(inLibrary ? { path: '.claude/settings.json', expectedHash: 'hash', identifiers: [], retainedIdentifiers: ['demo@market'] } : undefined)
+})
+
+
+it('Project 和 Agent Edit 展示 Library API Key，过滤归档并支持搜索，不进入写入草稿', async () => {
+  for (const scope of ['project', 'user'] as const) {
+    hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false
+    const loadApiKeyLibrary = vi.fn(async () => ({ ok: true as const, value: { unavailableCount: 0, items: [
+      { id: 'apiKey/work', kind: 'apiKey', name: 'Work key', tags: [], description: 'DeepSeek', apiKey: { recordId: 'work', displayName: 'Work key', providerId: 'deepseek', serviceId: 'deepseek-payg', maskedValue: 'sk-***', note: '', usages: [] } },
+      { id: 'apiKey/archived', kind: 'apiKey', name: 'Archived', tags: [], description: '', archivedAt: '2026-11-15' },
+    ] } }))
+    const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ loadApiKeyLibrary, pinSettings: { load: vi.fn(), set: vi.fn() }, scope, initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => 'CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+    const first = find(render(), ResourceList)!
+    ;(first.props.onCategoryChange as (id: string) => void)('api')
+    render(); hooks.effects[0]()
+    await vi.waitFor(() => expect(loadApiKeyLibrary).toHaveBeenCalledOnce())
+    await Promise.resolve(); await Promise.resolve()
+    const tree = render()
+    const list = find(tree, ResourceList)!
+    expect(list.props.displayOnly).toBe(true)
+    expect((list.props.items as { id: string; icon: string }[]).map(item => item.id)).toEqual(['apiKey/work'])
+    expect((list.props.items as { icon: string }[])[0].icon).toContain('deepseek.svg')
+    ;(list.props.onToggleItem as (id: string) => void)('apiKey/work')
+    expect((find(render(), ResourceList)!.props.selectedIds as Set<string>).has('apiKey/work')).toBe(false)
+    ;(list.props.onQueryChange as (value: string) => void)('no match')
+    expect(find(render(), ResourceList)!.props.items).toEqual([])
+  }
+})
+
+
+it('不支持的 API 范围和用户 Plugin 保留入口，展示说明且不加载候选列表', () => {
+  for (const [scope, category] of [['project', 'api'], ['user', 'plugin']] as const) {
+    hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false
+    const loadApiKeyLibrary = vi.fn()
+    const services = { instructionTarget: () => 'AGENTS.md', supportsApiConfiguration: (_id: string, target: string) => target === 'user' } as unknown as ConfigurationLibraryServices
+    const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ loadApiKeyLibrary, pinSettings: { load: vi.fn(), set: vi.fn() }, scope, initialProject: { agentId: 'codex', path: '/project' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+    const first = find(render(), ResourceList)!
+    expect((first.props.categories as { id: string }[]).some(item => item.id === category)).toBe(true)
+    ;(first.props.onCategoryChange as (id: string) => void)(category)
+    const list = find(render(), ResourceList)!
+    hooks.effects[0]()
+    expect(loadApiKeyLibrary).not.toHaveBeenCalled()
+    expect(list.props.items).toEqual([])
+    expect(list.props.loading).toBe(false)
+    const status = list.props.status as ReactElement<{ message: string }>
+    expect(status.type).toBe(ResourceListNotice)
+    expect(status.props.message).toContain(category === 'api' ? 'Project-scope API key configuration\nunsupported in Codex' : 'At user scope, Ageneat only provides enable/disable switches for installed plugins.')
+  }
+})
+
+
+it('Agent Edit 隐藏只读 Plugin，普通 Plugin 仍显示开关', async () => {
+  hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false
+  const data: UserPluginOverview = { incomplete: false, issues: [], plugins: [true, false].map(readOnly => ({ identifier: readOnly ? 'protected' : 'normal', name: readOnly ? 'protected' : 'normal', readOnly, enabled: false, hash: 'base', filePath: '.codex/config.toml', validation: { identifier: readOnly ? 'protected' : 'normal', scope: 'user', passed: true, installationCheck: { passed: true }, configuration: { status: 'disabled', path: '/home/.codex/config.toml' } } })) }
+  const services = { instructionTarget: () => 'AGENTS.md', loadUserPlugins: async () => ({ ok: true, value: data }) } as unknown as ConfigurationLibraryServices
+  const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'codex', path: '/home' }, services, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
+  render(); hooks.effects[2]()
+  await Promise.resolve(); await Promise.resolve()
+  const switches: ReactElement<Record<string, unknown>>[] = []
+  const collect = (node: ReactNode): void => {
+    if (Array.isArray(node)) { node.forEach(collect); return }
+    if (!node || typeof node !== 'object' || !('props' in node)) return
+    const element = node as ReactElement<Record<string, unknown>>
+    if (element.type === Switch) switches.push(element)
+    collect(element.props.children as ReactNode)
+  }
+  collect(render())
+  expect(switches.map(item => item.props.label)).toEqual(['Enable normal'])
 })

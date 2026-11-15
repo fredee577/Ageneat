@@ -22,6 +22,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   loadProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
   setProjectPluginEnabled?(path: string, agent: AgentId, plugin: import('../contracts/project-plugin').ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>>
   loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
+  supportsApiConfiguration?(agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): boolean
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>
   prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean, inspection?: import('../contracts/project-existing').ProjectResourceInspection): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>

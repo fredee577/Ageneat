@@ -593,6 +593,9 @@ export const zhCn = {
     }
   },
   "resourceList": {
+    "apiScopeUnsupported": "{{scope}} API Key 配置\n{{agent}} 不支持",
+    "projectScope": "项目级", "userScope": "用户级",
+    "userPluginNotice": "在用户级范围，Ageneat 仅提供已安装插件的启用／禁用开关。",
     "categories": "资源分类",
     "tags": "按标签筛选",
     "allTags": "全部标签",

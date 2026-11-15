@@ -6,7 +6,9 @@ import { findModel, findModelCategory } from '../../../domain/providers/models'
 export function ModelList({ models, serviceId }: { models: ApiModel[]; serviceId: string }) {
   const { t } = useTranslation()
   const service = findApiService(serviceId)
-  return <ul className="api-model-list">{models.map(model => {
+  // 按型号自然顺序展示，不修改接口结果；不代表发布日期。 / Natural model order, not release chronology; preserve the response.
+  const sortedModels = [...models].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+  return <ul className="api-model-list">{sortedModels.map(model => {
     const definition = service && findModel(service.providerId, model.id)
     const category = definition && findModelCategory(definition.category)
     if (!definition || !category) return <li key={model.id}>{model.id}</li>

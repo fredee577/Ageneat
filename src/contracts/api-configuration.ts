@@ -8,4 +8,5 @@ export interface ApiConfigurationRequest extends ApiConfigurationTarget { protoc
 export interface ApiConfigurationBinding { protocol: ApiProtocol; resourceId: string; serviceId: string; model: string; roles: Record<string, string>; targetPath: string; managedFields: string[][] }
 export interface ApiConfigurationPreview { request: ApiConfigurationRequest; checksum: string; changed: boolean; targetPath: string; managedFields: string[][]; binding: ApiConfigurationBinding | null }
 export interface ApiConfigurationResult { changed: boolean; binding: ApiConfigurationBinding }
-export interface ApiConfigurationAdapter { resolve(input: ApiConfigurationInput): ApiConfigurationRequest }
+// 展示可用范围，实际写入仍由 resolve 和 Rust 校验。 / Expose scope support; resolve and Rust still validate writes.
+export interface ApiConfigurationAdapter { supportedScopes: readonly ConfigurationScope[]; resolve(input: ApiConfigurationInput): ApiConfigurationRequest }
