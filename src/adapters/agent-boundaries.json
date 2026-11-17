@@ -18,10 +18,6 @@
               "env",
               "ANTHROPIC_AUTH_TOKEN"
             ],
-            "default": [
-              "env",
-              "ANTHROPIC_MODEL"
-            ],
             "opus": [
               "env",
               "ANTHROPIC_DEFAULT_OPUS_MODEL"
@@ -45,6 +41,10 @@
           },
           "constants": {},
           "removePaths": [
+            [
+              "env",
+              "ANTHROPIC_MODEL"
+            ],
             [
               "apiKeyHelper"
             ],

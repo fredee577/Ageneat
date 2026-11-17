@@ -57,7 +57,7 @@ fn claude_preserves_unrelated_fields_and_locks_without_exposing_secret() {
     let f = Fixture::new();
     let request = f.request("claude", "deepseek-payg");
     let config = f.0.join(".claude/settings.json");
-    private_write(&config, r#"{"permissions":{"allow":["Read"]},"env":{"OTHER":"keep","ANTHROPIC_API_KEY":"old"},"mcpServers":{"demo":{}}}"#).unwrap();
+    private_write(&config, r#"{"permissions":{"allow":["Read"]},"env":{"OTHER":"keep","ANTHROPIC_API_KEY":"old","ANTHROPIC_MODEL":"old-model"},"mcpServers":{"demo":{}}}"#).unwrap();
     let preview = prepare(&f.0, &request).unwrap();
     assert!(!encode(&preview).unwrap().contains("fixture-secret"));
     let result = apply(&f.0, &preview).unwrap();
@@ -70,6 +70,8 @@ fn claude_preserves_unrelated_fields_and_locks_without_exposing_secret() {
         "fixture-secret-not-real"
     );
     assert!(value["env"].get("ANTHROPIC_API_KEY").is_none());
+    assert!(value["env"].get("ANTHROPIC_MODEL").is_none());
+    assert_eq!(value["model"], request.model);
     assert_eq!(
         value["env"]["ANTHROPIC_BASE_URL"],
         "https://api.deepseek.com/anthropic"
