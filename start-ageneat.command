@@ -29,6 +29,7 @@ if [[ ! -d node_modules ]]; then
   npm install
 fi
 
+
 if lsof -nP -iTCP:"$project_port" -sTCP:LISTEN >/dev/null 2>&1; then
   if curl --fail --silent "http://127.0.0.1:${project_port}" | grep --quiet '<title>Ageneat</title>'; then
     echo "检测到已运行的 Ageneat 前端服务，正在启动桌面窗口…"

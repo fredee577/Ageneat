@@ -11,7 +11,7 @@ const scrollSelectors = [
   '.resource-list__tags', '.settings-content', '.agents-sidebar', '.agents-details', '.agents-content',
   '.library-actions', '.library-browser__list', '.library-detail', '.missing-plugin-dialog__names',
   '.agent-discovery-panel', '.scan-report', '.execution-result-table', '.new-instruction-options',
-  '.new-instruction-confirm', '.done-summary-table', '.scan-detail-dialog', '.organize-issues-modal', '.component-gallery',
+  '.modal-instruction-write-confirm', '.done-summary-table', '.modal-scan-detail', '.modal-organize-issues', '.component-gallery',
   '.resource-preview-card', '.field-error', '.cm-scroller', '.skill-import-sources', '.skill-import-table-scroll',
 ].join(', ')
 

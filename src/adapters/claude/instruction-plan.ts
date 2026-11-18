@@ -1,7 +1,6 @@
 import { claudeRules, escapePathPattern } from '../agent-rules'
 import type { InstructionSourceIntent, InstructionOrganizeSource } from '../../contracts/instruction-organize'
 
-/** 名称与原生清理范围属于 Agent 规则。 / Naming and native cleanup scope belong to the Agent. */
 export function planInstructionSources(sources: readonly InstructionSourceIntent[]): InstructionOrganizeSource[] {
   const name = (source: InstructionSourceIntent, qualify: boolean) => {
     const relative = source.originalPath.replace(new RegExp(`^${escapePathPattern(source.sourceType === 'rule' ? claudeRules.instructionRoots[0] : claudeRules.scanRoot)}/`, 'u'), '')

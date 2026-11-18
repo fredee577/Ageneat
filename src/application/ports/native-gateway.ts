@@ -21,6 +21,9 @@ export type GatewayResult<T> =
   | { ok: false; error: AppError }
 
 export interface NativeGateway {
+  prepareAgentApiSettings?(agentId: string, revision: string, action: import('../../contracts/agent-api-settings').AgentApiAction, projectPath?: string): Promise<GatewayResult<import('../../contracts/agent-api-settings').AgentApiPreview>>
+  readAgentApiSettings?(agentId: string, projectPath?: string): Promise<GatewayResult<import('../../contracts/agent-api-settings').AgentApiSettings>>
+  changeAgentApiSettings?(agentId: string, revision: string, action: import('../../contracts/agent-api-settings').AgentApiAction, confirmation?: string, projectPath?: string): Promise<GatewayResult<import('../../contracts/agent-api-settings').AgentApiSettings>>
   prepareApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationRequest): Promise<GatewayResult<import('../../contracts/api-configuration').ApiConfigurationPreview>>
   applyApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationPreview): Promise<GatewayResult<import('../../contracts/api-configuration').ApiConfigurationResult>>
   recoverApiConfiguration?(request: import('../../contracts/api-configuration').ApiConfigurationTarget): Promise<GatewayResult<void>>

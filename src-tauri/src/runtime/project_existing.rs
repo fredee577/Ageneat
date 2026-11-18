@@ -91,8 +91,7 @@ pub(super) fn inspect_filtered(home: &Path, path: &str, agent: &str, scope: Writ
         if super::super::resource_policy::ensure_managed(agent, "skill", &name).is_err() { continue; }
         let (file, resolved) = skill_read::inspected_with_entity(home, &root, &path)?;
         files.insert(path.clone(), file);
-        // 按原生实体统计，未入库和修改过的 Skill 也能展示。 / Measure native content, including unlisted and modified Skills.
-        // 比较解析后的实体路径，兼容相对链接；内容相同不代表指向相同。 / Compare canonical paths, including relative links; equal content does not imply equal targets.
+        // 最终目标关系与内容是否一致无关；直接目标另存。 / Final-target equality is independent of content; direct targets are stored separately.
         if files[&path].target.is_some() {
             if let Some(resource) = snapshot.resources.iter().find(|resource| resource.resource_id == format!("skill/{name}")) {
                 if let Some(file) = resource.files.first() {

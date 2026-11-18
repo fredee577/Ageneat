@@ -1167,7 +1167,7 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
     }
     skill_directory_hash(root, relative)
 }
-// 展示和检查共用最终目标；节点哈希仍按原链接计算。 / Resolve final targets consistently; node hashes still track the original link.
+// 返回最终目标；直接目标另行读取，节点哈希保留原链接文本。 / Return the resolved target; read direct targets separately and hash raw link text.
 pub(crate) fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
     let target = link_inspection::resolve_target(path)?;
     Ok(skill_target_label(home, &target))

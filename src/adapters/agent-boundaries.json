@@ -1,15 +1,114 @@
 {
   "claude": {
     "apiConfiguration": {
+      "modelContextSuffix": {
+        "minTokens": 1000000,
+        "suffix": "[1m]"
+      },
+      "displayNameFields": {
+        "opus": [
+          "env",
+          "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME"
+        ],
+        "sonnet": [
+          "env",
+          "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"
+        ],
+        "haiku": [
+          "env",
+          "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME"
+        ],
+        "fable": [
+          "env",
+          "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"
+        ]
+      },
+      "official": {
+        "fields": {},
+        "constants": {},
+        "removePaths": [
+          [
+            "model"
+          ],
+          [
+            "env",
+            "ANTHROPIC_BASE_URL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_AUTH_TOKEN"
+          ],
+          [
+            "env",
+            "ANTHROPIC_MODEL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL"
+          ],
+          [
+            "env",
+            "CLAUDE_CODE_SUBAGENT_MODEL"
+          ],
+          [
+            "apiKeyHelper"
+          ],
+          [
+            "env",
+            "ANTHROPIC_API_KEY"
+          ],
+          [
+            "env",
+            "ANTHROPIC_SMALL_FAST_MODEL"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL_NAME"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL_NAME"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL_NAME"
+          ],
+          [
+            "env",
+            "ANTHROPIC_DEFAULT_FABLE_MODEL_NAME"
+          ],
+          [
+            "env",
+            "CLAUDE_CODE_USE_BEDROCK"
+          ],
+          [
+            "env",
+            "CLAUDE_CODE_USE_VERTEX"
+          ],
+          [
+            "env",
+            "CLAUDE_CODE_USE_FOUNDRY"
+          ]
+        ]
+      },
       "format": "json",
       "userPath": ".claude/settings.json",
       "projectPath": ".claude/settings.local.json",
       "protocols": {
         "anthropicMessages": {
           "fields": {
-            "model": [
-              "model"
-            ],
             "baseUrl": [
               "env",
               "ANTHROPIC_BASE_URL"
@@ -41,6 +140,9 @@
           },
           "constants": {},
           "removePaths": [
+            [
+              "model"
+            ],
             [
               "env",
               "ANTHROPIC_MODEL"
@@ -93,11 +195,19 @@
     "userMcpPath": ".claude.json",
     "projectMcpPath": ".mcp.json",
     "pluginRegistryPath": ".claude/plugins/installed_plugins.json",
-    "pluginManifestPaths": [".claude-plugin/plugin.json"],
+    "pluginManifestPaths": [
+      ".claude-plugin/plugin.json"
+    ],
     "directory": "claude",
     "label": "Claude Code",
-    "projectInstructionFiles": ["CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md"],
-    "projectInstructionRoots": [".claude/rules"],
+    "projectInstructionFiles": [
+      "CLAUDE.md",
+      "CLAUDE.local.md",
+      ".claude/CLAUDE.md"
+    ],
+    "projectInstructionRoots": [
+      ".claude/rules"
+    ],
     "userSettingsPath": ".claude/settings.json",
     "userSettingFields": [
       {
@@ -130,11 +240,16 @@
       }
     ],
     "pluginConfigPath": ".claude/settings.json",
-    "pluginRoots": [".claude/plugins/cache"],
+    "pluginRoots": [
+      ".claude/plugins/cache"
+    ],
     "pluginConfigKey": "enabledPlugins",
     "allowUserPluginEntryAddition": true,
     "pluginEnabledPath": [],
-    "mcpConfigPaths": [".claude.json", ".mcp.json"],
+    "mcpConfigPaths": [
+      ".claude.json",
+      ".mcp.json"
+    ],
     "mcpConfigKey": "mcpServers",
     "roots": [
       ".claude",
@@ -150,7 +265,9 @@
     ],
     "newExecutable": "claude",
     "newArgs": [],
-    "initialArgs": ["sayhello"],
+    "initialArgs": [
+      "sayhello"
+    ],
     "skillRoot": ".claude/skills",
     "instructionFiles": [
       ".claude/CLAUDE.md"
@@ -187,6 +304,46 @@
   },
   "codex": {
     "apiConfiguration": {
+      "official": {
+        "fields": {},
+        "constants": {},
+        "removePaths": [
+          [
+            "model"
+          ],
+          [
+            "model_providers",
+            "ageneat"
+          ],
+          [
+            "model_provider"
+          ],
+          [
+            "model_catalog_json"
+          ],
+          [
+            "model_context_window"
+          ],
+          [
+            "model_auto_compact_token_limit"
+          ],
+          [
+            "model_reasoning_effort"
+          ],
+          [
+            "model_reasoning_summary"
+          ],
+          [
+            "profile"
+          ],
+          [
+            "forced_login_method"
+          ],
+          [
+            "preferred_auth_method"
+          ]
+        ]
+      },
       "format": "toml",
       "userPath": ".codex/config.toml",
       "projectPath": null,
@@ -205,6 +362,9 @@
               "model_providers",
               "ageneat",
               "experimental_bearer_token"
+            ],
+            "catalogPath": [
+              "model_catalog_json"
             ]
           },
           "constants": {
@@ -214,6 +374,12 @@
             "model_providers.ageneat.requires_openai_auth": false
           },
           "removePaths": [
+            [
+              "forced_login_method"
+            ],
+            [
+              "preferred_auth_method"
+            ],
             [
               "model_providers",
               "ageneat",
@@ -228,6 +394,16 @@
               "model_providers",
               "ageneat",
               "gateway_oauth"
+            ],
+            [
+              "model_providers",
+              "ageneat",
+              "query_params"
+            ],
+            [
+              "model_providers",
+              "ageneat",
+              "model_catalog_url"
             ],
             [
               "model_providers",
@@ -259,6 +435,88 @@
             ]
           ]
         }
+      },
+      "modelCatalog": {
+        "filePrefix": "forcodex-",
+        "configField": [
+          "model_catalog_json"
+        ],
+        "identityFields": [
+          "slug",
+          "display_name"
+        ],
+        "fields": {
+          "context_window": "/parameters/contextWindow",
+          "max_context_window": "/parameters/contextWindow"
+        },
+        "template": {
+          "description": "",
+          "default_reasoning_level": "high",
+          "supported_reasoning_levels": [
+            {
+              "effort": "low",
+              "description": "Low"
+            },
+            {
+              "effort": "high",
+              "description": "High"
+            },
+            {
+              "effort": "max",
+              "description": "Max"
+            }
+          ],
+          "shell_type": "shell_command",
+          "apply_patch_tool_type": "freeform",
+          "visibility": "list",
+          "supported_in_api": true,
+          "priority": 0,
+          "base_instructions": "",
+          "supports_reasoning_summaries": true,
+          "default_reasoning_summary": "none",
+          "support_verbosity": false,
+          "truncation_policy": {
+            "mode": "bytes",
+            "limit": 10000
+          },
+          "effective_context_window_percent": 95,
+          "supports_parallel_tool_calls": true,
+          "experimental_supported_tools": [],
+          "input_modalities": [
+            "text",
+            "image"
+          ],
+          "prefer_websockets": false,
+          "use_responses_lite": false
+        },
+        "modelOverrides": {
+          "deepseek-v4-pro": {
+            "input_modalities": [
+              "text"
+            ],
+            "supports_image_detail_original": false,
+            "supports_search_tool": false
+          },
+          "deepseek-flash": {
+            "supports_image_detail_original": true,
+            "supports_search_tool": true
+          }
+        },
+        "providerOverrides": {
+          "deepseek": {
+            "support_verbosity": true,
+            "default_verbosity": "low",
+            "web_search_tool_type": "text",
+            "truncation_policy": {
+              "mode": "tokens",
+              "limit": 10000
+            },
+            "multi_agent_version": "v2",
+            "include_skills_usage_instructions": false,
+            "reasoning_summary_format": "experimental",
+            "minimal_client_version": "0.164.0"
+          }
+        }
       }
     },
     "userInstructionPath": ".codex/AGENTS.md",
@@ -266,16 +524,28 @@
     "projectInstructionPath": "AGENTS.md",
     "userMcpPath": ".codex/config.toml",
     "projectMcpPath": ".codex/config.toml",
-    "pluginManifestPaths": ["plugin.json", ".codex-plugin/plugin.json"],
+    "pluginManifestPaths": [
+      "plugin.json",
+      ".codex-plugin/plugin.json"
+    ],
     "directory": "codex",
     "label": "Codex",
-    "projectInstructionFiles": ["AGENTS.md", "AGENTS.override.md"],
+    "projectInstructionFiles": [
+      "AGENTS.md",
+      "AGENTS.override.md"
+    ],
     "projectInstructionRoots": [],
     "pluginConfigPath": ".codex/config.toml",
-    "pluginRoots": [".codex/plugins/cache"],
+    "pluginRoots": [
+      ".codex/plugins/cache"
+    ],
     "pluginConfigKey": "plugins",
-    "pluginEnabledPath": ["enabled"],
-    "mcpConfigPaths": [".codex/config.toml"],
+    "pluginEnabledPath": [
+      "enabled"
+    ],
+    "mcpConfigPaths": [
+      ".codex/config.toml"
+    ],
     "mcpConfigKey": "mcp_servers",
     "roots": [
       ".codex/config.toml",
@@ -298,9 +568,18 @@
       "sourcePath": "/payload/source",
       "originatorPath": "/payload/originator",
       "desktopClients": [
-        { "originator": "Codex Desktop", "source": "vscode" },
-        { "originator": "Codex Desktop", "source": "exec" },
-        { "originator": "codex_work_desktop", "source": "vscode" }
+        {
+          "originator": "Codex Desktop",
+          "source": "vscode"
+        },
+        {
+          "originator": "Codex Desktop",
+          "source": "exec"
+        },
+        {
+          "originator": "codex_work_desktop",
+          "source": "vscode"
+        }
       ],
       "cliOrigins": [
         "codex-tui"
@@ -314,10 +593,15 @@
     "sessionFilePattern": "^rollout-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-(?P<id>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:_[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?\\.jsonl(?:\\.zst)?$",
     "projectHistoryIndex": ".codex/session_index.jsonl",
     "resumeExecutable": "codex",
-    "resumeArgs": ["resume", "{sessionId}"],
+    "resumeArgs": [
+      "resume",
+      "{sessionId}"
+    ],
     "newExecutable": "codex",
     "newArgs": [],
-    "initialArgs": ["sayhello"],
+    "initialArgs": [
+      "sayhello"
+    ],
     "skillRoot": ".codex/skills",
     "instructionFiles": [
       ".codex/AGENTS.md",
@@ -330,7 +614,9 @@
       ".codex/config.toml"
     ],
     "projectSkillRoot": ".codex/skills",
-    "projectCompatibleSkillRoots": [".agents/skills"],
+    "projectCompatibleSkillRoots": [
+      ".agents/skills"
+    ],
     "userFiles": [
       ".codex/AGENTS.md",
       ".codex/AGENTS.override.md",

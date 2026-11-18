@@ -2,6 +2,7 @@
 
 # 本地个人参考与思路梳理，不作为产品文档提交 / Local personal reference notes, not product documentation
 personal-reference-notes/
+
 node_modules/
 dist/
 src-tauri/gen/

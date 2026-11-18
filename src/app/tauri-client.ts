@@ -40,6 +40,19 @@ function toAppError(reason: unknown): AppError {
 }
 
 export class TauriNativeGateway implements NativeGateway {
+  async prepareAgentApiSettings(agentId: string, revision: string, action: import('../contracts/agent-api-settings').AgentApiAction, projectPath?: string): Promise<GatewayResult<import('../contracts/agent-api-settings').AgentApiPreview>> {
+    try { return { ok: true, value: await invoke('prepare_agent_api_settings', { agentId, revision, action, projectPath }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async readAgentApiSettings(agentId: string, projectPath?: string): Promise<GatewayResult<import('../contracts/agent-api-settings').AgentApiSettings>> {
+    try { return { ok: true, value: await invoke('read_agent_api_settings', { agentId, projectPath }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+  async changeAgentApiSettings(agentId: string, revision: string, action: import('../contracts/agent-api-settings').AgentApiAction, confirmation?: string, projectPath?: string): Promise<GatewayResult<import('../contracts/agent-api-settings').AgentApiSettings>> {
+    try { return { ok: true, value: await invoke('change_agent_api_settings', { agentId, revision, action, confirmation, projectPath }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async prepareApiConfiguration(request: ApiConfigurationRequest): Promise<GatewayResult<ApiConfigurationPreview>> {
     try { return { ok: true, value: await invoke('prepare_api_configuration', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

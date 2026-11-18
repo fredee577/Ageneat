@@ -225,7 +225,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     </div>}
     {linkPrompt && <LinkedSkillsRemovalDialog onCancel={() => answerLinks(false)} onConfirm={() => answerLinks(true)} groups={[...new Set(linkPrompt.links.map(link => link.sharedPath))].map(path => ({ name: path.split('/').at(-1)!, paths: linkPrompt.links.filter(link => link.sharedPath === path).map(link => `~/${link.path}`) }))} />}
     {saved && <InitialSessionCard state="applied" onClose={() => { setSaved(false); setEditing(false); void run(async () => { await load() }) }} />}
-    {confirmClose && <ActionDialog title={t('navigationPrompt.title')} onClose={keepEditing} footer={<><Button onClick={keepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={discardEditing}>{t('navigationPrompt.discard')}</Button></>}><p>{t('sharedSkills.discard')}</p></ActionDialog>}
+    {confirmClose && <ActionDialog title={t('navigationPrompt.title')} onClose={keepEditing} footer={<><Button variant="outline" onClick={keepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={discardEditing}>{t('navigationPrompt.discard')}</Button></>}><p>{t('sharedSkills.discard')}</p></ActionDialog>}
     {error && active && <ActionDialog title={t('operationError.title')} onClose={() => setError(null)} footer={<Button onClick={() => setError(null)}>{t('operationError.close')}</Button>}><p>{t(`errors.${error.code}`)}</p>{typeof error.params.reason === 'string' && <p>{t(`projectImport.${error.params.reason}`, { defaultValue: error.params.reason })}</p>}{typeof error.params.path === 'string' && <code>{error.params.path}</code>}</ActionDialog>}
   </ResourcePreviewScopeContext.Provider>
 }

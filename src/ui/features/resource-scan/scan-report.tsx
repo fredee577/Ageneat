@@ -198,7 +198,7 @@ export function ScanReportView({
           const isCustomSelectable = isOrganizeable && activeOrganizeMode === 'custom' && resources.length > 0
           const isNeatSelected = activeOrganizeMode === 'neat' && resources.length > 0 && neatSelections.some((selection) => selection.agentId === row.report.agentId && selection.selectedKinds.includes(kind))
           const isCustomSelected = isOrganizeable && activeOrganizeMode === 'custom' && (customSelectedKinds[row.report.agentId] ?? []).includes(kind)
-          // 共享 Skill 扫描借用首个 Agent 传递进度，不应激活该 Agent 的资源格。 / Shared Skill scan borrows the first Agent for progress delivery, but must not activate its resource cell.
+          // 共享扫描借用首个 Agent 上报进度，不激活其资源格。 / Shared scan reports via the first Agent without activating its cell.
           const isActiveScan = !sharedSkillScanning && row.activeKind === kind
 
           return (
@@ -399,7 +399,7 @@ function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClo
       role="presentation"
     >
       <StatusToast notification={notification} onDismiss={dismissToast} />
-      <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="scan-detail-dialog" role="dialog">
+      <section aria-label={t('scanReport.detailTitle', { kind: t(`scanReport.kinds.${kind}`) })} className="modal-scan-detail" role="dialog">
         <CloseButton label={t('scanReport.close')} placement="dialog" onClick={onClose} />
         <header className="scan-detail-heading">
           <div className="scan-detail-heading__title">

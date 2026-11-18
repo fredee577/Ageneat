@@ -179,7 +179,7 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|duration| duration.as_millis() as u64)
                     .unwrap_or(0);
-                // 项目发现只传开头完整记录窗口，兼容不同 Agent 的元数据位置。 / Project discovery returns only an initial complete-record window to support metadata positions across Agents.
+                // 仅传开头完整记录窗口，供 Adapter 提取项目元数据。 / Return only the initial complete-record window for Adapter project metadata.
                 let compressed = name.ends_with(".zst");
                 let truncated = if compressed {
                     // 压缩历史只解码开头窗口，不为读取末尾而展开整个文件。 / Decode only the prefix instead of expanding the entire archive for its tail.

@@ -58,7 +58,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
   useEffect(() => {
     let active = true
     setPlan(null); setPending(null); setError(null); setRecovering(false); setNoChanges(false); setChecking(false); setPendingNoticeDismissed(false); setConflictDecisions({})
-    // 新建配置尚未产生 Ageneat 操作记录，不应因预填会话目录触发恢复检查。 / A new configuration has no Ageneat operation to recover, so a prefilled session directory must not trigger the recovery check.
+    // 新建配置不检查恢复记录，即使已预填会话路径。 / Skip recovery checks for new configurations, even with a prefilled session path.
     if (!path || !changeConfig || !checkPendingOnMount) return
     setChecking(true)
     void services.pendingProject(path).then((result) => {

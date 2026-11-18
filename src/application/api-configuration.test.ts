@@ -16,7 +16,7 @@ describe('API 配置独立服务', () => {
     const gateway = { prepareApiConfiguration: vi.fn().mockResolvedValue({ ok: true, value: {} }), applyApiConfiguration: vi.fn(), recoverApiConfiguration: vi.fn() }
     const service = createApiConfigurationServices(registry, gateway)
     await service.prepare(input)
-    expect(gateway.prepareApiConfiguration).toHaveBeenCalledWith({ ...input, protocol: 'anthropicMessages', model: 'deepseek-v4-pro', roles: { opus: 'deepseek-v4-pro', sonnet: 'deepseek-v4-pro', fable: 'deepseek-v4-pro', haiku: 'deepseek-flash', subagent: 'deepseek-v4-pro' } })
+    expect(gateway.prepareApiConfiguration).toHaveBeenCalledWith({ ...input, protocol: 'anthropicMessages', model: 'deepseek-flash', roles: { opus: 'deepseek-v4-pro', sonnet: 'deepseek-flash', fable: 'deepseek-v4-pro', haiku: 'deepseek-flash', subagent: 'deepseek-flash' } })
     const preview = { checksum: 'test' } as ApiConfigurationPreview
     service.apply(preview); service.recover(input)
     expect(gateway.applyApiConfiguration).toHaveBeenCalledWith(preview)
@@ -33,11 +33,17 @@ describe('API 配置独立服务', () => {
   for (const adapter of adapters) it(`${adapter.agentId} 服务预设、角色和原生声明一致`, () => {
     const rules = boundaries[adapter.agentId].apiConfiguration
     const integration = adapter.agentId === 'claude' ? claudeIntegration : codexIntegration
+    expect(integration.supportedAuthModes.length).toBeGreaterThan(0)
+    expect(new Set(integration.supportedAuthModes).size).toBe(integration.supportedAuthModes.length)
+    expect(integration.supportedAuthModes.every(mode => ['officialLogin', 'apiKey'].includes(mode))).toBe(true)
+    expect(integration.supportedAuthModes).toContain('apiKey')
+    expect(integration.project.supportsAuthOverride).toBe(adapter.apiConfiguration.supportedScopes.includes('project'))
+    expect(integration.project.supportsAuthOverride).toBe(Boolean(rules.projectPath))
     expect(new Set(integration.supportedProtocols).size).toBe(integration.supportedProtocols.length)
     expect(integration.supportedProtocols.every(protocol => Object.hasOwn(rules.protocols, protocol))).toBe(true)
     expect(Object.keys(integration.services).every(id => apiServices.some(service => service.id === id))).toBe(true)
     const protocolRules = rules.protocols as Record<string, { fields: Record<string, string[]> }>
-    const roles = Object.keys(protocolRules[integration.supportedProtocols[0]!]!.fields).filter(key => !['secret', 'baseUrl', 'model', 'default'].includes(key)).sort()
+    const roles = Object.keys(protocolRules[integration.supportedProtocols[0]!]!.fields).filter(key => !['secret', 'baseUrl', 'model', 'default', 'catalogPath'].includes(key)).sort()
     for (const service of apiServices) {
       const request = adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id })
       expect(Object.keys(request.roles).sort()).toEqual(roles)
@@ -47,6 +53,15 @@ describe('API 配置独立服务', () => {
   it('Claude 项目写入受支持，模型与角色可以独立指定', () => {
     const resolved = adapters[0]!.apiConfiguration.resolve({ ...input, scope: 'project', projectPath: '/workspace', model: 'custom-model', roles: { haiku: 'fast-model' } })
     expect(resolved.model).toBe('custom-model'); expect(resolved.roles.haiku).toBe('fast-model'); expect(resolved.roles.opus).toBe('deepseek-v4-pro')
+  })
+  it('Kimi Coding 区分高阶与日常角色，Codex 使用 Coding 专属模型 ID', () => {
+    for (const serviceId of ['kimi-coding-china', 'kimi-coding-global']) {
+      const claude = adapters[0]!.apiConfiguration.resolve({ ...input, serviceId })
+      expect(claude.roles).toEqual({ opus: 'k3.1-pro', fable: 'k3.1-pro', sonnet: 'kimi-for-coding', haiku: 'kimi-for-coding', subagent: 'kimi-for-coding' })
+      const codex = adapters[1]!.apiConfiguration.resolve({ ...input, agentId: 'codex', serviceId })
+      expect(codex.model).toBe('k3.1-pro')
+      expect(codex.protocol).toBe('openaiResponses')
+    }
   })
 })
 

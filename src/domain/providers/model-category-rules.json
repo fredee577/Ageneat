@@ -20,7 +20,29 @@
       "parameters": [
         "contextWindow",
         "maxOutputTokens"
-      ]
+      ],
+      "capabilityOptions": {
+        "reasoning": {
+          "effortLevels": [
+            "low",
+            "high",
+            "max"
+          ],
+          "defaultEffort": [
+            "low",
+            "high",
+            "max"
+          ],
+          "canDisable": [
+            true,
+            false
+          ],
+          "defaultEnabled": [
+            true,
+            false
+          ]
+        }
+      }
     },
     "image": {},
     "video": {},

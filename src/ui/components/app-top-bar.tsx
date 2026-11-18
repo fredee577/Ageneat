@@ -6,7 +6,6 @@ interface AppTopBarProps {
   children: ReactNode
 }
 
-/** 初始化与日常页面共用的页头骨架 / Shared header frame for initialization and daily pages. */
 export function AppTopBar({ children }: AppTopBarProps) {
   const { t } = useTranslation()
   const openRepository = (event: MouseEvent<HTMLAnchorElement>) => {

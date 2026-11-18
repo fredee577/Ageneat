@@ -214,12 +214,12 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
 }) {
   const { t } = useTranslation()
   return <Modal
-    className="new-instruction-confirm"
+    className="modal-instruction-write-confirm"
     footer={<><Button className="new-instruction-cancel" disabled={applying} onClick={onCancel} variant="secondary">{t('newInstruction.cancel')}</Button><Button className="new-instruction-apply" disabled={applying || selectedPaths.length === 0} onClick={onSubmit}><img alt="" src="/asset/shiningstar.svg" />{t('newInstruction.apply')}</Button></>}
     title={t('newInstruction.confirm.title')}
-    titleId="new-instruction-confirm-title"
+    titleId="modal-instruction-write-confirm-title"
   >
-      <div className="new-instruction-confirm-row is-header"><span>{t('newInstruction.confirm.fileName')}</span><span>{t('newInstruction.confirm.from')}</span><span>{t('newInstruction.confirm.action')}</span><span>{t('newInstruction.confirm.current')}</span><span>{t('newInstruction.confirm.updated')}</span></div>
+      <div className="modal-instruction-write-confirm-row is-header"><span>{t('newInstruction.confirm.fileName')}</span><span>{t('newInstruction.confirm.from')}</span><span>{t('newInstruction.confirm.action')}</span><span>{t('newInstruction.confirm.current')}</span><span>{t('newInstruction.confirm.updated')}</span></div>
       {targets.map((target) => {
         const selected = selectedPaths.includes(target.originalPath)
         const current = target.state === 'missing'
@@ -227,7 +227,7 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
           : target.state === 'empty'
             ? t('newInstruction.confirm.empty')
             : formatSizeAndTokens(target.currentBytes, target.currentEstimatedTokens)
-        return <label className="new-instruction-confirm-row" key={target.originalPath}>
+        return <label className="modal-instruction-write-confirm-row" key={target.originalPath}>
           <span><Checkbox checked={selected} onChange={() => setSelectedPaths(selected ? selectedPaths.filter((path) => path !== target.originalPath) : [...selectedPaths, target.originalPath])} />{target.fileName}</span>
           <span>{target.agentId === 'claude' ? 'claude' : target.agentId}</span>
           <span>{target.state === 'present' ? t('newInstruction.confirm.replace') : t('newInstruction.confirm.new')}</span>
@@ -245,7 +245,7 @@ function formatSizeAndTokens(bytes: number, tokens: number): string {
 function ResetCustomContentDialog({ onCancel, onContinue }: { onCancel: () => void, onContinue: () => void }) {
   const { t } = useTranslation()
   return <Modal
-    className="new-instruction-reset-confirm"
+    className="modal-instruction-reset"
     footer={<><Button className="new-instruction-cancel" onClick={onCancel} variant="secondary">{t('newInstruction.cancel')}</Button><Button className="new-instruction-apply" onClick={onContinue}>{t('newInstruction.continue')}</Button></>}
     title={t('newInstruction.resetCustomContent')}
     titleId="new-instruction-reset-title"

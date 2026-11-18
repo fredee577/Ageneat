@@ -59,7 +59,6 @@ export function createResourcePreviewRevealer(reveal: (reference: LocalFileRefer
   }
 }
 
-// 同一资源的基础属性只从一个入口生成，原生位置留给 Status 和正文读取。 / Build shared information once; native locations belong to status and content reads.
 function previewLibraryResource(item: ResourcePreviewItem, resources: readonly LibraryResource[]) {
   const id = item.resourceId ?? item.source?.resourceId
   return resources.find(resource => resource.kind === item.kind && (item.kind === 'plugin' && item.identifier ? resource.pluginIdentifier === item.identifier : Boolean(id) && resource.id === id))

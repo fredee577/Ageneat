@@ -31,6 +31,8 @@ pub struct Request {
     pub protocol: String,
     pub model: String,
     pub roles: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalog_models: Option<Vec<String>>,
 }
 impl Request {
     fn target(&self) -> Target {
@@ -62,10 +64,77 @@ pub struct ResultInfo {
 #[serde(rename_all = "camelCase")]
 struct Rules {
     format: String,
+    model_context_suffix: Option<ModelContextSuffix>,
+    model_catalog: Option<ModelCatalogRules>,
+    official: ProtocolRules,
+    #[serde(default)]
+    display_name_fields: BTreeMap<String, Vec<String>>,
     user_path: String,
     project_path: Option<String>,
     protocols: BTreeMap<String, ProtocolRules>,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelContextSuffix {
+    min_tokens: u64,
+    suffix: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelCatalogRules {
+    file_prefix: String,
+    config_field: Vec<String>,
+    identity_fields: Vec<String>,
+    fields: BTreeMap<String, String>,
+    template: Value,
+    #[serde(default)]
+    model_overrides: BTreeMap<String, Value>,
+    #[serde(default)]
+    provider_overrides: BTreeMap<String, Value>,
+}
+
+fn catalog_path(agent: &str, key: &str, rules: &ModelCatalogRules) -> Result<String, AppError> {
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return Err(AppError::invalid_request());
+    }
+    Ok(format!(".ageneat/agents/{agent}/{}{key}-models.json", rules.file_prefix))
+}
+
+// 原生字段映射来自 Adapter；只读取已确认模型资料。 / Adapter rules own native fields; use verified model metadata only.
+fn catalog_contents(rules: &ModelCatalogRules, catalog: &Value, provider: &str, models: &[String]) -> Result<String, AppError> {
+    let entries = models.iter().map(|id| {
+        let definition = &catalog["providers"][provider]["models"][id];
+        if !definition.is_object() { return Err(AppError::unsupported()); }
+        let mut entry = rules.template.clone();
+        if let Some(overrides) = rules.provider_overrides.get(provider).and_then(Value::as_object) {
+            for (field, value) in overrides { entry[field] = value.clone(); }
+        }
+        for field in &rules.identity_fields { entry[field] = json!(id); }
+        for (field, pointer) in &rules.fields {
+            entry[field] = definition.pointer(pointer).ok_or_else(fail)?.clone();
+        }
+        if let Some(overrides) = rules.model_overrides.get(id).and_then(Value::as_object) {
+            for (field, value) in overrides { entry[field] = value.clone(); }
+        }
+        Ok(entry)
+    }).collect::<Result<Vec<_>, AppError>>()?;
+    encode(&json!({"models": entries}))
+}
+
+// 仅转换原生配置值，保留请求及绑定中的原始型号。 / Transform native values only; retain raw IDs in requests and bindings.
+fn native_model_id(model: &str, provider: &str, catalog: &Value, rule: Option<&ModelContextSuffix>) -> String {
+    let Some(rule) = rule else { return model.into() };
+    if !model.ends_with(&rule.suffix)
+        && catalog["providers"][provider]["models"][model]["parameters"]["contextWindow"]
+            .as_u64().is_some_and(|tokens| tokens >= rule.min_tokens)
+    {
+        format!("{}{}", model, rule.suffix)
+    } else {
+        model.into()
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProtocolRules {
@@ -121,7 +190,7 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
             rules.user_path.clone(),
             format!(".ageneat/agents/{}/agent-lock.json", target.agent_id),
         ),
-        "project" => (
+        "project" if integration(&target.agent_id)?.project.supports_auth_override => (
             project_root(home, target.project_path.as_deref().ok_or_else(fail)?)?,
             rules
                 .project_path
@@ -275,8 +344,13 @@ fn patch(
 struct Integration {
     agent_id: String,
     supported_protocols: Vec<String>,
+    supported_auth_modes: Vec<String>,
     services: BTreeMap<String, Value>,
+    project: ProjectApiSupport,
 }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectApiSupport { supports_auth_override: bool }
 
 fn integration(agent: &str) -> Result<Integration, AppError> {
     for source in [
@@ -349,10 +423,23 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     {
         return Err(fail());
     }
+    let catalog_models = if ctx.rules.model_catalog.is_some() {
+        let preset: Vec<String> = serde_json::from_value(integration.services[&request.service_id]["catalogModels"].clone()).map_err(|_| fail())?;
+        let selected = request.catalog_models.clone().unwrap_or_else(|| preset.clone());
+        if request.scope != "user" || selected.is_empty() || selected.len() > preset.len()
+            || !selected.contains(&request.model)
+            || selected.iter().any(|id| !preset.contains(id))
+            || selected.iter().collect::<std::collections::BTreeSet<_>>().len() != selected.len()
+        { return Err(AppError::invalid_request()); }
+        selected
+    } else {
+        if request.catalog_models.as_ref().is_some_and(|models| !models.is_empty()) { return Err(AppError::invalid_request()); }
+        vec![]
+    };
     let role_keys: Vec<_> = rules
         .fields
         .keys()
-        .filter(|k| !["secret", "baseUrl", "model", "default"].contains(&k.as_str()))
+        .filter(|k| !["secret", "baseUrl", "model", "default", "catalogPath"].contains(&k.as_str()))
         .collect();
     if role_keys.len() != request.roles.len()
         || role_keys.iter().any(|k| !request.roles.contains_key(*k))
@@ -364,13 +451,14 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
             return Err(AppError::invalid_request());
         }
     }
+    let native_model = |model: &str| native_model_id(model, &entry.provider_id, &model_catalog, ctx.rules.model_context_suffix.as_ref());
     let mut values: BTreeMap<String, Value> = request
         .roles
         .iter()
-        .map(|(k, v)| (k.clone(), json!(v)))
+        .map(|(k, v)| (k.clone(), json!(native_model(v))))
         .collect();
-    values.insert("model".into(), json!(request.model));
-    values.insert("default".into(), json!(request.model));
+    values.insert("model".into(), json!(native_model(&request.model)));
+    values.insert("default".into(), json!(native_model(&request.model)));
     values.insert(
         "baseUrl".into(),
         service["endpoints"][&request.protocol]["baseUrl"].clone(),
@@ -382,6 +470,14 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         return Err(fail());
     }
     values.insert("secret".into(), json!(entry.value));
+    let catalog_change = if let Some(catalog_rules) = &ctx.rules.model_catalog {
+        if rules.fields.get("catalogPath") != Some(&catalog_rules.config_field) { return Err(fail()); }
+        let path = catalog_path(&request.agent_id, key_id, catalog_rules)?;
+        let absolute = guard(&ctx.root, &path)?;
+        let after = catalog_contents(catalog_rules, &model_catalog, &entry.provider_id, &catalog_models)?;
+        values.insert("catalogPath".into(), json!(absolute.to_string_lossy()));
+        Some(Change { path, before: read(&absolute)?, after })
+    } else { None };
     let before = read(&guard(&ctx.root, &ctx.path)?)?;
     let after = patch(before.as_deref(), &ctx.rules.format, rules, &values)?;
     let identity = if request.scope == "project" {
@@ -447,10 +543,12 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         protocol: request.protocol.clone(),
         model: request.model.clone(),
         roles: request.roles.clone(),
+        catalog_models: catalog_models.clone(),
         target_path: ctx.path.clone(),
         managed_fields: fields.clone(),
     };
-    let changed = before.as_deref() != Some(&after) || previous.as_ref() != Some(&binding);
+    let changed = before.as_deref() != Some(&after) || previous.as_ref() != Some(&binding)
+        || catalog_change.as_ref().is_some_and(|c| c.before.as_deref() != Some(&c.after));
     lock["apiConfiguration"] = serde_json::to_value(&binding).map_err(|_| fail())?;
     lock["updatedAt"] = json!(chrono::Utc::now().to_rfc3339());
     // 校验包含原生文件、Lock 和密钥当前值；预览不返回任何凭据。 / Pin files, lock and credential without exposing secrets in previews.
@@ -461,6 +559,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
             &lock_before,
             identity.as_ref().map(|i| &i.project_id),
             &entry.value,
+            &catalog_change,
         ))?
         .as_bytes(),
     );
@@ -484,7 +583,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
                 before: lock_before,
                 after: format!("{}\n", encode(&lock)?),
             },
-        ],
+        ].into_iter().chain(catalog_change).collect(),
         binding,
     })
 }
@@ -513,7 +612,7 @@ pub(crate) fn apply(home: &Path, preview: &Preview) -> Result<ResultInfo, AppErr
     }
     private_write(&ctx.journal, &journal_text)?;
     let result = (|| {
-        for change in &journal.changes {
+        for change in journal.changes.iter().skip(2).chain(journal.changes.iter().take(2)) {
             let path = guard(&ctx.root, &change.path)?;
             if read(&path)? != change.before {
                 return Err(fail());
@@ -537,11 +636,26 @@ pub(crate) fn recover(home: &Path, target: &Target) -> Result<(), AppError> {
         return Ok(());
     };
     let journal: Journal = serde_json::from_str(&text).map_err(|_| fail())?;
-    if encode(&journal.target)? != encode(target)?
-        || journal.changes.len() != 2
-        || journal.changes[0].path != ctx.path
-        || journal.changes[1].path != ctx.lock_path
-    {
+    let slot_path = if target.scope == "project" { format!(".ageneat/{}/api-configurations.json", target.agent_id) } else { format!(".ageneat/agents/{}/api-configurations.json", target.agent_id) };
+    let paths: Vec<&str> = journal.changes.iter().map(|c| c.path.as_str()).collect();
+    let catalog_index = ctx.rules.model_catalog.as_ref().and_then(|rules| {
+        let path = paths.get(2)?;
+        let prefix = format!(".ageneat/agents/{}/{}", target.agent_id, rules.file_prefix);
+        let key = path.strip_prefix(&prefix)?.strip_suffix("-models.json")?;
+        (catalog_path(&target.agent_id, key, rules).ok().as_deref() == Some(*path)).then_some(2)
+    });
+    if let Some(index) = catalog_index {
+        if target.scope != "user" { return Err(fail()); }
+        let lock: Value = serde_json::from_str(&journal.changes.get(1).ok_or_else(fail)?.after).map_err(|_| fail())?;
+        let key = lock["apiConfiguration"]["resourceId"].as_str().and_then(|id| id.strip_prefix("apiKey/")).ok_or_else(fail)?;
+        if catalog_path(&target.agent_id, key, ctx.rules.model_catalog.as_ref().ok_or_else(fail)?)? != paths[index] { return Err(fail()); }
+    }
+    let plain_paths: Vec<&str> = paths.iter().enumerate().filter(|(i, _)| Some(*i) != catalog_index).map(|(_, p)| *p).collect();
+    let config_write = plain_paths == vec![ctx.path.as_str(), ctx.lock_path.as_str()]
+        || plain_paths == vec![ctx.path.as_str(), ctx.lock_path.as_str(), slot_path.as_str()];
+    let management_only = catalog_index.is_none() && (paths == vec![slot_path.as_str()]
+        || paths == vec![ctx.lock_path.as_str(), slot_path.as_str()]);
+    if encode(&journal.target)? != encode(target)? || !(config_write || management_only) {
         return Err(fail());
     }
     // 外部改动后不盲目回滚；保留日志供重新检查。 / Preserve the journal rather than overwrite external changes during recovery.
@@ -565,3 +679,6 @@ pub(crate) fn recover(home: &Path, target: &Target) -> Result<(), AppError> {
 #[cfg(test)]
 #[path = "api_configuration_tests.rs"]
 mod tests;
+
+#[path = "agent_api_settings.rs"]
+pub(crate) mod agent_settings;

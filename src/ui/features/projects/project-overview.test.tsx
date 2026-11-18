@@ -1,3 +1,4 @@
+vi.mock('../../../app/development-diagnostics', () => ({ isDevelopmentDiagnostics: false }))
 import { expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../../i18n'

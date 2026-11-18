@@ -27,7 +27,7 @@ export async function createUserBackup(
   })
 }
 
-/** 用户 Agent 与共享来源按同一个 backupId 提交，payload 仍按 agentId 隔离。 / Submit user and shared-source plans under one backupId while keeping payloads isolated by agentId. */
+/** Agent 与共享来源共用 backupId，按 agentId 隔离。 / Share backupId across Agent and shared sources; isolate by agentId. */
 export async function createOrganizeBackup(
   report: ScanReport,
   selectedKinds: readonly ScanResourceKind[],
@@ -54,7 +54,7 @@ export async function createOrganizeBackup(
   return nativeGateway.createUserBackup({ plans })
 }
 
-/** 多 Agent 共享一个 backupId，manifest 仍按来源 agentId 隔离。 / Multiple Agents share one backupId while manifest entries remain isolated by source agentId. */
+/** 多 Agent 共用 backupId，按来源 agentId 隔离。 / Share backupId across Agents; isolate by source agentId. */
 export async function createOrganizeBatchBackup(
   participants: readonly { report: ScanReport, selectedKinds: readonly ScanResourceKind[] }[],
   adapterRegistry: AdapterRegistry,
@@ -89,7 +89,6 @@ export async function createOrganizeBatchBackup(
       const adapter = adapterRegistry.get(plan.agentId)
       if (participant && adapter) {
         const ownSkills = adapter.createSkillOrganizeCandidates(participant.report, sharedSkillSourceMode).candidates.filter((candidate) => skillOriginalPaths?.includes(candidate.originalPath))
-        // 配置路径仍由 Adapter 声明；此处只做集合筛选。 / The adapter owns settings paths; this layer only filters sets.
         if (ownSkills.length) {
           const skillPlan = adapter.createUserBackupPlan(participant.report, ['skill'], skillOriginalPaths, [])
           for (const entry of skillPlan.entries.filter((entry) => entry.modules.includes('agentSettings'))) needed.add(entry.originalPath)

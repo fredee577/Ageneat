@@ -6,6 +6,19 @@
 
 ## 支持范围
 
+### 2026-11-16 官方规则核对
+
+- Claude 的 DeepSeek 预设：默认、Sonnet、Haiku、Subagent 使用 `deepseek-flash`；Opus、Fable 使用 `deepseek-v4-pro`。Opus／Sonnet／Haiku 对应关系来自 [DeepSeek 官方说明](https://api-docs.deepseek.com/quick_start/agent_integrations/claude_code/)，Fable 和 Subagent 的归档是 Ageneat 的预设策略，不是官方等价能力承诺。
+- Claude 的 Kimi Coding 预设：日常角色与默认入口保留 `kimi-for-coding`，Opus／Fable 使用 `k3.1-pro`。这是 Ageneat 按任务档位制定的策略；官方说明前者当前对应 K2.8 Preview，后者是 K3.1 Pro。高阶模型有套餐要求，旧 Andante 用户可能无权使用，需按账户调整角色；不自动探测或承诺模型权限。[模型与套餐说明](https://www.kimi.com/code/docs/en/kimi-code/models.html)
+- Kimi 按量付费仍使用 `kimi-k3.1-pro`：K2.6／K2.7 已限制新注册用户，Highspeed 是同等能力的加速版本，不能用来代表廉价低档。未找到适合所有新用户的低档替代，不人为按版本号分级。[官方模型清单](https://platform.kimi.ai/docs/models)
+- Codex 的 Kimi Coding 默认使用官方示例的 `k3.1-pro`，不能混用按量付费 ID `kimi-k3.1-pro`；DeepSeek 默认采用官方推荐的 `deepseek-flash`。其他型号仍可在请求中明确选择。
+- Codex 原有 TOML 形态有效：顶层 `model`／`model_provider`，供应商表中 `base_url`／`wire_api = "responses"`／`experimental_bearer_token`；`requires_openai_auth = false`，不读写官方登录凭据。Kimi 官方明确提供直接 Bearer Key 作为 GUI 环境的替代方案，不应只改成 `env_key` 而没有提供环境注入。[Kimi Codex 配置](https://www.kimi.com/code/docs/en/third-party-tools/codex.html)、[OpenAI 配置参考](https://learn.chatgpt.com/docs/config-file/config-reference)
+- 切换时清除 Ageneat 供应商表中残留的 `query_params` 和 `model_catalog_url`，避免将上一家参数或模型目录带入下一家。
+- Codex 已生成原生模型目录。预设的 `catalogModels` 提供候选；Fetch 成功后允许勾选，默认模型必须入选。Highspeed 不进入预设。
+- 目录位置：`~/.ageneat/agents/codex/forcodex-<apiKeyId>-models.json`。配置引用绝对路径，目录不含密钥。目录、原生配置、Lock 和槽位同一恢复事务；写入目录后再写原生配置。
+- Adapter 的 `modelCatalog` 声明原生模板和字段映射；上下文来自 `model-catalog.json`。Codex 思考选择使用 `low / high / max`，默认 `high`。Kimi Coding `k3.1-pro` 按基础套餐保守记录 262144，不从 Fetch 模型列表推断 1M 权限。
+- 切换官方模式保留目录文件、移除配置引用；删除槽位也保留目录，避免影响仍引用它的原生配置。目录被外部更改或删除时取消 In use。
+
 | Agent | 用户级 | 项目级 |
 | --- | --- | --- |
 | Claude Code | `~/.claude/settings.json` | `<project>/.claude/settings.local.json` |
@@ -21,7 +34,7 @@ Codex 的项目配置不支持覆盖 `model_provider`、`model_providers`，因�
 | --- | --- |
 | `src/domain/providers/provider-catalog.json` | Provider、服务身份与平级协议 endpoints |
 | `src/domain/providers/integrations/claude.json` | 有序 supportedProtocols、每个服务的默认模型及 Opus、Sonnet、Haiku、Fable、Subagent 映射 |
-| `src/domain/providers/integrations/codex.json` | 有序 supportedProtocols、每个服务的默认模型 |
+| `src/domain/providers/integrations/codex.json` | 有序 supportedProtocols、每个服务的默认模型及 catalogModels 候选 |
 | `src/adapters/agent-boundaries.json` 的 `apiConfiguration` | Agent 的范围、文件格式及 protocols 下各协议的字段路径、固定值和冲突字段 |
 | `src/adapters/{claude,codex}/api-config.ts` | Adapter 解析入口与支持范围 |
 | `src/application/api-configuration.ts` | 编排服务，依赖 AdapterRegistry 与 NativeGateway 接口 |
@@ -103,3 +116,45 @@ Rust 从随程序打包的 Integrations 和 Service 独立重新选择并核对�
 - 本地参数仅用于资料展示，不自动写入 Agent 上下文配置。模型清单不保存 API Key，不影响已有 Registry 格式。
 
 新增已确认能力时补充模型记录及来源即可；新增能力字段或正式启用其他分类时，同步类型、展示文案和一致性测试。实测可用但官方文档未列出的协议，不因文档遗漏而禁止。
+
+
+## 用户级 Overview 快捷配置
+
+- Claude、Codex 的 MODEL 区域支持官方模式和最多三个 API 配置槽位。官方入口由 Integration 的 `supportedAuthModes` 声明，不检查订阅或登录状态。
+- 新增或编辑槽位点击 Apply 后，统一写入原生配置、API 绑定和槽位记录；设置入口可以替换当前槽位的 Provider／Key，不增加槽位数量。
+- 槽位存放于 `~/.ageneat/agents/<agent>/api-configurations.json`，仅保存资源引用、模型映射、显示名及受管字段摘要，不保存明文密钥。当前第三方绑定仍保存于 agent-lock 的 `apiConfiguration`。
+- 每次进入 Overview 读取一次实际配置，仅比较受管字段的语义摘要；不扫描其他资源、不请求模型接口。外部修改导致不匹配时取消 In use，保留槽位。首次读取不自动推断生效项。
+- In use 只表示用户级配置与最后一次成功应用的配置一致，不代表登录成功、余额有效或已有会话已切换。进程环境变量、命令行覆盖和已运行 Agent 的内存状态不在本次文件校验范围内。
+- 切回官方模式按 Adapter 的 `official` 字段清单清除第三方路由和模型覆盖，不操作认证文件、Keychain 或其他无关字段。切换不会自动重启 Agent。
+- 移除槽位前确认删除范围。仅删除槽位及对应 Lock 绑定，保留原生配置和 Library API 资源；活动槽位也可移除，并清除使用中标记。管理记录清理共用事务恢复。
+- Fetch models 复用现有服务，仅在用户点击时获取；结果只用于当前 Key 的下拉选项。获取失败或已配置型号未返回时保留当前选择。
+- `displayNameFields` 在 Adapter 声明允许写入的角色显示名路径；Rust 独立校验，不为其他 Agent 推断字段。
+- 三个原生命令 `read_agent_api_settings`、`prepare_agent_api_settings`、`change_agent_api_settings` 通过 application 端口调用。页面不直接写入配置；变更使用现有 API journal 扩展的三文件事务，可恢复中断。
+
+### 写入前变更确认
+
+- 官方切换、槽位启用和 Apply 共用只读预览；移除槽位不修改原生配置，不进入此流程。
+- 所有 API 配置 Apply、槽位启用和官方订阅切换均先显示删除与写入对比，确认后执行，无受管基线例外。
+- 左栏展示将删除或替换的旧字段；右栏展示将写入的新字段。只显示实际变化，使用 JSON 结构保留字段层级；Codex 原文件仍按 TOML 写入。
+- 文本框只读、可选中复制。预览可能包含明文密钥，仅用于当前弹窗，不写入槽位记录或日志；关闭弹窗后清除。
+- Cancel 不写入配置、lock 或槽位。Confirm 后 Rust 重新构建计划，核对文件修订和预览凭证；文件、动作或待写凭据变化时拒绝旧确认，需重新操作。
+- 预览凭证覆盖原生变更和 lock 原值；实际写入沿用三文件事务及恢复机制。
+
+### Claude 上下文标记
+
+- `agent-boundaries.json` 的 `modelContextSuffix` 声明原生写入后缀规则。
+- Claude 不写入顶层 `model`，Apply 时清理该旧字段并在预览列出。仅写入角色映射。写入各角色模型时，读取 `model-catalog.json` 中对应 Provider／模型的 `parameters.contextWindow`。达到 1,000,000 tokens 时追加 `[1m]`，已有后缀不重复追加。
+- Library、槽位请求及 Lock 绑定保留原始模型 ID。预览与执行使用同一转换逻辑。
+- 未收录或小于 1M 的模型保持原样。Codex 不追加后缀。
+- 非 1M 窗口可通过 Claude 的 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 声明；这是进程级设置，不能分别描述多个角色模型，本轮不自动写入。
+
+## 项目 Overview API 配置
+
+- 是否展示由 Integration 的 `project.supportsAuthOverride` 决定；目前只有 Claude 支持。
+- 项目与用户共用配置弹窗、模型预设、变更预览和写入事务。项目只有一个槽位，不提供官方订阅切换。
+- 项目槽位保存在 `<project>/.ageneat/<agent>/api-configurations.json`；绑定写入同目录的 `project-lock.json`。管理记录不保存密钥。
+- 原生目标由 Adapter 声明。Claude 写入项目 `.claude/settings.local.json`，不修改用户配置。
+- 每次 Apply 确认后写入。删除槽位仅清理管理记录，保留原生配置和 Library Key。
+- 同项目、同 Agent 仅允许一个槽位；替换保持槽位 ID。不同项目和用户级相互隔离。
+- 进入 Overview 时校验受管字段；外部变化取消 In use。它表示文件匹配，不代表已验证运行时配置优先级。
+- 项目写入与删除管理记录沿用同一事务恢复流程，外部改动不会被盲目回滚。

@@ -1,4 +1,24 @@
 export const enUs = {
+  agentApi: {
+    switchable: 'Switchable',
+    reviewResize: 'Resize comparison panels',
+    removeTitle: "Remove API configuration?",
+    removeRecord: "Remove this slot and its matching Lock binding from Ageneat.",
+    keepNative: "Keep the settings already written to the agent.",
+    keepLibrary: "Keep the API key in Library.",
+
+    pinned: 'Pinned in Library',
+    reviewCopy: 'Copy',
+    reviewCopied: 'Copied',
+    reviewCopyFailed: 'Could not copy. Try again.',
+
+    reviewTitle: 'Configuration change preview',
+    reviewRemoved: 'Remove',
+    reviewWritten: 'Write in',
+    reviewCancel: 'Cancel',
+    reviewConfirm: 'Confirm',
+"inUse": "In use", "official": "Official subscription", "activate": "Activate", "configure": "Configure API key", "missingKey": "API key unavailable", "title": "API key config", "choose": "Choose API key", "add": "Add", "fetchFailed": "Could not fetch models. Your selections have been kept.", "applyFailed": "Could not apply. The latest configuration has been reloaded. Review and try again.", "modelMissing": "Not in the fetched model list.", "plan": "Plan", "region": "Region", "name": "Name", "models": "Get model list", "defaultModel": "Default model", "for": "For", "displayName": "Display name", "requestedModel": "Requested model", "fetching": "Fetching…", "fetch": "Fetch models", "switchFirst": "Switch to another configuration before removing this one.", "remove": "Remove", "applying": "Applying…", "apply": "Apply"},
+
   pluginRemoval: {"unavailableHint": "No valid installation was found.", "title": "Remove {{count}} unavailable plugins?", "skipped": "Could not confirm these plugins are missing. Kept: {{names}}", "failed": "Some plugins could not be removed. They remain in the list."},
 
   pluginScanInvalid: "Unavailable",

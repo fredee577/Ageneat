@@ -1,3 +1,4 @@
+import { AgentApiOverview } from '../agents/agent-api-overview'
 import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetSupportsAgent } from '../../../domain/preset-scope'
 import { ManagedResources } from '../../components/configuration-overview'
@@ -24,7 +25,10 @@ export function ProjectOverview(props: Parameters<typeof ProjectOverviewContent>
   return <ResourcePreviewScopeContext.Provider value={{ agentId: props.project.agentId, scope: 'project', projectPath: props.project.path ?? '', revision: String(props.importRound ?? 0) }}><ProjectOverviewContent {...props} /></ResourcePreviewScopeContext.Provider>
 }
 
-function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, project, services, onCustomConfig, onSaved, onNotice }: {
+function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEnabled = false, importRound = 0, project, services, onCustomConfig, onSaved, onNotice }: {
+  apiSettings?: import('../../../application/agent-api-settings').AgentApiSettingsServices
+  apiKeyImport?: import('../../../application/api-key-import').ApiKeyImportServices
+  agent?: { name: string; logo: string }
   autoImportEnabled?: boolean
   importRound?: number
   project: ProjectListItem
@@ -113,9 +117,11 @@ function ProjectOverviewContent({ autoImportEnabled = false, importRound = 0, pr
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
   const managementNotice = state.data.managementError ? <p role="status">{t('projects.autoManageFailed')}</p> : null
-  if (project.managed) return <>{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
+  const apiSection = project.path && agent && apiSettings?.supportsProject(project.agentId) ? <AgentApiOverview key={`${project.agentId}:${project.path}:${importRound}`} projectPath={project.path} agentId={project.agentId} agent={agent} services={apiSettings} apiKeyImport={apiKeyImport} /> : null
+  if (project.managed) return <>{apiSection}{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
 
   return <div className="projects-overview-unmanaged">
+    {apiSection}
     {managementNotice}
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">

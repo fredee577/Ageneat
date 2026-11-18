@@ -95,7 +95,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (!lock.value.resources.some(item => !/^(instruction|plugin)\//u.test(item.resourceId))) return { ok: true, value: [...instructions, ...(discovered?.ok ? discovered.value : [])] }
       const catalog = await read()
       if (!catalog.ok) return catalog
-      // 其余资源沿用 Lock，Instruction 和 Plugin 从原生配置读取。 / Other resources use Lock; Instructions and Plugins use native files.
+      // 无发现结果时由 Lock 回退；Instruction、Plugin 保持原生读取。 / Fall back to Lock without discoveries; retain native Instruction and Plugin reads.
       const folder = await prepareProjectFolder('', agentId, catalog.value, async () => ({ ok: true, value: { ...lock.value!, resources: lock.value.resources.filter(item => !item.resourceId.startsWith('plugin/')), projectId: agentId } }), { ...inspection, omitInstructions: true, checkModified: showModifiedStatusInOverview })
       return folder.ok ? { ok: true, value: [...instructions, ...(discovered?.ok ? overlayDiscoveredResources(discovered.value, folder.value?.selection ?? []) : (folder.value?.selection ?? []).filter(resource => resource.kind !== 'instruction' && resource.kind !== 'plugin'))] } : folder
     },

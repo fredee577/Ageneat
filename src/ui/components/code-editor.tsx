@@ -8,7 +8,7 @@ import { markdown } from '@codemirror/lang-markdown'
 import { tags } from '@lezer/highlight'
 import { json } from '@codemirror/lang-json'
 
-export default function CodeEditor({ value, onChange, language = 'markdown', disabled = false, autoFocus = false }: { value: string; onChange: (value: string) => void; language?: 'markdown' | 'json'; disabled?: boolean; autoFocus?: boolean }) {
+export default function CodeEditor({ value, onChange, language = 'markdown', disabled = false, autoFocus = false, lineWrapping = true }: { value: string; onChange: (value: string) => void; language?: 'markdown' | 'json'; disabled?: boolean; autoFocus?: boolean; lineWrapping?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView | null>(null)
   const callback = useRef(onChange); callback.current = onChange
@@ -27,7 +27,7 @@ export default function CodeEditor({ value, onChange, language = 'markdown', dis
         { tag: [tags.number, tags.bool, tags.null], class: 'editor-value' },
         { tag: tags.propertyName, class: 'editor-property' },
         { tag: tags.comment, class: 'editor-comment' },
-      ])), EditorView.lineWrapping,
+      ])), ...(lineWrapping ? [EditorView.lineWrapping] : []),
       editable.current.of([EditorState.readOnly.of(disabled), EditorView.editable.of(!disabled)]),
       EditorView.contentAttributes.of({ 'aria-label': 'Resource source editor', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' }),
       EditorView.theme({ '&': { backgroundColor: '#1b1b1b', color: '#fff' }, '.cm-content': { caretColor: '#fff' }, '.cm-gutters': { backgroundColor: '#1b1b1b', color: '#888', border: 'none' }, '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { backgroundColor: 'var(--editor-selection-background)' } }, { dark: true }),
@@ -39,7 +39,7 @@ export default function CodeEditor({ value, onChange, language = 'markdown', dis
       if (dialog && document.activeElement === dialog) view.focus()
     }) : null
     return () => { if (focusFrame !== null) cancelAnimationFrame(focusFrame); view.destroy(); editor.current = null }
-  }, [language, autoFocus])
+  }, [language, autoFocus, lineWrapping])
   useEffect(() => {
     const view = editor.current
     if (view && view.state.doc.toString() !== value) view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })

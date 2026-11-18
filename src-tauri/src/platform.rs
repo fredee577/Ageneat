@@ -159,7 +159,6 @@ pub(crate) fn current_user_home() -> Result<PathBuf, AppError> {
         .ok_or_else(AppError::scan_failed)
 }
 
-/// 创建目录软链接的系统差异集中在平台层。 / Keep directory symlink platform differences in the platform layer.
 pub(crate) fn create_directory_symlink(target: &Path, destination: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {

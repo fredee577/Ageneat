@@ -147,7 +147,6 @@ function useResourcePreview({ item, children }: ResourcePreviewProps, variant: '
     timer.current = setTimeout(() => {
       const bounds = anchor.current?.getBoundingClientRect()
       if (!bounds) return
-      // 默认宽度增加 15%，窄窗口仍保留两侧留白。 / Widen by 15% while preserving narrow-window margins.
       const width = Math.min(414, window.innerWidth - 24)
       // 首次挂载即使用最终宽度，避免滚动条测量未定位的浮窗。 / Position before mounting so scrollbars measure the final width.
       const left = bounds.left - width - 8

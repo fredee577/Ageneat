@@ -75,7 +75,8 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
   const [gitIgnoreMode, setGitIgnoreMode] = useState<ProjectGitIgnoreMode | null>(null)
   const [gitInfoExcludeAvailable, setGitInfoExcludeAvailable] = useState<boolean | null>(null)
   const [category, setCategory] = useState<string | null>(null)
-  const showApiKeys = Boolean(initialProject && loadApiKeyLibrary)
+  // API 配置入口移至 Overview，Edit 暂不展示或加载。 / API configuration moves to Overview; keep it hidden and unloaded in Edit.
+  const showApiKeys = false
   const apiUnsupported = Boolean(agentId && services.supportsApiConfiguration?.(agentId, scope) === false)
   const pickerNotice = category === 'api' && apiUnsupported
     ? t('resourceList.apiScopeUnsupported', { agent: t(`initialization.agents.${agentId}`).replace(/^./u, letter => letter.toLocaleUpperCase()), scope: t(scope === 'project' ? 'resourceList.projectScope' : 'resourceList.userScope') })
@@ -453,7 +454,6 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
         showToast(t('projectWrite.partialSaved', { count: skippedSkills.length }), 'warning')
         onSaved({ agentId, path })
       } else {
-        // 成功后统一等待关闭弹窗再返回。Wait for the success dialog to close before returning.
         setInitialSessionState('applied')
       }
       return
@@ -497,7 +497,6 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
       </div>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
         <div className="project-preview__groups-content">
-          <ResourcePreviewSection title={t('newProject.model').toUpperCase()} />
           <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
           {(instructions.length > 0 || instructionSource?.hash !== null && instructionSource !== null) && instructionFile && <div className="project-instruction-tree">
             <div className="project-preview-resource project-instruction-tree__main">

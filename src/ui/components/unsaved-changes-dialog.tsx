@@ -16,5 +16,5 @@ export function EditorSaveProvider({ children }: { children: ReactNode }) {
 }
 export function UnsavedChangesDialog({ onKeepEditing, onDiscard, onSave, busy = false }: { onKeepEditing: () => void; onDiscard: () => void; onSave?: () => void; busy?: boolean }) {
   const { t } = useTranslation()
-  return <ActionDialog title={t('navigationPrompt.title')} busy={busy} onClose={onKeepEditing} footer={<><Button disabled={busy} onClick={onKeepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button disabled={busy} onClick={onDiscard}>{t('navigationPrompt.discard')}</Button>{onSave && <Button disabled={busy} onClick={onSave}>{t('libraryDetail.save')}</Button>}</>}><p>{t('navigationPrompt.description')}</p></ActionDialog>
+  return <ActionDialog title={t('navigationPrompt.title')} busy={busy} onClose={onKeepEditing} footer={<><Button variant="outline" disabled={busy} onClick={onKeepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button disabled={busy} onClick={onDiscard}>{t('navigationPrompt.discard')}</Button>{onSave && <Button disabled={busy} onClick={onSave}>{t('libraryDetail.save')}</Button>}</>}><p>{t('navigationPrompt.description')}</p></ActionDialog>
 }

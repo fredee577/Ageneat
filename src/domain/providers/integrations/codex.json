@@ -1,28 +1,54 @@
 {
   "agentId": "codex",
+  "supportedAuthModes": [
+    "officialLogin",
+    "apiKey"
+  ],
+  "project": {
+    "supportsAuthOverride": false
+  },
   "supportedProtocols": [
     "openaiResponses"
   ],
   "services": {
     "kimi-payg-china": {
       "defaultModel": "kimi-k3.1-pro",
-      "roles": {}
+      "roles": {},
+      "catalogModels": [
+        "kimi-k3.1-pro",
+        "kimi-k3"
+      ]
     },
     "kimi-payg-global": {
       "defaultModel": "kimi-k3.1-pro",
-      "roles": {}
+      "roles": {},
+      "catalogModels": [
+        "kimi-k3.1-pro",
+        "kimi-k3"
+      ]
     },
     "kimi-coding-china": {
-      "defaultModel": "kimi-for-coding",
-      "roles": {}
+      "defaultModel": "k3.1-pro",
+      "roles": {},
+      "catalogModels": [
+        "k3.1-pro"
+      ]
     },
     "kimi-coding-global": {
-      "defaultModel": "kimi-for-coding",
-      "roles": {}
+      "defaultModel": "k3.1-pro",
+      "roles": {},
+      "catalogModels": [
+        "k3.1-pro"
+      ]
     },
     "deepseek-payg": {
-      "defaultModel": "deepseek-v4-pro",
-      "roles": {}
+      "defaultModel": "deepseek-flash",
+      "roles": {},
+      "catalogModels": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ]
     }
-  }
+  },
+  "supportsModelCatalog": true
 }

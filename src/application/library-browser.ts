@@ -18,7 +18,6 @@ export function orderPinnedResources<T extends { id: string }>(items: readonly T
 
 export interface LibraryBrowserData { usage?: import('../contracts/resource-usage').ResourceUsage; items: LibraryBrowserItem[]; unavailableCount: number }
 
-// 单次加载合并两种来源，筛选与展示不再访问文件。
 export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResult<LibraryCatalog>>, readKeys: () => Promise<GatewayResult<ApiKeySummary[]>>): Promise<GatewayResult<LibraryBrowserData>> {
   try {
     const [library, keys] = await Promise.all([readLibrary(), readKeys()])

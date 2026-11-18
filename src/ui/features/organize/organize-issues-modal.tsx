@@ -11,7 +11,7 @@ export function OrganizeIssuesModal({ issues, outcomes, blocked, onClose }: {
 }) {
   const { t } = useTranslation()
   const skipped = outcomes.filter((item) => item.status === 'skipped')
-  return <Modal title={t('organizeIssues.title')} titleId="organize-issues-title" className="organize-issues-modal"
+  return <Modal title={t('organizeIssues.title')} titleId="organize-issues-title" className="modal-organize-issues"
     footer={<Button onClick={onClose}>{t('operationError.close')}</Button>}>
     <p>{t(blocked ? 'organizeIssues.blocked' : 'organizeIssues.finished')}</p>
     <ul className="organize-issues-list">

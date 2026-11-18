@@ -65,11 +65,10 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
     tags.sort();
     tags.dedup();
     if tags.iter().any(|value| value.contains(['\r', '\n', '\0'])) { return Err(AppError::invalid_request()); }
-    // 仅创建时由名称生成安全标识；后续改名保持身份稳定。 / Derive a safe identity once; later renames preserve it.
+    // 创建时生成安全标识，改名不改变身份。 / Generate a safe ID on creation; preserve it on rename.
     let base = instruction_slug(name);
     recover_delete(home)?;
     let inventory = super::library::discover_library(home)?;
-    // 通用名称从 01 起编号。 / Generic names start with suffix 01.
     let mut index = if base == "instruction" { 1u32 } else { 0u32 };
     let (id, relative) = loop {
         let slug = if index == 0 { base.clone() } else { format!("{base}-{index:02}") };

@@ -42,7 +42,8 @@ impl Fixture {
             resource_id: format!("apiKey/{}", entry.record_id),
             service_id: service.into(),
             protocol: if agent == "claude" { "anthropicMessages" } else { "openaiResponses" }.into(),
-            model: "fixture-model".into(),
+            model: if agent == "codex" { if service.starts_with("kimi") { "kimi-k3.1-pro" } else { "deepseek-flash" } } else { "fixture-model" }.into(),
+            catalog_models: None,
             roles,
         }
     }
@@ -71,7 +72,7 @@ fn claude_preserves_unrelated_fields_and_locks_without_exposing_secret() {
     );
     assert!(value["env"].get("ANTHROPIC_API_KEY").is_none());
     assert!(value["env"].get("ANTHROPIC_MODEL").is_none());
-    assert_eq!(value["model"], request.model);
+    assert!(value.get("model").is_none());
     assert_eq!(
         value["env"]["ANTHROPIC_BASE_URL"],
         "https://api.deepseek.com/anthropic"
@@ -122,6 +123,26 @@ fn codex_toml_preserves_comments_mcp_and_other_providers() {
         Some("demo")
     );
     assert!(!prepare(&f.0, &request).unwrap().changed);
+}
+#[test]
+fn codex_direct_key_removes_stale_route_options_and_preserves_login() {
+    let f = Fixture::new();
+    let request = f.request("codex", "deepseek-payg");
+    let config = f.0.join(".codex/config.toml");
+    let auth = f.0.join(".codex/auth.json");
+    let login = r#"{"auth_mode":"chatgpt","tokens":{"access_token":"fixture-login"}}"#;
+    private_write(&auth, login).unwrap();
+    private_write(&config, "[model_providers.ageneat]\nquery_params = { api_key = 'old-key' }\nmodel_catalog_url = 'https://old.example/models'\nenv_key = 'OLD_KEY'\nrequires_openai_auth = true\n").unwrap();
+    apply(&f.0, &prepare(&f.0, &request).unwrap()).unwrap();
+    let value: toml::Value = read(&config).unwrap().unwrap().parse().unwrap();
+    let provider = &value["model_providers"]["ageneat"];
+    assert_eq!(provider["wire_api"].as_str(), Some("responses"));
+    assert_eq!(provider["requires_openai_auth"].as_bool(), Some(false));
+    assert_eq!(provider["experimental_bearer_token"].as_str(), Some("fixture-secret-not-real"));
+    for key in ["query_params", "model_catalog_url", "env_key"] {
+        assert!(provider.get(key).is_none());
+    }
+    assert_eq!(read(&auth).unwrap().as_deref(), Some(login));
 }
 #[test]
 fn project_local_configuration_creates_reusable_identity_without_touching_user_config() {
@@ -251,7 +272,7 @@ fn deleted_key_reference_never_attaches_to_replacement() {
 
 #[test]
 fn protocol_priority_and_no_common_protocol() {
-    let rules = Integration { agent_id: "test".into(), supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let rules = Integration { project: ProjectApiSupport { supports_auth_override: false }, agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
     let service = json!({"endpoints":{"openaiChat":{"baseUrl":"https://example.com"}}});
     assert_eq!(select_model_protocol(&rules, &service, &json!({}), &[]).unwrap(), "openaiChat");
     let service = json!({"endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
@@ -278,7 +299,7 @@ fn rejects_forged_protocol_and_records_selected_protocol() {
 
 #[test]
 fn model_exceptions_are_service_specific_and_include_roles() {
-    let rules = Integration { agent_id: "test".into(), supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let rules = Integration { project: ProjectApiSupport { supports_auth_override: false }, agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
     let service = json!({"id":"service", "providerId":"provider", "endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
     let catalog = json!({"providers":{"provider":{"models":{
         "restricted":{"protocolOverrides":{"service":{"supportedProtocols":["openaiChat"]}}},
@@ -289,4 +310,73 @@ fn model_exceptions_are_service_specific_and_include_roles() {
     assert_eq!(select_model_protocol(&rules, &service, &catalog, &["unknown", "restricted"]).unwrap(), "openaiChat");
     let responses_only = json!({"id":"service","providerId":"provider","endpoints":{"openaiResponses":{"baseUrl":"https://example.com"}}});
     assert!(select_model_protocol(&rules, &responses_only, &catalog, &["restricted"]).is_err());
+}
+
+#[test]
+fn context_suffix_only_changes_native_models_and_preserves_raw_bindings() {
+    let f = Fixture::new();
+    let mut request = f.request("claude", "deepseek-payg");
+    request.model = "deepseek-flash".into();
+    request.roles.insert("opus".into(), "deepseek-v4-pro".into());
+    request.roles.insert("sonnet".into(), "deepseek-flash".into());
+    let preview = prepare(&f.0, &request).unwrap();
+    assert_eq!(preview.request.model, "deepseek-flash");
+    let result = apply(&f.0, &preview).unwrap();
+    assert_eq!(result.binding.model, "deepseek-flash");
+    let value: Value = serde_json::from_str(&read(&f.0.join(".claude/settings.json")).unwrap().unwrap()).unwrap();
+    assert!(value.get("model").is_none());
+    assert_eq!(value["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"], "deepseek-v4-pro[1m]");
+    assert_eq!(value["env"]["ANTHROPIC_DEFAULT_SONNET_MODEL"], "deepseek-flash[1m]");
+    assert_eq!(value["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "fixture-model");
+    assert!(!prepare(&f.0, &request).unwrap().changed);
+
+    let catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/model-catalog.json")).unwrap();
+    let rule = ModelContextSuffix { min_tokens: 1_000_000, suffix: "[1m]".into() };
+    assert_eq!(native_model_id("kimi-k2.6", "kimi", &catalog, Some(&rule)), "kimi-k2.6");
+    assert_eq!(native_model_id("deepseek-flash[1m]", "deepseek", &catalog, Some(&rule)), "deepseek-flash[1m]");
+    assert_eq!(native_model_id("deepseek-flash", "deepseek", &catalog, None), "deepseek-flash");
+    assert_eq!(native_model_id("unknown", "deepseek", &catalog, Some(&rule)), "unknown");
+}
+
+#[test]
+fn model_catalog_contains_only_selected_models_and_binds_preview_to_existing_file() {
+    let f = Fixture::new();
+    let mut request = f.request("codex", "deepseek-payg");
+    request.catalog_models = Some(vec!["deepseek-flash".into()]);
+    let preview = prepare(&f.0, &request).unwrap();
+    assert!(!f.0.join(".codex/config.toml").exists());
+    apply(&f.0, &preview).unwrap();
+    let native: toml::Value = read(&f.0.join(".codex/config.toml")).unwrap().unwrap().parse().unwrap();
+    let path = PathBuf::from(native["model_catalog_json"].as_str().unwrap());
+    assert!(path.starts_with(f.0.join(".ageneat/agents/codex")));
+    assert!(path.file_name().unwrap().to_str().unwrap().starts_with("forcodex-"));
+    let catalog: Value = serde_json::from_str(&read(&path).unwrap().unwrap()).unwrap();
+    assert_eq!(catalog["models"].as_array().unwrap().len(), 1);
+    assert_eq!(catalog["models"][0]["slug"], "deepseek-flash");
+    assert_eq!(catalog["models"][0]["context_window"], 1048576);
+    assert_eq!(catalog["models"][0]["supported_reasoning_levels"][2]["effort"], "max");
+    assert!(!read(&path).unwrap().unwrap().contains("fixture-secret"));
+    let stale = prepare(&f.0, &request).unwrap();
+    private_write(&path, "{}").unwrap();
+    assert!(apply(&f.0, &stale).is_err());
+    request.catalog_models = Some(vec!["deepseek-v4-pro".into()]);
+    assert!(prepare(&f.0, &request).is_err());
+    request.catalog_models = Some(vec!["deepseek-flash".into(), "unknown".into()]);
+    assert!(prepare(&f.0, &request).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn model_catalog_rejects_symlinks_without_writing_native_config() {
+    let f = Fixture::new();
+    let request = f.request("codex", "deepseek-payg");
+    let ctx = context(&f.0, &request.target()).unwrap();
+    let path = f.0.join(catalog_path("codex", request.resource_id.strip_prefix("apiKey/").unwrap(), ctx.rules.model_catalog.as_ref().unwrap()).unwrap());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let outside = f.0.join("outside.json");
+    private_write(&outside, "keep").unwrap();
+    std::os::unix::fs::symlink(&outside, &path).unwrap();
+    assert!(prepare(&f.0, &request).is_err());
+    assert!(!f.0.join(".codex/config.toml").exists());
+    assert_eq!(fs::read_to_string(outside).unwrap(), "keep");
 }

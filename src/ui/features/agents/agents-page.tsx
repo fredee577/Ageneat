@@ -1,3 +1,4 @@
+import { AgentApiOverview } from './agent-api-overview'
 import { sharedSkillNotification } from '../../../application/shared-skill-notification'
 import { SharedSkillsPanels } from '../shared-skills/shared-skills-panels'
 import { AgentSettings } from './agent-settings'
@@ -23,6 +24,8 @@ import { OperationErrorModal } from '../../components/operation-error-modal'
 import type { LatestVersionCheck } from '../../../contracts/agent-version'
 
 export interface AgentsPageProps {
+  apiSettings?: import('../../../application/agent-api-settings').AgentApiSettingsServices
+  apiKeyImport?: import('../../../application/api-key-import').ApiKeyImportServices
   activeAgentIds?: import('../../../domain/agent').ExecutableAgentId[]
   refreshAgents?: () => Promise<GatewayResult<AgentInstallations>>
   discoveryBusy?: boolean
@@ -47,7 +50,7 @@ export interface AgentsPageProps {
   onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
-export function AgentsPage({ activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const agents = executableAgentIds.filter(id => config.agents[id] && (!activeAgentIds || activeAgentIds.includes(id)))
   const [selected, setSelected] = useState(initialAgentId ?? agents[0] ?? executableAgentIds[0])
@@ -185,6 +188,7 @@ export function AgentsPage({ activeAgentIds, refreshAgents, discoveryBusy = fals
     <section aria-label={t('agentsPage.configuration')} className="agents-content"><ResourcePreviewScopeContext.Provider value={{ agentId: selected, scope: 'user', projectPath: '' }}>
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
+      {apiSettings?.setup(selected) && info && <AgentApiOverview key={selected} agentId={selected} agent={info} services={apiSettings} apiKeyImport={apiKeyImport} />}
       {(overview?.agentId === selected || plugins?.loadUserPlugins || importView) && <ManagedResources autoImports={importView} showLockIndicators hasProjectLock onInstructionSaved={resource => setOverview(current => {
         if (!current) return current
         const resources = current.resources.map(item => item.id === resource.id ? resource : item)

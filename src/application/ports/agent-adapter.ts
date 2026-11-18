@@ -48,7 +48,7 @@ export interface AgentAdapter {
   resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest
   readonly agentId: AgentId
   readonly supportStatus: AgentSupportStatus
-  /** 将延后的 Skill 配置清理与资源变更合并为一次受校验的写入。 / Agent settings can combine deferred Skill cleanup with resource changes in one guarded write. */
+  /** 合并延后的 Skill 清理与资源变更，统一校验写入。 / Merge deferred Skill cleanup and resource changes into one validated write. */
   readonly mergeSkillSettingsIntoResourceWrite?: boolean
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest
   createUserBackupPlan(report: ScanReport, selectedKinds: readonly ScanResourceKind[], skillOriginalPaths?: readonly string[], instructionOriginalPaths?: readonly string[]): AgentBackupPlan

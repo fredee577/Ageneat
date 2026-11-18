@@ -56,7 +56,7 @@ pub(crate) fn save(
     if request.name.is_some() {
         return Err(AppError::invalid_request());
     }
-    // 编辑器的备注字段写入独立 note，保留来源描述和连接参数。 / Store editor notes separately from source descriptions and connection data.
+    // note 独立保存，不覆盖来源描述或连接参数。 / Store note separately from source descriptions and connection parameters.
     if let Some(note) = &request.description { meta["note"] = serde_json::json!(super::library_note::normalize(note)?); }
     if let Some(body) = &request.body {
         let (inspection, connection) = super::library_mcp_import::parse(body)?;

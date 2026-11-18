@@ -43,7 +43,7 @@ export function ResourceDeleteDialog({ missingPlugin = false, beforeRemove, reso
     pending.current = true; setBusy(true)
     try { if (await onArchive()) onClose() } catch { setError({ code: 'operationFailed', params: {} }) } finally { pending.current = false; setBusy(false) }
   }
-  return <ActionDialog initialFocus="container" className="skill-delete-dialog" title={t(missingPlugin ? 'missingPlugin.title' : 'libraryPage.deleteSkillTitle', { name })} busy={busy} onClose={onClose} footer={<>
+  return <ActionDialog initialFocus="container" className="modal-resource-delete" title={t(missingPlugin ? 'missingPlugin.title' : 'libraryPage.deleteSkillTitle', { name })} busy={busy} onClose={onClose} footer={<>
     <label className="resource-delete-ignore"><Checkbox checked={ignoreAutoImport ?? Boolean(preview?.readOnly && (mcp || plugin))} disabled={busy || loading} onChange={event => setIgnoreAutoImport(event.target.checked)} />{t('libraryPage.skipAutoImports')}</label>
     <Button variant="secondary" disabled={busy} onClick={onClose}>{t(missingPlugin ? 'missingPlugin.keep' : 'projects.clearCancel')}</Button>
     {!missingPlugin && <Button variant="secondary" disabled={busy || !onArchive} onClick={() => void archive()}>{t('libraryPage.archive')}</Button>}

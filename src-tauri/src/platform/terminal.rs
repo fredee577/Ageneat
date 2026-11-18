@@ -1,6 +1,5 @@
 use crate::{errors::AppError, runtime::session::TerminalCommand};
 
-// 终端实现只解释启动方式，不包含 Agent 规则。 / Terminal launchers contain no Agent-specific rules.
 pub trait TerminalLauncher {
     fn launch(&self, command: &TerminalCommand) -> Result<(), AppError>;
 }

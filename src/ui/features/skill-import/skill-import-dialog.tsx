@@ -59,7 +59,7 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
   const tagRow = state.rows.find(row => row.id === tagTarget)
   const reason = (value: string) => t(`skillImport.errors.${value}`, { defaultValue: value })
   return createPortal(<>
-    <ActionDialog className="skill-import-dialog" title={<><span>{t('skillImport.title')}</span><CloseButton placement="dialog" label={t('operationError.close')} disabled={state.cancelling || picker} onClick={close} /></>} footer={null} initialFocus="container" onClose={close} closeOnBackdrop>
+    <ActionDialog className="modal-skill-import" title={<><span>{t('skillImport.title')}</span><CloseButton placement="dialog" label={t('operationError.close')} disabled={state.cancelling || picker} onClick={close} /></>} footer={null} initialFocus="container" onClose={close} closeOnBackdrop>
       <div className="skill-import-layout">
         <div className="skill-import-sources">
           <div ref={drop} className={`skill-import-local skill-import-panel${state.mode === 'local' ? ' is-active' : ''}${(state.mode && state.mode !== 'local') ? ' is-disabled' : ''}${dragging ? ' is-dragging' : ''}`} aria-busy={state.busy}>

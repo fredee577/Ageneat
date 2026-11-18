@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Modal } from './modal'
 
-export function ActionDialog({ title, children, footer, onClose, busy = false, className, closeOnBackdrop = false, initialFocus = 'first' }: { title: ReactNode; children: ReactNode; footer: ReactNode; onClose: () => void; busy?: boolean; className?: string; closeOnBackdrop?: boolean; initialFocus?: 'first' | 'container' }) {
+export function ActionDialog({ title, children, footer, onClose, busy = false, className, modalClassName = 'modal-preset', closeOnBackdrop = false, initialFocus = 'first' }: { title: ReactNode; children: ReactNode; footer: ReactNode; onClose: () => void; busy?: boolean; className?: string; modalClassName?: string; closeOnBackdrop?: boolean; initialFocus?: 'first' | 'container' }) {
   const id = useId()
   const container = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)
@@ -29,5 +29,5 @@ export function ActionDialog({ title, children, footer, onClose, busy = false, c
     document.addEventListener('keydown', onKeyDown)
     return () => { document.removeEventListener('keydown', onKeyDown); previous?.focus() }
   }, [])
-  return <div className={`action-dialog${className ? ` ${className}` : ''}`} ref={container} tabIndex={-1} onMouseDown={event => { if (closeOnBackdrop && !saving.current && (event.target as HTMLElement).classList.contains('modal-backdrop')) close.current() }}><Modal className="preset-dialog" title={title} titleId={id} footer={footer}>{children}</Modal></div>
+  return <div className={`action-dialog${className ? ` ${className}` : ''}`} ref={container} tabIndex={-1} onMouseDown={event => { if (closeOnBackdrop && !saving.current && (event.target as HTMLElement).classList.contains('modal-backdrop')) close.current() }}><Modal className={modalClassName} title={title} titleId={id} footer={footer}>{children}</Modal></div>
 }

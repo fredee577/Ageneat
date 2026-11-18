@@ -23,8 +23,40 @@ it('模型资料遵循分类定义并附带来源', () => {
         expect(category.parameters).toContain(key)
         expect(value).toBeGreaterThan(0)
       }
+      const reasoning = model.capabilityOptions?.reasoning
+      if (reasoning) {
+        expect(model.capabilities).toContain('reasoning')
+        const rules = category.capabilityOptions?.reasoning
+        expect(rules).toBeDefined()
+        for (const level of reasoning.effortLevels ?? []) expect(rules!.effortLevels).toContain(level)
+        if (reasoning.defaultEffort !== undefined) {
+          expect(rules!.defaultEffort).toContain(reasoning.defaultEffort)
+          expect(reasoning.effortLevels).toContain(reasoning.defaultEffort)
+        }
+        if (reasoning.canDisable !== undefined) expect(rules!.canDisable).toContain(reasoning.canDisable)
+        if (reasoning.defaultEnabled !== undefined) expect(rules!.defaultEnabled).toContain(reasoning.defaultEnabled)
+        if (reasoning.canDisable === false) expect(reasoning.defaultEnabled).not.toBe(false)
+      }
       expect(model.sources.length).toBeGreaterThan(0)
     }
+  }
+})
+it('思考开关与强度分开，保留当前型号的官方默认值', () => {
+  expect(findModel('kimi', 'kimi-k2.6')?.capabilityOptions?.reasoning).toEqual({ canDisable: true, defaultEnabled: true })
+  for (const id of ['kimi-k2.7-code', 'kimi-k2.7-code-highspeed']) {
+    expect(findModel('kimi', id)?.capabilityOptions?.reasoning).toEqual({ canDisable: false })
+  }
+  for (const id of ['kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed']) {
+    expect(findModel('kimi', id)?.capabilityOptions?.reasoning).toEqual({ effortLevels: ['low', 'high', 'max'], defaultEffort: 'max', canDisable: false })
+  }
+  for (const id of ['deepseek-flash', 'deepseek-v4-pro']) {
+    expect(findModel('deepseek', id)?.capabilityOptions?.reasoning).toEqual({ effortLevels: ['low', 'high', 'max'], defaultEffort: 'high', canDisable: true, defaultEnabled: true })
+  }
+  expect(findModel('kimi', 'k3')).toBeUndefined()
+})
+it('Kimi K3 上下文使用官方精确值，不使用计费单位 MTok', () => {
+  for (const id of ['kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed']) {
+    expect(findModel('kimi', id)?.parameters?.contextWindow).toBe(1048576)
   }
 })
 it('未收录模型和未声明例外继承服务，不因缺失能力禁止写入', () => {

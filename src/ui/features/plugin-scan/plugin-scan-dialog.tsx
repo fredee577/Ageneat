@@ -88,7 +88,7 @@ export function PluginScanDialog({ services, agents, config, onClose, onImported
     } catch { setMessage(t('pluginRemoval.failed')) }
     finally { if (changed) onImported(); setRemovalEntries(null); pending.current = false; setBusy(null) }
   }
-  return <><ActionDialog className="plugin-scan-dialog" initialFocus="container" onClose={close} closeOnBackdrop title={<>{t('pluginScan.title')}<CloseButton placement="dialog" label={t('operationError.close')} disabled={closeAfterWork.current} onClick={close} /></>} footer={null}>
+  return <><ActionDialog className="modal-plugin-scan" initialFocus="container" onClose={close} closeOnBackdrop title={<>{t('pluginScan.title')}<CloseButton placement="dialog" label={t('operationError.close')} disabled={closeAfterWork.current} onClick={close} /></>} footer={null}>
     <div className="plugin-scan-layout">
       <aside className="plugin-scan-agents">
         <label className="plugin-scan-agent-heading"><Checkbox aria-label={t('pluginScan.chooseAgent')} disabled={Boolean(busy) || !available.length} checked={available.length > 0 && available.every(agent => chosen.includes(agent))} onChange={event => setChosen(event.target.checked ? available : [])} />{t('pluginScan.chooseAgent')}</label>
@@ -112,7 +112,7 @@ export function PluginScanDialog({ services, agents, config, onClose, onImported
         <footer className="plugin-scan-footer"><span>{t('pluginScan.count', { selected: selected.length, found: rows.length, new: rows.filter(canImport).length })}</span>{mode === 'remove' ? <Button className="plugin-scan-remove" disabled={Boolean(busy) || !selected.length} onClick={() => void prepareRemoval()}>{busy === 'prepareRemove' && <span className="skill-import-spinner" />}{t('missingPlugin.remove')}</Button> : <Button disabled={Boolean(busy) || !selected.length} onClick={() => void importRows()}>{busy === 'import' ? <span className="skill-import-spinner" /> : <span className="skill-import-download-icon" aria-hidden="true" />}{t('skillImport.import')}</Button>}</footer>
       </section>
     </div>
-  </ActionDialog>{removalEntries && <ActionDialog className="skill-delete-dialog" initialFocus="container" busy={busy === 'remove'} title={removalEntries.length === 1 ? t('missingPlugin.title', { name: removalEntries[0].row.name }) : t('pluginRemoval.title', { count: removalEntries.length })} onClose={() => setRemovalEntries(null)} footer={<><Button variant="secondary" disabled={busy === 'remove'} onClick={() => setRemovalEntries(null)}>{t('missingPlugin.keep')}</Button><Button className="plugin-scan-remove" disabled={busy === 'remove'} onClick={() => void removeRows()}>{t('missingPlugin.remove')}</Button></>}>
+  </ActionDialog>{removalEntries && <ActionDialog className="modal-resource-delete" initialFocus="container" busy={busy === 'remove'} title={removalEntries.length === 1 ? t('missingPlugin.title', { name: removalEntries[0].row.name }) : t('pluginRemoval.title', { count: removalEntries.length })} onClose={() => setRemovalEntries(null)} footer={<><Button variant="secondary" disabled={busy === 'remove'} onClick={() => setRemovalEntries(null)}>{t('missingPlugin.keep')}</Button><Button className="plugin-scan-remove" disabled={busy === 'remove'} onClick={() => void removeRows()}>{t('missingPlugin.remove')}</Button></>}>
       <p>{t('missingPlugin.description')}</p>
       {removalEntries.map(entry => <section key={entry.row.id}>
         <h3>{entry.row.name}</h3><ul>

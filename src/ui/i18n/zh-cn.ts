@@ -1,4 +1,24 @@
 export const zhCn = {
+  agentApi: {
+    switchable: '可切换模型',
+    reviewResize: '调整对比面板宽度',
+    removeTitle: "移除 API 配置？",
+    removeRecord: "移除 Ageneat 中的此配置槽位及其对应的 Lock 绑定。",
+    keepNative: "保留已经写入 Agent 的配置。",
+    keepLibrary: "保留 Library 中的 API key。",
+
+    pinned: '已在 Library 置顶',
+    reviewCopy: '复制',
+    reviewCopied: '已复制',
+    reviewCopyFailed: '复制失败，请重试。',
+
+    reviewTitle: '配置变更预览',
+    reviewRemoved: '将删除或替换',
+    reviewWritten: '将写入',
+    reviewCancel: '取消',
+    reviewConfirm: '确认',
+"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择。", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试。", "modelMissing": "不在本次获取的模型清单中。", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型列表", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
+
   pluginRemoval: {"unavailableHint": "未找到有效的安装。", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中。"},
 
   pluginScanInvalid: "失效",
@@ -1293,8 +1313,8 @@ export const zhCn = {
     "projectScope": "项目级",
     "userScope": "用户级",
     "symlink": "链接",
-    "usedByAgent": "已配置的Agent",
-    "usedByProject": "已配置的项目",
+    "usedByAgent": "Agent使用中",
+    "usedByProject": "项目使用中",
     "unavailable": "不可用",
     "incomplete": "使用情况数据不完整。"
   },

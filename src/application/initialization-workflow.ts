@@ -53,7 +53,7 @@ export async function completeMissingRootInitialization(states: readonly ScanSta
 }
 
 export function initializationOrganizeOptions(input: {
-  /** 兼容单 Agent 调用；新调用应使用 participants。 / Retain single-Agent compatibility; new callers use participants. */
+  /** 未提供 participants 时使用此单 Agent 报告。 / Use this single-Agent report when participants is omitted. */
   report?: ScanReport
   selectedKinds?: readonly ScanResourceKind[]
   participants?: readonly { report: ScanReport, selectedKinds: readonly ScanResourceKind[] }[]

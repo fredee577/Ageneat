@@ -360,7 +360,7 @@ pub(crate) fn organize_resources_at_home(
                 false,
                 false,
             );
-            // Plugin 定义变化自动以 Agent 最新版本更新，不进入用户冲突选择。 / Plugin definition changes automatically update from the latest Agent version without user conflict selection.
+            // Plugin 定义自动更新，不进入冲突选择。 / Update plugin definitions without conflict selection.
             let resource_id = candidate.resource_id.clone();
             let existing_checksum =
                 existing_resource_checksum(&library_root, &inventory, &candidate.resource_id)?;

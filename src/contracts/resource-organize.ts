@@ -43,7 +43,7 @@ export interface PreparedMcpCandidate extends NativeMcpOrganizeCandidate {
 
 export interface PreparedPluginCandidate extends NativePluginOrganizeCandidate {
   checksum: string
-  /** Registry comparison decides automatic registration/update; Plugin changes never enter Conflict Check. / Registry comparison drives automatic registration/update; Plugin changes never enter Conflict Check. */
+  /** Plugin 按 Registry 自动登记或更新，不进入冲突选择。 / Register or update plugins against Registry without conflict selection. */
   libraryAction: 'register' | 'upToDate' | 'update'
   libraryStatus: 'new' | 'existing'
   resourceId: string

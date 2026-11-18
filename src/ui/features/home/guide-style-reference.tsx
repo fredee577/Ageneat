@@ -1,7 +1,6 @@
 import { Trans, useTranslation } from 'react-i18next'
 import { DottedDivider } from '../../components/dotted-divider'
 
-// Guide 正文的样式参考，直接使用正文元素与共享样式。 / Guide reference uses actual document elements and shared styles.
 export function GuideStyleReference() {
   const { t } = useTranslation()
   return <section id="guide-styles" className="home-guide__section">

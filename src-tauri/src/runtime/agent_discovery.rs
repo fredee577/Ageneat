@@ -76,7 +76,6 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
         };
         roots.push((target, root, config_root, directory_error));
     }
-    // 先完成所有默认目录检查，再探测安装形态。 / Check all default roots before probing editions.
     for (target, root, config_root, directory_error) in roots {
         let (launch, command_version) = target
             .launch

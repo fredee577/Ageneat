@@ -3,7 +3,7 @@ import type { ProjectSnapshot } from '../contracts/project-write'
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 
-// 一次调用读取一次，返回可复用索引；统计显式配置的原生 Plugin，不区分启用状态，不触发安装扫描或写入。 / Count explicitly configured native plugins regardless of enablement without installation scans or writes.
+// 返回可复用索引；Plugin 按显式配置计数，包含禁用项，不扫描安装。 / Return a reusable index; count configured plugins, including disabled ones, without installation scans.
 export async function loadResourceUsage(gateway: Pick<NativeGateway, 'readResourceUsage' | 'readLibrary' | 'readPluginSource'>, adapters: AdapterRegistry): Promise<GatewayResult<ResourceUsage>> {
   try {
     const result = await gateway.readResourceUsage!()

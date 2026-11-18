@@ -22,9 +22,16 @@
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
-            "https://huggingface.co/moonshotai/Kimi-K2.6"
+            "https://huggingface.co/moonshotai/Kimi-K2.6",
+            "https://platform.kimi.ai/docs/api/models-overview"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "canDisable": true,
+              "defaultEnabled": true
+            }
+          }
         },
         "kimi-k2.7-code": {
           "category": "language",
@@ -46,9 +53,15 @@
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
-            "https://huggingface.co/moonshotai/Kimi-K2.7-Code"
+            "https://huggingface.co/moonshotai/Kimi-K2.7-Code",
+            "https://platform.kimi.ai/docs/api/models-overview"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "canDisable": false
+            }
+          }
         },
         "kimi-k2.7-code-highspeed": {
           "category": "language",
@@ -70,9 +83,15 @@
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
-            "https://huggingface.co/moonshotai/Kimi-K2.7-Code"
+            "https://huggingface.co/moonshotai/Kimi-K2.7-Code",
+            "https://platform.kimi.ai/docs/api/models-overview"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "canDisable": false
+            }
+          }
         },
         "kimi-k3": {
           "category": "language",
@@ -90,14 +109,28 @@
             "toolCalling"
           ],
           "parameters": {
-            "contextWindow": 1000000
+            "contextWindow": 1048576
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
             "https://platform.kimi.com/docs/guide/kimi-k3-quickstart",
-            "https://platform.kimi.com/docs/guide/response_format"
+            "https://platform.kimi.com/docs/guide/response_format",
+            "https://platform.kimi.ai/docs/api/models-overview",
+            "https://platform.kimi.com/docs/pricing/chat",
+            "https://platform.kimi.ai/docs/pricing/chat"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "defaultEffort": "max",
+              "canDisable": false
+            }
+          }
         },
         "kimi-k3.1-pro": {
           "category": "language",
@@ -115,14 +148,28 @@
             "toolCalling"
           ],
           "parameters": {
-            "contextWindow": 1000000
+            "contextWindow": 1048576
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
             "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart",
-            "https://platform.kimi.com/docs/guide/response_format"
+            "https://platform.kimi.com/docs/guide/response_format",
+            "https://platform.kimi.ai/docs/api/models-overview",
+            "https://platform.kimi.com/docs/pricing/chat",
+            "https://platform.kimi.ai/docs/pricing/chat"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "defaultEffort": "max",
+              "canDisable": false
+            }
+          }
         },
         "kimi-k3.1-pro-highspeed": {
           "category": "language",
@@ -140,13 +187,60 @@
             "toolCalling"
           ],
           "parameters": {
-            "contextWindow": 1000000
+            "contextWindow": 1048576
           },
           "sources": [
             "https://platform.kimi.com/docs/api/models-overview",
-            "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart"
+            "https://platform.kimi.com/docs/guide/kimi-k3-1-pro-quickstart",
+            "https://platform.kimi.ai/docs/api/models-overview",
+            "https://platform.kimi.com/docs/pricing/chat",
+            "https://platform.kimi.ai/docs/pricing/chat"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "defaultEffort": "max",
+              "canDisable": false
+            }
+          }
+        },
+        "k3.1-pro": {
+          "category": "language",
+          "inputModalities": [
+            "text",
+            "image"
+          ],
+          "outputModalities": [
+            "text"
+          ],
+          "capabilities": [
+            "chat",
+            "reasoning",
+            "toolCalling"
+          ],
+          "parameters": {
+            "contextWindow": 262144
+          },
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "canDisable": false
+            }
+          },
+          "sources": [
+            "https://www.kimi.com/code/docs/kimi-code/models.html",
+            "https://www.kimi.com/code/docs/third-party-tools/codex.html"
+          ],
+          "verifiedAt": "2026-11-18"
         }
       }
     },
@@ -174,9 +268,22 @@
             "https://api-docs.deepseek.com/api/list-models/",
             "https://api-docs.deepseek.com/quick_start/pricing/",
             "https://api-docs.deepseek.com/api/create-response/",
-            "https://api-docs.deepseek.com/api/create-chat-completion/"
+            "https://api-docs.deepseek.com/api/create-chat-completion/",
+            "https://api-docs.deepseek.com/guides/thinking_mode/"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "defaultEffort": "high",
+              "canDisable": true,
+              "defaultEnabled": true
+            }
+          }
         },
         "deepseek-v4-pro": {
           "category": "language",
@@ -199,9 +306,22 @@
             "https://api-docs.deepseek.com/api/list-models/",
             "https://api-docs.deepseek.com/quick_start/pricing/",
             "https://api-docs.deepseek.com/api/create-response/",
-            "https://api-docs.deepseek.com/api/create-chat-completion/"
+            "https://api-docs.deepseek.com/api/create-chat-completion/",
+            "https://api-docs.deepseek.com/guides/thinking_mode/"
           ],
-          "verifiedAt": "2026-11-14"
+          "verifiedAt": "2026-11-14",
+          "capabilityOptions": {
+            "reasoning": {
+              "effortLevels": [
+                "low",
+                "high",
+                "max"
+              ],
+              "defaultEffort": "high",
+              "canDisable": true,
+              "defaultEnabled": true
+            }
+          }
         }
       }
     }

@@ -9,6 +9,8 @@ pub struct Binding {
     pub protocol: String,
     pub model: String,
     pub roles: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub catalog_models: Vec<String>,
     pub target_path: String,
     pub managed_fields: Vec<Vec<String>>,
 }

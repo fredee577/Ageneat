@@ -64,7 +64,7 @@
 .home-guide__body ul { padding-left: 20px; }
 .home-guide__body :is(ul, ol) :is(ul, ol) { margin: 8px 0; }
 .home-guide__body :is(ul, ol) :is(ul, ol) li { margin-bottom: 6px; }
-.home-guide__body code, .home-guide__body kbd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; background: var(--surface-subtle); padding: 2px 5px; border-radius: 4px; }
+.home-guide__body code, .home-guide__body kbd { font-family: var(--font-family-mono); font-size: 11px; background: var(--surface-subtle); padding: 2px 5px; border-radius: 4px; }
 .home-guide__body kbd { border: 1px solid var(--border); box-shadow: 0 1px 0 var(--border); white-space: normal; }
 .guide-code { margin: 20px 0; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; }
 .guide-code figcaption { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); }

@@ -76,7 +76,7 @@ export type ScanResource = ScanInstruction | ScanSkill | ScanMcp | ScanPlugin
 
 export interface ScanReport {
   agentId: AgentId
-  /** `false` 表示本机尚未创建 Claude 用户配置根目录。 */
+  /** 当前 Agent 的用户配置根目录是否可用。 / Whether this Agent’s user configuration root is available. */
   rootAvailable: boolean
   resources: ScanResource[]
   skippedPaths: string[]

@@ -1,5 +1,14 @@
 {
   "agentId": "claude",
+  "supportsDefaultModel": false,
+  "displayNameRoles": ["opus", "sonnet", "haiku", "fable"],
+  "supportedAuthModes": [
+    "officialLogin",
+    "apiKey"
+  ],
+  "project": {
+    "supportsAuthOverride": true
+  },
   "supportedProtocols": [
     "anthropicMessages"
   ],
@@ -27,31 +36,31 @@
     "kimi-coding-china": {
       "defaultModel": "kimi-for-coding",
       "roles": {
-        "opus": "kimi-for-coding",
+        "opus": "k3.1-pro",
         "sonnet": "kimi-for-coding",
         "haiku": "kimi-for-coding",
-        "fable": "kimi-for-coding",
+        "fable": "k3.1-pro",
         "subagent": "kimi-for-coding"
       }
     },
     "kimi-coding-global": {
       "defaultModel": "kimi-for-coding",
       "roles": {
-        "opus": "kimi-for-coding",
+        "opus": "k3.1-pro",
         "sonnet": "kimi-for-coding",
         "haiku": "kimi-for-coding",
-        "fable": "kimi-for-coding",
+        "fable": "k3.1-pro",
         "subagent": "kimi-for-coding"
       }
     },
     "deepseek-payg": {
-      "defaultModel": "deepseek-v4-pro",
+      "defaultModel": "deepseek-flash",
       "roles": {
         "opus": "deepseek-v4-pro",
-        "sonnet": "deepseek-v4-pro",
+        "sonnet": "deepseek-flash",
         "haiku": "deepseek-flash",
         "fable": "deepseek-v4-pro",
-        "subagent": "deepseek-v4-pro"
+        "subagent": "deepseek-flash"
       }
     }
   }

@@ -26,8 +26,9 @@ it('用户编辑复用选择器，隐藏项目专属控件，保存不启动会�
   const start = vi.fn()
   const onSaved = vi.fn()
   const tree = NewProjectPage({ loadApiKeyLibrary: vi.fn(), pinSettings: { load: vi.fn(), set: vi.fn() }, scope: 'user', initialProject: { agentId: 'claude', path: '/home/.claude' }, services, initialSessions: { hasHistory: vi.fn(), start }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved })
+  expect(find(tree, element => element.props.title === 'NEWPROJECT.MODEL')).toBeUndefined()
   const selector = find(tree, element => element.type === ResourceList)!
-  expect((selector.props.categories as { id: string }[]).map(category => category.id)).toEqual(['preset', 'instruction', 'skill', 'plugin', 'mcp', 'api'])
+  expect((selector.props.categories as { id: string }[]).map(category => category.id)).toEqual(['preset', 'instruction', 'skill', 'plugin', 'mcp'])
   expect(find(tree, element => element.props.className === 'project-path-picker')).toBeUndefined()
   expect(find(tree, element => String(element.props.className).startsWith('project-git-ignore'))).toBeUndefined()
   const controls = find(tree, element => element.type === ProjectWriteControls)!
@@ -39,12 +40,13 @@ it('用户编辑复用选择器，隐藏项目专属控件，保存不启动会�
   expect(setState).toHaveBeenCalledWith('applied')
 })
 
-it('项目列表进入配置保留目录和 API 分类，但不启动初始会话', async () => {
+it('项目列表进入配置保留目录并隐藏 API 分类，不启动初始会话', async () => {
   const start = vi.fn().mockResolvedValue('ready')
   const onSaved = vi.fn()
   const tree = NewProjectPage({ loadApiKeyLibrary: vi.fn(), pinSettings: { load: vi.fn(), set: vi.fn() }, initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => '.claude/CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { hasHistory: vi.fn(), start }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved })
+  expect(find(tree, element => element.props.title === 'NEWPROJECT.MODEL')).toBeUndefined()
   const selector = find(tree, element => element.type === ResourceList)!
-  expect((selector.props.categories as { id: string }[]).some(category => category.id === 'api')).toBe(true)
+  expect((selector.props.categories as { id: string }[]).some(category => category.id === 'api')).toBe(false)
   expect(find(tree, element => element.props.className === 'project-path-picker')).toBeDefined()
   const controls = find(tree, element => element.type === ProjectWriteControls)!
   ;(controls.props.onSaved as (result: unknown) => void)({ skippedSkills: [], startInitialSession: true })

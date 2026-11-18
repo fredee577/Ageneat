@@ -194,34 +194,21 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('Plugin ma
 })
 
 
-it('Project 和 Agent Edit 展示 Library API Key，过滤归档并支持搜索，不进入写入草稿', async () => {
+it('Project 和 Agent Edit 隐藏 API Key 入口且不加载密钥列表', () => {
   for (const scope of ['project', 'user'] as const) {
     hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false
-    const loadApiKeyLibrary = vi.fn(async () => ({ ok: true as const, value: { unavailableCount: 0, items: [
-      { id: 'apiKey/work', kind: 'apiKey', name: 'Work key', tags: [], description: 'DeepSeek', apiKey: { recordId: 'work', displayName: 'Work key', providerId: 'deepseek', serviceId: 'deepseek-payg', maskedValue: 'sk-***', note: '', usages: [] } },
-      { id: 'apiKey/archived', kind: 'apiKey', name: 'Archived', tags: [], description: '', archivedAt: '2026-11-15' },
-    ] } }))
+    const loadApiKeyLibrary = vi.fn()
     const render = () => { hooks.cursor = 0; hooks.effects = []; return NewProjectPage({ loadApiKeyLibrary, pinSettings: { load: vi.fn(), set: vi.fn() }, scope, initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => 'CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() }) }
-    const first = find(render(), ResourceList)!
-    ;(first.props.onCategoryChange as (id: string) => void)('api')
-    render(); hooks.effects[0]()
-    await vi.waitFor(() => expect(loadApiKeyLibrary).toHaveBeenCalledOnce())
-    await Promise.resolve(); await Promise.resolve()
-    const tree = render()
-    const list = find(tree, ResourceList)!
-    expect(list.props.displayOnly).toBe(true)
-    expect((list.props.items as { id: string; icon: string }[]).map(item => item.id)).toEqual(['apiKey/work'])
-    expect((list.props.items as { icon: string }[])[0].icon).toContain('deepseek.svg')
-    ;(list.props.onToggleItem as (id: string) => void)('apiKey/work')
-    expect((find(render(), ResourceList)!.props.selectedIds as Set<string>).has('apiKey/work')).toBe(false)
-    ;(list.props.onQueryChange as (value: string) => void)('no match')
-    expect(find(render(), ResourceList)!.props.items).toEqual([])
+    const list = find(render(), ResourceList)!
+    expect((list.props.categories as { id: string }[]).some(item => item.id === 'api')).toBe(false)
+    hooks.effects[0]()
+    expect(loadApiKeyLibrary).not.toHaveBeenCalled()
   }
 })
 
 
-it('不支持的 API 范围和用户 Plugin 保留入口，展示说明且不加载候选列表', () => {
-  for (const [scope, category] of [['project', 'api'], ['user', 'plugin']] as const) {
+it('用户 Plugin 保留入口，展示说明且不加载候选列表', () => {
+  for (const [scope, category] of [['user', 'plugin']] as const) {
     hooks.values = []; hooks.cursor = 0; hooks.effects = []; hooks.deferred = false
     const loadApiKeyLibrary = vi.fn()
     const services = { instructionTarget: () => 'AGENTS.md', supportsApiConfiguration: (_id: string, target: string) => target === 'user' } as unknown as ConfigurationLibraryServices
@@ -236,7 +223,7 @@ it('不支持的 API 范围和用户 Plugin 保留入口，展示说明且不加
     expect(list.props.loading).toBe(false)
     const status = list.props.status as ReactElement<{ message: string }>
     expect(status.type).toBe(ResourceListNotice)
-    expect(status.props.message).toContain(category === 'api' ? 'Project-scope API key configuration\nunsupported in Codex' : 'At user scope, Ageneat only provides enable/disable switches for installed plugins.')
+    expect(status.props.message).toContain('At user scope, Ageneat only provides enable/disable switches for installed plugins.')
   }
 })
 

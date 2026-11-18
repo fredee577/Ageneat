@@ -79,7 +79,6 @@
 .agents-settings__row { align-items: center; display: flex; font-size: 12px; gap: 12px; justify-content: space-between; margin: 18px 0; }
 .agents-settings__row > span { min-width: 0; }
 .agents-settings__row > .form-select { flex: 0 0 80px; min-width: 0; }
-.agents-settings__row .agent-picker__trigger { font-size: 12px; line-height: 18px; min-height: 22px; padding: 0 8px; }
 .agents-settings > p { color: var(--foreground-muted); font-size: 10px; font-weight: var(--font-weight-small); }
 
 .agent-config__identity { flex: 0 0 auto; font-size: 33.6px; gap: 11.2px; margin: 28px 0; text-transform: capitalize; }
@@ -88,4 +87,19 @@
 .agents-sidebar__refresh { align-self: center; flex: 0 0 auto; min-width: 28px; min-height: 28px; color: var(--border); }
 .agents-sidebar__refresh .agents-details__refresh-icon { width: 16px; height: 16px; }
 
+.agent-api__row { display: flex; align-items: center; gap: 6px; min-height: 46px; border-bottom: 1px solid var(--border-subtle, var(--border)); }
+.agent-api__row > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agent-api__logo { width: 14px; height: 14px; object-fit: contain; }
+.agent-api__icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 5px; border: 0; background: transparent; border-radius: 5px; cursor: pointer; }
+.agent-api__icon img { width: 14px; height: 14px; opacity: .5; }
+.agent-api__icon:hover { background: var(--surface-subtle); }
+.agent-api__icon:disabled { cursor: default; opacity: .4; }
+.agent-api__active { display: inline-flex; align-items: center; gap: 5px; color: var(--success, #0cc396); font-size: 12px; white-space: nowrap; }
+.agent-api__add { margin-top: 10px; padding: 0; color: var(--foreground-muted); background: none; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 .agent-api__add:not(:disabled):hover { color: #000; }
+.agent-api__add:disabled { opacity: .5; cursor: default; }
+
+.agent-api__active-dot { position: relative; width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: currentColor; }
+.agent-api__active-dot::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: currentColor; opacity: .1; animation: agent-api-active-pulse 2.4s ease-in-out infinite; }
+@keyframes agent-api-active-pulse { 0%, 100% { transform: scale(.65); opacity: .08; } 50% { transform: scale(1); opacity: .16; } }
+@media (prefers-reduced-motion: reduce) { .agent-api__active-dot::before { animation: none; } }

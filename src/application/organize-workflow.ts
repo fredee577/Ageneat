@@ -149,7 +149,7 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     setInstructionResult(null)
     setSkillResult(null)
     setResourceResult(null)
-    // 无候选资源无需执行，直接视为完成，避免“等待”造成流程未结束的误解。 / Stages without candidates are complete, not waiting.
+    // 无候选项的阶段直接完成。 / Complete stages with no candidates.
     setStageStatuses({
       conflictCheck: 'pending',
       instruction: preparedInstructionsForRun?.candidates.length ? 'pending' : 'done',

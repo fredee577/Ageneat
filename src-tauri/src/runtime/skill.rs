@@ -537,7 +537,7 @@ pub(crate) fn organize_skills_at_home(
                     ensure_skill_backup_entry(user_home, &backup_root, &manifest, candidate)?;
                 }
             }
-            // 扫描实体优先入库，扫描外 Target 最后复制；所有来源删除均延后到 Library 提交后。 / Import scanned entities first and external targets last; defer every source removal until Library commit.
+            // 先入库扫描实体，再复制外部目标；Library 提交后才删除来源。 / Import scanned entities before external targets; remove sources only after Library commit.
             execution_candidates.sort_by(|left, right| {
                 skill_execution_rank(left)
                     .cmp(&skill_execution_rank(right))
@@ -592,7 +592,7 @@ pub(crate) fn organize_skills_at_home(
                 {
                     return Err(AppError::precondition_failed());
                 }
-                // 同批次内相同实体只创建一次 Library 副本，软链接仍按自己的来源规则清理。 / Import a same-batch entity once while each link still follows its own source cleanup rule.
+                // 同批实体仅入库一次，链接各自清理。 / Import each batch entity once; clean up links individually.
                 if import_required {
                     if let Some(staged_checksum) = staged_resource_checksums.get(&resource_id) {
                         if staged_checksum != &candidate.checksum {

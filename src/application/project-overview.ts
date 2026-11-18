@@ -14,7 +14,7 @@ export interface ProjectOverviewData {
   resources: LibraryResource[]
 }
 
-/** 项目 Instruction 和 Plugin 从原生配置读取，其余资源解析 Lock。 / Read project instructions and plugins from native files; resolve other resources from the lock. */
+/** 轻量发现后按需入库、纳管与比较；Instruction 和 Plugin 独立读取原生配置。 / Discover before optional import, adoption and comparison; read native Instructions and Plugins separately. */
 export async function loadProjectOverview(project: ProjectListItem, services: ProjectLibraryServices): Promise<GatewayResult<ProjectOverviewData>> {
   const agentId = project.agentId
   if (!project.path || !isExecutableAgent(agentId)) return { ok: false, error: { code: 'unsupported', params: {} } }
