@@ -40,3 +40,9 @@ describe('Claude project discovery', () => {
     expect(interpretProjectHistory(snapshot([])).projects[0]).toMatchObject({ path: null, sessionIds: [] })
   })
 })
+
+it('retains session discovery when the optional project registry is malformed', () => {
+  const result = interpretProjectHistory({ ...snapshot([file(JSON.stringify({ sessionId: id, cwd: '/project' }))]), indexContent: '{invalid' })
+  expect(result.projects[0].path).toBe('/project')
+  expect(result.incomplete).toBe(true)
+})

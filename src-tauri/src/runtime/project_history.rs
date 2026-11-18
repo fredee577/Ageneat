@@ -253,6 +253,24 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
 mod tests {
     use super::*;
     #[test]
+    fn reads_claude_registry_without_session_history() {
+        let home = std::env::temp_dir().join(format!("ageneat-registry-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&home).unwrap();
+        let registry = r#"{"projects":{"/project":{}}}"#;
+        fs::write(home.join(".claude.json"), registry).unwrap();
+        let request = HistoryRequest { agent_id: "claude".into(), root: ".claude/projects".into() };
+        let result = read_at_home(&home, &request).unwrap();
+        assert_eq!(result.index_content.as_deref(), Some(registry));
+        assert!(result.files.is_empty());
+        assert!(!result.incomplete);
+        fs::remove_file(home.join(".claude.json")).unwrap();
+        let result = read_at_home(&home, &request).unwrap();
+        assert!(result.index_content.is_none());
+        assert!(!result.incomplete);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn compressed_history_is_bounded_and_corruption_is_reported() {
         let home = std::env::temp_dir().join(format!("ageneat-zst-history-{}", uuid::Uuid::new_v4()));
         let root = home.join(".codex/sessions/2026/09/25");

@@ -20,6 +20,19 @@ type ProjectGroup = { ids: Set<string>; createdAt?: number; updatedAt?: number }
 export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { projects: DiscoveredProject[]; incomplete: boolean } {
   const projects: DiscoveredProject[] = []
   let incomplete = snapshot.incomplete
+  // 登记补全无历史项目，不将 lastSessionId 当作仍存在的会话。 / Registry entries survive history cleanup; never count lastSessionId as a live session.
+  if (snapshot.indexContent) {
+    try {
+      const registry = JSON.parse(snapshot.indexContent)?.projects
+      if (registry && typeof registry === 'object' && !Array.isArray(registry)) {
+        for (const registeredPath of Object.keys(registry)) {
+          if (!isAbsoluteProjectPath(registeredPath)) continue
+          const path = /^[a-z]:[\\/]$/i.test(registeredPath) ? registeredPath : registeredPath.replace(/[\\/]+$/, '') || '/'
+          projects.push({ agentId: 'claude', source: '.claude.json', path, sessionIds: [], sessionFiles: [] })
+        }
+      }
+    } catch { incomplete = true }
+  }
   for (const directory of snapshot.directories) {
     const groups = new Map<string | null, ProjectGroup>()
     for (const file of snapshot.files.filter((file) => file.directory === directory)) {

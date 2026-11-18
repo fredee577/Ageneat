@@ -142,6 +142,7 @@
     ],
     "scanRoot": ".claude",
     "projectHistoryRoot": ".claude/projects",
+    "projectHistoryIndex": ".claude.json",
     "resumeExecutable": "claude",
     "resumeArgs": [
       "--resume",

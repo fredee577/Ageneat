@@ -9,7 +9,7 @@ export interface ProjectListFilterDefinition {
 }
 export interface ProjectListFilterSettings { states: Record<string, boolean> }
 export interface ProjectHistorySnapshot {
-  // 可选的原生标题索引，由 Adapter 解释。 / Optional native title index, interpreted by the adapter.
+  // 可选的原生项目登记或会话索引，由 Adapter 解释。 / Optional native project registry or session index, interpreted by the adapter.
   indexContent?: string
   directories: string[]
   files: { directory: string; name: string; content: string; tailContent?: string; truncated: boolean; modifiedAt?: number }[]

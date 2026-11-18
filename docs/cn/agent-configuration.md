@@ -190,3 +190,9 @@ Settings 可独立开启项目自动管理，默认关闭。加载项目时，�
 Project Overview 的删除弹窗默认选择“仅删除 Ageneat 管理记录”：移除当前 Agent 的项目 Lock，保留已写入资源。选择另一选项则删除 Lock 纳管的 Skill 及 Plugin/MCP 配置条目，再删除管理记录；共享配置中的其他内容、其他 Agent 的 Lock 和 Library 原件保留。当前 Agent 的空元数据目录随之清理，最后一个 Lock 删除后移除项目登记及空 `.ageneat` 目录。
 
 完整清理由 application 获取快照、Adapter 生成配置变更，Rust 独立校验 Lock/文件哈希和条目归属后执行。资源清理失败时保留 Lock，允许重试；未纳管的 Instruction 等资源不受影响。仅删除记录不解析资源配置，配置损坏也可解除管理。
+
+### Claude 项目发现
+
+同时读取 `~/.claude/projects` 会话历史和 `~/.claude.json` 的 `projects` 登记。后者通过 `projectHistoryIndex` 声明，复用受限索引读取；原生字段由 Claude Adapter 解释。
+
+按项目路径合并。只有登记、没有历史的项目显示 0 个会话，不用 `lastSessionId` 推算会话数或活跃时间。目录存在性检查、缺失目录过滤及用户隐藏规则保持不变。登记文件缺失不影响历史发现；读取或解析失败时保留已发现项目并标记发现不完整。

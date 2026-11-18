@@ -87,3 +87,5 @@
 
 .agents-sidebar__refresh { align-self: center; flex: 0 0 auto; min-width: 28px; min-height: 28px; color: var(--border); }
 .agents-sidebar__refresh .agents-details__refresh-icon { width: 16px; height: 16px; }
+
+.agent-api__add:not(:disabled):hover { color: #000; }

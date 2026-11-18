@@ -151,3 +151,24 @@ it('merges Windows separators without merging case-sensitive directory names', a
   expect(result.projects).toHaveLength(2)
   expect(result.projects.find(project => project.name === 'demo')?.sessionCount).toBe(2)
 })
+
+it('supplements Claude history with registered projects and keeps missing-folder filtering', async () => {
+  const sessionId = '12345678-1234-1234-1234-123456789012'
+  const service = createProjectDiscoveryServices([new ClaudeAdapter()], async () => ({
+    indexContent: JSON.stringify({ projects: {
+      '/existing': { lastSessionId: 'deleted-session' },
+      '/active/': {}, '/missing': {}, 'relative/path': {},
+    } }),
+    directories: ['active'],
+    files: [{ directory: 'active', name: `${sessionId}.jsonl`, content: JSON.stringify({ sessionId, cwd: '/active' }), truncated: false, modifiedAt: 123 }],
+    incomplete: false,
+  }), async () => false, async () => false, async (path) => path === '/missing'
+    ? { ok: false, error: { code: 'invalidRequest', messageKey: 'error', params: { reason: 'missingFolder' } } }
+    : { ok: true, value: undefined })
+  const result = await service.load()
+  expect(result.incomplete).toBe(false)
+  expect(result.projects.map(({ path, sessionCount }) => ({ path, sessionCount }))).toEqual([
+    { path: '/active', sessionCount: 1 }, { path: '/existing', sessionCount: 0 },
+  ])
+  expect(result.projects[0].sessionFiles).toHaveLength(1)
+})
