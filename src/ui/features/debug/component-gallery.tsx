@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { AgentApiDemo } from './agent-api-demo'
 import { NewProjectPage } from '../projects/new-project-page'
 import { presetDraft } from '../../../application/preset-editor'
@@ -276,6 +277,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <PanelHeader title="Long resource name that wraps inside a narrow panel" />
           </div>
         </ComponentRow>
+        <ComponentRow name="EmptyValue"><EmptyValue /></ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="Preset editor" description="仅内存保存，验证新建、编辑、另存为和离开确认。"><PresetEditorDemo /></ComponentRow>
         <ComponentRow name="Editor initial overflow" description="首次挂载即加载长内容；对比切换、重建和最大化后的滚动条。"><InitialOverflowEditorDemo /></ComponentRow>

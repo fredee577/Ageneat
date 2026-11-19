@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasConfirmedLoadReduction, type SessionLoadSummary } from '../../../application/session-load-summary'
@@ -48,12 +49,12 @@ function agentName(agentId: SessionLoadSummary['agentId'], t: (key: string) => s
   return t(`initialization.agents.${agentId}`)
 }
 
-function formatTokenDelta(delta: number | null, t: (key: string) => string): string {
-  return delta === null ? '—' : delta === 0 ? '0' : `${formatDelta(delta)} ${t('done.tokens').toLowerCase()}`
+function formatTokenDelta(delta: number | null, t: (key: string) => string) {
+  return delta === null ? <EmptyValue /> : delta === 0 ? '0' : `${formatDelta(delta)} ${t('done.tokens').toLowerCase()}`
 }
 
-function formatCountDelta(count: number): string {
-  return count === 0 ? '—' : `−${count}`
+function formatCountDelta(count: number) {
+  return count === 0 ? <EmptyValue /> : `−${count}`
 }
 
 function formatDelta(delta: number): string {

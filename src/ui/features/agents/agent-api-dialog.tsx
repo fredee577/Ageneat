@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import bookmark from '../../../../asset/bookmark.svg?raw'
 import { orderPinnedResources } from '../../../application/library-browser'
 import { useAgentApiChangeConfirmation } from './agent-api-change-confirmation'
@@ -17,7 +18,6 @@ import { Checkbox, Input, Select } from '../../components/form-controls'
 import { DottedDivider } from '../../components/dotted-divider'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { ExternalDomainLink } from '../../components/external-domain-link'
-import { UnsavedChangesDialog } from '../../components/unsaved-changes-dialog'
 import { ApiKeyDialog } from '../api-key/api-key-dialog'
 import { openExternalUrl } from '../../open-external-url'
 
@@ -45,15 +45,12 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
   const [error, setError] = useState('')
   const [fetchError, setFetchError] = useState('')
   const [add, setAdd] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
   const generation = useRef(0)
   const selected = keys.find(key => `apiKey/${key.recordId}` === selectedId)
   const service = selected && findApiService(selected.serviceId)
   const provider = service && apiProviders.find(p => p.id === service.providerId)
-  const initial = useRef(JSON.stringify([selectedId, model, roles, names, catalogModels]))
-  const dirty = JSON.stringify([selectedId, model, roles, names, catalogModels]) !== initial.current
   useEffect(() => () => { generation.current++ }, [])
-  const close = () => { if (busy) return; if (dirty) setConfirmClose(true); else onClose() }
+  const close = () => { if (!busy) onClose() }
   const selectKey = (key: ApiKeySummary) => {
     generation.current++; setFetching(false); setModels(null); setFetchError(''); setError('')
     const preset = setup.services[key.serviceId]
@@ -79,7 +76,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
     finally { if (current === generation.current) setFetching(false) }
   }
   const apply = async () => {
-    if (!selected || busy || (setup.supportsModelCatalog && models === null)) return
+    if (!selected || busy || (setup.supportsModelCatalog && fetching)) return
     setBusy(true); setError('')
     try {
       const result = await services.apply(agentId, settings.revision, { agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: selectedId, serviceId: selected.serviceId, model, roles, ...(setup.supportsModelCatalog ? { catalogModels } : {}) }, slot?.id, names, confirmation.confirm)
@@ -108,7 +105,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
           {selected && service && provider ? <>
             <div className="modal-agent-api-config__brand"><div><img src={apiProviderLogo(provider.id)} alt="" /><span>{provider.name}</span></div><span aria-hidden="true">› › › › › › › › › ›</span><div><img src={agent.logo} alt="" /><span>{agent.name}</span></div></div>
             <DottedDivider />
-            <dl className="modal-agent-api-config__facts"><dt>{t('agentApi.plan')}</dt><dd>{t(`apiKeyImport.${service.plan}`)}</dd><dt>{t('agentApi.region')}</dt><dd>{service.region ? t(`apiKeyImport.${service.region}`) : '—'}</dd><dt>API Platform</dt><dd><ExternalDomainLink url={service.platformUrl} onOpen={url => void openExternalUrl(url)} /></dd></dl>
+            <dl className="modal-agent-api-config__facts"><dt>{t('agentApi.plan')}</dt><dd>{t(`apiKeyImport.${service.plan}`)}</dd><dt>{t('agentApi.region')}</dt><dd>{service.region ? t(`apiKeyImport.${service.region}`) : <EmptyValue />}</dd><dt>API Platform</dt><dd><ExternalDomainLink url={service.platformUrl} onOpen={url => void openExternalUrl(url)} /></dd></dl>
             <DottedDivider />
             <dl className="modal-agent-api-config__facts"><dt>{t('agentApi.name')}</dt><dd>{selected.displayName}</dd><dt>Note</dt><dd>{selected.note}</dd><dt>API key</dt><dd><ApiKeyValue key={selected.recordId} maskedValue={selected.maskedValue} value={null} loadValue={async () => { const result = await apiKeyImport?.readValue?.(selected.recordId); if (!result?.ok) throw new Error('unavailable'); return result.value }} /></dd></dl>
             <DottedDivider />
@@ -117,18 +114,17 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
             {setup.supportsDefaultModel !== false && <div className="modal-agent-api-config__default"><label>{t('agentApi.defaultModel')}</label>{modelSelect(t('agentApi.defaultModel'), model, value => { setModel(value); if (setup.supportsModelCatalog) setCatalogModels(current => [...new Set([...current, value])]) })}</div>}
             {setup.supportsModelCatalog && <div className="modal-agent-api-config__switchable"><label>{t('agentApi.switchable')}</label><div>{services.catalogOptions(agentId, selected).map(option => {
               const unavailable = models === null || !models.some(item => item.id === option.id)
-              return <div className="modal-agent-api-config__catalog-row" key={option.id}><label><Checkbox aria-label={option.id} checked={catalogModels.includes(option.id)} disabled={busy || fetching || unavailable || option.id === model} onChange={event => setCatalogModels(current => event.target.checked ? [...current, option.id] : current.filter(id => id !== option.id))} /><span>{option.id}</span></label><span className="modal-agent-api-config__efforts">{option.effortLevels.join('  ') || '—'}</span></div>
+              return <div className="modal-agent-api-config__catalog-row" key={option.id}><label><Checkbox aria-label={option.id} checked={catalogModels.includes(option.id)} disabled={busy || fetching || unavailable || option.id === model} onChange={event => setCatalogModels(current => event.target.checked ? [...current, option.id] : current.filter(id => id !== option.id))} /><span>{option.id}</span></label><span className="modal-agent-api-config__efforts">{option.effortLevels.join('  ') || <EmptyValue />}</span></div>
             })}</div></div>}
-            {Object.keys(roles).length > 0 && <div className="modal-agent-api-config__mapping"><span>{t('agentApi.for')}</span><span>{t('agentApi.displayName')}</span><span>{t('agentApi.requestedModel')}</span>{Object.entries(roles).map(([role, value]) => <div className="modal-agent-api-config__mapping-row" key={role}><label>{role[0].toUpperCase() + role.slice(1)}</label>{setup.displayNameRoles.includes(role) ? <Input density="compact" aria-label={`${role} ${t('agentApi.displayName')}`} value={names[role] ?? services.defaultDisplayName(agentId, selected.serviceId, value)} disabled={busy} placeholder="—" onChange={e => setNames(current => ({ ...current, [role]: e.target.value }))} /> : <span />}{modelSelect(role, value, v => { setRoles(current => ({ ...current, [role]: v })); if (names[role] === services.defaultDisplayName(agentId, selected.serviceId, value)) setNames(current => { const next = { ...current }; delete next[role]; return next }) })}</div>)}</div>}
+            {Object.keys(roles).length > 0 && <div className="modal-agent-api-config__mapping"><span>{t('agentApi.for')}</span><span>{t('agentApi.displayName')}</span><span>{t('agentApi.requestedModel')}</span>{Object.entries(roles).map(([role, value]) => <div className="modal-agent-api-config__mapping-row" key={role}><label>{role[0].toUpperCase() + role.slice(1)}</label>{setup.displayNameRoles.includes(role) ? <Input density="compact" aria-label={`${role} ${t('agentApi.displayName')}`} value={names[role] ?? services.defaultDisplayName(agentId, selected.serviceId, value)} disabled={busy} placeholder="-" onChange={e => setNames(current => ({ ...current, [role]: e.target.value }))} /> : <span />}{modelSelect(role, value, v => { setRoles(current => ({ ...current, [role]: v })); if (names[role] === services.defaultDisplayName(agentId, selected.serviceId, value)) setNames(current => { const next = { ...current }; delete next[role]; return next }) })}</div>)}</div>}
           </> : <p className="modal-agent-api-config__empty">{t('agentApi.choose')}</p>}
           {error && <p className="modal-api-key__error" role="alert">{error}</p>}
           </div></div>
-          <footer><Button type="submit" disabled={busy || !selected || !model || (setup.supportsModelCatalog && (models === null || fetching)) || Object.values(roles).some(v => !v)}>{t(busy ? 'agentApi.applying' : 'agentApi.apply')}</Button></footer>
+          <footer><Button type="submit" disabled={busy || !selected || !model || (setup.supportsModelCatalog && fetching) || Object.values(roles).some(v => !v)}>{t(busy ? 'agentApi.applying' : 'agentApi.apply')}</Button></footer>
         </form>
       </div>
     </ActionDialog>
     {confirmation.dialog}
-    {confirmClose && <UnsavedChangesDialog onKeepEditing={() => setConfirmClose(false)} onDiscard={onClose} />}
     {add && apiKeyImport && <ApiKeyDialog services={apiKeyImport} onClose={() => setAdd(false)} onSaved={() => { setAdd(false); void onReload() }} />}
   </>, document.body)
 }

@@ -159,6 +159,6 @@ describe('预检与备份展示', () => {
 
     expect(html).toContain('computer-use')
     expect(html).toContain('Protected')
-    expect(html).toContain('>—</span>')
+    expect(html).toContain('><span class="empty-value">-</span></span>')
   })
 })

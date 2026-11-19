@@ -25,7 +25,7 @@ it('两个入口共享页头和正文，Overview 空状态显示占位符', () =
     expect(html).toContain('共同正文')
   }
   expect(edit).not.toContain('未提供字段')
-  expect(overview).toContain('<dt>Write mode</dt><dd>—</dd>')
+  expect(overview).toContain('<dt>Write mode</dt><dd><span class="empty-value">-</span></dd>')
   expect(edit).not.toContain('状态值')
   expect(overview).not.toContain('状态值')
 })
@@ -77,7 +77,7 @@ it.each(['instruction', 'skill', 'plugin', 'mcp', 'preset'] as const)('%s 两个
 it('缺失路径显示占位符，读取文档后补全写入方式', () => {
   const item = { name: 'demo', kind: 'skill' as const, status: { writeMode: undefined } }
   const html = renderToStaticMarkup(<OverviewResourcePreviewCard item={item} document={{ text: '', truncated: false }} />)
-  expect(html).toContain('<dt>Path</dt><dd>—</dd>')
+  expect(html).toContain('<dt>Path</dt><dd><span class="empty-value">-</span></dd>')
   expect(html).toContain('<dt>Write mode</dt><dd>copy</dd>')
   expect(html.match(/<dt>Write mode<\/dt>/g)).toHaveLength(1)
 })

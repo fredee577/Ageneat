@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { filterProjectsByTimeRange } from '../../../application/project-time-range'
 import { defaultPreferences, type Preferences } from '../../../contracts/preferences'
 import { ProjectRowMenu } from './project-row-menu'
@@ -39,8 +40,8 @@ const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, Webki
 type ClearDialog = { project: ProjectListItem; recordsOnly: boolean }
 type ClearFailures = { project: ProjectListItem; paths: string[]; generic: boolean }
 
-function localDate(value?: number): string {
-  if (!value || !Number.isFinite(value)) return '—'
+function localDate(value?: number) {
+  if (!value || !Number.isFinite(value)) return <EmptyValue />
   const date = new Date(value)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -247,7 +248,7 @@ export function ProjectsPage({ apiSettings, apiKeyImport, autoImportEnabled = fa
       <section aria-label={t('projects.overview')} className="projects-overview-panel"><PanelHeader title={t('projects.overview')} description={t('projects.overviewHint')} actions={<>{currentProject?.path && currentProject.managed && !currentProject.isHomeDirectory && projectLibrary && <Button aria-label={t('projects.clearConfiguration')} className="projects-overview-clear" disabled={clearBusy} onClick={() => void inspectProjectClear(currentProject)} title={t('projects.clearConfiguration')} variant="text"><span aria-hidden="true" style={mask(trashIcon)} /></Button>}{currentProject?.managed && !currentProject.isHomeDirectory && <Button className="agents-content__edit" disabled={!currentProject.path} onClick={() => onEditProject(currentProject)}>{t('projects.edit')}</Button>}</>} />
         {currentProject && <div className="projects-overview-summary">
           <div className="projects-overview-project"><img className="projects-overview-agent-logo" alt={t(`initialization.agents.${currentProject.agentId}`)} src={agentIcons[currentProject.agentId]} />{currentProject.path ? <button aria-label={t('localFileActions.reveal')} className="projects-overview-path" onClick={() => void onRevealProjectFolder(currentProject.path!).then((ok) => { if (!ok) showToast(t('projects.revealFailed')) }).catch(() => showToast(t('projects.revealFailed')))} title={t('localFileActions.reveal')} type="button">{currentProject.path}</button> : <span className="projects-overview-path">{t('projects.unknownPath')}</span>}</div>
-          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{formatRelativeTime(currentProject.updatedAt, i18n.language)}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span><span>{t('projects.createdBy')} {currentProject.createdBy === 'cli' || currentProject.agentId === 'claude' && currentProject.createdBy !== 'desktop' ? t('technicalLabels.cli') : currentProject.createdBy === 'desktop' ? t('technicalLabels.desktop') : '-'}</span></div>
+          <div className="projects-overview-times"><span className="projects-overview-updated" aria-label={t('projects.latestSessionUpdate')}><span aria-hidden="true" className="projects-overview-clock" style={mask(clockIcon)} /><time dateTime={currentProject.updatedAt ? new Date(currentProject.updatedAt).toISOString() : undefined}>{currentProject.updatedAt && Number.isFinite(currentProject.updatedAt) ? formatRelativeTime(currentProject.updatedAt, i18n.language) : <EmptyValue />}</time></span><span>{t('projects.createdAt')} <time dateTime={currentProject.createdAt ? new Date(currentProject.createdAt).toISOString() : undefined}>{localDate(currentProject.createdAt)}</time></span><span>{t('projects.createdBy')} {currentProject.createdBy === 'cli' || currentProject.agentId === 'claude' && currentProject.createdBy !== 'desktop' ? t('technicalLabels.cli') : currentProject.createdBy === 'desktop' ? t('technicalLabels.desktop') : <EmptyValue />}</span></div>
           {projectLibrary && <ProjectOverview
             apiSettings={apiSettings}
             apiKeyImport={apiKeyImport}

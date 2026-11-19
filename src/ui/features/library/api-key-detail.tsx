@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { ModelList } from '../api-key/model-list'
 import { useEffect, useRef, useState } from 'react'
 import { ExternalDomainLink } from '../../components/external-domain-link'
@@ -58,9 +59,9 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
     <dl className="library-detail-fields library-api-key-detail__fields">
       <EditableDetailField label={t('apiKeyImport.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('apiKeyImport.nameFailed')} value={entry.displayName} maxLength={128} required update={updateName ? value => updateName(entry.recordId, value) : undefined} onSaved={onNameSaved} />
       <div><dt>{t('apiKeyLibrary.apiKey')}</dt><dd><ApiKeyValue maskedValue={entry.maskedValue} value={null} loadValue={readValue ? async () => { const result = await readValue(entry.recordId); if (!result.ok) throw new Error('read failed'); return result.value } : undefined} /></dd></div>
-      <div><dt>{t('apiKeyImport.plan')}</dt><dd>{service ? t(`apiKeyImport.${service.plan}`) : '—'}</dd></div>
+      <div><dt>{t('apiKeyImport.plan')}</dt><dd>{service ? t(`apiKeyImport.${service.plan}`) : <EmptyValue />}</dd></div>
       {service?.region && <div><dt>{t('apiKeyImport.region')}</dt><dd>{t(`apiKeyImport.${service.region}`)}</dd></div>}
-      <div><dt>{t('apiKeyImport.platform')}</dt><dd>{service ? <ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /> : '—'}</dd></div>
+      <div><dt>{t('apiKeyImport.platform')}</dt><dd>{service ? <ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /> : <EmptyValue />}</dd></div>
       <EditableDetailField label={t('apiKeyImport.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('apiKeyImport.noteFailed')} value={entry.note} maxLength={2000} update={updateNote ? value => updateNote(entry.recordId, value) : undefined} onSaved={onNoteSaved} />
     </dl>
     {linkError && <p role="alert">{t('apiKeyImport.linkFailed')}</p>}

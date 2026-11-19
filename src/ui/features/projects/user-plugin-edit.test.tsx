@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { ResourceList, ResourceListNotice } from '../../components/resource-list'
 import { NativeResourceRow } from '../../components/configuration-resource-row'
 import { expect, it, vi } from 'vitest'
@@ -156,7 +157,7 @@ it.each([{ status: 'existing', scope: 'project' }, { status: 'notInLibrary', sco
       hooks.deferred = false
       const next = render()
       expect(checkbox(next)!.props.checked).toBe(checked)
-      expect(textByClass(next, 'project-preview-resource__size')).toBe(checked ? '-' : '2.0 KB')
+      expect(textByClass(next, 'project-preview-resource__size')).toEqual(checked ? <EmptyValue /> : '2.0 KB')
       expect(textByClass(next, 'project-preview-resource__preload')).toBe('≈ 100 tokens')
       expect(find(next, ProjectWriteControls)!.props.skillModes).toEqual({ 'skill/demo': checked ? 'symlink' : 'copy' })
       expect(applyProject).not.toHaveBeenCalled()

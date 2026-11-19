@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -103,7 +104,7 @@ export function PresetEditorMode({ agentConfig, presetId, services, pinSettings,
       <header className="project-preview__header"><h1 id="preset-editor-title">{t(current ? 'presetEditor.edit' : 'presetEditor.createTitle')}</h1></header>
       <div className="project-preview__fields preset-editor-fields">
         <label className="project-field"><span>{t('libraryPage.name')} <span className="required-mark">*</span></span><Input required maxLength={100} disabled={busy || loading} value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} /></label>
-        <div className="project-field"><span>{t('presetEditor.for')}</span><span className="library-preset-detail__agent preset-editor-owner">{ownerInfo && <img src={ownerInfo.logo} alt="" />}<span>{owner === 'all' ? t('libraryPage.allAgents') : ownerInfo?.name ?? '-'}</span></span></div>
+        <div className="project-field"><span>{t('presetEditor.for')}</span><span className="library-preset-detail__agent preset-editor-owner">{ownerInfo && <img src={ownerInfo.logo} alt="" />}<span>{owner === 'all' ? t('libraryPage.allAgents') : ownerInfo?.name ?? <EmptyValue />}</span></span></div>
         <label className="project-field preset-editor-note"><span>{t('libraryPage.note')}</span><Input maxLength={2000} placeholder={t('presetEditor.optional')} disabled={busy || loading} value={draft.note} onChange={event => setDraft(value => ({ ...value, note: event.target.value }))} /></label>
       </div>
       <div className="project-preview__groups"><div className="project-preview__groups-content">

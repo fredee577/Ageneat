@@ -63,6 +63,10 @@ pub struct ResultInfo {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Rules {
+    #[serde(default)]
+    desktop_constants: BTreeMap<String, Value>,
+    #[serde(default)]
+    in_use_ignored_paths: Vec<Vec<String>>,
     format: String,
     model_context_suffix: Option<ModelContextSuffix>,
     model_catalog: Option<ModelCatalogRules>,
@@ -177,7 +181,7 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
     let all: Value =
         serde_json::from_str(include_str!("../../../src/adapters/agent-boundaries.json"))
             .map_err(|_| fail())?;
-    let rules: Rules = serde_json::from_value(
+    let mut rules: Rules = serde_json::from_value(
         all.get(&target.agent_id)
             .and_then(|v| v.get("apiConfiguration"))
             .cloned()
@@ -200,6 +204,15 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
         ),
         _ => return Err(AppError::invalid_request()),
     };
+    // 复用安装扫描结果；原生字段由 Adapter 声明。 / Reuse discovery; Adapter owns native fields.
+    if target.scope == "user" && !rules.desktop_constants.is_empty()
+        && super::agent_discovery::read_installations(home)?.get(&target.agent_id)
+            .and_then(|agent| agent.editions.get("desktop")).is_some_and(|edition| edition.installed)
+    {
+        for protocol in rules.protocols.values_mut() {
+            protocol.constants.extend(rules.desktop_constants.clone());
+        }
+    }
     let id = sha256(format!("{}:{}:{}", root.display(), target.agent_id, target.scope).as_bytes());
     let journal = guard(
         home,
@@ -260,6 +273,11 @@ fn toml_set(
             let v = match v {
                 Value::String(v) => toml_edit::value(v),
                 Value::Bool(v) => toml_edit::value(v),
+                Value::Array(values) => {
+                    let mut array = toml_edit::Array::new();
+                    for value in values { array.push(value.as_str().ok_or_else(fail)?); }
+                    toml_edit::value(array)
+                },
                 _ => return Err(fail()),
             };
             table.insert(&path[0], v);
@@ -560,6 +578,7 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
             identity.as_ref().map(|i| &i.project_id),
             &entry.value,
             &catalog_change,
+            &after,
         ))?
         .as_bytes(),
     );

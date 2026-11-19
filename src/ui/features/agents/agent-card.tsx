@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useState } from 'react'
 import type { LibraryResource } from '../../../contracts/library'
 import type { SavedAgentInstallation } from '../../../contracts/agent-discovery'
@@ -37,9 +38,9 @@ export function AgentCard({ id, name, logo, active, installation, resources, plu
     <span className="agents-card__heading"><img data-monochrome={id === 'codex' || undefined} src={logo} alt="" /><span className="agents-card__name">{name}</span><span className="agents-card__editions">{installation?.editions.cli?.installed && <span>{t('technicalLabels.cli')}</span>}{installation?.editions.desktop?.installed && <span>{t('technicalLabels.desktop')}</span>}</span></span>
     <DottedDivider />
     <span className="agents-card__metrics">
-      <span><span className="agents-card__label">✦ {t('agentCard.instruction')}</span><span>{tokens === undefined ? '—' : tokens === 0 ? '× 0' : `${tokens.toLocaleString()} ${t('agentCard.tokens')}`}</span></span>
-      <span><span className="agents-card__label">✦ {t('agentCard.skill')}</span><span>{skills === undefined ? '—' : `× ${skills}`}</span></span>
-      <span><span className="agents-card__label">✦ {t('agentCard.plugin')}</span><span>{total === undefined ? '—' : total === 0 ? '× 0' : <><span className="agents-card__enabled">{enabled}</span> / {total}</>}</span></span>
+      <span><span className="agents-card__label">✦ {t('agentCard.instruction')}</span><span>{tokens === undefined ? <EmptyValue /> : tokens === 0 ? '× 0' : `${tokens.toLocaleString()} ${t('agentCard.tokens')}`}</span></span>
+      <span><span className="agents-card__label">✦ {t('agentCard.skill')}</span><span>{skills === undefined ? <EmptyValue /> : `× ${skills}`}</span></span>
+      <span><span className="agents-card__label">✦ {t('agentCard.plugin')}</span><span>{total === undefined ? <EmptyValue /> : total === 0 ? '× 0' : <><span className="agents-card__enabled">{enabled}</span> / {total}</>}</span></span>
     </span>
   </button>
 }

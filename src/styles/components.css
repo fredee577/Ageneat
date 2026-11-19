@@ -710,3 +710,5 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 
 .resource-list__notice-icon { width: 24px; height: 24px; flex: 0 0 24px; background: currentColor; mask: url('../../asset/circle-alert.svg') center / contain no-repeat; }
 .resource-list__notice-text { margin: 0; white-space: pre-line; }
+
+.empty-value { color: var(--foreground-placeholder); }

@@ -10,7 +10,7 @@ it('项目模式不展示官方订阅，且复用单槽位入口；用户模式�
   const props = { agentId: 'claude', agent: { name: 'Claude', logo: '' }, services }
   const project = renderToStaticMarkup(<AgentApiOverview {...props} projectPath="/demo/project" />)
   expect(project).not.toContain('Official subscription')
-  expect(project).toContain('+ API key (0/1)')
+  expect(project).toContain('+ Project-specific API key')
   const user = renderToStaticMarkup(<AgentApiOverview {...props} />)
   expect(user).toContain('Official subscription')
   expect(user).toContain('+ API key (0/3)')

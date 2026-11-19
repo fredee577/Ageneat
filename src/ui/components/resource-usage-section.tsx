@@ -1,3 +1,4 @@
+import { EmptyValue } from './empty-value'
 import type { AgentConfig } from '../../contracts/agent-config'
 import type { ResourceUsage, ResourceUsageLocation } from '../../contracts/resource-usage'
 import { HoverInfo } from './hover-info'
@@ -39,7 +40,7 @@ export function ResourceUsageSection({ resourceId, usage, agentConfig }: Resourc
       return <div key={scope} className="resource-usage__row">
         <h3 className="library-detail-label">{t(scope === 'shared' ? 'sharedSkills.entry' : scope === 'user' ? 'resourceUsage.usedByAgent' : 'resourceUsage.usedByProject')}</h3>
         {entries.length ? <ul className={`resource-usage__${scope === 'user' ? 'agents' : 'projects'}`}>{entries.map(renderLocation)}</ul>
-          : <p className="resource-usage__empty">{incomplete ? t('resourceUsage.unavailable') : '–'}</p>}
+          : <p className="resource-usage__empty">{incomplete ? t('resourceUsage.unavailable') : <EmptyValue />}</p>}
       </div>
     })}
     {incomplete && <p className="resource-usage__notice" role="status">{t('resourceUsage.incomplete')}</p>}

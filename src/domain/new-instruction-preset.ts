@@ -30,20 +30,20 @@ export const newInstructionPresets: readonly NewInstructionPreset[] = [
   {
     groupId: 'constraints',
     id: 'cite-sources',
-    label: { enUS: 'Cite sources', zhCN: '事实来源' },
-    prompt: { enUS: 'For factual claims that may change, verify reliable sources and cite them.', zhCN: '对于可能变化的事实，应核验可靠来源并给出引用。' },
+    label: { enUS: 'List sources at the end', zhCN: '文末列出来源' },
+    prompt: { enUS: 'Verify time-sensitive facts against reliable sources. Mark cited claims with numbers such as [1]. At the end, list each source by number with its title and a link or other locator.', zhCN: '对可能变化的事实，先核验可靠来源。在引用处标注编号（如 [1]），并在文末按编号列出来源名称及链接或出处，便于逐项复核。' },
   },
   {
     groupId: 'constraints',
     id: 'state-uncertainty',
-    label: { enUS: 'State uncertainty', zhCN: '说明不确定性' },
-    prompt: { enUS: 'Do not invent information. State uncertainty clearly when an answer is unknown.', zhCN: '不要编造信息；无法确定时，明确说明不确定性。' },
+    label: { enUS: 'Acknowledge uncertainty', zhCN: '坦诚说明未知' },
+    prompt: { enUS: 'If you do not know, say so. If the evidence is inconclusive, identify what remains uncertain. Never invent an answer or a source.', zhCN: '不知道时直接说“我不知道”。证据不足时，说明哪一点尚无法确定。不要编造答案或来源。' },
   },
   {
-    groupId: 'additional',
+    groupId: 'communication',
     id: 'concise',
-    label: { enUS: 'Keep it concise', zhCN: '保持简洁' },
-    prompt: { enUS: 'Keep responses concise and focused on the user’s goal.', zhCN: '回答保持简洁，并聚焦用户目标。' },
+    label: { enUS: 'Keep answers clear and concise', zhCN: '简洁易读' },
+    prompt: { enUS: 'Lead with the main point. Use short sentences and group related ideas. Use a list when it makes several points easier to scan.', zhCN: '先说重点，多用短句。相关内容放在一起，要点较多时分条列出，省去重复说明。' },
   },
   {
     groupId: 'additional',

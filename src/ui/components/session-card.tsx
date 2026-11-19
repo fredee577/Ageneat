@@ -1,3 +1,4 @@
+import { EmptyValue } from './empty-value'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 import type { SessionSummary } from '../../contracts/project-session'
@@ -17,10 +18,10 @@ export function SessionCard({ session, busy = false, now = Date.now(), onResume,
   session: SessionCardData; busy?: boolean; now?: number; onResume: () => void; onDelete: () => void; onCopy: () => void
 }) {
   const { t, i18n } = useTranslation()
-  const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(i18n.language, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '—'
+  const date = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString(i18n.language, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : <EmptyValue />
   const elapsed = session.updatedAt ? Math.max(0, now - Date.parse(session.updatedAt)) / 1000 : NaN
   const unit = elapsed >= 86400 ? 'day' : elapsed >= 3600 ? 'hour' : elapsed >= 60 ? 'minute' : 'second'
-  const relative = Number.isFinite(elapsed) ? new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' }).format(-Math.floor(elapsed / ({ day: 86400, hour: 3600, minute: 60, second: 1 }[unit])), unit) : '—'
+  const relative = Number.isFinite(elapsed) ? new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' }).format(-Math.floor(elapsed / ({ day: 86400, hour: 3600, minute: 60, second: 1 }[unit])), unit) : <EmptyValue />
   return <article className="session-card">
     <header className="session-card__header">
       <h3 title={session.title}>{session.title || t('session.untitled')}</h3>

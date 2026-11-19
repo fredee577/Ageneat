@@ -1,3 +1,4 @@
+import { EmptyValue } from './empty-value'
 import { configurationChanges, isReapplyOnly } from '../../application/configuration-changes'
 import { Checkbox } from './form-controls'
 import type { InitialSessionServices } from '../../application/initial-session'
@@ -15,8 +16,8 @@ import { ActionDialog } from './action-dialog'
 import { ActionDialog as PresetDialog } from './action-dialog'
 
 const star = new URL('../../../asset/shiningstar.svg', import.meta.url).href
-function preview(bytes: number[] | null): string {
-  if (!bytes) return '—'
+function preview(bytes: number[] | null) {
+  if (!bytes) return <EmptyValue />
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes))
     if (text.includes('\0')) return `[Binary file: ${bytes.length} bytes]`

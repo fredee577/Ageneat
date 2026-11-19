@@ -304,6 +304,13 @@
   },
   "codex": {
     "apiConfiguration": {
+      "inUseIgnoredPaths": [
+        ["model"],
+        ["model_reasoning_effort"]
+      ],
+      "desktopConstants": {
+        "desktop.enabled-reasoning-efforts": ["low", "high", "max"]
+      },
       "official": {
         "fields": {},
         "constants": {},

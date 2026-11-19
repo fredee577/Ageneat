@@ -1,3 +1,4 @@
+import { EmptyValue } from './empty-value'
 import { useState, type ComponentProps } from 'react'
 import { Input } from './form-controls'
 import { copyText } from './copy-text'
@@ -72,6 +73,7 @@ export function ApiKeyValue({ maskedValue, value, onValueChange, inputProps, loa
 }
 
 function MaskedKey({ text }: { text: string }) {
+  if (text === '-') return <EmptyValue />
   return <span className="api-key-mask-content" aria-label={text}>{text.split(/(•+)/).map((part, index) => part.startsWith('•') ? <span className="api-key-dots" aria-hidden="true" key={index}>{Array.from(part, (_, dot) => <i key={dot} />)}</span> : <span aria-hidden="true" key={index}>{part}</span>)}</span>
 }
 
@@ -92,7 +94,7 @@ function ApiKeyVisibilityIcon({ hidden }: { hidden: boolean }) {
 }
 
 function maskApiKey(value: string | null): string {
-  if (!value) return '—'
+  if (!value) return '-'
   if (value.length <= 4) return '•'.repeat(value.length)
 
   const visibleLength = Math.min(4, Math.floor((value.length - 1) / 2))

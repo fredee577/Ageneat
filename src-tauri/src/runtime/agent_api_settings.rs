@@ -19,6 +19,9 @@ struct Stored {
     credential_fingerprint: Option<String>,
     #[serde(default)]
     catalog_fingerprint: Option<String>,
+    // 保存首次接管前的桌面选项，切回官方时恢复。 / Restore original desktop options on official switch.
+    #[serde(default)]
+    desktop_before: Option<BTreeMap<String, Option<Value>>>,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -85,8 +88,11 @@ fn fingerprint(ctx: &Context, text: Option<&str>) -> Result<String, AppError> {
         );
         paths.extend(rules.remove_paths.clone());
     }
+    paths.extend(ctx.rules.desktop_constants.keys().map(|key| key.split('.').map(String::from).collect()));
     paths.sort();
     paths.dedup();
+    // 原生客户端可调整模型与强度；仅从 In use 校验排除，不改变写入和预览。 / Ignore runtime choices only for In use, not writes or previews.
+    paths.retain(|path| !ctx.rules.in_use_ignored_paths.contains(path));
     let selected: Vec<_> = paths
         .iter()
         .map(|path| {
@@ -264,6 +270,16 @@ fn plan(
                 return Err(fail());
             }
             let mut built = build(home, &request)?;
+            if state.desktop_before.is_none() {
+                let protocol = &ctx.rules.protocols[&request.protocol];
+                let native = parse_config(before_native.as_deref(), &ctx.rules.format)?;
+                let originals: BTreeMap<_, _> = ctx.rules.desktop_constants.keys()
+                    .filter(|key| protocol.constants.contains_key(*key))
+                    .map(|key| (key.clone(), key.split('.').try_fold(&native, |value, part| value.get(part)).cloned()))
+                    .collect();
+                if !originals.is_empty() { state.desktop_before = Some(originals); }
+            }
+
             // 显示名只写入规则声明的原生字段。 / Display names use only adapter-declared native fields.
             if !display_names.is_empty() {
                 let names: BTreeMap<_, _> = display_names
@@ -336,12 +352,22 @@ fn plan(
             }
             state.credential_fingerprint = None;
         state.catalog_fingerprint = None;
-            let after = patch(
+            let mut after = patch(
                 before_native.as_deref(),
                 &ctx.rules.format,
                 &ctx.rules.official,
                 &BTreeMap::new(),
             )?;
+            if let Some(originals) = state.desktop_before.take() {
+                if originals.keys().any(|key| !ctx.rules.desktop_constants.contains_key(key)) { return Err(fail()); }
+                let restore = ProtocolRules {
+                    fields: BTreeMap::new(),
+                    constants: originals.iter().filter_map(|(key, value)| value.clone().map(|v| (key.clone(), v))).collect(),
+                    remove_paths: originals.iter().filter(|(_, value)| value.is_none())
+                        .map(|(key, _)| key.split('.').map(String::from).collect()).collect(),
+                };
+                after = patch(Some(&after), &ctx.rules.format, &restore, &BTreeMap::new())?;
+            }
             let lock_before = read(&guard(&ctx.root, &ctx.lock_path)?)?;
             let mut lock: Value =
                 serde_json::from_str(lock_before.as_deref().unwrap_or("{}")).map_err(|_| fail())?;
@@ -537,6 +563,40 @@ mod tests {
         }
     }
     #[test]
+    fn desktop_efforts_require_discovery_and_restore_original_options() {
+        for installed in [false, true] {
+            for original in [None, Some(vec!["medium", "xhigh"])] {
+                let h = Home::new();
+                let settings_path = h.0.join(".ageneat/setting.json");
+                private_write(&settings_path, &json!({"agentInstallations":{"codex":{
+                    "configRoot":null,"editions":{"desktop":{"installed":installed,"version":null,"manualAdjust":false}}
+                }}}).to_string()).unwrap();
+                let path = h.0.join(".codex/config.toml");
+                let mut text = "[desktop]\nother_option = true\n".to_string();
+                if let Some(values) = &original { text.push_str(&format!("enabled-reasoning-efforts = {}\n", json!(values))); }
+                private_write(&path, &text).unwrap();
+                let request = h.request("codex", 1);
+                let initial = load(&h.0, "codex").unwrap();
+                let preview = prepare(&h.0, "codex", &initial.revision, Action::Apply {
+                    slot_id:None, request:request.clone(), display_names:BTreeMap::new(),
+                }).unwrap();
+                assert_eq!(preview.written.contains("enabled-reasoning-efforts"), installed);
+                let state = h.apply("codex", &initial, request, None);
+                let native = parse_config(Some(&fs::read_to_string(&path).unwrap()), "toml").unwrap();
+                let expected = if installed { json!(["low","high","max"]) } else { json!(original) };
+                assert_eq!(native["desktop"]["enabled-reasoning-efforts"], expected);
+                assert!(load(&h.0, "codex").unwrap().active_id.is_some());
+                // 卸载桌面端后仍可恢复接管前的值。 / Restore originals even after desktop removal.
+                private_write(&settings_path, "{}").unwrap();
+                change(&h.0, "codex", &state.revision, Action::Official).unwrap();
+                let restored = parse_config(Some(&fs::read_to_string(&path).unwrap()), "toml").unwrap();
+                assert_eq!(restored["desktop"]["enabled-reasoning-efforts"], json!(original));
+                assert_eq!(restored["desktop"]["other_option"], true);
+            }
+        }
+    }
+
+    #[test]
     fn official_preview_requires_confirmation_and_preserves_unrelated_fields() {
         for (agent, path, text) in [
             ("claude", ".claude/settings.json", r#"{"model":"manual","env":{"ANTHROPIC_AUTH_TOKEN":"local-secret"},"permissions":{"allow":[]}}"#),
@@ -702,6 +762,32 @@ mod tests {
             assert!(prepare(&h.0, agent, &next.revision, Action::Official).unwrap().needs_confirmation);
         }
     }
+    #[test]
+    fn codex_runtime_model_choices_preserve_in_use_but_provider_changes_clear_it() {
+        for (field, replacement) in [
+            (vec!["model_provider"], json!("external")),
+            (vec!["model_providers", "ageneat", "base_url"], json!("https://example.com")),
+            (vec!["model_providers", "ageneat", "experimental_bearer_token"], json!("changed-test-secret")),
+        ] {
+            let h = Home::new();
+            let initial = load(&h.0, "codex").unwrap();
+            let request = h.request("codex", 1);
+            let state = h.apply("codex", &initial, request, None);
+            let path = h.0.join(".codex/config.toml");
+            let mut doc = fs::read_to_string(&path).unwrap().parse::<toml_edit::Document>().unwrap();
+            doc["model"] = toml_edit::value("deepseek-v4-pro");
+            doc["model_reasoning_effort"] = toml_edit::value("max");
+            private_write(&path, &doc.to_string()).unwrap();
+            assert_eq!(load(&h.0, "codex").unwrap().active_id, state.active_id);
+            doc.as_table_mut().remove("model_reasoning_effort");
+            assert_eq!(fingerprint(&context(&h.0, &target("codex")).unwrap(), Some(&doc.to_string())).unwrap(),
+                fingerprint(&context(&h.0, &target("codex")).unwrap(), Some(&fs::read_to_string(&path).unwrap())).unwrap());
+            toml_set(doc.as_table_mut(), &field.into_iter().map(String::from).collect::<Vec<_>>(), Some(replacement)).unwrap();
+            private_write(&path, &doc.to_string()).unwrap();
+            assert!(load(&h.0, "codex").unwrap().active_id.is_none());
+        }
+    }
+
     #[test]
     fn external_managed_changes_clear_in_use_but_unrelated_changes_do_not() {
         let h = Home::new();

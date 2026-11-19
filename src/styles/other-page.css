@@ -110,7 +110,7 @@
 .modal-api-key .api-provider-brand { padding: 20px 0; }
 .modal-api-key__layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; height: 100%; min-height: 0; }
 .modal-api-key__providers, .modal-api-key form.modal-api-key__details { margin: 0; gap: 0; min-height: 0; border: 1px solid var(--border); border-radius: 13px; min-width: 0; }
-.modal-api-key__providers h3 { line-height: 24px; align-items: center; border-bottom: 1px solid var(--border); display: flex; font-size: 18px; font-weight: 300; gap: 4px; margin: 0 0 4px; padding: 9px 10px; }
+.modal-api-key__providers h3 { height: 43px; flex-shrink: 0; white-space: nowrap; line-height: 24px; align-items: center; border-bottom: 1px solid var(--border); display: flex; font-size: 18px; font-weight: 300; gap: 4px; margin: 0 0 4px; padding: 9px 10px; }
 .modal-api-key__providers h3 > img { flex: 0 0 18px; filter: brightness(0); height: 18px; width: 18px; }
 .modal-api-key__providers > button { display: flex; gap: 6px; align-items: center; width: calc(100% - 16px); margin: 2px 8px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); text-align: left; cursor: pointer; font: inherit; line-height: var(--line-height-control); font-size: 12px; }
 .modal-api-key__providers > button[aria-pressed=true] { background: var(--surface-subtle); }
@@ -270,7 +270,7 @@
 
 .modal-agent-api-config .modal-api-key__providers { overflow: auto; }
 .modal-agent-api-config .modal-api-key__providers h3 { justify-content: space-between; }
-.modal-agent-api-config .modal-api-key__providers h3 button { border: 0; background: none; color: var(--foreground-muted); font: inherit; font-size: 12px; cursor: pointer; }
+.modal-agent-api-config .modal-api-key__providers h3 button { flex-shrink: 0; height: 24px; padding: 0; line-height: 24px; border: 0; background: none; color: var(--foreground-muted); font: inherit; font-size: 12px; cursor: pointer; }
 .modal-agent-api-config .modal-api-key__providers button:disabled { opacity: .45; cursor: default; }
 .modal-agent-api-config__brand { display: flex; justify-content: space-evenly; align-items: center; gap: 20px; padding: 20px 0; }
 .modal-agent-api-config__brand > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
@@ -322,6 +322,7 @@
   gap: 16px;
   margin-top: 24px;
   align-items: start;
+  font-size: 12px;
 }
 .modal-agent-api-config__switchable > label { font-weight: 500; line-height: 26px; }
 .modal-agent-api-config__catalog-row {
@@ -332,6 +333,6 @@
   min-height: 26px;
   margin-bottom: 8px;
 }
-.modal-agent-api-config__catalog-row > label { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.modal-agent-api-config__catalog-row > label { font-size: inherit; font-weight: inherit; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .modal-agent-api-config__catalog-row > label span { overflow-wrap: anywhere; }
 .modal-agent-api-config__efforts { white-space: pre; flex-shrink: 0; }

@@ -103,3 +103,7 @@
 .agent-api__active-dot::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: currentColor; opacity: .1; animation: agent-api-active-pulse 2.4s ease-in-out infinite; }
 @keyframes agent-api-active-pulse { 0%, 100% { transform: scale(.65); opacity: .08; } 50% { transform: scale(1); opacity: .16; } }
 @media (prefers-reduced-motion: reduce) { .agent-api__active-dot::before { animation: none; } }
+
+.agent-api__delete { color: var(--foreground-muted); }
+.agent-api__delete > span { width: 14px; height: 14px; background: currentColor; mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
+.agent-api__delete:not(:disabled):hover { color: var(--danger); }

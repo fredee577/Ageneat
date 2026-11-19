@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyNewInstruction } from '../../../application/new-instruction-apply'
@@ -223,7 +224,7 @@ function ConfirmDialog({ applying, contentBytes, contentTokens, onCancel, onSubm
       {targets.map((target) => {
         const selected = selectedPaths.includes(target.originalPath)
         const current = target.state === 'missing'
-          ? t('newInstruction.confirm.missing')
+          ? <EmptyValue />
           : target.state === 'empty'
             ? t('newInstruction.confirm.empty')
             : formatSizeAndTokens(target.currentBytes, target.currentEstimatedTokens)

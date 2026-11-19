@@ -1,3 +1,4 @@
+import { EmptyValue } from './empty-value'
 import { ResourceTypeBadge } from './resource-type-badge'
 import { DottedDivider } from './dotted-divider'
 import { Switch } from './switch'
@@ -77,7 +78,7 @@ function PresetPreview({ item }: { item: ResourcePreviewItem }) {
   const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', piAgent: 'Pi', hermesAgent: 'Hermes', all: 'All' }
   const groups = [...new Set(preset?.resources.map(resource => resource.kind) ?? [])].sort((a, b) => Number(b === 'instruction') - Number(a === 'instruction'))
   return <div className="resource-preview-card__preset">
-    <dl><div><dt>For</dt><dd>{agent ? names[agent] ?? agent : '—'}</dd></div><div><dt>Note</dt><dd>{preset?.note || '—'}</dd></div></dl>
+    <dl><div><dt>For</dt><dd>{agent ? names[agent] ?? agent : <EmptyValue />}</dd></div><div><dt>Note</dt><dd>{preset?.note || <EmptyValue />}</dd></div></dl>
     {groups.map(kind => <div className="resource-preview-card__preset-group" key={kind}><h4><span>{kind.toUpperCase()}</span><DottedDivider /></h4><ul>{preset?.resources.filter(resource => resource.kind === kind).map((resource, index) => <li key={`${resource.id}:${index}`}>{resource.name}</li>)}</ul></div>)}
   </div>
 }
@@ -111,7 +112,7 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
         if (relative !== undefined) displayValue = `${project.split('/').at(-1)}/${relative}`
       }
       if (isPath && value && scope.scope === 'user' && !(item.source && !item.source.native) && !/^(?:\/|[a-zA-Z]:|~)/.test(value)) displayValue = `~/${value.replace(/^\.\//, '')}`
-      return <div key={key}><dt>{t(`resourcePreview.${key}`)}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue?.trim() || '—'}</dd></div>
+      return <div key={key}><dt>{t(`resourcePreview.${key}`)}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue?.trim() || <EmptyValue />}</dd></div>
     })}</dl></section>
     {revealFailed && <p role="alert" className="resource-preview-card__error">{t('resourcePreview.revealFailed')}</p>}
   </>

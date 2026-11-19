@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { applyUserSkips, userSkipItems } from '../../../application/organize-user-skip'
 import { useTranslation } from 'react-i18next'
@@ -196,7 +197,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
             <span>{t(`backup.agents.${agentId}`)}</span>
             {agentResult
               ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{agentResult.backupPath}</Button>
-              : <span className="backup-path">—</span>}
+              : <span className="backup-path"><EmptyValue /></span>}
             <span className={`execution-result-status is-${displayStatus}`}>
               {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}
               {displayStatus === 'done' && <span aria-hidden="true" className="ui-symbol ui-symbol--check" />}
@@ -321,9 +322,9 @@ export function applyExecutionOutcomes(rows: ExecutionRow[], outcomes: readonly 
     }),
     ...outcomes.filter((item) => !present.has(item.itemId) && !hiddenOutcomeIds.has(item.itemId)).map((item) => ({
       id: item.itemId,
-      cells: item.kind === 'instruction' ? [fileName(item.sourcePath), skillSourceName(item.agentId), '—', '—']
-        : item.kind === 'skill' ? [fileName(item.sourcePath), 'user', '—', skillSourceName(item.agentId), '—']
-        : [item.name ?? fileName(item.sourcePath), skillSourceName(item.agentId), '—'],
+      cells: item.kind === 'instruction' ? [fileName(item.sourcePath), skillSourceName(item.agentId), '-', '-']
+        : item.kind === 'skill' ? [fileName(item.sourcePath), 'user', '-', skillSourceName(item.agentId), '-']
+        : [item.name ?? fileName(item.sourcePath), skillSourceName(item.agentId), '-'],
       status: item.status,
     })),
   ]
@@ -340,9 +341,9 @@ function buildProtectedExecutionRows(resources: readonly ProtectedOrganizeResour
   return resources.flatMap(({ agentId, resource }) => {
     if (resource.kind !== kind) return []
     const id = `protected:${agentId}:${resource.id}`
-    if (kind === 'instruction') return [{ id, cells: [fileName(resource.sourcePath), skillSourceName(agentId), '—', '—'], status: 'protected' }]
-    if (kind === 'skill') return [{ id, cells: [resource.name, 'user', '—', skillSourceName(agentId), '—'], status: 'protected' }]
-    return [{ id, cells: [resource.name, skillSourceName(agentId), '—'], status: 'protected' }]
+    if (kind === 'instruction') return [{ id, cells: [fileName(resource.sourcePath), skillSourceName(agentId), '-', '-'], status: 'protected' }]
+    if (kind === 'skill') return [{ id, cells: [resource.name, 'user', '-', skillSourceName(agentId), '-'], status: 'protected' }]
+    return [{ id, cells: [resource.name, skillSourceName(agentId), '-'], status: 'protected' }]
   })
 }
 
@@ -361,8 +362,8 @@ function ExecutionResultTable({ kind, rows, userSkips, eligibleUserSkips, userSk
     </div>
     {rows.map((row) => <div className="execution-result-row" key={row.id}>
       {row.cells.map((cell, index) => {
-        const displayCell = userSkips[row.id] && index === row.cells.length - 1 && kind !== 'skill' ? 'userSkip' : userSkips[row.id] && kind === 'instruction' && index === 2 ? '—' : cell
-        return <span key={`${row.id}-${index}`} title={displayCell}>{displayCell}</span>
+        const displayCell = userSkips[row.id] && index === row.cells.length - 1 && kind !== 'skill' ? 'userSkip' : userSkips[row.id] && kind === 'instruction' && index === 2 ? '-' : cell
+        return <span key={`${row.id}-${index}`} title={displayCell}>{displayCell === '-' ? <EmptyValue /> : displayCell}</span>
       })}
       <ExecutionRowStatus status={row.status} />
       <span className="execution-result-user-skip">{eligibleUserSkips.has(row.id) && <Checkbox aria-label={`${t('organizeStages.execution.userSkip')} ${row.cells[0]}`} title={t('organizeStages.execution.userSkipHint')} checked={userSkips[row.id] === true} disabled={userSkipDisabled} onChange={(event) => onUserSkipChange(row.id, event.target.checked)} />}</span>
@@ -391,7 +392,7 @@ function buildInstructionExecutionRows(
     const moduleFileName = completedModule?.moduleFileName ?? candidate.moduleFileName
     return {
       id: candidate.agentId ? organizeItem('instruction', candidate.agentId, candidate.originalPath).itemId : candidate.originalPath,
-      cells: [fileName(candidate.originalPath), candidate.agentId ? skillSourceName(candidate.agentId) : '—', moduleFileName, action],
+      cells: [fileName(candidate.originalPath), candidate.agentId ? skillSourceName(candidate.agentId) : '-', moduleFileName, action],
       status: executionStatus(stageStatus, Boolean(completedModule), false),
     }
   })
@@ -533,7 +534,7 @@ function skillSourceName(agentId: AgentId): string {
 
 function StageIndicator({ isEmpty = false, status }: { isEmpty?: boolean, status: OrganizeStageStatus }) {
   const { t } = useTranslation()
-  if (isEmpty && status !== 'failed') return <span aria-label={t('organizeStages.execution.noContent')} className="organize-stage-empty">—</span>
+  if (isEmpty && status !== 'failed') return <span aria-label={t('organizeStages.execution.noContent')} className="organize-stage-empty"><EmptyValue /></span>
   if (status === 'running') return <span aria-label={t('organizeStages.status.running')} className="backup-spinner" />
   if (status === 'done') return <span aria-label={t('organizeStages.status.done')} className="backup-complete organize-stage-complete"><span aria-hidden="true" className="ui-symbol ui-symbol--check" /></span>
   if (status === 'skipped') return <span className="organize-stage-pending">{t('organizeStages.execution.skipped')}</span>

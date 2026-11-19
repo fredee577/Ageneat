@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { ActionDialog } from '../../components/action-dialog'
 import { CloseButton } from '../../components/close-button'
@@ -107,7 +108,7 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
     {toolsOpen && document?.toolsCatalog && <ActionDialog closeOnBackdrop initialFocus="container" className="modal-library-mcp-tools" title={<>tools × {document.toolsCatalog.tools.length}<CloseButton placement="dialog" label={t('skillImport.close')} onClick={() => setToolsOpen(false)} /></>} onClose={() => setToolsOpen(false)} footer={null}>
       <div className="library-mcp-tools-viewport"><div className="library-mcp-tools-list" data-custom-scrollbar>{document.toolsCatalog.tools.map((tool, index) => <details key={`${tool.name}:${index}`}>
         <summary><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right library-mcp-tool-chevron" /><span className="library-mcp-tool-name">{tool.name}</span><span className="library-mcp-tool-size">≈ {estimateTokensFromBytes(tool.sizeBytes).toLocaleString()} tokens</span></summary>
-        <p>{tool.description || '–'}</p>
+        <p>{tool.description || <EmptyValue />}</p>
       </details>)}</div></div><div className="library-mcp-tools-total"><span>All</span><span className="library-mcp-tool-size">≈ {document.toolsCatalog.tools.reduce((total, tool) => total + estimateTokensFromBytes(tool.sizeBytes), 0).toLocaleString()} tokens</span></div>
     </ActionDialog>}
     {picker && <TagPicker selectedTags={document?.tags ?? []} availableTags={availableTags} onApply={tags => void save(tags)} onClose={() => setPicker(false)} />}

@@ -18,7 +18,7 @@ it('显示 Instruction tokens 和 Plugin 启用数，不把未知状态计为启
 })
 it('未加载的统计不伪装成零', () => {
   const html = renderToStaticMarkup(<AgentCard {...props} />)
-  expect(html.match(/—/g)).toHaveLength(3)
+  expect(html.match(/class="empty-value"/g)).toHaveLength(3)
   expect(html).not.toContain('× 0')
 })
 

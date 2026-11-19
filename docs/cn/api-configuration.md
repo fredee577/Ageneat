@@ -14,9 +14,10 @@
 - Codex 的 Kimi Coding 默认使用官方示例的 `k3.1-pro`，不能混用按量付费 ID `kimi-k3.1-pro`；DeepSeek 默认采用官方推荐的 `deepseek-flash`。其他型号仍可在请求中明确选择。
 - Codex 原有 TOML 形态有效：顶层 `model`／`model_provider`，供应商表中 `base_url`／`wire_api = "responses"`／`experimental_bearer_token`；`requires_openai_auth = false`，不读写官方登录凭据。Kimi 官方明确提供直接 Bearer Key 作为 GUI 环境的替代方案，不应只改成 `env_key` 而没有提供环境注入。[Kimi Codex 配置](https://www.kimi.com/code/docs/en/third-party-tools/codex.html)、[OpenAI 配置参考](https://learn.chatgpt.com/docs/config-file/config-reference)
 - 切换时清除 Ageneat 供应商表中残留的 `query_params` 和 `model_catalog_url`，避免将上一家参数或模型目录带入下一家。
-- Codex 已生成原生模型目录。预设的 `catalogModels` 提供候选；Fetch 成功后允许勾选，默认模型必须入选。Highspeed 不进入预设。
+- Codex 已生成原生模型目录。预设的 `catalogModels` 提供候选；未 Fetch 或 Fetch 失败时可直接 Apply 当前预设或已保存配置；Fetch 成功后允许修改模型选择，默认模型必须入选。Highspeed 不进入预设。
 - 目录位置：`~/.ageneat/agents/codex/forcodex-<apiKeyId>-models.json`。配置引用绝对路径，目录不含密钥。目录、原生配置、Lock 和槽位同一恢复事务；写入目录后再写原生配置。
 - Adapter 的 `modelCatalog` 声明原生模板和字段映射；上下文来自 `model-catalog.json`。Codex 思考选择使用 `low / high / max`，默认 `high`。Kimi Coding `k3.1-pro` 按基础套餐保守记录 262144，不从 Fetch 模型列表推断 1M 权限。
+- 桌面版检测复用 `~/.ageneat/setting.json` 的 `agentInstallations.<agentId>.editions.desktop.installed`。仅检测到桌面版时，按 Adapter 的 `desktopConstants` 写入 `[desktop].enabled-reasoning-efforts = ["low", "high", "max"]`；CLI 单独安装不新增。变更包含在预览、Lock 和恢复事务中；切回官方时恢复首次接管前的值，原本不存在则移除该字段，保留其他桌面设置。
 - 切换官方模式保留目录文件、移除配置引用；删除槽位也保留目录，避免影响仍引用它的原生配置。目录被外部更改或删除时取消 In use。
 
 | Agent | 用户级 | 项目级 |
@@ -158,3 +159,7 @@ Rust 从随程序打包的 Integrations 和 Service 独立重新选择并核对�
 - 同项目、同 Agent 仅允许一个槽位；替换保持槽位 ID。不同项目和用户级相互隔离。
 - 进入 Overview 时校验受管字段；外部变化取消 In use。它表示文件匹配，不代表已验证运行时配置优先级。
 - 项目写入与删除管理记录沿用同一事务恢复流程，外部改动不会被盲目回滚。
+
+### In use 校验例外
+
+Codex Adapter 的 `inUseIgnoredPaths` 排除顶层 `model` 和 `model_reasoning_effort`。用户在原生客户端切换模型或思考强度不会取消 In use。Provider、地址、密钥及模型目录仍校验；写入、变更预览与执行前校验不受此例外影响。

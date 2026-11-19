@@ -1,3 +1,4 @@
+import { EmptyValue } from '../../components/empty-value'
 import { ResourceDeleteDialog } from './resource-delete-dialog'
 import { ResourceTypeBadge } from '../../components/resource-type-badge'
 import { NewInstructionDialog } from './new-instruction-dialog'
@@ -213,7 +214,7 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
         <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />{t('libraryPage.title')}</h1>
-        <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={archiveActive ? null : category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.apiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? '—' : data.items.filter(resource => resource.kind === id && !resource.archivedAt).length}</span> }))} />
+        <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={archiveActive ? null : category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.apiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? <EmptyValue /> : data.items.filter(resource => resource.kind === id && !resource.archivedAt).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">
         <h2>{t('libraryPage.import')}</h2><div className="library-actions__imports">
@@ -248,7 +249,7 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
         <div className="library-preset-detail">
           <dl className="library-detail-fields library-preset-detail__fields">
             <EditableDetailField key={`${selected.id}:name`} label={t('libraryPage.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.name} maxLength={100} required update={updatePresetDetails ? value => savePresetField(selected, 'name', value) : undefined} />
-            <div><dt>{t('libraryPage.presetAgent')}</dt><dd className="library-preset-detail__agent">{presetScope !== 'all' && presetAgent && <img src={presetAgent.logo} alt="" />}<span>{presetScope === 'all' ? t('libraryPage.allAgents') : presetAgent?.name ?? '—'}</span></dd></div>
+            <div><dt>{t('libraryPage.presetAgent')}</dt><dd className="library-preset-detail__agent">{presetScope !== 'all' && presetAgent && <img src={presetAgent.logo} alt="" />}<span>{presetScope === 'all' ? t('libraryPage.allAgents') : presetAgent?.name ?? <EmptyValue />}</span></dd></div>
             <EditableDetailField key={`${selected.id}:note`} className="library-preset-detail__note" label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.description} maxLength={2000} update={updatePresetDetails ? value => savePresetField(selected, 'description', value) : undefined} />
           </dl>
           <ManagedResources resources={selected.presetResources ?? []} hideEmpty />

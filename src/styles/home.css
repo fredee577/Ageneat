@@ -90,3 +90,15 @@
 .guide-status-icons li { display: flex; align-items: baseline; gap: 8px; }
 .guide-status-icon { flex: 0 0 12px; text-align: center; }
 .guide-status-icon > span { margin-left: 0; }
+
+.home-star { position: relative; display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin: auto 0 0; padding: 4px 10px; color: var(--foreground-muted); text-decoration: none; font-size: 11px; font-weight: 300; line-height: 1.6; white-space: nowrap; transition: color 180ms ease; }
+.home-star:hover, .home-star:focus-visible { background: transparent; color: var(--foreground); }
+.home-star:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.home-star__icon { display: flex; align-items: center; justify-content: center; color: inherit; flex: 0 0 14px; transform: translateY(-1px); }
+.home-star__icon svg { display: block; width: 14px; height: 14px; }
+.home-star__pointer { display: none; position: fixed; z-index: 1000; pointer-events: none; transform: translate(-50%, -50%); }
+.home-star__pointer > span { display: block; color: #ffc51d; animation: home-star-pulse 1.5s ease-in-out infinite; }
+.home-star__pointer svg { display: block; width: 25.6px; height: 25.6px; fill: currentColor; }
+@media (hover: hover) and (pointer: fine) { .home-star:hover { cursor: none; } .home-star__pointer { display: block; } }
+@keyframes home-star-pulse { 0%, 100% { transform: scale(.8) rotate(-8deg); } 50% { transform: scale(1) rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .home-star { transition: none; } .home-star__pointer > span { animation: none; } }

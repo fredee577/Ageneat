@@ -1,9 +1,11 @@
 export const zhCn = {
   agentApi: {
+    projectSpecific: '项目独立 API key',
+    delete: '删除',
     switchable: '可切换模型',
     reviewResize: '调整对比面板宽度',
-    removeTitle: "移除 API 配置？",
-    removeRecord: "移除 Ageneat 中的此配置槽位及其对应的 Lock 绑定。",
+    deleteTitle: "删除 API 配置？",
+    deleteRecord: "删除 Ageneat 中的此配置槽位及其对应的 Lock 绑定。",
     keepNative: "保留已经写入 Agent 的配置。",
     keepLibrary: "保留 Library 中的 API key。",
 
@@ -17,7 +19,7 @@ export const zhCn = {
     reviewWritten: '将写入',
     reviewCancel: '取消',
     reviewConfirm: '确认',
-"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择。", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试。", "modelMissing": "不在本次获取的模型清单中。", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型列表", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
+"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择。", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试。", "modelMissing": "不在本次获取的模型清单中。", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型后自定义 →", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
 
   pluginRemoval: {"unavailableHint": "未找到有效的安装。", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中。"},
 
@@ -193,7 +195,8 @@ export const zhCn = {
     "maintenanceScan": "维护扫描",
     "newProject": "新建项目",
     "resourceLibrary": "资源库",
-    "agentSettings": "Agent 设置",
+    "myProjects": "我的项目",
+    "myAgents": "我的 Agent",
     "importSkill": "导入技能",
     "addAPI": "添加 API 密钥",
     "ageneatGuide": "Ageneat 指南",
@@ -1476,7 +1479,7 @@ export const zhCn = {
     "title": "Ageneat 资源库",
     "categories": "资源分类",
     "maintenance": "维护",
-    "lastScan": "上次扫描：—",
+    "lastScan": "上次扫描：-",
     "maintenanceScan": "维护扫描",
     "import": "导入",
     "addApiKey": "添加 API 密钥",

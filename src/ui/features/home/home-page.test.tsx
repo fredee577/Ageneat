@@ -9,8 +9,14 @@ import { zhCn } from '../../i18n/zh-cn'
 it.each(['en-US', 'zh-CN'])('首页及富文本示例使用 %s 翻译', async language => {
   const i18n = createInstance()
   await i18n.init({ lng: language, fallbackLng: 'en-US', resources: { 'en-US': { translation: enUs }, 'zh-CN': { translation: zhCn } }, interpolation: { escapeValue: false } })
-  const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><HomePage agentConfig={{ schemaVersion: 1, agents: {} }} onNewProject={() => {}} onLibrary={() => {}} onAgents={() => {}} /></I18nextProvider>)
+  const html = renderToStaticMarkup(<I18nextProvider i18n={i18n}><HomePage onProjects={() => {}} agentConfig={{ schemaVersion: 1, agents: {} }} onNewProject={() => {}} onLibrary={() => {}} onAgents={() => {}} /></I18nextProvider>)
   expect(html).not.toContain('homePage.')
+  const labels = language === 'en-US' ? enUs : zhCn
+  expect(html).toContain(labels.homePage.myProjects)
+  expect(html).toContain(labels.homePage.myAgents)
+  expect(html).toContain(labels.libraryPage.pluginsScan)
+  expect(html.indexOf(labels.homePage.newProject)).toBeLessThan(html.indexOf(labels.homePage.myProjects))
+  expect(html.indexOf(labels.homePage.myProjects)).toBeLessThan(html.indexOf(labels.homePage.resourceLibrary))
   if (language === 'en-US') {
     expect(html).toContain(enUs.homePage.ageneatGuide)
     expect(html).toContain('<strong>bold text</strong> for emphasis')

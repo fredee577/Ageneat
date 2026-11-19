@@ -9,7 +9,7 @@ export function createLaunchCommandChecker(registry: AdapterRegistry, gateway: P
   const cache = new Map<ExecutableAgentId, { version: string | null; result: Promise<LaunchCommandCheck> }>()
   const probe = async (agentId: ExecutableAgentId): Promise<LaunchCommandCheck> => {
     const target = registry.get(agentId)?.discovery
-    const command = target?.launch?.command ?? '—'
+    const command = target?.launch?.command ?? '-'
     if (!target?.launch) return { command, commandPath: null, status: 'unsupported' }
     // 卡片仅查询 CLI，避免桌面发现唤起应用；不保存安装状态。 / Probe CLI only to avoid desktop activation; do not persist installations.
     try {

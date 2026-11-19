@@ -17,7 +17,7 @@ describe('Finding result presentation', () => {
     expect(html).toContain('~/.codex')
     expect(html).not.toContain('START SCAN')
     expect(html.match(/agent-picker__trigger/g)).toHaveLength(2)
-    expect(html.match(/>–<\/span>/g)).toHaveLength(2)
+    expect(html.match(/>-<\/span>/g)).toHaveLength(2)
   })
   it('keeps uninstalled selection editable and distinguishes root failure', () => {
     const html = renderToStaticMarkup(<DiscoveryResults {...props} />)
@@ -36,7 +36,7 @@ describe('Finding result presentation', () => {
 
 it('结果依次展示，未揭示单元格保持占位且结束前禁止交互', () => {
   const html = renderToStaticMarkup(<DiscoveryResults {...props} agents={[{ ...agent, agentId: 'claude' }, agent]} revealedCount={1} />)
-  expect(html.match(/>–<\/span>/g)).toHaveLength(2)
+  expect(html.match(/>-<\/span>/g)).toHaveLength(2)
   expect(html.match(/disabled=""/g)).toHaveLength(3)
   expect(html).not.toContain('START SCAN')
   expect(html).toContain('Check the results')
