@@ -1,6 +1,11 @@
 name: Build signed desktop release
 on:
   workflow_dispatch:
+    inputs:
+      artifactsRunId:
+        description: 'Reuse build artifacts from a run of the same version / 复用同版本构建产物'
+        type: string
+        required: false
   push:
     tags: ['v*']
 permissions:
@@ -10,6 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: ${{ !inputs.artifactsRunId }}
     strategy:
       fail-fast: false
       matrix:
@@ -69,10 +75,12 @@ jobs:
           path: release-assets/
           if-no-files-found: error
   release:
+    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.artifactsRunId != '')) }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -81,6 +89,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: updater-*
+          run-id: ${{ inputs.artifactsRunId || github.run_id }}
+          github-token: ${{ github.token }}
           path: release-assets
           merge-multiple: true
       - name: Assemble draft release

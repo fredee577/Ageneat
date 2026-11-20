@@ -48,7 +48,9 @@ function main() {
     const repository = process.env.GITHUB_REPOSITORY
     if (!repository || !/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error('Invalid repository')
     const tag = `v${version}`
-    const release = JSON.parse(execFileSync('gh', ['api', `repos/${repository}/releases/tags/${tag}`], { encoding: 'utf8' }))
+    const releaseId = execFileSync('gh', ['release', 'view', tag, '--repo', repository, '--json', 'databaseId', '--jq', '.databaseId'], { encoding: 'utf8' }).trim()
+    if (!/^\d+$/.test(releaseId)) throw new Error('Invalid release ID')
+    const release = JSON.parse(execFileSync('gh', ['api', `repos/${repository}/releases/${releaseId}`], { encoding: 'utf8' }))
     if (!release.draft) throw new Error('Only draft releases may be assembled')
     const records = readdirSync('release-assets').filter(name => name.endsWith('.json') && name !== 'latest.json').map(name => JSON.parse(readFileSync(join('release-assets', name), 'utf8')))
     const manifest = createManifest(version, release.body || '', records, release.assets, repository)
