@@ -1,0 +1,61 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AppUpdater, type AppUpdatePort, type UpdateProgress } from './app-updater'
+function setup() {
+  let progress: (value: UpdateProgress) => void = () => {}
+  const stop = vi.fn()
+  const port: AppUpdatePort = {
+    check: vi.fn(async () => ({ version: '0.2.0', notes: 'notes' })),
+    install: vi.fn(async () => { progress({ phase: 'installing', downloaded: 100, total: 100 }) }),
+    listen: vi.fn(async callback => { progress = callback; return stop }),
+    completed: vi.fn(async () => ({ version: '0.2.0', notes: 'notes' })),
+    dismiss: vi.fn(async () => {}),
+  }
+  return { port, stop, updater: new AppUpdater(port), emit: (value: UpdateProgress) => progress(value) }
+}
+describe('application updater', () => {
+  it('checks, subscribes before downloading, installs and restarts', async () => {
+    const { updater, port, stop } = setup()
+    await updater.check()
+    expect(updater.getSnapshot().phase).toBe('available')
+    await updater.install()
+    expect(port.listen).toHaveBeenCalledOnce()
+    expect(updater.getSnapshot().phase).toBe('restarting')
+    expect(stop).toHaveBeenCalledOnce()
+  })
+  it('does not duplicate an active operation', async () => {
+    const { updater, port } = setup()
+    let finish!: () => void
+    port.check = vi.fn(() => new Promise<null>(resolve => { finish = () => resolve(null) }))
+    const first = updater.check()
+    await updater.check(); await updater.install()
+    expect(port.check).toHaveBeenCalledOnce(); expect(port.install).not.toHaveBeenCalled()
+    finish(); await first
+    expect(updater.getSnapshot().phase).toBe('current')
+  })
+  it('keeps failed downloads retryable and releases event subscriptions', async () => {
+    const { updater, port, stop } = setup()
+    port.install = vi.fn(async () => { throw 'downloadFailed' })
+    await updater.check(); await updater.install()
+    expect(updater.getSnapshot().phase).toBe('error')
+    expect(updater.getSnapshot().update?.version).toBe('0.2.0')
+    expect(stop).toHaveBeenCalledOnce()
+    await updater.install()
+    expect(port.install).toHaveBeenCalledTimes(2)
+  })
+  it('does not fabricate percentages when total is absent', async () => {
+    const { updater, port, emit } = setup()
+    port.install = vi.fn(async () => { emit({ phase: 'downloading', downloaded: 12, total: 0 }); expect(updater.getSnapshot().total).toBeNull() })
+    await updater.check(); await updater.install()
+  })
+  it('shows persisted notes and acknowledges only after successful storage', async () => {
+    const { updater, port } = setup()
+    await updater.loadCompleted()
+    expect(updater.getSnapshot().completed?.notes).toBe('notes')
+    port.dismiss = vi.fn(async () => { throw 'storage' })
+    await updater.dismissCompleted()
+    expect(updater.getSnapshot().completed).not.toBeNull()
+    port.dismiss = vi.fn(async () => {})
+    await updater.dismissCompleted()
+    expect(updater.getSnapshot().completed).toBeNull()
+  })
+})

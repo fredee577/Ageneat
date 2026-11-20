@@ -1,4 +1,5 @@
 export const zhCn = {
+  appUpdate: {failed: '更新失败', retry: '重试',"update": "更新", "check": "检查更新", "upToDate": "已是最新", "downloading": "下载中…", "installing": "正在安装更新…", "restarting": "正在重启 Ageneat…", "keepOpen": "请保持 Ageneat 打开。", "updated": "已更新至 {{version}}", "close": "关闭", "noNotes": "暂无更新说明。", "errors": {"authentication": "更新暂不可用。", "credentialReadFailed": "更新暂不可用。", "releaseUnavailable": "更新暂不可用。", "connection": "无法连接，请重试。", "manifest": "更新清单不完整或无效。", "configuration": "更新暂不可用。", "checkFailed": "检查更新失败，请重试。", "downloadFailed": "下载或签名验证失败，请重试。", "installFailed": "安装失败，请重试。", "storage": "无法保存更新信息。", "busy": "更新正在进行中。", "checkRequired": "请先检查更新。", "developmentBuild": "当前应用无法安装更新。"}},
   agentApi: {
     projectSpecific: '项目独立 API key',
     delete: '移除',

@@ -335,3 +335,10 @@
 .modal-agent-api-config__catalog-row > label { font-size: inherit; font-weight: inherit; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .modal-agent-api-config__catalog-row > label span { overflow-wrap: anywhere; }
 .modal-agent-api-config__efforts { white-space: pre; flex-shrink: 0; }
+
+.modal-app-update { max-width: min(600px, calc(100vw - 48px)); }
+.app-update-install { display: flex; align-items: center; gap: 15px; padding-block: 12px; }
+.app-update-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #ddd; border-top-color: var(--accent); border-radius: 50%; animation: app-update-spin .8s linear infinite; flex-shrink: 0; }
+.app-update-notes { overflow-wrap: anywhere; }
+@keyframes app-update-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .app-update-spinner { animation-duration: 2s; } }

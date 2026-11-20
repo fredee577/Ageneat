@@ -9,9 +9,15 @@ pub fn run() {
     context.set_default_window_icon(Some(tauri::include_image!("icons/128x128.png")));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(commands::app_update::UpdateState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            commands::app_update::check_app_update,
+            commands::app_update::install_app_update,
+            commands::app_update::read_completed_app_update,
+            commands::app_update::dismiss_completed_app_update,
             commands::mcp_probe::open_mcp_probe,
             commands::mcp_probe::list_mcp_probe,
             commands::mcp_probe::close_mcp_probe,

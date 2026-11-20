@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom'
 import star from '../../../../asset/star.svg?raw'
 import { openExternalUrl } from '../../open-external-url'
-import { EmptyValue } from '../../components/empty-value'
+import { AppUpdateControl, LatestAppVersion } from '../updates/app-update-ui'
 import { useTranslation } from 'react-i18next'
 import { GuideStyleReference } from './guide-style-reference'
 import { GuideManagementReference } from './guide-management-reference'
@@ -43,8 +43,8 @@ export function HomePage({ onProjects, onPluginScan, onAddApiKey, agentConfig, o
   return <section className="home-layout" aria-label={t('homePage.home')}>
     <aside className="home-sidebar">
       <section className="home-version" aria-label={t('homePage.ageneatVersion')}>
-        <h1>{t('homePage.ageneat')}</h1><DottedDivider />
-        <dl><div><dt>{t('homePage.currentVersion')}</dt><dd>{appConfig.version}</dd></div><div><dt>{t('homePage.latestVersion')}</dt><dd title={t('homePage.updateCheckingIsNotAvailableYet')}><EmptyValue /></dd></div></dl>
+        <div className="home-version__heading"><h1>{t('homePage.ageneat')}</h1><AppUpdateControl /></div><DottedDivider />
+        <dl><div><dt>{t('homePage.currentVersion')}</dt><dd>{appConfig.version}</dd></div><div><dt>{t('homePage.latestVersion')}</dt><dd><LatestAppVersion /></dd></div></dl>
         <div className="home-version__supported"><h2>{t('homePage.supportedAgents')}</h2>
         <ul>{Object.entries(agentConfig.agents).map(([id, entry]) => entry && <li key={id}><HoverInfo content={<>{entry.info.name}<br />{entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}</>}><span className="home-version__agent" tabIndex={0} aria-label={`${entry.info.name}: ${entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}`}><img src={entry.info.logo} alt="" /></span></HoverInfo></li>)}</ul></div>
       </section>
