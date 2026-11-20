@@ -29,7 +29,7 @@ pub(crate) fn organize_instructions(
 #[derive(Clone)]
 pub(crate) struct PreparedInstruction {
     agent_id: String,
-    description: String,
+    note: String,
     remove_source: bool,
     body: String,
     module_file_name: String,
@@ -437,7 +437,7 @@ pub(crate) fn prepare_instruction_module(
 
     PreparedInstruction {
         agent_id: agent_id.to_owned(),
-        description: source.description.clone(),
+        note: source.note.clone(),
         remove_source: source.remove_source,
         source_checksum: sha256(body.as_bytes()),
         body,
@@ -458,12 +458,12 @@ pub(crate) fn instruction_resource_id(module_file_name: &str) -> String {
 }
 
 pub(crate) fn instruction_module_contents(module: &PreparedInstruction) -> String {
-    let description = serde_json::to_string(&module.description).unwrap_or_default();
+    let note = serde_json::to_string(&module.note).unwrap_or_default();
     let agent_id = &module.agent_id;
     let original_path =
         serde_json::to_string(&module.original_path).unwrap_or_else(|_| "\"\"".to_owned());
     format!(
-        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: {}\ntype: instruction\ndescription: {description}\nauthorOrigin: nativeMigrated\nimportOrigin:\n  agentId: {agent_id}\n  originalPath: {original_path}\nsourceChecksum: {}\ncontentStats:\n  bodySizeBytes: {}\ntags: []\n---\n\n{}",
+        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: {}\ntype: instruction\nnote: {note}\nauthorOrigin: nativeMigrated\nimportOrigin:\n  agentId: {agent_id}\n  originalPath: {original_path}\nsourceChecksum: {}\ncontentStats:\n  bodySizeBytes: {}\ntags: []\n---\n\n{}",
         module.resource_id,
         module.source_checksum,
         module.body.as_bytes().len(),

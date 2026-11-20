@@ -256,9 +256,9 @@ describe('ClaudeAdapter', () => {
     expect(request).toEqual({
       agentId: 'claude',
       sources: [
-        { originalPath: '.claude/additional.md', sourceType: 'included', moduleFileName: 'claude-included-additional.md', removeSource: false, description: '从 Claude Code 迁移的用户级 Instruction' },
-        { originalPath: '.claude/CLAUDE.md', sourceType: 'main', moduleFileName: 'claude-main-CLAUDE.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
-        { originalPath: '.claude/rules/style.md', sourceType: 'rule', moduleFileName: 'claude-rule-style.md', removeSource: true, description: '从 Claude Code 迁移的用户级 Instruction' },
+        { originalPath: '.claude/additional.md', sourceType: 'included', moduleFileName: 'claude-included-additional.md', removeSource: false, note: 'Imported from Claude during initialization. / 初始化时从 Claude 导入。' },
+        { originalPath: '.claude/CLAUDE.md', sourceType: 'main', moduleFileName: 'claude-main-CLAUDE.md', removeSource: true, note: 'Imported from Claude during initialization. / 初始化时从 Claude 导入。' },
+        { originalPath: '.claude/rules/style.md', sourceType: 'rule', moduleFileName: 'claude-rule-style.md', removeSource: true, note: 'Imported from Claude during initialization. / 初始化时从 Claude 导入。' },
       ],
     })
   })

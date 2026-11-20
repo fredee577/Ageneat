@@ -1,12 +1,12 @@
 export const zhCn = {
   agentApi: {
     projectSpecific: '项目独立 API key',
-    delete: '删除',
+    delete: '移除',
     switchable: '可切换模型',
     reviewResize: '调整对比面板宽度',
-    deleteTitle: "删除 API 配置？",
-    deleteRecord: "删除 Ageneat 中的此配置槽位及其对应的 Lock 绑定。",
-    keepNative: "保留已经写入 Agent 的配置。",
+    deleteTitle: "移除 API key？",
+    deleteRecord: "从此槽位移除 API key。",
+    keepNative: "已保存的配置将保留。",
     keepLibrary: "保留 Library 中的 API key。",
 
     pinned: '已在 Library 置顶',
@@ -270,8 +270,8 @@ export const zhCn = {
     "exampleFile": "示例文件",
     "skill": "技能",
     "reusableTaskGuidance": "可复用的任务指导",
-    "instruction": "指令",
-    "sharedOrProjectSpecificInstructions": "共享或项目专用指令",
+    "instruction": "提示词",
+    "sharedOrProjectSpecificInstructions": "共享或项目专用提示词",
     "notesAndCallouts": "备注与提示",
     "note": "备注",
     "explainTheScopeOrPrerequisitesOfTheSurrounding": "补充当前内容的适用范围或前提条件。",
@@ -516,7 +516,7 @@ export const zhCn = {
     "conflictTitle": "内容冲突",
     "conflictConfirm": "确认",
     "keep": "保留现有内容",
-    "appendHint": "保留现有指令，在末尾追加新内容。",
+    "appendHint": "保留现有提示词，在末尾追加新内容。",
     "conflictExists": "请选择各项的处理方式。",
     "partialSaved": "项目配置已保存，跳过 {{count}} 个技能。",
     "details": "文件详情",
@@ -604,7 +604,7 @@ export const zhCn = {
       "missingPreset": "资源库中已无此预设。",
       "stalePreset": "预设已在其他位置修改，请重新应用后更新，或将当前选择另存为新预设。",
       "invalidVersion": "仅插件引用可指定版本，版本须为 1–200 个字符。",
-      "invalidOrder": "指令顺序须为不重复的非负整数。",
+      "invalidOrder": "提示词顺序须为不重复的非负整数。",
       "duplicateResource": "存在重复的资源引用。",
       "nestedPreset": "预设可包含资源，但不能嵌套其他预设。",
       "unsupportedAgent": "暂不支持此预设使用的 Agent。",
@@ -642,7 +642,7 @@ export const zhCn = {
     "library": "Ageneat 资源库",
     "categories": {
       "preset": "预设",
-      "instruction": "指令",
+      "instruction": "提示词",
       "skill": "技能",
       "plugin": "插件",
       "mcp": "MCP",
@@ -687,7 +687,7 @@ export const zhCn = {
       "sizeHint": "技能所有文件的总大小。",
       "preloadHint": " [name]+[description]"
     },
-    "tokenHint": "仅估算静态指令的 Token，不含动态加载的技能、MCP 和插件。",
+    "tokenHint": "仅估算静态提示词的 Token，不含动态加载的技能、MCP 和插件。",
     "gitIgnore": {
       "label": "在 Git 中忽略 Ageneat 管理的文件（可选）",
       "gitignore": "添加到 .gitignore",
@@ -854,7 +854,7 @@ export const zhCn = {
       "finalCheck": "最终检查",
       "complete": "整理完成",
       "completeWithIssues": "已完成，部分项目异常",
-      "settingNewInstruction": "设置新指令",
+      "settingNewInstruction": "设置新提示词",
       "completed": "🎉 已完成"
     },
     "stepsLabel": "初始化步骤",
@@ -899,10 +899,10 @@ export const zhCn = {
       }
     },
     "steps": {
-      "agents": "Agent",
+      "agents": "智能体",
       "scan": "扫描",
       "organize": "整理",
-      "newInstruction": "新指令",
+      "newInstruction": "新提示词",
       "done": "完成"
     },
     "agents": {
@@ -926,9 +926,9 @@ export const zhCn = {
     "componentCount": "{{count}} 个{{kind}}",
     "componentKinds": { "skill": "技能", "agent": "Agent", "MCP": "MCP", "hook": "钩子" },
     "chooseMode": "选择模式：",
-    "neatMode": "精简模式",
-    "excludeSmallInstructions": "排除少于 1500 tokens 的指令",
-    "excludeInstructions": "排除指令",
+    "neatMode": "Neat模式",
+    "excludeSmallInstructions": "排除少于 1500 tokens 的提示词",
+    "excludeInstructions": "排除提示词",
     "recommendation": "推荐",
     "customMode": "自定义模式",
     "organize": "整理",
@@ -966,18 +966,18 @@ export const zhCn = {
     "protectedRecommendation": "请在原生应用中编辑或卸载。",
     "skillDetailGuide": {
       "preload": "SKILL.md 中的 {name} + {description}",
-      "fullLoad": "完整 SKILL.md 指令",
+      "fullLoad": "完整 SKILL.md 提示词",
       "skillFiles": "参考文档、脚本、模板及资源文件"
     },
     "skipped": "扫描时跳过了 {{count}} 个路径。",
     "kinds": {
-      "instruction": "指令",
+      "instruction": "提示词",
       "skill": "技能",
       "mcp": "MCP",
       "plugin": "插件"
     },
     "instructionTypes": {
-      "main": "主指令",
+      "main": "主提示词",
       "rule": "规则",
       "included": "引用"
     },
@@ -1023,11 +1023,11 @@ export const zhCn = {
   "organizeStages": {
     "precheck": "预检",
     "conflictCheck": "冲突检查",
-    "instruction": "指令",
+    "instruction": "提示词",
     "skill": "技能",
     "mcp": "MCP",
     "plugin": "插件",
-    "nextInstruction": "设置新指令 >",
+    "nextInstruction": "设置新提示词 >",
     "back": "返回",
     "backRetry": "重试",
     "startOrganize": "开始整理 >",
@@ -1060,26 +1060,22 @@ export const zhCn = {
       "userState": "用户级状态",
       "skipped": "已跳过",
       "userSkip": "跳过",
-      "userSkipHint": "保留原文件。指令不入库，其他资源仍入库。",
+      "userSkipHint": "保留原文件。提示词不入库，其他资源仍入库。",
       "noContent": "无内容"
     }
   },
   "newInstruction": {
-    "title": "设置新指令",
-    "description": "用户级指令应保持精简、通用。",
-    "preview": "指令预览",
-    "mainInstructionFile": "主指令文件.md",
-    "customEditor": "自定义指令编辑器",
-    "language": "交流语言",
+    groups: { communication: "交流风格", constraints: "回复约束", clarification: "需求不清时", execution: "执行习惯" },
+    "title": "设置新提示词",
+    "description": "用户级提示词应保持精简、通用。",
+    "preview": "提示词预览",
+    "mainInstructionFile": "主提示词文件.md",
+    "customEditor": "自定义提示词编辑器",
+    "language": "回复语言",
     "languages": {
-      "followUser": "跟随用户",
+      "followUser": "跟随我",
       "enUS": "English",
       "zhCN": "中文"
-    },
-    "groups": {
-      "communication": "交流风格",
-      "constraints": "行为约束",
-      "additional": "其他补充"
     },
     "none": "无",
     "customEdit": "自定义编辑",
@@ -1091,7 +1087,7 @@ export const zhCn = {
     "apply": "应用",
     "cancel": "取消",
     "confirm": {
-      "title": "新指令将写入以下文件",
+      "title": "新提示词将写入以下文件",
       "fileName": "文件名",
       "from": "来源",
       "action": "操作",
@@ -1108,7 +1104,7 @@ export const zhCn = {
     "estimatedTokens": "预计 Token",
     "headline": "让每个新会话轻装上阵！",
     "userScope": "用户级：",
-    "instruction": "指令",
+    "instruction": "提示词",
     "tokens": "TOKENS",
     "skill": "技能",
     "removed": "已移除",
@@ -1138,7 +1134,7 @@ export const zhCn = {
       "prepare": "准备资源",
       "readSource": "读取源文件",
       "parseSource": "解析源文件",
-      "prepareInstruction": "准备指令",
+      "prepareInstruction": "准备提示词",
       "prepareSkill": "校验技能",
       "prepareSkillBatch": "校验技能关联",
       "prepareResource": "校验资源",
@@ -1233,7 +1229,7 @@ export const zhCn = {
   "tree": {
     "label": "资源库",
     "create": "创建",
-    "instruction": "指令",
+    "instruction": "提示词",
     "instructionWriting": "写作",
     "instructionCodeReview": "代码审查",
     "skills": "技能",
@@ -1473,7 +1469,7 @@ export const zhCn = {
     "archiveNote1": "从资源库和资源选择列表中隐藏。",
     "archiveNote2": "不改变文件和已有配置。",
     "archiveNote3": "可随时从左下角的“已归档”中恢复。",
-    "newInstruction": "新建指令",
+    "newInstruction": "新建提示词",
     "createInstructionFailed": "创建失败，请检查填写内容后重试。",
     "name": "名称",
     "title": "Ageneat 资源库",
@@ -1497,9 +1493,9 @@ export const zhCn = {
     "protectedRecommendation": "请在原生应用中编辑或卸载。",
     "readOnly": "只读",
     "createCopy": "创建副本",
-    "deleteInstruction": "删除指令",
+    "deleteInstruction": "删除提示词",
     "deleteResource": "删除资源",
-    "deleteInstructionTitle": "删除指令？",
+    "deleteInstructionTitle": "删除提示词？",
     "note": "备注",
     "presetAgent": "适用 Agent",
     "allAgents": "所有 Agent",
@@ -1513,7 +1509,7 @@ export const zhCn = {
     "usedByPresets": "“{{name}}”被以下 {{count}} 个预设使用：",
     "deleteFromLibrary": "从资源库删除“{{name}}”？",
     "referencesRemoved": "同时移除这些预设中的引用。",
-    "writtenFilesUnaffected": "不影响已写入的指令文件。",
+    "writtenFilesUnaffected": "不影响已写入的提示词文件。",
     "irreversible": "此操作无法撤销。"
   },
   "skillModeHint": {
@@ -1533,7 +1529,7 @@ export const zhCn = {
     "minimal": "极少"
   },
   "agentCard": {
-    "instruction": "指令",
+    "instruction": "提示词",
     "skill": "技能",
     "plugin": "插件",
     "tokens": "tokens"

@@ -15,6 +15,6 @@ export function planInstructionSources(sources: readonly InstructionSourceIntent
     ...source,
     moduleFileName: name(source, (counts.get(name(source, false)) ?? 0) > 1),
     removeSource: source.sourceType !== 'included',
-    description: '从 Claude Code 迁移的用户级 Instruction',
+    note: 'Imported from Claude during initialization. / 初始化时从 Claude 导入。',
   }))
 }

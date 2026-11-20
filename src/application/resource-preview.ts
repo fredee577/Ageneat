@@ -28,7 +28,7 @@ export function libraryPreview(resource: LibraryResource): ResourcePreviewItem {
   const native = resource.previewPath ?? (resource.instructionFile ? resource.path : undefined)
   return { resourceId: resource.id, name: resource.name, kind: resource.kind, description: resource.description, version: resource.version, path: native ?? resource.path, identifier: resource.pluginIdentifier,
     metrics: resource.skillMetrics, tokens: resource.kind === 'instruction' ? resource.estimatedTokens : undefined,
-    preset: resource.preset ? { agent: presetAgent(resource.preset), note: resource.preset.description ?? resource.description, resources: resource.preset.resources.map(item => ({ id: item.resourceId, kind: item.resourceId.split('/')[0], name: item.resourceId.split('/').at(-1) ?? item.resourceId })) } : undefined,
+    preset: resource.preset ? { agent: presetAgent(resource.preset), note: resource.preset.note ?? '', resources: resource.preset.resources.map(item => ({ id: item.resourceId, kind: item.resourceId.split('/')[0], name: item.resourceId.split('/').at(-1) ?? item.resourceId })) } : undefined,
     revision: resource.checksum,
     source: resource.kind === 'preset' ? undefined : { resourceId: resource.id, path: native ?? resource.path, native: Boolean(native) },
     status: resource.kind === 'preset' ? undefined : { path: native, ...(resource.kind === 'skill' ? { writeMode: resource.skillMode, linkTarget: resource.skillMode === 'symlink' ? resource.previewTarget : undefined } : {}) },

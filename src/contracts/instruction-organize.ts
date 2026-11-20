@@ -11,7 +11,7 @@ export interface InstructionSourceIntent {
 export interface InstructionOrganizeSource extends InstructionSourceIntent {
   moduleFileName: string
   removeSource: boolean
-  description: string
+  note: string
 }
 
 export interface NativeInstructionOrganizeRequest {

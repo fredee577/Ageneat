@@ -3,10 +3,10 @@ use crate::{
     runtime::preferences::{self, Preferences},
 };
 #[tauri::command]
-pub async fn read_preferences() -> Result<Preferences, AppError> {
-    tauri::async_runtime::spawn_blocking(|| {
+pub async fn read_preferences(system_locale: Option<String>) -> Result<Preferences, AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
         crate::runtime::with_write_lock(
-            || preferences::read(&crate::platform::current_user_home()?),
+            || preferences::read_initial(&crate::platform::current_user_home()?, system_locale.as_deref()),
         )
     })
     .await

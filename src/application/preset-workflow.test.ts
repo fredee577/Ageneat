@@ -59,8 +59,8 @@ describe('Preset 流程', () => {
   })
   it('writes reference-only presets and restricts order/version to their resource kinds', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
-    await savePreset({ agentId: 'claude', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', description: 'Description' }, createAdapterRegistry(), read, write)
-    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', description: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id }] } }])
+    await savePreset({ agentId: 'claude', selectedIds: [skill.id, instruction.id, plugin.id], name: 'New Review', note: 'Description' }, createAdapterRegistry(), read, write)
+    expect(write.mock.calls[0]).toEqual([{ expectedChecksum: null, preset: { resourceId: 'preset/new-review', type: 'preset', name: 'New Review', note: 'Description', agentId: 'claude', resources: [{ resourceId: skill.id }, { resourceId: instruction.id, order: 0 }, { resourceId: plugin.id }] } }])
   })
   it('中文名称按序编号，跳过已有及归档 Preset', async () => {
     const write = vi.fn(async () => ({ ok: true as const, value: reviewResource }))
@@ -73,10 +73,10 @@ describe('Preset 流程', () => {
       resources.push({ ...reviewResource, id, archivedAt: '2026-11-08' })
     }
   })
-  it('updates with the read checksum while preserving identity and absent description', async () => {
-    const current = { ...reviewResource, preset: { ...reviewResource.preset!, description: undefined } }
+  it('updates with the read checksum while preserving identity and absent note', async () => {
+    const current = { ...reviewResource, preset: { ...reviewResource.preset!, note: undefined } }
     const write = vi.fn(async () => ({ ok: true as const, value: current }))
-    await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Ignored', description: 'Ignored', current }, createAdapterRegistry(), read, write)
+    await savePreset({ agentId: 'claude', selectedIds: [instruction.id], name: 'Ignored', note: 'Ignored', current }, createAdapterRegistry(), read, write)
     expect(write.mock.calls[0]).toEqual([{ expectedChecksum: 'read-checksum', preset: { resourceId: current.id, type: 'preset', name: current.name, agentId: 'all', resources: [{ resourceId: instruction.id, order: 0 }] } }])
   })
   it('保存 Preset 不改变 Library Plugin 版本', () => {

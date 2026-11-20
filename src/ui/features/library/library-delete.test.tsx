@@ -41,7 +41,7 @@ it.each(['preset', 'apiKey'])('%s 删除必须确认，取消不写入', async k
   expect(removeEntry).not.toHaveBeenCalled()
   find(render(), element => element.props['aria-label'] === 'libraryPage.deleteResource')!.props.onClick()
   const dialog = find(render(), element => element.type === ActionDialog)!
-  await find(dialog.props.footer, element => element.props.className === 'projects-clear-confirm')!.props.onClick()
+  await find(dialog.props.footer, element => element.props.variant === 'danger')!.props.onClick()
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(removeEntry).toHaveBeenCalledOnce()
   expect(find(render(), element => element.type === ActionDialog)).toBeUndefined()

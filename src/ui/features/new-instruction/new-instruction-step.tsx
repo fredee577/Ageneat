@@ -5,18 +5,17 @@ import { applyNewInstruction } from '../../../application/new-instruction-apply'
 import { formatFileSize } from '../../formatters/file-size'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { composeNewInstruction } from '../../../application/new-instruction-compose'
-import { newInstructionPresets, type NewInstructionGroupId, type NewInstructionLanguage } from '../../../domain/new-instruction-preset'
+import { newInstructionGroupOrder, newInstructionPresets, toggleInstructionPreset, type NewInstructionPreset, type NewInstructionLanguage } from '../../../domain/new-instruction-preset'
 import type { PreparedNewInstructionTarget } from '../../../contracts/new-instruction'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
 import type { NativeApplyNewInstructionResult, NativePrepareNewInstructionResult } from '../../../contracts/new-instruction'
 import type { AppError } from '../../../contracts/app-error'
 import type { NativeGateway } from '../../../application/ports/native-gateway'
 import { Button } from '../../components/button'
-import { Checkbox, textInputBehavior } from '../../components/form-controls'
+import { Checkbox, Radio, textInputBehavior } from '../../components/form-controls'
 import { Modal } from '../../components/modal'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-const groupIds: readonly NewInstructionGroupId[] = ['communication', 'constraints', 'additional']
 type EditorMode = 'preset' | 'customEditing' | 'customAwaitingReset'
 
 export function NewInstructionStep({
@@ -30,7 +29,8 @@ export function NewInstructionStep({
   onSkip: () => void | Promise<void>
   nativeGateway: NativeGateway
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const displayLocale = i18n.language.startsWith('zh') ? 'zhCN' : 'enUS'
   const [language, setLanguage] = useState<NewInstructionLanguage>('followUser')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [lastAddedId, setLastAddedId] = useState<string | null>(null)
@@ -69,7 +69,7 @@ export function NewInstructionStep({
   }, [editorMode])
 
   const selectedPresets = useMemo(() => newInstructionPresets.filter((preset) => selectedIds.includes(preset.id)), [selectedIds])
-  const composition = useMemo(() => composeNewInstruction(language, selectedPresets, targets[0]?.fileName), [language, selectedPresets, targets])
+  const composition = useMemo(() => composeNewInstruction(language, selectedPresets, displayLocale), [language, selectedPresets, displayLocale])
   const isCustomMode = editorMode !== 'preset'
   const content = isCustomMode ? customContent : composition.content
   const bytes = new TextEncoder().encode(content).byteLength
@@ -86,17 +86,10 @@ export function NewInstructionStep({
     change()
   }
 
-  const togglePreset = (id: string, groupId: NewInstructionGroupId) => {
-    const isSingle = groupId === 'communication'
-    setSelectedIds((current) => {
-      const next = current.includes(id)
-        ? current.filter((value) => value !== id)
-        : isSingle
-          ? [...current.filter((value) => newInstructionPresets.find((preset) => preset.id === value)?.groupId !== groupId), id]
-          : [...current, id]
-      setLastAddedId(next.includes(id) && !current.includes(id) ? id : (lastAddedId === id ? null : lastAddedId))
-      return next
-    })
+  const togglePreset = (preset: NewInstructionPreset) => {
+    setSelectedIds((current) => toggleInstructionPreset(current, preset))
+    if (!selectedIds.includes(preset.id)) setLastAddedId(preset.id)
+    else if (lastAddedId === preset.id) setLastAddedId(null)
   }
 
   const startCustomEdit = () => {
@@ -123,19 +116,20 @@ export function NewInstructionStep({
   }
 
   return <section className="new-instruction-step">
-    <header className="new-instruction-heading">
-      <h1>{t('newInstruction.title')}</h1>
-      <p>{t('newInstruction.description')}</p>
-    </header>
     <div className="new-instruction-layout">
       <section className={`new-instruction-preview${editorMode === 'customEditing' ? ' highlight-pulse' : ''}`}>
-        {editorMode === 'customEditing'
-          ? <textarea {...textInputBehavior} aria-label={t('newInstruction.customEditor')} onChange={(event) => setCustomContent(event.target.value)} ref={editorRef} value={customContent} />
-          : editorMode === 'customAwaitingReset'
-            ? <div aria-label={t('newInstruction.preview')} className="new-instruction-preview-content"><p>{customContent}</p></div>
-          : <div aria-label={t('newInstruction.preview')} className="new-instruction-preview-content">
-              {composition.blocks.map((block) => <p className={block.id === lastAddedId ? 'is-last-added' : ''} key={block.id}>{block.id === 'target-file' ? `# ${t('newInstruction.mainInstructionFile')}` : block.text}</p>)}
-            </div>}
+        <div className="new-instruction-editor-scroll" data-custom-scrollbar>
+          {editorMode === 'customEditing'
+            ? <div className="new-instruction-editor-input">
+                <div aria-hidden="true">{customContent + ' '}</div>
+                <textarea {...textInputBehavior} aria-label={t('newInstruction.customEditor')} onChange={(event) => setCustomContent(event.target.value)} ref={editorRef} value={customContent} />
+              </div>
+            : <div aria-label={t('newInstruction.preview')} className="new-instruction-preview-content">
+                {editorMode === 'customAwaitingReset'
+                  ? <p>{customContent}</p>
+                  : composition.blocks.map((block) => <p className={[block.id !== 'title' && block.id !== 'language-heading' && !block.id.startsWith('group:') ? 'new-instruction-preview-body' : '', block.id === lastAddedId ? 'is-last-added' : ''].filter(Boolean).join(' ')} key={block.id}>{block.text}</p>)}
+              </div>}
+        </div>
         <footer>
           <span className={`new-instruction-meter is-${meterState}`}>{formatFileSize(bytes)} <i /> {t('newInstruction.estimatedTokens', { count: estimatedTokens })}</span>
           {editorMode === 'preset' && <Button className="new-instruction-edit" onClick={startCustomEdit}>{t('newInstruction.customEdit')}</Button>}
@@ -144,13 +138,13 @@ export function NewInstructionStep({
         </footer>
       </section>
       <section aria-disabled={editorMode === 'customEditing'} className={`new-instruction-options${editorMode === 'customEditing' ? ' is-disabled' : ''}`}>
-        <OptionGroup required selectionMode="single" title={t('newInstruction.language')}>
+        <OptionGroup required inline title={t('newInstruction.language')}>
           {(['followUser', 'enUS', 'zhCN'] as const).map((value) => <OptionControl checked={language === value} key={value} label={t(`newInstruction.languages.${value}`)} name="instruction-language" onChange={() => requestPresetChange(() => setLanguage(value))} selectionMode="single" />)}
         </OptionGroup>
-        {groupIds.map((groupId) => {
-          const selectionMode = groupId === 'communication' ? 'single' as const : 'multiple' as const
-          return <OptionGroup key={groupId} selectionMode={selectionMode} title={t(`newInstruction.groups.${groupId}`)}>
-          {newInstructionPresets.filter((preset) => preset.groupId === groupId).map((preset) => <OptionControl allowEmpty={groupId === 'communication'} checked={selectedIds.includes(preset.id)} key={preset.id} label={preset.label.enUS} name={`instruction-${groupId}`} onChange={() => requestPresetChange(() => togglePreset(preset.id, groupId))} selectionMode={selectionMode} />)}
+        {newInstructionGroupOrder.map((groupId) => {
+          const selectionMode = groupId === 'clarification' ? 'single' as const : 'multiple' as const
+          return <OptionGroup key={groupId} title={t(`newInstruction.groups.${groupId}`)}>
+          {newInstructionPresets.filter((preset) => preset.groupId === groupId).map((preset) => <OptionControl allowEmpty={groupId === 'clarification'} checked={selectedIds.includes(preset.id)} key={preset.id} label={preset.label[displayLocale]} name={`instruction-${groupId}`} onChange={() => requestPresetChange(() => togglePreset(preset))} selectionMode={selectionMode} />)}
         </OptionGroup>
         })}
       </section>
@@ -185,19 +179,16 @@ export function NewInstructionStep({
   </section>
 }
 
-function OptionGroup({ children, required = false, selectionMode, title }: { children: ReactNode, required?: boolean, selectionMode: 'single' | 'multiple', title: string }) {
-  return <div className={`new-instruction-option-group is-${selectionMode}`}><h2>{title}{required && <span aria-label={tRequiredLabel}>*</span>}</h2><div>{children}</div></div>
+function OptionGroup({ children, required = false, inline = false, title }: { children: ReactNode, required?: boolean, inline?: boolean, title: string }) {
+  return <div className={`new-instruction-option-group${inline ? ' is-inline' : ''}`}><h2>{title}{required && <span aria-label={tRequiredLabel}>*</span>}</h2><div>{children}</div></div>
 }
 
 const tRequiredLabel = 'required'
 
 function OptionControl({ allowEmpty = false, checked, label, name, onChange, selectionMode }: { allowEmpty?: boolean, checked: boolean, label: string, name: string, onChange: () => void, selectionMode: 'single' | 'multiple' }) {
-  return <label className={`new-instruction-option is-${selectionMode}${checked ? ' is-active' : ''}`}>
+  return <label className="new-instruction-option">
     {selectionMode === 'single'
-      ? <input checked={checked} name={name} onChange={onChange} onClick={allowEmpty && checked ? (event) => {
-          event.preventDefault()
-          onChange()
-        } : undefined} type="radio" />
+      ? <Radio checked={checked} name={name} onChange={onChange} onClick={allowEmpty && checked ? onChange : undefined} />
       : <Checkbox checked={checked} name={name} onChange={onChange} />}
     <span>{label}</span>
   </label>

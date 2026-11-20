@@ -29,11 +29,11 @@ const presetSlug: Record<ExecutableAgentId, string> = {
   piAgent: 'pi',
 }
 
-const presetName: Record<ExecutableAgentId, string> = {
-  claude: 'Previous setup · Claude',
-  codex: 'Previous setup · Codex',
-  hermesAgent: 'Previous setup · Hermes',
-  piAgent: 'Previous setup · Pi',
+const presetAgentName: Record<ExecutableAgentId, string> = {
+  claude: 'Claude',
+  codex: 'Codex',
+  hermesAgent: 'Hermes',
+  piAgent: 'Pi',
 }
 
 export function initialPresetResourceId(agentId: ExecutableAgentId): string {
@@ -132,7 +132,8 @@ function createRequest(agentId: ExecutableAgentId, resources: readonly LibraryRe
     preset: {
       resourceId: initialPresetResourceId(agentId),
       type: 'preset',
-      name: presetName[agentId],
+      name: `Previous setup · ${presetAgentName[agentId]}`,
+      note: `Previous ${presetAgentName[agentId]} setup saved during initialization. / 初始化时保存的 ${presetAgentName[agentId]} 原有配置。`,
       agentId: unique.some(resource => resource.kind === 'plugin') ? agentId : 'all',
       resources: unique.map((resource) => ({ resourceId: resource.id, ...(resource.kind === 'instruction' ? { order: instructionOrder++ } : {}) })),
     },

@@ -15,7 +15,7 @@ pub(crate) struct InstructionDocument {
     pub tools_catalog: Option<serde_json::Value>,
     pub body: String,
     pub name: Option<String>,
-    pub description: Option<String>,
+    pub note: Option<String>,
     pub tags: Vec<String>,
     pub checksum: String,
 }
@@ -27,14 +27,14 @@ pub(crate) struct SaveInstructionRequest {
     pub expected_checksum: String,
     pub body: Option<String>,
     pub name: Option<String>,
-    pub description: Option<String>,
+    pub note: Option<String>,
     pub tags: Option<Vec<String>>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CreateInstructionRequest {
     pub name: String,
-    pub description: String,
+    pub note: String,
     pub tags: Vec<String>,
     pub body: String,
 }
@@ -56,9 +56,9 @@ fn instruction_slug(name: &str) -> String {
 pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<String, AppError> {
     use std::io::Write;
     let name = request.name.trim();
-    let description = request.description.trim();
+    let note = request.note.trim();
     if name.is_empty() || name.chars().count() > 100 || name.contains(['\r', '\n', '\0'])
-        || description.len() > 2000 || description.contains(['\r', '\n', '\0']) {
+        || note.len() > 2000 || note.contains(['\r', '\n', '\0']) {
         return Err(AppError::invalid_request());
     }
     let mut tags: Vec<_> = request.tags.iter().map(|value| value.trim()).filter(|value| !value.is_empty()).collect();
@@ -84,7 +84,7 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
         index = index.checked_add(1).ok_or_else(AppError::operation_failed)?;
     };
     let scalar = |value: &str| serde_json::to_string(value).map_err(|_| AppError::invalid_request());
-    let text = format!("---\nresourceId: {id}\ntype: instruction\nname: {}\ndescription: {}\ntags: {}\n---\n{}", scalar(name)?, scalar(description)?, serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?, request.body);
+    let text = format!("---\nresourceId: {id}\ntype: instruction\nname: {}\nnote: {}\ntags: {}\n---\n{}", scalar(name)?, scalar(note)?, serde_json::to_string(&tags).map_err(|_| AppError::invalid_request())?, request.body);
     if text.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
     let path = guarded_library_path(home, &relative)?;
     std::fs::create_dir_all(path.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
@@ -402,7 +402,7 @@ pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocum
     Ok(InstructionDocument { tools_catalog: None,
         name: frontmatter_value(split_frontmatter(&text).0, "name"),
         body: split_frontmatter(&text).1.to_owned(),
-        description: Some(frontmatter_value(split_frontmatter(&text).0, "description").unwrap_or_default()),
+        note: Some(frontmatter_value(split_frontmatter(&text).0, "note").unwrap_or_default()),
         tags,
         checksum: sha256(text.as_bytes()),
     })
@@ -453,12 +453,12 @@ pub(crate) fn save(
         );
     }
     // 显示名称与备注不改变资源身份或正文。 / Display metadata preserves resource identity and body.
-    for (field, value) in [("name", &request.name), ("description", &request.description)] {
+    for (field, value) in [("name", &request.name), ("note", &request.note)] {
         if let Some(value) = value {
             let value = value.trim();
             if value.contains(['\r', '\n', '\0'])
                 || (field == "name" && (value.is_empty() || value.chars().count() > 100))
-                || (field == "description" && value.len() > 2000) {
+                || (field == "note" && value.len() > 2000) {
                 return Err(AppError::invalid_request());
             }
             let prefix = format!("{field}:");
@@ -490,11 +490,11 @@ mod tests {
     #[test]
     fn names_new_files_and_avoids_nested_identity_conflicts() {
         let home = std::env::temp_dir().join(format!("instruction-names-{}", uuid::Uuid::new_v4()));
-        let request = CreateInstructionRequest { name: "Code Review".into(), description: String::new(), tags: vec![], body: "body".into() };
+        let request = CreateInstructionRequest { name: "Code Review".into(), note: String::new(), tags: vec![], body: "body".into() };
         assert_eq!(instruction_slug(" ../Code REVIEW!! "), "code-review");
         assert_eq!(instruction_slug("中文"), "instruction");
         assert_eq!(instruction_slug("中文 Review"), "instruction");
-        let chinese = CreateInstructionRequest { name: "中文 Review".into(), description: String::new(), tags: vec![], body: String::new() };
+        let chinese = CreateInstructionRequest { name: "中文 Review".into(), note: String::new(), tags: vec![], body: String::new() };
         assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-01");
         assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-02");
         assert_eq!(create(&home, &request).unwrap(), "instruction/code-review");
@@ -509,17 +509,20 @@ mod tests {
     #[test]
     fn creates_independent_instruction_and_rejects_unsafe_root() {
         let home = std::env::temp_dir().join(format!("instruction-create-{}", uuid::Uuid::new_v4()));
-        let mut request = CreateInstructionRequest { name: " 我的指令 ".into(), description: "备注".into(), tags: vec!["one".into(), "one".into()], body: "# 正文\n".into() };
+        let mut request = CreateInstructionRequest { name: " 我的指令 ".into(), note: "备注".into(), tags: vec!["one".into(), "one".into()], body: "# 正文\n".into() };
         let id = create(&home, &request).unwrap();
         let relative = format!("instructions/{}.md", id.strip_prefix("instruction/").unwrap());
         let path = format!("~/.ageneat/library/{relative}");
         let document = read(&home, &id, &path).unwrap();
         assert_eq!(document.name.as_deref(), Some("我的指令"));
-        assert_eq!(document.description.as_deref(), Some("备注"));
+        assert_eq!(document.note.as_deref(), Some("备注"));
         assert_eq!(document.body, request.body);
         assert_eq!(document.tags, vec!["one"]);
         let resource = read_resource(&home, &id, &serde_json::json!({ "type": "instruction", "path": relative }), &mut { MAX_TEXT_FILE_BYTES }).unwrap();
         assert_eq!(resource.name, "我的指令");
+        assert_eq!(resource.note.as_deref(), Some("备注"));
+        assert!(resource.description.is_empty());
+        assert!(!std::fs::read_to_string(home.join(".ageneat/library").join(&relative)).unwrap().contains("\ndescription:"));
         assert_ne!(create(&home, &request).unwrap(), id);
         request.name = " ".into();
         assert!(create(&home, &request).is_err());
@@ -539,36 +542,36 @@ mod tests {
     }
 
     #[test]
-    fn saves_description_preserving_body_and_rejects_stale_or_invalid_edits() {
-        let home = std::env::temp_dir().join(format!("instruction-description-{}", uuid::Uuid::new_v4()));
+    fn saves_note_preserving_body_and_rejects_stale_or_invalid_edits() {
+        let home = std::env::temp_dir().join(format!("instruction-note-{}", uuid::Uuid::new_v4()));
         let root = home.join(".ageneat/library/instructions");
         std::fs::create_dir_all(&root).unwrap();
         let path = "~/.ageneat/library/instructions/demo.md";
-        std::fs::write(root.join("demo.md"), "---\nresourceId: instruction/demo\ntype: instruction\nscope: project\ndescription: Old\ntags: [doc]\n---\n# 保留正文\n").unwrap();
+        std::fs::write(root.join("demo.md"), "---\nresourceId: instruction/demo\ntype: instruction\nscope: project\nnote: Old\ntags: [doc]\n---\n# 保留正文\n").unwrap();
         let before = read(&home, "instruction/demo", path).unwrap();
-        let mut request = SaveInstructionRequest { name: Some("新名称".into()), resource_id: "instruction/demo".into(), path: path.into(), expected_checksum: before.checksum, body: None, tags: None, description: Some("含 \"引号\"、路径 C:\\demo 与冒号: 描述".into()) };
+        let mut request = SaveInstructionRequest { name: Some("新名称".into()), resource_id: "instruction/demo".into(), path: path.into(), expected_checksum: before.checksum, body: None, tags: None, note: Some("含 \"引号\"、路径 C:\\demo 与冒号: 描述".into()) };
         let saved = save(&home, &request).unwrap();
         assert_eq!(saved.name, request.name);
         let stored = std::fs::read_to_string(root.join("demo.md")).unwrap();
         assert_eq!(frontmatter_value(split_frontmatter(&stored).0, "resourceId").as_deref(), Some("instruction/demo"));
         assert_eq!(read(&home, "instruction/demo", path).unwrap().name, request.name);
-        assert_eq!(saved.description, request.description);
+        assert_eq!(saved.note, request.note);
         assert_eq!(saved.body, before.body);
         assert_eq!(saved.tags, before.tags);
         assert!(save(&home, &request).is_err());
         request.expected_checksum = saved.checksum;
         for invalid in ["bad\nvalue".to_owned(), "x".repeat(2001)] {
-            request.description = Some(invalid);
+            request.note = Some(invalid);
             assert!(save(&home, &request).is_err());
         }
-        request.description = None;
+        request.note = None;
         for invalid in ["".to_owned(), "bad\nname".to_owned(), "x".repeat(101)] {
             request.name = Some(invalid);
             assert!(save(&home, &request).is_err());
         }
         request.name = None;
-        request.description = Some(String::new());
-        assert_eq!(save(&home, &request).unwrap().description.as_deref(), Some(""));
+        request.note = Some(String::new());
+        assert_eq!(save(&home, &request).unwrap().note.as_deref(), Some(""));
         request.path = "~/.ageneat/library/../outside.md".into();
         assert!(save(&home, &request).is_err());
         std::fs::remove_dir_all(home).unwrap();
@@ -738,7 +741,7 @@ mod tests {
         let original = read(&home, "instruction/demo", path).unwrap();
         let mut request = SaveInstructionRequest {
             name: None,
-            description: None,
+            note: None,
             resource_id: "instruction/demo".into(),
             path: path.into(),
             expected_checksum: original.checksum,

@@ -91,17 +91,17 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
     return <div><Select label={label} value={value} onChange={onChange} options={options} disabled={busy || fetching || models === null} />{models && value && !models.some(m => m.id === value) && <small className="modal-agent-api-config__hint">{t('agentApi.modelMissing')}</small>}</div>
   }
   return createPortal(<>
-    <ActionDialog className="modal-api-key modal-agent-api-config" title={<>{t('agentApi.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} onClick={close} disabled={busy} /></>} footer={null} onClose={close} closeOnBackdrop busy={busy} initialFocus="container">
-      <div className="modal-api-key__layout">
-        <aside className="modal-api-key__providers" data-custom-scrollbar><h3>{t('agentApi.choose')}<button type="button" disabled={busy || !apiKeyImport} onClick={() => setAdd(true)}>+ {t('agentApi.add')}</button></h3>
+    <ActionDialog className="modal-api-form modal-agent-api-config" title={<>{t('agentApi.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} onClick={close} disabled={busy} /></>} footer={null} onClose={close} closeOnBackdrop busy={busy} initialFocus="container">
+      <div className="modal-api-form__layout">
+        <aside className="modal-api-form__providers" data-custom-scrollbar><h3>{t('agentApi.choose')}<button type="button" disabled={busy || !apiKeyImport} onClick={() => setAdd(true)}>+ {t('agentApi.add')}</button></h3>
           {orderPinnedResources(keys.map(key => ({ id: `apiKey/${key.recordId}`, key })), pins).map(item => item.key).filter(key => !settings.archivedIds.includes(`apiKey/${key.recordId}`) || `apiKey/${key.recordId}` === slot?.request.resourceId).map(key => {
             const id = `apiKey/${key.recordId}`
             const unavailable = !services.eligible(agentId, key, projectPath) || settings.slots.some(s => s.id !== slot?.id && s.request.resourceId === id)
             return <button key={key.recordId} type="button" disabled={busy || unavailable} aria-pressed={id === selectedId} onClick={() => selectKey(key)}><img src={apiProviderLogo(key.providerId)} alt="" /><span>{key.displayName}</span>{pins.includes(id) && <span className="bookmark-button is-pinned modal-agent-api-config__pin" title={t('agentApi.pinned')} aria-label={t('agentApi.pinned')}><span aria-hidden="true" dangerouslySetInnerHTML={{ __html: bookmark }} /></span>}</button>
           })}
         </aside>
-        <form className="modal-api-key__details" onSubmit={event => { event.preventDefault(); void apply() }}>
-          <div className="modal-api-key__scroll" data-custom-scrollbar><div className="modal-api-key__scroll-content">
+        <form className="modal-api-form__details" onSubmit={event => { event.preventDefault(); void apply() }}>
+          <div className="modal-api-form__scroll" data-custom-scrollbar><div className="modal-api-form__scroll-content">
           {selected && service && provider ? <>
             <div className="modal-agent-api-config__brand"><div><img src={apiProviderLogo(provider.id)} alt="" /><span>{provider.name}</span></div><span aria-hidden="true">› › › › › › › › › ›</span><div><img src={agent.logo} alt="" /><span>{agent.name}</span></div></div>
             <DottedDivider />
@@ -110,7 +110,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
             <dl className="modal-agent-api-config__facts"><dt>{t('agentApi.name')}</dt><dd>{selected.displayName}</dd><dt>Note</dt><dd>{selected.note}</dd><dt>API key</dt><dd><ApiKeyValue key={selected.recordId} maskedValue={selected.maskedValue} value={null} loadValue={async () => { const result = await apiKeyImport?.readValue?.(selected.recordId); if (!result?.ok) throw new Error('unavailable'); return result.value }} /></dd></dl>
             <DottedDivider />
             <div className="modal-agent-api-config__models-heading"><span>{t('agentApi.models')}</span><Button type="button" variant="secondary" className="api-key-fetch-models" disabled={busy || fetching} onClick={() => void fetchModels()}><span className="api-key-fetch-models__icon" aria-hidden="true" />{t(fetching ? 'agentApi.fetching' : 'agentApi.fetch')}</Button></div>
-            {fetchError && <p className="modal-api-key__error" role="status">{fetchError}</p>}
+            {fetchError && <p className="modal-api-form__error" role="status">{fetchError}</p>}
             {setup.supportsDefaultModel !== false && <div className="modal-agent-api-config__default"><label>{t('agentApi.defaultModel')}</label>{modelSelect(t('agentApi.defaultModel'), model, value => { setModel(value); if (setup.supportsModelCatalog) setCatalogModels(current => [...new Set([...current, value])]) })}</div>}
             {setup.supportsModelCatalog && <div className="modal-agent-api-config__switchable"><label>{t('agentApi.switchable')}</label><div>{services.catalogOptions(agentId, selected).map(option => {
               const unavailable = models === null || !models.some(item => item.id === option.id)
@@ -118,7 +118,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
             })}</div></div>}
             {Object.keys(roles).length > 0 && <div className="modal-agent-api-config__mapping"><span>{t('agentApi.for')}</span><span>{t('agentApi.displayName')}</span><span>{t('agentApi.requestedModel')}</span>{Object.entries(roles).map(([role, value]) => <div className="modal-agent-api-config__mapping-row" key={role}><label>{role[0].toUpperCase() + role.slice(1)}</label>{setup.displayNameRoles.includes(role) ? <Input density="compact" aria-label={`${role} ${t('agentApi.displayName')}`} value={names[role] ?? services.defaultDisplayName(agentId, selected.serviceId, value)} disabled={busy} placeholder="-" onChange={e => setNames(current => ({ ...current, [role]: e.target.value }))} /> : <span />}{modelSelect(role, value, v => { setRoles(current => ({ ...current, [role]: v })); if (names[role] === services.defaultDisplayName(agentId, selected.serviceId, value)) setNames(current => { const next = { ...current }; delete next[role]; return next }) })}</div>)}</div>}
           </> : <p className="modal-agent-api-config__empty">{t('agentApi.choose')}</p>}
-          {error && <p className="modal-api-key__error" role="alert">{error}</p>}
+          {error && <p className="modal-api-form__error" role="alert">{error}</p>}
           </div></div>
           <footer><Button type="submit" disabled={busy || !selected || !model || (setup.supportsModelCatalog && fetching) || Object.values(roles).some(v => !v)}>{t(busy ? 'agentApi.applying' : 'agentApi.apply')}</Button></footer>
         </form>

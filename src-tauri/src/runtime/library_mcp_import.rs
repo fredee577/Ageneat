@@ -23,7 +23,7 @@ pub(crate) fn inspect(body: &str) -> Result<Inspection, AppError> { parse(body).
 pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<String, AppError> {
     let name = request.name.trim();
     if name.is_empty() || name.chars().count() > 100 || name.contains(['\r', '\n', '\0']) { return Err(AppError::invalid_request()); }
-    let note = super::library_note::normalize(&request.description)?;
+    let note = super::library_note::normalize(&request.note)?;
     let (info, connection) = parse(&request.body)?;
     let catalog = super::library::read_library_at_home(home)?;
     if catalog.resources.iter().any(|r| r.kind == "mcp" && r.name == name) { return Err(AppError::precondition_failed().with_reason("resourceConflict")); }
@@ -92,7 +92,7 @@ mod tests {
     fn creates_metadata_without_execution_and_rejects_duplicates() {
         let home = std::env::temp_dir().join(format!("mcp-import-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(home.join(".ageneat/library")).unwrap();
-        let mut request = CreateInstructionRequest { name: "Example MCP".into(), description: " note ".into(), tags: vec!["work".into()], body: r#"{"mcpServers":{"example":{"command":"nonexistent-command","args":["test"]}}}"#.into() };
+        let mut request = CreateInstructionRequest { name: "Example MCP".into(), note: " note ".into(), tags: vec!["work".into()], body: r#"{"mcpServers":{"example":{"command":"nonexistent-command","args":["test"]}}}"#.into() };
         let id = create(&home, &request).unwrap();
         assert_eq!(id, "mcp/example-mcp");
         let file = home.join(".ageneat/library/mcp/example-mcp/resource-meta.json");
@@ -117,7 +117,7 @@ mod tests {
         fs::create_dir_all(home.join(".ageneat/library")).unwrap();
         fs::create_dir_all(home.join("outside")).unwrap();
         std::os::unix::fs::symlink(home.join("outside"), home.join(".ageneat/library/mcp")).unwrap();
-        let request = CreateInstructionRequest { name: "test".into(), description: "".into(), tags: vec![], body: r#"{"command":"node"}"#.into() };
+        let request = CreateInstructionRequest { name: "test".into(), note: "".into(), tags: vec![], body: r#"{"command":"node"}"#.into() };
         assert!(create(&home, &request).is_err());
         assert_eq!(fs::read_dir(home.join("outside")).unwrap().count(), 0);
         fs::remove_dir_all(home).unwrap();

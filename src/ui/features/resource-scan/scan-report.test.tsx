@@ -62,7 +62,7 @@ describe('只读扫描结果展示', () => {
   it('沿用原资源列展示 Codex，不增加状态或整理入口', () => {
     const html = renderToStaticMarkup(<ScanReportView onOrganize={vi.fn()} reports={[{ report }]} onRevealLocalFile={reveal} onRevealSharedSkillFile={reveal} />)
     expect(html).toContain('codex')
-    expect(html).toContain('You can view scan details')
+    expect(html).not.toContain('You can view scan details')
     expect(html).toContain('openai.svg')
     expect(html).not.toContain('scan-warning')
     expect(html).not.toContain('Read-only scan complete')

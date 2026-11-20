@@ -117,40 +117,40 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
   }
   const knownReasons = ['unauthorized', 'forbidden', 'rateLimited', 'timeout', 'network', 'unsupported', 'server', 'invalidResponse']
 
-  return createPortal(<ActionDialog closeOnBackdrop className="modal-api-key" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
-    <div className="modal-api-key__layout">
-      <aside className="modal-api-key__providers" aria-label={t('apiKeyImport.chooseProvider')}>
+  return createPortal(<ActionDialog closeOnBackdrop className="modal-api-form" title={<>{t('apiKeyImport.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} disabled={saving} onClick={onClose} /></>} footer={null} onClose={onClose} busy={saving}>
+    <div className="modal-api-form__layout">
+      <aside className="modal-api-form__providers" aria-label={t('apiKeyImport.chooseProvider')}>
         <h3><img src={providerIcon} alt="" />{t('apiKeyImport.chooseProvider')}</h3>
         {apiProviders.map(item => <button type="button" key={item.id} disabled={saving} aria-pressed={item.id === provider.id} onClick={() => { if (item.id !== provider.id) changeService(selectApiService(item.id)) }}><img src={logos[item.id]} alt="" />{item.name}</button>)}
       </aside>
-      <form className="modal-api-key__details" onSubmit={submit}>
-        <div className="modal-api-key__scroll" data-custom-scrollbar tabIndex={0} role="region" aria-label={t('apiKeyImport.title')}>
-        <div className="modal-api-key__scroll-content">
+      <form className="modal-api-form__details" onSubmit={submit}>
+        <div className="modal-api-form__scroll" data-custom-scrollbar tabIndex={0} role="region" aria-label={t('apiKeyImport.title')}>
+        <div className="modal-api-form__scroll-content">
         <fieldset disabled={saving}>
           <header className="api-provider-brand"><div><img src={logos[provider.id]} alt="" /><h3>{provider.name}</h3></div><ExternalDomainLink url={provider.websiteUrl} onOpen={url => void openLink(url)} /></header>
           <DottedDivider />
-          <div className="modal-api-key__service">
-            {plans.length > 1 && <div className="modal-api-key__row"><span>{t('apiKeyImport.plan')}</span><div className="modal-api-key__options" role="group" aria-label={t('apiKeyImport.plan')}>{plans.map(plan => <button type="button" key={plan} aria-pressed={service.plan === plan} onClick={() => { if (plan !== service.plan) changeService(selectApiService(provider.id, plan, service.region)) }}>{t(`apiKeyImport.${plan}`)}</button>)}</div></div>}
-            {regions.length > 1 && <div className="modal-api-key__row"><span>{t('apiKeyImport.region')}</span><div className="modal-api-key__options" role="group" aria-label={t('apiKeyImport.region')}>{regions.map(region => region && <button type="button" key={region} aria-pressed={service.region === region} onClick={() => { if (region !== service.region) changeService(selectApiService(provider.id, service.plan, region)) }}>{t(`apiKeyImport.${region}`)}</button>)}</div></div>}
-            <div className="modal-api-key__row"><span>{t('apiKeyImport.platform')}</span><ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /></div>
-            {linkError && <p role="alert" className="modal-api-key__error">{t('apiKeyImport.linkFailed')}</p>}
+          <div className="modal-api-form__service">
+            {plans.length > 1 && <div className="modal-api-form__row"><span>{t('apiKeyImport.plan')}</span><div className="modal-api-form__options" role="group" aria-label={t('apiKeyImport.plan')}>{plans.map(plan => <button type="button" key={plan} aria-pressed={service.plan === plan} onClick={() => { if (plan !== service.plan) changeService(selectApiService(provider.id, plan, service.region)) }}>{t(`apiKeyImport.${plan}`)}</button>)}</div></div>}
+            {regions.length > 1 && <div className="modal-api-form__row"><span>{t('apiKeyImport.region')}</span><div className="modal-api-form__options" role="group" aria-label={t('apiKeyImport.region')}>{regions.map(region => region && <button type="button" key={region} aria-pressed={service.region === region} onClick={() => { if (region !== service.region) changeService(selectApiService(provider.id, service.plan, region)) }}>{t(`apiKeyImport.${region}`)}</button>)}</div></div>}
+            <div className="modal-api-form__row"><span>{t('apiKeyImport.platform')}</span><ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /></div>
+            {linkError && <p role="alert" className="modal-api-form__error">{t('apiKeyImport.linkFailed')}</p>}
           </div>
           <DottedDivider />
-          <div className="modal-api-key__fields">
-            <div className="modal-api-key__names"><label><span>{t('apiKeyImport.name')}<span className="modal-api-key__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || undefined} density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" placeholder="optional" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
-            <label htmlFor="api-key-secret">API key<span className="modal-api-key__required" aria-hidden="true">*</span></label>
-            <div className="modal-api-key__secret-row"><div className="modal-api-key__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false); if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div><Button className="api-key-fetch-models" variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching ? <span className="modal-api-key__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
+          <div className="modal-api-form__fields">
+            <div className="modal-api-form__names"><label><span>{t('apiKeyImport.name')}<span className="modal-api-form__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || undefined} density="compact" value={name} maxLength={128} onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" placeholder="optional" value={note} maxLength={2000} onChange={event => setNote(event.target.value)} /></label></div>
+            <label htmlFor="api-key-secret">API key<span className="modal-api-form__required" aria-hidden="true">*</span></label>
+            <div className="modal-api-form__secret-row"><div className="modal-api-form__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); setSaveError(false); if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div><Button className="api-key-fetch-models" variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching ? <span className="modal-api-form__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button></div>
             <FieldError id={duplicateErrorId} message={duplicateKey === value ? t('apiKeyImport.duplicateKey') : undefined} />
-            <div className="modal-api-key__model-result" aria-live="polite">
-              {fetchError && <p className="modal-api-key__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
-              {import.meta.env.DEV && fetchDiagnostic && <p className="modal-api-key__diagnostic">{fetchDiagnostic}</p>}
+            <div className="modal-api-form__model-result" aria-live="polite">
+              {fetchError && <p className="modal-api-form__error">{t(`apiKeyImport.errors.${knownReasons.includes(fetchError) ? fetchError : 'network'}`)} {t('apiKeyImport.canSave')}</p>}
+              {import.meta.env.DEV && fetchDiagnostic && <p className="modal-api-form__diagnostic">{fetchDiagnostic}</p>}
               {models && (models.length ? <ModelList models={models} serviceId={service.id} /> : <p>{t('apiKeyImport.noModels')}</p>)}
             </div>
           </div>
         </fieldset>
         </div>
         </div>
-        {saveError && <p role="alert" className="modal-api-key__error">{t('apiKeyImport.saveFailed')}</p>}
+        {saveError && <p role="alert" className="modal-api-form__error">{t('apiKeyImport.saveFailed')}</p>}
         <footer><Button type="submit" disabled={saving}>{t(saving ? 'apiKeyImport.saving' : 'apiKeyImport.title')}</Button></footer>
       </form>
     </div>

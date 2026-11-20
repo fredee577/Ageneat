@@ -289,12 +289,12 @@ pub(crate) fn read_resource(
         }
         return Ok(LibraryResource {
             source: None,
-            note: None,
+            note: preset.note.clone(),
             access: "managed".into(),
             id: id.to_owned(),
             kind: kind.to_owned(),
             name: preset.name.clone(),
-            description: preset.description.clone().unwrap_or_default(),
+            description: String::new(),
             path: format!("~/.ageneat/library/{relative}"),
             tags: vec![],
             estimated_tokens: 0,
@@ -322,9 +322,9 @@ pub(crate) fn read_resource(
                 return Err(AppError::precondition_failed());
             }
         }
-        if let Some(value) = frontmatter_value(frontmatter, "description") {
+        if let Some(value) = frontmatter_value(frontmatter, "note") {
             if !matches!(value.as_str(), "|" | ">" | "|-" | ">-") {
-                description = value;
+                note = Some(value);
             }
         }
         tags = frontmatter_tags(frontmatter);
@@ -467,7 +467,7 @@ pub(crate) fn frontmatter_value(frontmatter: &str, field: &str) -> Option<String
     frontmatter.lines().find_map(|line| {
         line.strip_prefix(&prefix)
             .map(|value| {
-                if field == "description" {
+                if matches!(field, "description" | "note") {
                     if let Ok(decoded) = serde_json::from_str::<String>(value.trim()) { return decoded; }
                 }
                 super::skill::trim_frontmatter_value(value)

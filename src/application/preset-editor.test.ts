@@ -26,7 +26,7 @@ it('新建与另存为生成独立 ID，编辑保留 ID/checksum，保存名称�
   expect(first.value.preset).toMatchObject({ agentId: 'all', skillModes: { [skill.id]: 'copy' } })
   const edit = await service.save({ ...draft, name: 'Renamed', note: 'new note' }, first.value)
   expect(edit.ok && edit.value.id).toBe(first.value.id)
-  expect(write.mock.calls[1][0]).toMatchObject({ expectedChecksum: 'new-checksum', preset: { name: 'Renamed', description: 'new note' } })
+  expect(write.mock.calls[1][0]).toMatchObject({ expectedChecksum: 'new-checksum', preset: { name: 'Renamed', note: 'new note' } })
   const copy = await service.save({ ...draft, name: 'Example-01' })
   expect(copy.ok && copy.value.id).not.toBe(first.value.id)
   expect(write.mock.calls[2][0].expectedChecksum).toBeNull()

@@ -76,7 +76,7 @@ it('MCP 自动识别并带出名称，手动命名不覆盖，沿用关闭确认
     expect(onClose).not.toHaveBeenCalled()
     await find(render(), InstructionEditor)!.props.onSave()
     await Promise.resolve()
-    expect(create).toHaveBeenCalledWith({ name: 'my-name', description: '', tags: [], body: '{"command":"other"}' })
+    expect(create).toHaveBeenCalledWith({ name: 'my-name', note: '', tags: [], body: '{"command":"other"}' })
     expect(onCreated).toHaveBeenCalledWith('mcp/example')
     if (cleanup2) cleanup2()
   } finally { vi.useRealTimers() }

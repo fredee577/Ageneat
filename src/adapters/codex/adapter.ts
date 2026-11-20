@@ -339,7 +339,7 @@ function slug(value: string): string { return value.replace(/[^a-zA-Z0-9]/gu, '-
 function codexInstructionSource(source: { originalPath: string, sourceType: 'main' }): InstructionOrganizeSource {
   return {
     ...source,
-    description: '从 Codex 迁移的用户级 Instruction',
+    note: 'Imported from Codex during initialization. / 初始化时从 Codex 导入。',
     moduleFileName: `codex-main-${source.originalPath.split('/').at(-1)}`,
     removeSource: true,
   }

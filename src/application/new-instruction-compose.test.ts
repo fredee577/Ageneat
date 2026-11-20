@@ -1,18 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { composeNewInstruction } from './new-instruction-compose'
-import { newInstructionPresets } from '../domain/new-instruction-preset'
+import { newInstructionPresets, toggleInstructionPreset } from '../domain/new-instruction-preset'
 
 describe('composeNewInstruction', () => {
-  it('按固定顺序重组已选择的双语预设', () => {
-    const presets = [newInstructionPresets[2], newInstructionPresets[0]]
-    const result = composeNewInstruction('zhCN', presets)
+  it('只选择跟随我时，仅生成回复语言', () => {
+    expect(composeNewInstruction('followUser', [], 'zhCN').content)
+      .toBe('# User scope Instructions\n\n## 回复语言\n使用我当前提问的语言回复。')
+    expect(composeNewInstruction('enUS', []).content).toContain('Reply in English by default.')
+  })
 
-    expect(result.blocks.map((block) => block.id)).toEqual(['target-file', 'language-heading', 'language:zhCN', 'group:communication', 'friendly', 'group:constraints', 'cite-sources'])
-    expect(result.content).toContain('所有交流必须使用中文。')
-    expect(result.content).toContain('## 交流方式')
-    expect(result.content).toContain('使用亲切、鼓励的语气。')
-    expect(result.content.startsWith('# instruction.md')).toBe(true)
-    expect(result.content).toContain('# instruction.md\n\n## Communication language')
-    expect(result.content).toContain('## Communication language')
+  it('按界面顺序生成已选分组的标题和提示词', () => {
+    const selected = newInstructionPresets.filter((option) =>
+      ['limit-scope', 'ask-first', 'friendly', 'cite-sources'].includes(option.id)).reverse()
+    const result = composeNewInstruction('zhCN', selected)
+    expect(result.blocks.map((block) => block.id)).toEqual([
+      'title', 'language-heading', 'language:zhCN', 'group:communication', 'friendly',
+      'group:constraints', 'cite-sources', 'group:clarification', 'ask-first', 'group:execution', 'limit-scope',
+    ])
+    expect(result.content).toContain('默认使用中文回复。')
+    expect(result.content).toContain('使用温和、鼓励的语气。')
+  })
+
+  it('交流风格可多选，需求确认方式可替换并清空', () => {
+    let ids: string[] = []
+    for (const id of ['friendly', 'professional', 'ask-first', 'discuss-details', 'discuss-details']) {
+      const preset = newInstructionPresets.find((option) => option.id === id)!
+      ids = toggleInstructionPreset(ids, preset)
+      if (id === 'ask-first') expect(ids).toContain('ask-first')
+      if (id === 'discuss-details') expect(ids).not.toContain('ask-first')
+    }
+    expect(ids).toEqual(['friendly', 'professional'])
   })
 })

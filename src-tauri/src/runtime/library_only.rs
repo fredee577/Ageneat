@@ -206,7 +206,7 @@ mod tests {
         assert!(!home.0.join(".ageneat/agent-lock.json").exists());
         let document = crate::runtime::library_mcp::read(&home.0, &item.id, &item.path).unwrap();
         let request = crate::runtime::library_instruction::SaveInstructionRequest { name: None,
-            description: None,            resource_id: item.id.clone(), path: item.path.clone(), expected_checksum: document.checksum,
+            note: None,            resource_id: item.id.clone(), path: item.path.clone(), expected_checksum: document.checksum,
             body: None, tags: Some(vec!["changed".into()]),
         };
         assert!(crate::runtime::library_mcp::save(&home.0, &request).is_err());

@@ -69,10 +69,10 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
     <section>
       <div className="library-api-key-detail__models-heading">
         <h3>{t('apiKeyLibrary.modelList')}</h3>
-        <Button className="api-key-fetch-models" variant="secondary" disabled={!readValue || !fetchModels || fetching} onClick={() => void loadModels()}>{fetching ? <span className="modal-api-key__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button>
+        <Button className="api-key-fetch-models" variant="secondary" disabled={!readValue || !fetchModels || fetching} onClick={() => void loadModels()}>{fetching ? <span className="modal-api-form__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button>
       </div>
-      <div className="modal-api-key__model-result" aria-live="polite">
-        {fetchError && <p role="alert" className="modal-api-key__error">{t(`apiKeyImport.errors.${fetchError}`)}</p>}
+      <div className="modal-api-form__model-result" aria-live="polite">
+        {fetchError && <p role="alert" className="modal-api-form__error">{t(`apiKeyImport.errors.${fetchError}`)}</p>}
         {models && (models.length ? <ModelList models={models} serviceId={entry.serviceId} /> : <p>{t('apiKeyImport.noModels')}</p>)}
       </div>
     </section>

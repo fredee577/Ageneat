@@ -70,6 +70,7 @@ describe('首次环境预设', () => {
         resourceId: 'preset/initial-claude',
         type: 'preset',
         name: 'Previous setup · Claude',
+        note: 'Previous Claude setup saved during initialization. / 初始化时保存的 Claude 原有配置。',
         agentId: 'all',
         resources: [
           { resourceId: 'instruction/claude-main', order: 0 },
@@ -85,6 +86,7 @@ describe('首次环境预设', () => {
         resourceId: 'preset/initial-codex',
         type: 'preset',
         name: 'Previous setup · Codex',
+        note: 'Previous Codex setup saved during initialization. / 初始化时保存的 Codex 原有配置。',
         agentId: 'codex',
         resources: [
           { resourceId: 'skill/shared-workflow' },

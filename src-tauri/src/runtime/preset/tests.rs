@@ -402,7 +402,7 @@ fn details_edit_preserves_identity_references_and_rejects_stale_or_duplicate_nam
     let f = Fixture::new();
     let text = f.read("presets/code-review.json");
     let original: Value = serde_json::from_str(&text).unwrap();
-    let mut request = crate::models::preset::UpdatePresetDetailsRequest { resource_id: "preset/code-review".into(), expected_checksum: sha256(text.as_bytes()), name: Some("Renamed review".into()), description: None };
+    let mut request = crate::models::preset::UpdatePresetDetailsRequest { resource_id: "preset/code-review".into(), expected_checksum: sha256(text.as_bytes()), name: Some("Renamed review".into()), note: None };
     let saved = update_details_at_home(&f.0, &request).unwrap();
     assert_eq!(saved.name, "Renamed review");
     assert!(update_details_at_home(&f.0, &request).is_err());
@@ -411,11 +411,15 @@ fn details_edit_preserves_identity_references_and_rejects_stale_or_duplicate_nam
     assert_eq!(next["resourceId"], original["resourceId"]);
     request.expected_checksum = saved.checksum.unwrap();
     request.name = None;
-    request.description = Some(String::new());
+    request.note = Some(String::new());
     let cleared = update_details_at_home(&f.0, &request).unwrap();
-    assert_eq!(cleared.description, "");
+    assert_eq!(cleared.note.as_deref(), Some(""));
+    assert!(cleared.description.is_empty());
+    let stored: Value = serde_json::from_str(&f.read("presets/code-review.json")).unwrap();
+    assert_eq!(stored["note"], "");
+    assert!(stored.get("description").is_none());
     request.expected_checksum = cleared.checksum.unwrap();
-    request.description = None;
+    request.note = None;
     request.name = Some(" ".into());
     assert!(update_details_at_home(&f.0, &request).is_err());
     let other: Value = serde_json::from_str(&f.read("presets/project-starter.json")).unwrap();
@@ -432,14 +436,14 @@ fn removes_only_readonly_references_with_fresh_checksum() {
     fs::create_dir_all(&plugin_root).unwrap();
     fs::write(plugin_root.join("resource-meta.json"), serde_json::json!({"resourceId":"plugin/codex/protected","type":"plugin","name":"protected","source":{"discoveredBy":"codex"},"spec":{"identifier":"computer-use@openai-bundled"}}).to_string()).unwrap();
     let path = f.0.join(".ageneat/library/presets/cleanup.json");
-    let preset = serde_json::json!({"resourceId":"preset/cleanup","type":"preset","name":"Cleanup","description":"Keep note","agentId":"codex","resources":[{"resourceId":"instruction/review-guidelines","order":2},{"resourceId":"plugin/codex/protected"}]});
+    let preset = serde_json::json!({"resourceId":"preset/cleanup","type":"preset","name":"Cleanup","note":"Keep note","agentId":"codex","resources":[{"resourceId":"instruction/review-guidelines","order":2},{"resourceId":"plugin/codex/protected"}]});
     let text = preset.to_string();
     fs::write(&path, &text).unwrap();
     assert!(remove_readonly_references(&f.0, "preset/cleanup", "stale").is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), text);
     let definition: PresetDefinition = serde_json::from_str(&text).unwrap();
     let mut edit = SavePresetRequest { preset: definition, expected_checksum: Some(sha256(text.as_bytes())) };
-    edit.preset.description = Some("Updated".into());
+    edit.preset.note = Some("Updated".into());
     let kept = save_preset_at_home(&f.0, &edit).unwrap();
     assert_eq!(kept.preset.as_ref().unwrap().resources.len(), 2);
     edit.expected_checksum = None;
@@ -452,7 +456,7 @@ fn removes_only_readonly_references_with_fresh_checksum() {
     assert_eq!(result.agent_id, "all");
     assert_eq!(result.resources.len(), 1);
     assert_eq!(result.resources[0].order, Some(2));
-    assert_eq!(result.description.as_deref(), Some("Keep note"));
+    assert_eq!(result.note.as_deref(), Some("Keep note"));
     assert!(plugin_root.join("resource-meta.json").exists());
 }
 
@@ -463,7 +467,7 @@ fn edit_metadata_and_skill_modes_keep_identity_and_require_fresh_checksum() {
     let created = save_preset_at_home(&fixture.0, &request).unwrap();
     request.expected_checksum = created.checksum;
     request.preset.name = "Updated name".into();
-    request.preset.description = Some("Updated note".into());
+    request.preset.note = Some("Updated note".into());
     let skill = request.preset.resources.iter().find(|item| item.resource_id.starts_with("skill/")).unwrap().resource_id.clone();
     request.preset.skill_modes.insert(skill.clone(), "symlink".into());
     let saved = save_preset_at_home(&fixture.0, &request).unwrap();

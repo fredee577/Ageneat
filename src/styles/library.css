@@ -188,8 +188,8 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 .library-mcp-detail { overflow-y: auto; overflow-x: hidden; }
 
-.modal-resource-delete .resource-delete-ignore { margin-left: var(--modal-body-indent); display: inline-flex; flex-direction: row; flex: 0 0 auto; align-self: center; align-items: center; gap: 8px; margin-right: auto; white-space: nowrap; font-size: 12px; color: var(--foreground-muted); }
-.modal-resource-delete .resource-delete-ignore .form-checkbox { width: 12px; height: 12px; flex-shrink: 0; }
+.modal-delete .resource-delete-ignore { margin-left: var(--modal-body-indent); display: inline-flex; flex-direction: row; flex: 0 0 auto; align-self: center; align-items: center; gap: 8px; margin-right: auto; white-space: nowrap; font-size: 12px; color: var(--foreground-muted); }
+.modal-delete .resource-delete-ignore .form-checkbox { width: 12px; height: 12px; flex-shrink: 0; }
 
 .library-api-key-detail__models-heading { display: flex; align-items: center; gap: 16px; }
 .library-api-key-detail__models-heading h3 { margin: 0; }

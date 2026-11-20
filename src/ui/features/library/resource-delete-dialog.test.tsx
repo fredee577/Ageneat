@@ -31,7 +31,7 @@ async function fixture(items: ResourceDeletePreview['items'] = [{scope:'library'
 it('展示三列清单并提交经确认的校验值，双击不重复删除', async()=>{
   const f=await fixture();const tree=f.render()
   expect(find(tree,e=>e.type==='table')).toBeDefined()
-  expect(find(tree,e=>e.props.className==='skill-delete-path')!.props.children).toBe('/library/demo')
+  expect(find(tree,e=>e.props.className==='resource-delete-path')!.props.children).toBe('/library/demo')
   const button=find(tree,e=>e.props.children==='projects.clearDelete')!
   expect(button.props.disabled).toBe(false)
   button.props.onClick();button.props.onClick();await new Promise(resolve=>setTimeout(resolve,0))

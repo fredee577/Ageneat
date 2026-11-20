@@ -18,7 +18,7 @@ pub struct PresetDefinition {
     pub kind: String,
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    pub note: Option<String>,
     pub agent_id: String,
     // 仅存 Skill 的应用方式；缺省沿用界面偏好。 / Skill application modes only; omitted entries use UI preferences.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -39,5 +39,5 @@ pub struct UpdatePresetDetailsRequest {
     pub resource_id: String,
     pub expected_checksum: String,
     pub name: Option<String>,
-    pub description: Option<String>,
+    pub note: Option<String>,
 }

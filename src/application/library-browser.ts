@@ -33,7 +33,7 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
 export function filterLibraryBrowser(items: readonly LibraryBrowserItem[], kind: string, tag: string, query: string, pinnedResourceIds: readonly string[] = []): LibraryBrowserItem[] {
   const search = query.trim().toLocaleLowerCase()
   return orderPinnedResources(items.filter(item => !item.archivedAt && item.kind === kind && (!tag || item.tags.includes(tag))
-    && (!search || [item.name, item.description, ...item.tags].some(value => value.toLocaleLowerCase().includes(search)))), pinnedResourceIds)
+    && (!search || [item.name, item.description, item.note ?? '', ...item.tags].some(value => value.toLocaleLowerCase().includes(search)))), pinnedResourceIds)
 }
 
 // 展示复用本次目录，仅解析已有引用，不扫描或写入配置。 / Resolve existing references from this load without scanning or writing configuration.
@@ -62,7 +62,7 @@ export async function removeLibraryEntry(resource: LibraryBrowserItem, remove: (
   catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }
 
-export async function updatePresetDetails(resource: LibraryBrowserItem, field: 'name' | 'description', value: string, write: (request: import('../contracts/preset').UpdatePresetDetailsRequest) => Promise<GatewayResult<LibraryResource>>): Promise<GatewayResult<LibraryResource>> {
+export async function updatePresetDetails(resource: LibraryBrowserItem, field: 'name' | 'note', value: string, write: (request: import('../contracts/preset').UpdatePresetDetailsRequest) => Promise<GatewayResult<LibraryResource>>): Promise<GatewayResult<LibraryResource>> {
   const text = value.trim()
   if (resource.kind !== 'preset' || !resource.checksum || field === 'name' && !text || [...text].length > (field === 'name' ? 100 : 2000) || /[\r\n\0]/u.test(text)) return { ok: false, error: { code: 'invalidRequest', params: {} } }
   try { return await write({ resourceId: resource.id, expectedChecksum: resource.checksum, [field]: text }) }

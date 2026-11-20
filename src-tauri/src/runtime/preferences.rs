@@ -105,6 +105,17 @@ fn document(home: &Path) -> Result<(std::path::PathBuf, serde_json::Value), AppE
     };
     Ok((path, value))
 }
+pub(crate) fn read_initial(home: &Path, system_locale: Option<&str>) -> Result<Preferences, AppError> {
+    let (_, document) = document(home)?;
+    let mut preferences = read(home)?;
+    if document.get("locale").is_none() {
+        // 仅首次读取采用系统语言；之后保留用户选择。 / Use system language only until a preference is saved.
+        preferences.locale = if system_locale == Some("zh-CN") { "zh-CN" } else { "en-US" }.into();
+        return save(home, &preferences);
+    }
+    Ok(preferences)
+}
+
 pub(crate) fn read(home: &Path) -> Result<Preferences, AppError> {
     let (_, value) = document(home)?;
     let mut stored = value.get("preferences").cloned().unwrap_or(
@@ -151,6 +162,18 @@ pub(crate) fn save(home: &Path, preferences: &Preferences) -> Result<Preferences
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn initial_locale_is_saved_once() {
+        for locale in ["zh-CN", "en-US", "invalid"] {
+            let home = std::env::temp_dir().join(format!("initial-locale-{}", uuid::Uuid::new_v4()));
+            let expected = if locale == "zh-CN" { "zh-CN" } else { "en-US" };
+            assert_eq!(read_initial(&home, Some(locale)).unwrap().locale, expected);
+            assert_eq!(read_initial(&home, Some("zh-CN")).unwrap().locale, expected);
+            assert_eq!(read_initial(&home, Some("en-US")).unwrap().locale, expected);
+            fs::remove_dir_all(home).unwrap();
+        }
+    }
+
     #[test]
     fn validates_markdown_preview_mode() {
         let mut preferences = Preferences::default();

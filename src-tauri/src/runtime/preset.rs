@@ -48,7 +48,7 @@ pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppEr
         || preset.name != preset.name.trim()
         || preset.name.chars().count() > 100
         || preset
-            .description
+            .note
             .as_ref()
             .is_some_and(|value| value.chars().count() > 2000)
     {
@@ -286,7 +286,7 @@ pub(crate) fn normalize_scope(preset: &mut PresetDefinition) {
 pub(crate) fn update_details_at_home(home: &Path, request: &crate::models::preset::UpdatePresetDetailsRequest) -> Result<LibraryResource, AppError> {
     super::library_instruction::recover_delete(home)?;
     recover_pending(home)?;
-    if request.name.is_some() == request.description.is_some() { return Err(AppError::invalid_request()); }
+    if request.name.is_some() == request.note.is_some() { return Err(AppError::invalid_request()); }
     let relative = preset_relative_path(&request.resource_id)?;
     let text = read_optional(home, &relative)?.ok_or_else(AppError::not_found)?;
     if sha256(text.as_bytes()) != request.expected_checksum { return Err(failure("stalePreset")); }
@@ -296,9 +296,9 @@ pub(crate) fn update_details_at_home(home: &Path, request: &crate::models::prese
         if name.chars().any(char::is_control) { return Err(AppError::invalid_request()); }
         preset.name = name.trim().into();
     }
-    if let Some(description) = &request.description {
-        if description.chars().any(char::is_control) { return Err(AppError::invalid_request()); }
-        preset.description = Some(description.trim().into());
+    if let Some(note) = &request.note {
+        if note.chars().any(char::is_control) { return Err(AppError::invalid_request()); }
+        preset.note = Some(note.trim().into());
     }
     // 元数据编辑保留身份和引用，复用原事务及过期检查。 / Preserve identity/references and reuse transactional freshness checks.
     save_preset_inner(home, &SavePresetRequest { preset, expected_checksum: Some(request.expected_checksum.clone()) }, true)

@@ -19,7 +19,7 @@ export interface PresetSaveInput {
   agentId: AgentId
   selectedIds: string[]
   name: string
-  description?: string
+  note?: string
   skillModes?: PresetDefinition['skillModes']
   current?: LibraryResource
 }
@@ -121,8 +121,8 @@ export async function savePreset(
   const adapter = adapters.get(input.agentId)
   if (!adapter?.supportsLibraryResource) return invalid('unsupportedAgent')
   const name = input.current?.preset?.name ?? input.name.trim()
-  const description = input.current?.preset ? input.current.preset.description : input.description?.trim()
-  if (!name || name.length > 100 || (description?.length ?? 0) > 2000) return invalid('invalidName')
+  const note = input.current?.preset ? input.current.preset.note : input.note?.trim()
+  if (!name || name.length > 100 || (note?.length ?? 0) > 2000) return invalid('invalidName')
   if (input.current && (!input.current.preset || !input.current.checksum)) return invalid('stalePreset')
   try {
     const catalog = await read()
@@ -145,7 +145,7 @@ export async function savePreset(
     return await write({
       preset: {
         resourceId: input.current?.id ?? `preset/${slug}`, type: 'preset', name,
-        ...(description ? { description } : {}), agentId: references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? input.agentId as ExecutableAgentId : 'all', resources: references.value, ...((input.skillModes ?? input.current?.preset?.skillModes) ? { skillModes: Object.fromEntries(Object.entries(input.skillModes ?? input.current?.preset?.skillModes ?? {}).filter(([id]) => references.value.some(ref => ref.resourceId === id))) } : {}),
+        ...(note ? { note } : {}), agentId: references.value.some(ref => ref.resourceId.startsWith('plugin/')) ? input.agentId as ExecutableAgentId : 'all', resources: references.value, ...((input.skillModes ?? input.current?.preset?.skillModes) ? { skillModes: Object.fromEntries(Object.entries(input.skillModes ?? input.current?.preset?.skillModes ?? {}).filter(([id]) => references.value.some(ref => ref.resourceId === id))) } : {}),
       },
       expectedChecksum: input.current?.checksum ?? null,
     })

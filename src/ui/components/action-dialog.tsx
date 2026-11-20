@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { Modal } from './modal'
 
-export function ActionDialog({ title, children, footer, onClose, busy = false, className, modalClassName = 'modal-preset', closeOnBackdrop = false, initialFocus = 'first' }: { title: ReactNode; children: ReactNode; footer: ReactNode; onClose: () => void; busy?: boolean; className?: string; modalClassName?: string; closeOnBackdrop?: boolean; initialFocus?: 'first' | 'container' }) {
+export function ActionDialog({ title, children, footer, onClose, busy = false, className, modalClassName = 'modal--standard', closeOnBackdrop = true, initialFocus = 'first' }: { title: ReactNode; children: ReactNode; footer: ReactNode; onClose: () => void; busy?: boolean; className?: string; modalClassName?: string; closeOnBackdrop?: boolean; initialFocus?: 'first' | 'container' }) {
   const id = useId()
   const container = useRef<HTMLDivElement>(null)
   const close = useRef(onClose)

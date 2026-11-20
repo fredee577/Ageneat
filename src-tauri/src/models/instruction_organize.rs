@@ -13,7 +13,7 @@ pub enum InstructionSourceType {
 pub struct InstructionOrganizeSource {
     pub module_file_name: String,
     pub remove_source: bool,
-    pub description: String,
+    pub note: String,
     pub original_path: String,
     pub source_type: InstructionSourceType,
 }

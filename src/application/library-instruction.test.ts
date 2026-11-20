@@ -41,15 +41,15 @@ it('删除预览保留引用名单与基准，读取失败不继续删除', asyn
 })
 
 it('描述单独保存并保留基线，拒绝换行和超长输入', async () => {
-  const save = vi.fn(async () => ({ ok: true as const, value: { body: 'keep', tags: [], checksum: 'next', description: '描述' } }))
+  const save = vi.fn(async () => ({ ok: true as const, value: { body: 'keep', tags: [], checksum: 'next', note: '描述' } }))
   const services = createInstructionServices({ saveLibraryInstruction: save })
   const base = { resourceId: 'instruction/demo', path: '~/.ageneat/library/instructions/demo.md', expectedChecksum: 'before' }
-  await services.save({ ...base, description: ' 描述 ' })
-  expect(save).toHaveBeenLastCalledWith({ ...base, description: '描述' })
-  for (const description of ['bad\nvalue', '中'.repeat(667)]) expect((await services.save({ ...base, description })).ok).toBe(false)
+  await services.save({ ...base, note: ' 描述 ' })
+  expect(save).toHaveBeenLastCalledWith({ ...base, note: '描述' })
+  for (const note of ['bad\nvalue', '中'.repeat(667)]) expect((await services.save({ ...base, note })).ok).toBe(false)
   expect(save).toHaveBeenCalledTimes(1)
-  await services.save({ ...base, description: '' })
-  expect(save).toHaveBeenLastCalledWith({ ...base, description: '' })
+  await services.save({ ...base, note: '' })
+  expect(save).toHaveBeenLastCalledWith({ ...base, note: '' })
 })
 
 
@@ -66,9 +66,9 @@ it('显示名称独立保存，保留身份并拒绝空值与多行', async () =
 it('新建指令规范化字段并拒绝无效名称', async () => {
   const create = vi.fn(async () => ({ ok: true as const, value: 'instruction/generated' }))
   const service = createInstructionServices({ createLibraryInstruction: create })
-  const request = { name: ' Demo ', description: ' Note ', body: '# Keep', tags: [' a ', 'a'] }
+  const request = { name: ' Demo ', note: ' Note ', body: '# Keep', tags: [' a ', 'a'] }
   expect(await service.create!(request)).toEqual({ ok: true, value: 'instruction/generated' })
-  expect(create).toHaveBeenCalledWith({ name: 'Demo', description: 'Note', body: '# Keep', tags: ['a'] })
+  expect(create).toHaveBeenCalledWith({ name: 'Demo', note: 'Note', body: '# Keep', tags: ['a'] })
   expect((await service.create!({ ...request, name: ' ' })).ok).toBe(false)
   expect(create).toHaveBeenCalledTimes(1)
 })

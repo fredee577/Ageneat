@@ -24,7 +24,7 @@ Skill 复制 Library 内容；Plugin 只配置启用，不负责下载安装。C
 
 Library Instruction 不再保存或读取 `scope` 分类，用户级和项目级均可选择同一资源。实际写入位置仍由目标 `WriteScope` 决定，配置冲突采用下述共用规则。
 
-初始化默认指令、迁移指令和手动新建指令统一保存到 `~/.ageneat/library/instructions/`，通过 Tags 与 Note（存储字段 `description`）整理。默认用户指令与默认项目指令的内容、资源 ID 和默认分配关系保持不变。已有子目录继续递归读取，不批量移动文件或删除旧文件头字段；旧 `scope` 不参与筛选与校验。
+初始化默认指令、迁移指令和手动新建指令统一保存到 `~/.ageneat/library/instructions/`，通过 Tags 与 Note（存储字段 `note`）整理。内置模板统一为 `ageneat-default.md`（`instruction/ageneat-default`），不区分用户级和项目级。Note 与示例正文统一使用中英双语，英文在前；不随界面语言变化。保留 `.defaults-installed` 标记，避免覆盖编辑或重新生成已删除的模板。旧的两份模板不自动迁移或删除。已有子目录继续递归读取，不批量移动文件或删除旧文件头字段；旧 `scope` 不参与筛选与校验。
 
 `agent-config.json` 的 `resourcePicker.<类别>.load` 仅控制用户级、项目级选择器候选，未配置默认 `true`。完整 Catalog 仍供概览、已有 Lock、Preset 套用和配置写入使用；不以此规则限制写入权限。Adapter 能力与实际目标路径的安全校验保持不变。
 
@@ -196,3 +196,11 @@ Project Overview 的删除弹窗默认选择“仅删除 Ageneat 管理记录”
 同时读取 `~/.claude/projects` 会话历史和 `~/.claude.json` 的 `projects` 登记。后者通过 `projectHistoryIndex` 声明，复用受限索引读取；原生字段由 Claude Adapter 解释。
 
 按项目路径合并。只有登记、没有历史的项目显示 0 个会话，不用 `lastSessionId` 推算会话数或活跃时间。目录存在性检查、缺失目录过滤及用户隐藏规则保持不变。登记文件缺失不影响历史发现；读取或解析失败时保留已发现项目并标记发现不完整。
+
+### 资源描述与备注
+
+- Instruction、Preset 只维护 `note`，不使用 `description`。
+- MCP 的 `description` 保存来源描述；缺失时留空，本轮不增加获取机制。
+- MCP 的 `note` 独立保存用户备注，编辑备注不覆盖描述、连接参数或工具描述。
+- Instruction 的 `note` 写入 Markdown 文件头，Preset 的 `note` 写入预设 JSON。
+- 开发阶段不转换旧 `description` 备注；旧数据需重新生成或手动重新填写 Note。

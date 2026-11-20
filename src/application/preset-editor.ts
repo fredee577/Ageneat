@@ -14,7 +14,7 @@ export interface PresetEditorServices {
 }
 const invalid = (reason: string, resourceId = ''): GatewayResult<never> => ({ ok: false, error: { code: 'preconditionFailed', params: { reason, resourceId } } })
 export function presetDraft(resource?: LibraryResource): PresetEditorDraft {
-  return { name: resource?.preset?.name ?? '', note: resource?.preset?.description ?? '', selectedIds: [...(resource?.preset?.resources ?? [])].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(ref => ref.resourceId), skillModes: { ...resource?.preset?.skillModes } }
+  return { name: resource?.preset?.name ?? '', note: resource?.preset?.note ?? '', selectedIds: [...(resource?.preset?.resources ?? [])].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)).map(ref => ref.resourceId), skillModes: { ...resource?.preset?.skillModes } }
 }
 export function presetCopyName(name: string, catalog: LibraryCatalog): string {
   const names = new Set(catalog.resources.filter(item => item.kind === 'preset').map(item => item.name.toLocaleLowerCase()))
@@ -34,8 +34,8 @@ export function createPresetEditorServices(adapters: AdapterRegistry, read: Pres
       const result = await read()
       if (!result.ok) return result
       const catalog = result.value
-      const name = draft.name.trim(), description = draft.note.trim()
-      if (!name || name.length > 100 || description.length > 2000) return invalid('invalidName')
+      const name = draft.name.trim(), note = draft.note.trim()
+      if (!name || name.length > 100 || note.length > 2000) return invalid('invalidName')
       if (current && (!current.preset || !current.checksum)) return invalid('stalePreset')
       const selection: LibraryResource[] = []
       for (const id of draft.selectedIds) {
@@ -56,7 +56,7 @@ export function createPresetEditorServices(adapters: AdapterRegistry, read: Pres
       let slug = base, index = 1
       while (!slug || ids.has(`preset/${slug}`)) slug = `${base || 'preset'}-${String(index++).padStart(2, '0')}`
       // 编辑保持身份及并发校验；另存为仅创建新实体。 / Preserve identity and concurrency checks on edit; save-as only creates a new entity.
-      return await write({ preset: { resourceId: current?.id ?? `preset/${slug}`, type: 'preset', name, description, agentId, resources: refs.value, skillModes }, expectedChecksum: current?.checksum ?? null })
+      return await write({ preset: { resourceId: current?.id ?? `preset/${slug}`, type: 'preset', name, note, agentId, resources: refs.value, skillModes }, expectedChecksum: current?.checksum ?? null })
     } catch { return invalid('saveFailed') }
   } }
 }

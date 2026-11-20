@@ -827,7 +827,7 @@ function InterruptedOrganizeRecoveryDialog({ backupPath, isConfirming, onConfirm
   const { t } = useTranslation()
 
   return <Modal
-    className="modal-initialization-recovery-confirm"
+    className="modal--notice"
     footer={<Button disabled={isConfirming} onClick={onConfirm}>
       {t(isConfirming ? 'initialization.interruptedOrganize.restoring' : 'initialization.interruptedOrganize.confirm')}
     </Button>}

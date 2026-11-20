@@ -1,12 +1,12 @@
 export const enUs = {
   agentApi: {
     projectSpecific: 'Project-specific API key',
-    delete: 'Delete',
+    delete: 'Remove',
     switchable: 'Switchable',
     reviewResize: 'Resize comparison panels',
-    deleteTitle: "Delete API configuration?",
-    deleteRecord: "Delete this slot and its matching Lock binding from Ageneat.",
-    keepNative: "Keep the settings already written to the agent.",
+    deleteTitle: "Remove API key?",
+    deleteRecord: "Remove this API key from the slot.",
+    keepNative: "Saved settings will be kept.",
     keepLibrary: "Keep the API key in Library.",
 
     pinned: 'Pinned in Library',
@@ -777,13 +777,9 @@ export const enUs = {
     preview: 'Instruction preview',
     mainInstructionFile: 'MAIN INSTRUCTION.md',
     customEditor: 'Custom instruction editor',
-    language: 'Communication language',
-    languages: { followUser: 'Follow user', enUS: 'English', zhCN: '中文' },
-    groups: {
-      communication: 'Communication style',
-      constraints: 'Behavior constraints',
-      additional: 'Other additions',
-    },
+    language: 'Reply Language',
+    groups: { communication: 'Tone', constraints: 'Response Rules', clarification: 'Clarification Rules', execution: 'Execution Rules' },
+    languages: { followUser: 'Follow me', enUS: 'English', zhCN: '中文' },
     none: 'none',
     customEdit: 'custom edit',
     exitCustomEdit: 'exit edit',

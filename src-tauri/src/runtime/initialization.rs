@@ -122,27 +122,10 @@ pub(crate) fn initialize_ageneat_data_at_home(user_home: &Path) -> Result<(), Ap
         return Ok(());
     }
 
-    let user_module = preset_instruction_module(
-        "ageneat-default-user",
-        "Ageneat 用户级预设 Instruction 示例",
-        "Ageneat 用户级默认指令",
-        "- 清晰说明目标、约束与验收标准。\n- 不确定时先说明假设，并提出需要确认的问题。\n",
-    );
-    let project_module = preset_instruction_module(
-        "ageneat-default-project",
-        "Ageneat 项目级预设 Instruction 示例",
-        "Ageneat 项目级默认指令",
-        "- 优先遵循项目内 AGENTS.md、README 与既有代码规范。\n- 变更前识别影响范围，完成后执行适当验证。\n",
-    );
-
-    let user_module_path = instructions.join("ageneat-default-user.md");
-    write_file_if_absent(&user_module_path, user_module.as_bytes()).map_err(|error| {
-        error.with_diagnostic(|| format!("写入用户预设失败: path={}", user_module_path.display()))
-    })?;
-    let project_module_path = instructions.join("ageneat-default-project.md");
-    write_file_if_absent(&project_module_path, project_module.as_bytes()).map_err(|error| {
-        error
-            .with_diagnostic(|| format!("写入项目预设失败: path={}", project_module_path.display()))
+    let module = preset_instruction_module();
+    let module_path = instructions.join("ageneat-default.md");
+    write_file_if_absent(&module_path, module.as_bytes()).map_err(|error| {
+        error.with_diagnostic(|| format!("写入默认提示词失败: path={}", module_path.display()))
     })?;
     write_file_if_absent(&marker_path, b"1\n").map_err(|error| {
         error.with_diagnostic(|| format!("写入默认资源标记失败: path={}", marker_path.display()))
@@ -416,19 +399,15 @@ pub(crate) fn clear_initialization_generated_data(user_home: &Path) -> Result<()
 
 pub(crate) fn setting_json() -> String {
     format!(
-        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"locale\": \"en-US\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"projectListFilters\": {{\n    \"schemaVersion\": 1,\n    \"states\": {{}}\n  }},\n  \"window\": {{\n    \"schemaVersion\": 1,\n    \"height\": null,\n    \"width\": null\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
+        "{{\n  \"schemaVersion\": \"{DATA_SCHEMA_VERSION}\",\n  \"theme\": \"light\",\n  \"resourcePolicy\": {{\n    \"schemaVersion\": 1,\n    \"rules\": []\n  }},\n  \"projectListFilters\": {{\n    \"schemaVersion\": 1,\n    \"states\": {{}}\n  }},\n  \"window\": {{\n    \"schemaVersion\": 1,\n    \"height\": null,\n    \"width\": null\n  }},\n  \"initialization\": {{\n    \"status\": \"findAgent\",\n    \"backupId\": null,\n    \"completedAt\": null\n  }}\n}}\n"
     )
 }
 
-pub(crate) fn preset_instruction_module(
-    module_name: &str,
-    description: &str,
-    title: &str,
-    instruction_body: &str,
-) -> String {
-    let body = format!("# {title}\n\n{instruction_body}");
+fn preset_instruction_module() -> String {
+    let note = "Ageneat sample instructions / Ageneat 提示词示例";
+    let body = "More curated instructions coming soon.\nFeature demo only.\nEdit or delete anytime.\n\n更多优质提示词即将推出。\n仅供功能演示。\n可随时编辑或删除。\n";
     format!(
-        "---\nschemaVersion: \"{DATA_SCHEMA_VERSION}\"\nresourceId: instruction/{module_name}\ntype: instruction\ndescription: {description}\nauthorOrigin: preset\ncontentStats:\n  bodySizeBytes: {}\ntags: [Ageneat]\n---\n\n{body}",
-        body.as_bytes().len(),
+        "---\nresourceId: instruction/ageneat-default\ntype: instruction\nname: \"Ageneat default\"\nnote: {}\ntags: [\"Ageneat\"]\n---\n{body}",
+        serde_json::json!(note),
     )
 }

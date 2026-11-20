@@ -2,9 +2,10 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { enUs } from './en-us'
 import { zhCn } from './zh-cn'
-import { supportedLocales } from '../../domain/settings'
+import { resolveSystemLocale, supportedLocales } from '../../domain/settings'
 
 export const defaultLocale = 'en-US' as const
+export const systemLocale = resolveSystemLocale(typeof navigator === 'undefined' ? '' : navigator.language)
 
 void i18n.use(initReactI18next).init({
   supportedLngs: [...supportedLocales],
@@ -14,7 +15,7 @@ void i18n.use(initReactI18next).init({
       translation: enUs,
     },
   },
-  lng: defaultLocale,
+  lng: systemLocale,
   fallbackLng: defaultLocale,
   interpolation: {
     escapeValue: false,

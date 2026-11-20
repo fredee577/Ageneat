@@ -13,3 +13,7 @@ export const defaultSettings: AppSettings = {
   locale: 'en-US',
   theme: 'light',
 }
+
+export function resolveSystemLocale(language: string): Locale {
+  return /^zh(?:[-_]|$)/i.test(language) ? 'zh-CN' : 'en-US'
+}

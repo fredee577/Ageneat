@@ -34,7 +34,7 @@ fn source(
 pub(crate) fn read(home: &Path, id: &str, path: &str) -> Result<InstructionDocument, AppError> {
     let (_, text, meta, tags) = source(home, id, path)?;
     Ok(InstructionDocument { tools_catalog: read_catalog(home, path, &meta)?, name: None,
-        description: meta["note"].as_str().map(str::to_owned),
+        note: meta["note"].as_str().map(str::to_owned),
         body: serde_json::to_string_pretty(&meta["spec"]["connection"])
             .map_err(|_| AppError::operation_failed())?,
         tags,
@@ -47,7 +47,7 @@ pub(crate) fn save(
 ) -> Result<InstructionDocument, AppError> {
     let (path, text, mut meta, _) = source(home, &request.resource_id, &request.path)?;
     // 只读资源允许维护 Library 备注，连接、标签及名称仍不可改。 / Readonly resources allow Library notes only; protect connection, tags and name.
-    let note_only = request.description.is_some() && request.body.is_none() && request.tags.is_none() && request.name.is_none();
+    let note_only = request.note.is_some() && request.body.is_none() && request.tags.is_none() && request.name.is_none();
     if super::resource_policy::metadata_access(&meta) == "readOnly" && !note_only { return Err(AppError::precondition_failed().with_reason("readOnlyResource")); }
     if sha256(text.as_bytes()) != request.expected_checksum {
         return Err(AppError::precondition_failed());
@@ -57,7 +57,7 @@ pub(crate) fn save(
         return Err(AppError::invalid_request());
     }
     // note 独立保存，不覆盖来源描述或连接参数。 / Store note separately from source descriptions and connection parameters.
-    if let Some(note) = &request.description { meta["note"] = serde_json::json!(super::library_note::normalize(note)?); }
+    if let Some(note) = &request.note { meta["note"] = serde_json::json!(super::library_note::normalize(note)?); }
     if let Some(body) = &request.body {
         let (inspection, connection) = super::library_mcp_import::parse(body)?;
         meta["spec"]["connection"] = connection;
@@ -131,7 +131,7 @@ mod tests {
         let path = "~/.ageneat/library/mcp/demo";
         for wrapper in ["mcpServers", "servers"] {
             let doc = read(&home, "mcp/demo", path).unwrap();
-            let request = SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum, body: Some(serde_json::json!({wrapper:{"demo":{"type":"http","url":"https://example.test/mcp"}}}).to_string()), name: None, description: None, tags: None };
+            let request = SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum, body: Some(serde_json::json!({wrapper:{"demo":{"type":"http","url":"https://example.test/mcp"}}}).to_string()), name: None, note: None, tags: None };
             let saved = save(&home, &request).unwrap();
             let body: serde_json::Value = serde_json::from_str(&saved.body).unwrap();
             assert_eq!(body["url"], "https://example.test/mcp");
@@ -161,7 +161,7 @@ mod tests {
         assert_eq!(catalog["tools"], serde_json::json!([]));
         assert!(catalog["fetchedAt"].is_string());
         assert_eq!(catalog["prompts"][0]["name"], "kept");
-        let updated = save(&home, &SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum.clone(), body: Some(r#"{"command":"new"}"#.into()), name: None, description: None, tags: None }).unwrap();
+        let updated = save(&home, &SaveInstructionRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum.clone(), body: Some(r#"{"command":"new"}"#.into()), name: None, note: None, tags: None }).unwrap();
         assert!(updated.tools_catalog.is_none());
         assert!(save_tools(&home, SaveToolsRequest { resource_id: "mcp/demo".into(), path: path.into(), expected_checksum: doc.checksum, tools: vec![] }).is_err());
         #[cfg(unix)] {
@@ -179,9 +179,9 @@ mod tests {
         std::fs::write(dir.join("resource-meta.json"), r#"{"resourceId":"mcp/node-repl","type":"mcp","name":"node_repl","source":{"discoveredBy":"codex"},"spec":{"connection":{"command":"node"}}}"#).unwrap();
         let path = "~/.ageneat/library/mcp/node-repl";
         let doc = read(&home, "mcp/node-repl", path).unwrap();
-        let mut request = SaveInstructionRequest { resource_id: "mcp/node-repl".into(), path: path.into(), expected_checksum: doc.checksum, name: None, description: Some("备注".into()), body: None, tags: None };
+        let mut request = SaveInstructionRequest { resource_id: "mcp/node-repl".into(), path: path.into(), expected_checksum: doc.checksum, name: None, note: Some("备注".into()), body: None, tags: None };
         let saved = save(&home, &request).unwrap();
-        assert_eq!(saved.description.as_deref(), Some("备注"));
+        assert_eq!(saved.note.as_deref(), Some("备注"));
         assert_eq!(saved.body, doc.body);
         request.expected_checksum = saved.checksum;
         request.body = Some("{}".into());
@@ -238,7 +238,7 @@ mod tests {
         let doc = read(&home, "mcp/demo", path).unwrap();
         assert!(!doc.body.contains("resourceId"));
         let mut request = SaveInstructionRequest { name: None,
-            description: None,            resource_id: "mcp/demo".into(),
+            note: None,            resource_id: "mcp/demo".into(),
             path: path.into(),
             expected_checksum: doc.checksum,
             body: Some(r#"{"command":"new","env":{"EXAMPLE":"value"}}"#.into()),
@@ -262,14 +262,14 @@ mod tests {
         assert!(save(&home, &request).is_err());
         request.expected_checksum = tagged.checksum;
         request.tags = None;
-        request.description = Some(" 自定义备注 ".into());
+        request.note = Some(" 自定义备注 ".into());
         let noted = save(&home, &request).unwrap();
-        assert_eq!(noted.description.as_deref(), Some("自定义备注"));
+        assert_eq!(noted.note.as_deref(), Some("自定义备注"));
         assert_eq!(noted.body, updated.body);
         assert_eq!(noted.tags, vec!["coding"]);
         request.expected_checksum = noted.checksum;
-        request.description = Some(String::new());
-        assert_eq!(save(&home, &request).unwrap().description.as_deref(), Some(""));
+        request.note = Some(String::new());
+        assert_eq!(save(&home, &request).unwrap().note.as_deref(), Some(""));
         let meta: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
         assert_eq!(meta["description"], "original");

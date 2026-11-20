@@ -170,7 +170,7 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
   const mounted = useRef(true)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [presetName, setPresetName] = useState('')
-  const [presetDescription, setPresetDescription] = useState('')
+  const [presetNote, setPresetNote] = useState('')
   const [presetError, setPresetError] = useState<AppError | null>(null)
   const [returnToSaveDialog, setReturnToSaveDialog] = useState(false)
   const [initialSessionState, setInitialSessionState] = useState<'running' | 'applied' | InitialSessionOutcome | null>(null)
@@ -325,7 +325,7 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
     presetOperation.current = true
     setPresetBusy(true); setPresetError(null); setReturnToSaveDialog(false); dismissToast()
     try {
-      const result = await services.savePreset({ agentId, selectedIds: presetSelected.map(resource => resource.id), name: presetName, description: presetDescription, skillModes: Object.fromEntries(presetSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode ?? defaultSkillWriteMode])), ...(update && appliedPreset ? { current: appliedPreset } : {}) })
+      const result = await services.savePreset({ agentId, selectedIds: presetSelected.map(resource => resource.id), name: presetName, note: presetNote, skillModes: Object.fromEntries(presetSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode ?? defaultSkillWriteMode])), ...(update && appliedPreset ? { current: appliedPreset } : {}) })
       if (!mounted.current) return
       if (!result.ok) { showPresetError(result.error, !update); return }
       setState((current) => current.status === 'ready' ? { ...current, catalog: mergeSavedPreset(current.catalog, result.value) } : current)
@@ -489,7 +489,7 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
         <PresetControls current={appliedPreset} agentIcons={agentIcons} modified={modified} busy={interactionBusy || state.status !== 'ready'}
           canUpdate={canUpdatePreset} canSave={canSavePreset}
           onUpdate={() => void saveCurrentPreset(true)}
-          onSave={() => { setPresetName(''); setPresetDescription(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
+          onSave={() => { setPresetName(''); setPresetNote(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
       {scope === 'user' ? <div className="agents-content__identity agent-config__identity">{agentId && <img src={agentIcons[agentId]} alt="" />}<span>{t(`initialization.agents.${agentId}`)}</span></div> : <div className="project-preview__fields">
         <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
@@ -570,7 +570,7 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
       footer={<><Button variant="secondary" disabled={interactionBusy} onClick={() => setSaveDialogOpen(false)}>{t('preset.cancel')}</Button><Button type="submit" form="save-preset-form" disabled={presetBusy || !presetName.trim()}>{t(presetBusy ? 'preset.saving' : 'preset.save')}</Button></>}>
       <form id="save-preset-form" onSubmit={(event) => { event.preventDefault(); void saveCurrentPreset(false) }}>
         <label>{t('preset.name')}<Input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
-        <label>{t('preset.description')}<Textarea maxLength={2000} disabled={interactionBusy} value={presetDescription} onChange={(event) => setPresetDescription(event.target.value)} /></label>
+        <label>{t('libraryPage.note')}<Textarea maxLength={2000} disabled={interactionBusy} value={presetNote} onChange={(event) => setPresetNote(event.target.value)} /></label>
       </form>
     </PresetDialog>}
     {presetError && <ActionDialog title={t('preset.errorTitle')} onClose={closePresetError}

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { CloseButton } from '../../components/close-button'
 import { IconButton } from '../../components/icon-button'
 import { HoverInfo } from '../../components/hover-info'
@@ -315,6 +316,7 @@ export function ScanReportView({
 function ScanStatusIndicator({ status }: { status: ScanStatus }) {
   const { t } = useTranslation()
   const isWorking = status !== 'done'
+  if (!isWorking) return null
 
   return (
     <div className="scan-report-status" role="status">
@@ -390,7 +392,7 @@ function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClo
     } catch { showToast(t('errors.operationFailed'), 'error') }
   }
 
-  return (
+  const dialog = (
     <div
       className="scan-detail-backdrop"
       onClick={(event) => {
@@ -415,6 +417,7 @@ function ScanDetailDialog({ symlinkPaths, resourcePolicies, agentId, kind, onClo
       </section>
     </div>
   )
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body)
 }
 
 function SkillDetailGuide() {

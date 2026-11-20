@@ -1,3 +1,4 @@
+import { resolveSystemLocale } from '../domain/settings'
 import type { ApiConfigurationTarget, ApiConfigurationRequest, ApiConfigurationPreview, ApiConfigurationResult } from '../contracts/api-configuration'
 import type { SourceReference, SourceSnapshot } from '../contracts/source-snapshot'
 import { invoke } from '@tauri-apps/api/core'
@@ -300,7 +301,7 @@ export class TauriNativeGateway implements NativeGateway {
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async readPreferences(): Promise<GatewayResult<import('../contracts/preferences').Preferences>> {
-    try { return { ok: true, value: await invoke('read_preferences') } }
+    try { return { ok: true, value: await invoke('read_preferences', { systemLocale: resolveSystemLocale(typeof navigator === 'undefined' ? '' : navigator.language) }) } }
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async savePreferences(preferences: import('../contracts/preferences').Preferences): Promise<GatewayResult<import('../contracts/preferences').Preferences>> {

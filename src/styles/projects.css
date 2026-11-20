@@ -46,11 +46,8 @@
 .projects-overview-clear { color: var(--foreground-placeholder); min-height: 0; min-width: 16px; }
 .projects-overview-clear > span { background: currentColor; display: block; height: 16px; mask-position: center; mask-repeat: no-repeat; mask-size: contain; width: 16px; }
 .projects-overview-clear.button--text:hover:not(:disabled) { color: var(--danger); }
-.projects-clear-confirm { background: var(--danger); }
-.projects-clear-confirm:hover:not(:disabled) { background: var(--danger); }
-.projects-clear-dialog__warning { color: var(--danger); }
 .projects-clear-dialog__options { display: grid; gap: 22px; margin: 36px 0 20px; }
-.modal-preset .projects-clear-dialog__options label { align-items: flex-start; cursor: pointer; display: flex; flex-direction: row; gap: 8px; line-height: 1.5; }
+.modal--standard .projects-clear-dialog__options label { align-items: flex-start; cursor: pointer; display: flex; flex-direction: row; gap: 8px; line-height: 1.5; }
 .projects-clear-dialog__options .form-radio { flex-shrink: 0; font-size: inherit; margin-top: calc(.75em - 6px); }
 .projects-clear-dialog__subtitle { font-size: 15px; font-weight: 500; margin: 22px 0 5px; }
 .projects-clear-dialog__paths { border-left: 1px solid var(--border); color: var(--danger); font-size: 14px; line-height: 1.75; list-style: none; margin: 10px 0 0 24px; padding-left: 12px; }
@@ -178,18 +175,7 @@
 .project-preset .preset-icon-button:hover:not(:disabled) { background: var(--surface-hover); color: var(--foreground); }
 .project-preset button:disabled { cursor: not-allowed; opacity: .38; }
 .preset-modified { color: var(--accent-dark); flex: 0 0 auto; font-size: 10px; font-weight: var(--font-weight-small); white-space: nowrap; }
-.modal-preset { display: flex; flex-direction: column; max-height: calc(100vh - 200px); max-width: 460px; padding: 18px 24px; }
-.modal-preset:has(.project-write-conflicts) { max-width: 560px; }
-.modal-preset .modal__body { margin: -4px -20px -4px -4px; min-height: 0; overflow-y: auto; padding: 4px 20px 4px calc(4px + var(--modal-body-indent)); }
-.modal-preset .modal__title { font-size: 22px; font-weight: 400; }
-.modal-preset p { overflow-wrap: anywhere; }
-.modal-preset .modal__footer { gap: 10px; margin-top: 42px; }
-.modal-preset .button { font-size: 14px; padding: 8px 16px; }
-.modal-preset form { display: grid; gap: 16px; margin-top: 20px; }
-.modal-preset label { display: grid; font-size: 13px; gap: 7px; }
-.modal-preset input:not(.form-input):not([type="checkbox"]):not([type="radio"]), .modal-preset textarea { background: var(--background); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; padding: 8px; width: 100%; }
-.modal-preset textarea { min-height: 76px; resize: vertical; }
-.modal-preset input:not(.form-input):not([type="checkbox"]):not([type="radio"]):focus-visible, .modal-preset textarea:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 0; }
+.modal--standard:has(.project-write-conflicts) { width: min(560px, calc(100vw - 48px)); }
 
 .project-write-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .project-write-controls > p { max-width: 380px; margin: 0; font-size: 13px; }
@@ -341,3 +327,5 @@
 .project-import-failure { font-size: 10px; font-weight: var(--font-weight-small); overflow-wrap: anywhere; }
 
 .projects-agent-filter.is-all .agent-picker__trigger img, .projects-agent-filter .agent-picker__option:first-child img { flex-basis: 16px; width: 16px; height: 14px; }
+
+.modal-project-delete .modal { width: min(460px, calc(100vw - 48px)); }

@@ -91,11 +91,11 @@ const galleryAgentIcons = {
 }
 
 const galleryResourceCards: ResourcePreviewItem[] = [
-  { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查指令。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 1.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\ndescription: 项目协作与代码审查指令\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
+  { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查提示词。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 1.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\nnote: 项目协作与代码审查提示词\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
   { kind: 'skill', name: 'code-review', description: '检查代码质量、架构边界和潜在回归。', path: '~/.ageneat/library/skills/code-review', metrics: { skillTotalBytes: 8192, preloadBytes: 512, fullLoadBytes: 4096, extraFileCount: 2 }, status: { writeMode: 'link', linkTarget: '~/.ageneat/library/skills/code-review' }, body: '# Code review\n\n先检查变更范围，再逐项核对关键逻辑。' },
   { kind: 'plugin', name: 'review-toolkit', description: '提供审查命令与配套技能的插件。', identifier: 'review-toolkit@demo-marketplace', version: '1.0.0', path: '~/.claude/plugins/cache/demo-marketplace/review-toolkit/1.0.0', status: { path: '/demo/.claude/settings.json' } },
   { kind: 'mcp', name: 'docs-server', description: '通过 MCP 查询项目文档。', path: '.mcp.json', status: { path: '.mcp.json' }, body: '{\n  "command": "node",\n  "args": ["./tools/docs-server.mjs"]\n}' },
-  { kind: 'preset', name: 'development', description: '包含项目指令、审查技能和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
+  { kind: 'preset', name: 'development', description: '包含项目提示词、审查技能和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
 ]
 
 interface ComponentGalleryProps {
@@ -133,6 +133,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const [unsavedOpen, setUnsavedOpen] = useState(false)
   const [editorSaved, setEditorSaved] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [sessionBusy, setSessionBusy] = useState(false)
   const [resourceCategory, setResourceCategory] = useState<string | null>('skill')
   const [resourceQuery, setResourceQuery] = useState('')
@@ -151,10 +152,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
     <StatusToast notification={notification} onDismiss={dismissToast} />
     {instructionDialogOpen && <NativeInstructionContext.Provider value={instructionDemo.current}><EditorSavedContext.Provider value={() => showToast(t('libraryDetail.saved'), 'success')}><NativeInstructionDialog target={instructionDemoTarget.current} onClose={() => setInstructionDialogOpen(false)} onSaved={() => {}} /></EditorSavedContext.Provider></NativeInstructionContext.Provider>}
     {unsavedOpen && <UnsavedChangesDialog onKeepEditing={() => setUnsavedOpen(false)} onDiscard={() => { setEditorText(editorSaved); setUnsavedOpen(false) }} onSave={() => { setEditorSaved(editorText); setUnsavedOpen(false); showToast(t('libraryDetail.saved'), 'success') }} />}
+    {deleteDialogOpen && <ActionDialog className="modal-delete" initialFocus="container" title="删除资源示例？" onClose={() => setDeleteDialogOpen(false)} footer={<><Button variant="secondary" onClick={() => setDeleteDialogOpen(false)}>取消</Button><Button variant="danger" onClick={() => { setDeleteDialogOpen(false); showToast('删除样式演示：未删除任何数据') }}>删除</Button></>}><ul><li>展示统一标题、正文及列表间距。</li><li>仅演示交互，不执行真实删除。</li></ul></ActionDialog>}
     {dialogOpen && <ActionDialog title="确认操作示例" onClose={() => setDialogOpen(false)} footer={<>
       <Button variant="secondary" onClick={() => setDialogOpen(false)}>取消</Button>
       <Button onClick={() => { setDialogOpen(false); showToast('演示操作已确认') }}>确认</Button>
-    </>}><p>仅演示焦点管理、Escape 关闭和确认操作，不修改真实数据。</p><HoverInfo showOnFocus={false} content="保留旧指令，追加写入新内容。"><Button variant="secondary">Append</Button></HoverInfo></ActionDialog>}
+    </>}><p>仅演示焦点管理、Escape 关闭和确认操作，不修改真实数据。</p><HoverInfo showOnFocus={false} content="保留旧提示词，追加写入新内容。"><Button variant="secondary">Append</Button></HoverInfo></ActionDialog>}
     <header className="component-gallery__header">
       <div>
         <p className="component-gallery__eyebrow">development / component reference</p>
@@ -171,6 +173,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="Button">
           <div className="component-gallery__button-variants">
             <Button onClick={() => undefined}>Primary</Button>
+            <Button variant="danger">Delete</Button>
+            <Button variant="danger" disabled>Delete · Disabled</Button>
             <Button onClick={() => undefined} variant="secondary">Secondary</Button>
             <Button onClick={() => undefined} variant="outline">Keep editing</Button>
             <Button disabled variant="outline">Keep editing · Disabled</Button>
@@ -179,7 +183,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <Button disabled>Disabled</Button>
           </div>
         </ComponentRow>
-        <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用指令</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
+        <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用提示词</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
         <ComponentRow name="IconButton"><HoverInfo content="Create new copy"><IconButton className="icon-button--borderless library-copy-button" iconSrc="/asset/copy-plus.svg" label="Create new copy" onClick={() => setSkillCopyOpen(true)} /></HoverInfo><IconButton className="icon-button--borderless" iconSrc="/asset/trash.svg" label="Delete resource" disabled /><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
         <ComponentRow name="CloseButton"><CloseButton label="Close preview" onClick={() => showToast('Close clicked')} /><CloseButton label="Close unavailable" disabled /></ComponentRow>
         <ComponentRow name="BookmarkButton">
@@ -332,7 +336,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
       <GallerySection title="弹窗与对话框">
         <ComponentRow name="Modal" description="modal 为基础外观；modal--standard 为通用变体；业务弹窗以 modal- 开头，内部元素使用 __。"><Button onClick={() => setOverlayPreviewOpen(true)}>Preview overlay</Button>{overlayPreviewOpen && createPortal(<ActionDialog modalClassName="modal--standard" title={<>Modal overlay<CloseButton placement="dialog" label="Close preview" onClick={() => setOverlayPreviewOpen(false)} /></>} closeOnBackdrop onClose={() => setOverlayPreviewOpen(false)} footer={<Button onClick={() => setOverlayPreviewOpen(false)}>Close</Button>}><p>Shared overlay · 80% black. Click outside or press Escape to close.</p></ActionDialog>, document.body)}<Modal className="modal--standard" footer={<Button onClick={() => undefined}>Close</Button>} title="Preview modal" titleId="component-gallery-modal-title"><p>Body content is indented 15px; the title and footer keep their original alignment.</p><ul style={{ margin: 0, paddingLeft: 20 }}><li>Content keeps a safe distance from the title.</li><li>Lists without top margins remain readable.</li></ul></Modal></ComponentRow>
-        <ComponentRow name="ActionDialog"><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
+        <ComponentRow name="ActionDialog" description="点击遮罩可关闭；删除弹窗白色按钮默认灰色文字和同色边框，悬停同时变黑。"><Button variant="danger" onClick={() => setDeleteDialogOpen(true)}>打开删除弹窗</Button><Button variant="secondary" onClick={() => setDialogOpen(true)}>打开确认弹窗</Button></ComponentRow>
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
         <ComponentRow name="NativeInstructionDialog"><Button onClick={() => setInstructionDialogOpen(true)}>打开 Instruction 编辑弹窗</Button></ComponentRow>
         <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
@@ -364,7 +368,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           <EditResourcePreview item={{ name: 'long-preview', kind: 'skill', description: '滚动验证：移入滚动条并拖动，拖动中移出浮窗，松开后检查关闭；也可用滚轮、键盘和 Escape。', body: Array.from({ length: 60 }, (_, index) => `第 ${index + 1} 行：预览长内容，检查滚动条定位与拖动交互。`).join('\n') }}>长内容预览：悬停或聚焦后拖动滚动条</EditResourcePreview>
           <AsyncResourcePreviewDemo />
         </div></ComponentRow>
-        <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default-project</span></ResourcePreviewSection></ComponentRow>
+        <ComponentRow name="ResourcePreviewSection"><ResourcePreviewSection title="INSTRUCTION"><span>ageneat-default</span></ResourcePreviewSection></ComponentRow>
         <ComponentRow name="Configuration resource rows"><ConfigurationRowsDemo /></ComponentRow>
         <ComponentRow name="Configuration Overview"><ConfigurationOverviewDemo /></ComponentRow>
         <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%', maxWidth: 420 }}>
@@ -592,7 +596,7 @@ function PresetEditorDemo() {
       owner: (items: readonly LibraryResource[]) => { const owners = new Set(items.filter(item => item.kind === 'plugin').map(item => item.id.split('/')[1])); return owners.size > 1 ? null : owners.has('claude') ? 'claude' as const : owners.has('codex') ? 'codex' as const : 'all' as const },
       save: async (draft: ReturnType<typeof presetDraft>, current?: LibraryResource) => {
         const id = current?.id ?? `preset/demo-${++sequence}`
-        const saved: LibraryResource = { ...base, id, kind: 'preset', name: draft.name, checksum: String(sequence), preset: { resourceId: id, type: 'preset', name: draft.name, description: draft.note, agentId: 'all', resources: draft.selectedIds.map((resourceId, order) => ({ resourceId, ...(resourceId.startsWith('instruction/') ? { order } : {}) })), skillModes: draft.skillModes } }
+        const saved: LibraryResource = { ...base, id, kind: 'preset', name: draft.name, checksum: String(sequence), preset: { resourceId: id, type: 'preset', name: draft.name, note: draft.note, agentId: 'all', resources: draft.selectedIds.map((resourceId, order) => ({ resourceId, ...(resourceId.startsWith('instruction/') ? { order } : {}) })), skillModes: draft.skillModes } }
         resources = [...resources.filter(item => item.id !== id), saved]
         return { ok: true as const, value: saved }
       },
@@ -617,7 +621,7 @@ function LocaleLayoutDemo() {
   const [choice, setChoice] = useState('all')
   const [dialog, setDialog] = useState(false)
   const labels = chinese
-    ? { title: '资源配置', save: '保存预设', cancel: '取消', disabled: '暂不可用', name: '名称', value: '资源库 Ageneat', all: '所有 Agent', skill: '技能', instruction: '指令', plugin: '插件', long: '这是一个较长的资源名称，用于检查单行省略效果', body: '正文应保留自然换行。切换语言后，说明可以增加行数，但不能裁切文字，也不能遮挡下方操作。', open: '打开弹窗' }
+    ? { title: '资源配置', save: '保存预设', cancel: '取消', disabled: '暂不可用', name: '名称', value: '资源库 Ageneat', all: '所有 Agent', skill: '技能', instruction: '提示词', plugin: '插件', long: '这是一个较长的资源名称，用于检查单行省略效果', body: '正文应保留自然换行。切换语言后，说明可以增加行数，但不能裁切文字，也不能遮挡下方操作。', open: '打开弹窗' }
     : { title: 'Resource configuration', save: 'Save preset', cancel: 'Cancel', disabled: 'Unavailable', name: 'Name', value: 'Ageneat Library', all: 'All agents', skill: 'Skill', instruction: 'Instruction', plugin: 'Plugin', long: 'A longer resource name for checking single-line truncation', body: 'Body text should wrap naturally. Switching languages may add lines, but must not clip text or overlap the actions below.', open: 'Open dialog' }
   return <div className="component-gallery__locale-demo">
     <Button variant="secondary" aria-pressed={chinese} onClick={() => setChinese(value => !value)}>中文 / English</Button>

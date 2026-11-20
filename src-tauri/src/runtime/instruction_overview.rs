@@ -188,7 +188,7 @@ pub(crate) fn read_document(home: &Path, target: &InstructionTarget) -> Result<s
     let (root, relative) = editor_target(home, target)?;
     let mut budget = MAX_TEXT_FILE_BYTES;
     let body = read_text(&guard(&root, &relative)?, &mut budget)?;
-    Ok(super::library_instruction::InstructionDocument { tools_catalog: None, name: None, description: None, checksum: super::filesystem::sha256(body.as_bytes()), body, tags: vec![] })
+    Ok(super::library_instruction::InstructionDocument { tools_catalog: None, name: None, note: None, checksum: super::filesystem::sha256(body.as_bytes()), body, tags: vec![] })
 }
 pub(crate) fn save_document(home: &Path, request: &InstructionSave) -> Result<super::library_instruction::InstructionDocument, AppError> {
     let target = &request.target;

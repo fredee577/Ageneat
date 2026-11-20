@@ -980,34 +980,27 @@ fn initializes_core_data_and_preserves_user_changed_presets() {
     let setting: serde_json::Value =
         serde_json::from_slice(&fs::read(data_root.join("setting.json")).expect("应读取设置文件"))
             .expect("设置文件应为 JSON");
-    assert_eq!(setting["locale"], "en-US");
+    assert!(setting.get("locale").is_none());
     assert_eq!(setting["theme"], "light");
     assert_eq!(setting["resourcePolicy"]["schemaVersion"], 1);
 
-    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 2);
+    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 1);
     assert!(data_root.join("library/.defaults-installed").is_file());
-    assert!(!data_root.join("library/registry.json").exists());
-
-    let user_module = data_root.join("library/instructions/ageneat-default-user.md");
-    assert!(fs::read_to_string(&user_module).unwrap().contains("tags: [Ageneat]"));
-    let project_module = data_root.join("library/instructions/ageneat-default-project.md");
-    assert!(user_module.is_file());
-    assert!(project_module.is_file());
-    let user_contents = fs::read_to_string(&user_module).expect("应读取用户预设");
-    assert!(user_contents.contains("authorOrigin: preset"));
-    assert!(!user_contents.contains("\nscope:"));
-    assert!(!fs::read_to_string(&project_module).unwrap().contains("\nscope:"));
-    assert!(user_contents.contains("bodySizeBytes:"));
-
-    fs::write(&user_module, "# 用户自定义内容\n").expect("应修改用户预设");
-    fs::remove_file(&project_module).expect("应删除项目预设");
-    initialize_ageneat_data_at_home(&temporary_home).expect("再次初始化应成功");
-
-    assert_eq!(
-        fs::read_to_string(&user_module).expect("应保留用户修改"),
-        "# 用户自定义内容\n"
-    );
-    assert!(!project_module.exists(), "已删除的预设不应自动恢复");
+    let module = data_root.join("library/instructions/ageneat-default.md");
+    let contents = fs::read_to_string(&module).unwrap();
+    assert!(contents.contains("resourceId: instruction/ageneat-default"));
+    assert!(contents.contains("More curated instructions coming soon."));
+    for field in ["scope:", "description:", "authorOrigin:", "contentStats:", "schemaVersion:"] {
+        assert!(!contents.contains(field));
+    }
+    assert!(!data_root.join("library/instructions/ageneat-default-user.md").exists());
+    assert!(!data_root.join("library/instructions/ageneat-default-project.md").exists());
+    fs::write(&module, "# 用户自定义内容\n").unwrap();
+    initialize_ageneat_data_at_home(&temporary_home).unwrap();
+    assert_eq!(fs::read_to_string(&module).unwrap(), "# 用户自定义内容\n");
+    fs::remove_file(&module).unwrap();
+    initialize_ageneat_data_at_home(&temporary_home).unwrap();
+    assert!(!module.exists());
     fs::remove_dir_all(temporary_home).expect("应清理临时用户目录");
 }
 
@@ -1293,14 +1286,14 @@ fn disambiguates_same_name_instruction_modules_with_parent_paths() {
                     source_type: InstructionSourceType::Rule,
                     module_file_name: "claude-rule-frontend-style.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/backend/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
                     module_file_name: "claude-rule-backend-style.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
             ],
         },
@@ -1350,21 +1343,21 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
                     source_type: InstructionSourceType::Main,
                     module_file_name: "claude-main-CLAUDE.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
                     module_file_name: "claude-rule-style.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/additional.md".to_owned(),
                     source_type: InstructionSourceType::Included,
                     module_file_name: "claude-included-additional.md".to_owned(),
                     remove_source: false,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
             ],
         },
@@ -1407,21 +1400,21 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
                     source_type: InstructionSourceType::Main,
                     module_file_name: "claude-main-CLAUDE.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/rules/style.md".to_owned(),
                     source_type: InstructionSourceType::Rule,
                     module_file_name: "claude-rule-style.md".to_owned(),
                     remove_source: true,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
                 InstructionOrganizeSource {
                     original_path: ".claude/additional.md".to_owned(),
                     source_type: InstructionSourceType::Included,
                     module_file_name: "claude-included-additional.md".to_owned(),
                     remove_source: false,
-                    description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                    note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
                 },
             ],
         },
@@ -1458,7 +1451,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
         .join("claude-main-CLAUDE.md")
         .is_file());
 
-    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 5);
+    assert_eq!(super::library::read_library_at_home(&temporary_home).unwrap().resources.len(), 4);
 
     let restore = restore_backup_at_home(
         &temporary_home,
@@ -1486,7 +1479,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
                 source_type: InstructionSourceType::Main,
                 module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
-                description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
             }],
         },
     )
@@ -1502,7 +1495,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
                 source_type: InstructionSourceType::Main,
                 module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
-                description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
             }],
         },
     )
@@ -1534,7 +1527,7 @@ fn migrates_backed_up_claude_instructions_and_keeps_included_files() {
                 source_type: InstructionSourceType::Main,
                 module_file_name: "claude-main-CLAUDE.md".to_owned(),
                 remove_source: true,
-                description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+                note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
             }],
         },
     )
@@ -1573,7 +1566,7 @@ fn removes_linked_instruction_without_ingesting_its_target() {
         source_type: InstructionSourceType::Main,
         module_file_name: "claude-main-CLAUDE.md".to_owned(),
         remove_source: true,
-        description: "从 Claude Code 迁移的用户级 Instruction".to_owned(),
+        note: "Imported from Claude during initialization. / 初始化时从 Claude 导入。".to_owned(),
     };
     let preparation = prepare_instructions_at_home(
         &temporary_home,
@@ -2250,4 +2243,24 @@ fn organize_resources_at_home(
         prepared,
     };
     execute_resource_plan(home, &plan)
+}
+
+#[test]
+fn default_instruction_is_bilingual_and_preserved() {
+    let home = std::env::temp_dir().join(format!("default-instruction-locale-{}", uuid::Uuid::new_v4()));
+    let mut prefs = super::preferences::Preferences::default();
+    prefs.locale = "zh-CN".into();
+    super::preferences::save(&home, &prefs).unwrap();
+    initialize_ageneat_data_at_home(&home).unwrap();
+    let path = home.join(".ageneat/library/instructions/ageneat-default.md");
+    let text = fs::read_to_string(&path).unwrap();
+    let (header, body) = super::library::split_frontmatter(&text);
+    assert_eq!(super::library::frontmatter_value(header, "name").as_deref(), Some("Ageneat default"));
+    assert_eq!(super::library::frontmatter_value(header, "note").as_deref(), Some("Ageneat sample instructions / Ageneat 提示词示例"));
+    assert_eq!(body, "More curated instructions coming soon.\nFeature demo only.\nEdit or delete anytime.\n\n更多优质提示词即将推出。\n仅供功能演示。\n可随时编辑或删除。\n");
+    prefs.locale = "en-US".into();
+    super::preferences::save(&home, &prefs).unwrap();
+    initialize_ageneat_data_at_home(&home).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    fs::remove_dir_all(home).unwrap();
 }

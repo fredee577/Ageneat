@@ -62,7 +62,7 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
     if (isMcp && !body.trim()) { setConfigError('libraryPage.mcpInvalidConfig'); return }
     pending.current = true; setBusy(true); setFailed(false)
     try {
-      const result = await create({ name, description: note, tags, body })
+      const result = await create({ name, note, tags, body })
       if (result.ok) onCreated(result.value)
       else { setFailed(true); if (isMcp) setConfigError(result.error.params.reason === 'resourceConflict' ? 'libraryPage.mcpNameConflict' : result.error.params.reason === 'multipleMcpEntries' ? 'libraryPage.mcpSingleEntry' : result.error.code === 'invalidRequest' ? 'libraryPage.mcpInvalidConfig' : '') }
     } catch { setFailed(true) }
