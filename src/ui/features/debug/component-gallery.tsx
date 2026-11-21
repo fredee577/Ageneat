@@ -78,7 +78,7 @@ const previewConflictItems: readonly ConflictCheckItem[] = [{
   id: 'demo-skill',
   kind: 'skill',
   newName: 'demo-skill-01',
-  reason: '技能同名，但内容不同',
+  reason: 'skill同名，但内容不同',
   reference: { name: 'demo-skill', path: '~/.ageneat/library/skills/demo-skill', source: 'Ageneat library' },
   resolution: 'replace',
 }]
@@ -93,9 +93,9 @@ const galleryAgentIcons = {
 const galleryResourceCards: ResourcePreviewItem[] = [
   { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查提示词。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 1.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\nnote: 项目协作与代码审查提示词\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
   { kind: 'skill', name: 'code-review', description: '检查代码质量、架构边界和潜在回归。', path: '~/.ageneat/library/skills/code-review', metrics: { skillTotalBytes: 8192, preloadBytes: 512, fullLoadBytes: 4096, extraFileCount: 2 }, status: { writeMode: 'link', linkTarget: '~/.ageneat/library/skills/code-review' }, body: '# Code review\n\n先检查变更范围，再逐项核对关键逻辑。' },
-  { kind: 'plugin', name: 'review-toolkit', description: '提供审查命令与配套技能的插件。', identifier: 'review-toolkit@demo-marketplace', version: '1.0.0', path: '~/.claude/plugins/cache/demo-marketplace/review-toolkit/1.0.0', status: { path: '/demo/.claude/settings.json' } },
+  { kind: 'plugin', name: 'review-toolkit', description: '提供审查命令与配套skill的插件。', identifier: 'review-toolkit@demo-marketplace', version: '1.0.0', path: '~/.claude/plugins/cache/demo-marketplace/review-toolkit/1.0.0', status: { path: '/demo/.claude/settings.json' } },
   { kind: 'mcp', name: 'docs-server', description: '通过 MCP 查询项目文档。', path: '.mcp.json', status: { path: '.mcp.json' }, body: '{\n  "command": "node",\n  "args": ["./tools/docs-server.mjs"]\n}' },
-  { kind: 'preset', name: 'development', description: '包含项目提示词、审查技能和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
+  { kind: 'preset', name: 'development', description: '包含项目提示词、审查skill和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
 ]
 
 interface ComponentGalleryProps {
@@ -621,7 +621,7 @@ function LocaleLayoutDemo() {
   const [choice, setChoice] = useState('all')
   const [dialog, setDialog] = useState(false)
   const labels = chinese
-    ? { title: '资源配置', save: '保存预设', cancel: '取消', disabled: '暂不可用', name: '名称', value: '资源库 Ageneat', all: '所有 Agent', skill: '技能', instruction: '提示词', plugin: '插件', long: '这是一个较长的资源名称，用于检查单行省略效果', body: '正文应保留自然换行。切换语言后，说明可以增加行数，但不能裁切文字，也不能遮挡下方操作。', open: '打开弹窗' }
+    ? { title: '资源配置', save: '保存预设', cancel: '取消', disabled: '暂不可用', name: '名称', value: '资源库 Ageneat', all: '所有智能体', skill: 'skill', instruction: '提示词', plugin: '插件', long: '这是一个较长的资源名称，用于检查单行省略效果', body: '正文应保留自然换行。切换语言后，说明可以增加行数，但不能裁切文字，也不能遮挡下方操作。', open: '打开弹窗' }
     : { title: 'Resource configuration', save: 'Save preset', cancel: 'Cancel', disabled: 'Unavailable', name: 'Name', value: 'Ageneat Library', all: 'All agents', skill: 'Skill', instruction: 'Instruction', plugin: 'Plugin', long: 'A longer resource name for checking single-line truncation', body: 'Body text should wrap naturally. Switching languages may add lines, but must not clip text or overlap the actions below.', open: 'Open dialog' }
   return <div className="component-gallery__locale-demo">
     <Button variant="secondary" aria-pressed={chinese} onClick={() => setChinese(value => !value)}>中文 / English</Button>

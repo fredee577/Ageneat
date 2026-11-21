@@ -1,8 +1,9 @@
 export interface AppUpdateInfo { version: string; notes: string }
+export interface AppUpdateCheck { latestVersion: string; latestNotes: string; update: AppUpdateInfo | null }
 export type UpdatePhase = 'idle' | 'checking' | 'available' | 'current' | 'downloading' | 'installing' | 'restarting' | 'error'
 export interface UpdateProgress { phase: 'downloading' | 'installing' | 'restarting'; downloaded: number; total?: number | null }
 export interface AppUpdatePort {
-  check(): Promise<AppUpdateInfo | null>
+  check(): Promise<AppUpdateCheck>
   install(): Promise<void>
   listen(callback: (progress: UpdateProgress) => void): Promise<() => void>
   completed(): Promise<AppUpdateInfo | null>
@@ -11,6 +12,8 @@ export interface AppUpdatePort {
 export interface UpdateSnapshot {
   phase: UpdatePhase
   update: AppUpdateInfo | null
+  latestVersion: string | null
+  latestNotes: string
   completed: AppUpdateInfo | null
   downloaded: number
   total: number | null
@@ -18,7 +21,7 @@ export interface UpdateSnapshot {
 }
 
 export class AppUpdater {
-  private snapshot: UpdateSnapshot = { phase: 'idle', update: null, completed: null, downloaded: 0, total: null, error: null }
+  private snapshot: UpdateSnapshot = { phase: 'idle', latestVersion: null, latestNotes: '', update: null, completed: null, downloaded: 0, total: null, error: null }
   private listeners = new Set<() => void>()
   private running = false
   constructor(private port: AppUpdatePort) {}
@@ -38,8 +41,8 @@ export class AppUpdater {
     this.running = true
     this.set({ phase: 'checking', error: null, update: null })
     try {
-      const update = await this.port.check()
-      this.set({ update, phase: update ? 'available' : 'current' })
+      const { update, latestVersion, latestNotes } = await this.port.check()
+      this.set({ update, latestVersion, latestNotes, phase: update ? 'available' : 'current' })
     } catch (error) { this.set({ phase: 'error', error: typeof error === 'string' ? error : 'checkFailed' }) }
     finally { this.running = false }
   }

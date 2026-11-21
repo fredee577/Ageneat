@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AppUpdater, type AppUpdatePort, type UpdateProgress } from './app-updater'
+import { AppUpdater, type AppUpdatePort, type AppUpdateCheck, type UpdateProgress } from './app-updater'
 function setup() {
   let progress: (value: UpdateProgress) => void = () => {}
   const stop = vi.fn()
   const port: AppUpdatePort = {
-    check: vi.fn(async () => ({ version: '0.2.0', notes: 'notes' })),
+    check: vi.fn(async () => ({ latestVersion: '0.2.0', latestNotes: 'notes', update: { version: '0.2.0', notes: 'notes' } })),
     install: vi.fn(async () => { progress({ phase: 'installing', downloaded: 100, total: 100 }) }),
     listen: vi.fn(async callback => { progress = callback; return stop }),
     completed: vi.fn(async () => ({ version: '0.2.0', notes: 'notes' })),
@@ -25,12 +25,25 @@ describe('application updater', () => {
   it('does not duplicate an active operation', async () => {
     const { updater, port } = setup()
     let finish!: () => void
-    port.check = vi.fn(() => new Promise<null>(resolve => { finish = () => resolve(null) }))
+    port.check = vi.fn(() => new Promise<AppUpdateCheck>(resolve => { finish = () => resolve({ latestVersion: '0.1.0', latestNotes: 'notes', update: null }) }))
     const first = updater.check()
     await updater.check(); await updater.install()
     expect(port.check).toHaveBeenCalledOnce(); expect(port.install).not.toHaveBeenCalled()
     finish(); await first
     expect(updater.getSnapshot().phase).toBe('current')
+    expect(updater.getSnapshot().latestVersion).toBe('0.1.0')
+  })
+  it('keeps the actual latest version without an installable update and reports check failures', async () => {
+    const { updater, port } = setup()
+    port.check = vi.fn(async () => ({ latestVersion: '0.0.9', latestNotes: 'Latest release notes', update: null }))
+    await updater.check()
+    expect(updater.getSnapshot().latestVersion).toBe('0.0.9')
+    expect(updater.getSnapshot().latestNotes).toBe('Latest release notes')
+    expect(updater.getSnapshot().phase).toBe('current')
+    port.check = vi.fn(async () => { throw 'authentication' })
+    await updater.check()
+    expect(updater.getSnapshot().phase).toBe('error')
+    expect(updater.getSnapshot().error).toBe('authentication')
   })
   it('keeps failed downloads retryable and releases event subscriptions', async () => {
     const { updater, port, stop } = setup()

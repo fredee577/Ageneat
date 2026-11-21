@@ -11,6 +11,7 @@ import { useRef, useState } from 'react'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import appConfig from '../../../../src-tauri/tauri.conf.json'
 
+
 const quickAccessIcons = {
   projects: new URL('../../../../asset/folder-open.svg', import.meta.url).href,
   pluginScan: new URL('../../../../asset/scan-box.svg', import.meta.url).href,

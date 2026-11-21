@@ -17,6 +17,14 @@ pub struct UpdateInfo {
     notes: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheck {
+    latest_version: String,
+    latest_notes: String,
+    update: Option<UpdateInfo>,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Progress {
@@ -27,6 +35,8 @@ struct Progress {
 
 #[derive(Deserialize)]
 struct Release {
+    tag_name: String,
+    body: Option<String>,
     assets: Vec<Asset>,
     draft: bool,
     prerelease: bool,
@@ -93,7 +103,7 @@ fn info(update: &Update) -> UpdateInfo {
 pub async fn check_app_update(
     app: AppHandle,
     state: State<'_, UpdateState>,
-) -> Result<Option<UpdateInfo>, String> {
+) -> Result<UpdateCheck, String> {
     let mut pending = state.0.try_lock().map_err(|_| "busy")?;
     *pending = None;
     let token = private_token()?;
@@ -116,8 +126,12 @@ pub async fn check_app_update(
     }
     let release: Release = response.json().await.map_err(|_| "manifest")?;
     if release.draft || release.prerelease {
-        return Ok(None);
+        return Err("releaseUnavailable".into());
     }
+    // 最新版本独立于可安装更新，避免用当前版本代替查询结果。 / Latest release is independent of update availability.
+    let latest_version = semver::Version::parse(release.tag_name.trim_start_matches('v'))
+        .map_err(|_| "manifest")?.to_string();
+    let latest_notes = release.body.clone().unwrap_or_default();
     let manifest = release
         .assets
         .iter()
@@ -137,7 +151,7 @@ pub async fn check_app_update(
         .build()
         .map_err(|_| "configuration")?;
     let Some(mut update) = updater.check().await.map_err(|_| "checkFailed")? else {
-        return Ok(None);
+        return Ok(UpdateCheck { latest_version, latest_notes, update: None });
     };
     // 防止清单把带凭证的下载请求导向任意地址。 / Never send credentials to an arbitrary manifest URL.
     if !is_asset_url(update.download_url.as_str())
@@ -151,7 +165,7 @@ pub async fn check_app_update(
     update.timeout = Some(Duration::from_secs(1800));
     let result = info(&update);
     *pending = Some(update);
-    Ok(Some(result))
+    Ok(UpdateCheck { latest_version, latest_notes, update: Some(result) })
 }
 
 #[tauri::command]

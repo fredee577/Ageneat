@@ -336,9 +336,17 @@
 .modal-agent-api-config__catalog-row > label span { overflow-wrap: anywhere; }
 .modal-agent-api-config__efforts { white-space: pre; flex-shrink: 0; }
 
-.modal-app-update { max-width: min(600px, calc(100vw - 48px)); }
+.modal-app-update { width: min(640px, calc(100vw - 48px)); max-width: none; max-height: min(580px, calc(100dvh - 80px)); }
+.modal-app-update .modal__footer { margin-top: 24px; }
 .app-update-install { display: flex; align-items: center; gap: 15px; padding-block: 12px; }
 .app-update-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #ddd; border-top-color: var(--accent); border-radius: 50%; animation: app-update-spin .8s linear infinite; flex-shrink: 0; }
-.app-update-notes { overflow-wrap: anywhere; }
+.app-update-notes { overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; font-weight: 300; }
+.app-update-notes :is(h1, h2, h3, h4) { font-size: 16px; font-weight: 400; line-height: 1.4; margin: 18px 0 8px; }
+.app-update-notes :is(h3, h4) { font-size: 14px; }
+.app-update-notes > :first-child { margin-top: 0; }
+.app-update-notes :is(p, ul, ol, li) { font-size: inherit; font-weight: inherit; }
+.app-update-notes :is(p, ul, ol) { margin: 8px 0; }
+.app-update-notes :is(ul, ol) { padding-left: 20px; }
+.app-update-notes li + li { margin-top: 4px; }
 @keyframes app-update-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .app-update-spinner { animation-duration: 2s; } }
