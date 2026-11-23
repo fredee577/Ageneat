@@ -1,3 +1,4 @@
+import { validateResourceText } from '../domain/resource-text'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { ApiKeyCreated, CreateManualApiKeyRequest, FetchApiModelsRequest, ApiModel } from '../contracts/api-key-registry'
 import { apiProviders, findApiService } from '../domain/providers/catalog'
@@ -36,13 +37,17 @@ export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createM
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async updateName(recordId, name) {
+      const validation = validateResourceText('name', name)
+      if (validation) return { ok: false, error: validation }
       name = name.trim()
-      if (!recordId || !name || new TextEncoder().encode(name).length > 128 || /[\u0000-\u001f\u007f-\u009f]/u.test(name) || !gateway.updateApiKeyName) return invalid
+      if (!recordId || !gateway.updateApiKeyName) return invalid
       try { return await gateway.updateApiKeyName(recordId, name) }
       catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async updateNote(recordId, note) {
-      if (!recordId || new TextEncoder().encode(note).length > 2000 || /[\u0000-\u001f\u007f-\u009f]/u.test(note) || !gateway.updateApiKeyNote) return invalid
+      const validation = validateResourceText('note', note)
+      if (validation) return { ok: false, error: validation }
+      if (!recordId || !gateway.updateApiKeyNote) return invalid
       try { return await gateway.updateApiKeyNote(recordId, note.trim()) }
       catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
@@ -62,6 +67,8 @@ export function createApiKeyImportServices(gateway: Pick<NativeGateway, 'createM
       if (!service || service.providerId !== request.providerId || !request.value.trim()) return invalid
       const provider = apiProviders.find(provider => provider.id === service.providerId)!
       try {
+        const validation = validateResourceText('name', request.displayName || provider.name) ?? validateResourceText('note', request.note)
+        if (validation) return { ok: false, error: validation }
         return await gateway.createManualApiKey!({ ...request, displayName: request.displayName.trim() || provider.name, note: request.note.trim(), value: request.value.trim() })
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },

@@ -1,3 +1,5 @@
+import { recoverConfigurationBeforeEdit } from '../../../application/project-write'
+import { resourceTextError } from '../../resource-text-error'
 import { providerLogos } from '../library/api-key-detail'
 import { filterLibraryBrowser, type LibraryBrowserData } from '../../../application/library-browser'
 import type { GatewayResult } from '../../../application/ports/native-gateway'
@@ -64,7 +66,22 @@ export function defaultResourcePickerCategory(resources: readonly Pick<LibraryRe
   return resources.some(resource => resource.kind === 'skill') ? 'skill' : availableCategories.find(kind => resources.some(resource => resource.kind === kind)) ?? null
 }
 
-export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: { loadApiKeyLibrary?: () => Promise<GatewayResult<LibraryBrowserData>>; pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }) {
+type ProjectConfigurationPageProps = { loadApiKeyLibrary?: () => Promise<GatewayResult<LibraryBrowserData>>; pinSettings: LibraryPinSettings; defaultSkillWriteMode?: SkillWriteMode; scope?: 'project' | 'user'; initialProject?: { agentId: AgentId; path: string; presetId?: string }; onChooseProjectFolder: (defaultPath?: string) => Promise<string | null>; services: ConfigurationLibraryServices; initialSessions: InitialSessionServices; onCancel: () => void; onSaved: (project: { agentId: AgentId; path: string }) => void | Promise<void> }
+
+export function ProjectConfigurationPage(props: ProjectConfigurationPageProps) {
+  const [ready, setReady] = useState<{ path: string; services: ConfigurationLibraryServices } | null>(null)
+  const { services, initialProject } = props
+  const path = initialProject?.path
+  useEffect(() => {
+    let active = true
+    if (path === undefined) return
+    void recoverConfigurationBeforeEdit(services, path).catch(error => console.warn('Configuration recovery failed', error)).finally(() => { if (active) setReady({ path, services }) })
+    return () => { active = false }
+  }, [services, path])
+  return path === undefined || (ready?.path === path && ready.services === services) ? <ProjectConfigurationEditor {...props} /> : null
+}
+
+export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, defaultSkillWriteMode = 'symlink', scope = 'project', initialProject, onChooseProjectFolder, services, initialSessions, onCancel, onSaved }: ProjectConfigurationPageProps) {
   const { t, i18n } = useTranslation()
   const linkedTargets = useRef<Record<string, string | undefined>>({})
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
@@ -276,7 +293,7 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
   const references = presetReferences(activeSelected)
   const canSavePreset = Boolean(agentId && presetReferences(presetSelected).ok && selected.length === selectedIds.size && state.status === 'ready')
   const canUpdatePreset = canSavePreset && modified && Boolean(appliedPreset)
-  const presetErrorMessage = presetError ? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
+  const presetErrorMessage = presetError ? resourceTextError(presetError, t) ?? t(`preset.errors.${presetError.params.reason ?? 'saveFailed'}`, { defaultValue: t('preset.errors.saveFailed'), resourceId: presetError.params.resourceId ?? '' }) : ''
   const showPresetError = (error: AppError, restoreSaveDialog = false) => {
     setPresetError(error)
     setReturnToSaveDialog(restoreSaveDialog)
@@ -569,8 +586,8 @@ export function ProjectConfigurationPage({ loadApiKeyLibrary, pinSettings, defau
     {saveDialogOpen && <PresetDialog title={t('preset.saveNew')} busy={presetBusy} onClose={() => setSaveDialogOpen(false)}
       footer={<><Button variant="secondary" disabled={interactionBusy} onClick={() => setSaveDialogOpen(false)}>{t('preset.cancel')}</Button><Button type="submit" form="save-preset-form" disabled={presetBusy || !presetName.trim()}>{t(presetBusy ? 'preset.saving' : 'preset.save')}</Button></>}>
       <form id="save-preset-form" onSubmit={(event) => { event.preventDefault(); void saveCurrentPreset(false) }}>
-        <label>{t('preset.name')}<Input required maxLength={100} disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
-        <label>{t('libraryPage.note')}<Textarea maxLength={2000} disabled={interactionBusy} value={presetNote} onChange={(event) => setPresetNote(event.target.value)} /></label>
+        <label>{t('preset.name')}<Input required disabled={interactionBusy} value={presetName} onChange={(event) => setPresetName(event.target.value)} /></label>
+        <label>{t('libraryPage.note')}<Textarea disabled={interactionBusy} value={presetNote} onChange={(event) => setPresetNote(event.target.value)} /></label>
       </form>
     </PresetDialog>}
     {presetError && <ActionDialog title={t('preset.errorTitle')} onClose={closePresetError}

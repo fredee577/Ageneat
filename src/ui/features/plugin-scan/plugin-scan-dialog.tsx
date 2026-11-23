@@ -61,7 +61,6 @@ export function PluginScanDialog({ services, agents, config, onClose, onImported
       await services.importSelected(selected, row => {
         if (row.status === 'imported') changed = true
         setRows(current => current.map(item => item.id === row.id ? row : item))
-        if (row.status === 'imported' && row.error) setMessage(t('pluginScan.tagsFailed'))
       })
     } catch { setMessage(t('pluginScan.importFailed')) }
     finally { if (changed) onImported(); pending.current = false; setBusy(null); if (closeAfterWork.current) onClose() }
@@ -105,7 +104,7 @@ export function PluginScanDialog({ services, agents, config, onClose, onImported
             <td>{selectable && <Checkbox aria-label={row.name} disabled={Boolean(busy) || !canSelect(row)} checked={row.selected} onChange={event => setRows(current => current.map(item => item.id === row.id ? { ...item, selected: event.target.checked } : item))} />}</td>
             <td>{label(row.agentId)}</td><td title={[row.description, row.identifier, row.path].filter(Boolean).join('\n')}>{row.name}{row.readOnly && <span className="plugin-scan-readonly"> ({t('libraryPage.readOnly')})</span>}</td>
             <td><div className="modal-import-tags">{row.tags.map(tag => canImport(row) && !row.readOnly ? <Tag key={tag} label={tag} selected size="small" disabled={Boolean(busy)} onRemove={() => setRows(current => current.map(item => item.id === row.id ? { ...item, tags: item.tags.filter(value => value !== tag) } : item))} removeLabel={t('libraryDetail.removeTag', { tag })} /> : <Tag key={tag} label={tag} selected size="small" />)}{canImport(row) && !row.readOnly && <TagAddButton label={t('skillImport.tags')} disabled={Boolean(busy)} onClick={() => setTagTarget(row.id)} />}</div></td>
-            <td className={`plugin-scan-status--${row.status}`} title={row.status === 'invalid' ? t('pluginRemoval.unavailableHint') : row.error ? row.status === 'imported' ? t('pluginScan.tagsFailed') : t(`errors.${row.error.code}`) : undefined}>{t(row.status === 'invalid' ? 'pluginScanInvalid' : `pluginScan.status.${row.status}`)}</td>
+            <td className={`plugin-scan-status--${row.status}`} title={row.status === 'invalid' ? t('pluginRemoval.unavailableHint') : row.error && row.status !== 'imported' ? t(`errors.${row.error.code}`) : undefined}>{t(row.status === 'invalid' ? 'pluginScanInvalid' : `pluginScan.status.${row.status}`)}</td>
           </tr>
         })}</tbody></table>{!rows.length && <p className={`plugin-scan-empty${!scanned && !busy ? ' plugin-scan-empty--initial' : ''}`}>{busy === 'scan' ? t('pluginScan.scanning') : scanned ? t('pluginScan.empty') : t('pluginScan.prompt')}</p>}</div>
         {message && <p role="alert" className="plugin-scan-error">{message}</p>}

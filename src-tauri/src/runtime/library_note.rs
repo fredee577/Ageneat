@@ -11,8 +11,8 @@ pub(crate) struct SaveLibraryNoteRequest {
     pub note: String,
 }
 pub(crate) fn normalize(note: &str) -> Result<String, AppError> {
+    super::resource_text::validate("note", note)?;
     let note = note.trim();
-    if note.len() > 2000 || note.contains(['\r', '\n', '\0']) { return Err(AppError::invalid_request()); }
     Ok(note.to_owned())
 }
 pub(crate) fn save(home: &Path, request: &SaveLibraryNoteRequest) -> Result<String, AppError> {

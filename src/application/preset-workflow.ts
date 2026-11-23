@@ -1,3 +1,4 @@
+import { validateResourceText } from '../domain/resource-text'
 import { presetAgent, presetSupportsAgent } from '../domain/preset-scope'
 import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
@@ -122,7 +123,8 @@ export async function savePreset(
   if (!adapter?.supportsLibraryResource) return invalid('unsupportedAgent')
   const name = input.current?.preset?.name ?? input.name.trim()
   const note = input.current?.preset ? input.current.preset.note : input.note?.trim()
-  if (!name || name.length > 100 || (note?.length ?? 0) > 2000) return invalid('invalidName')
+  const validation = validateResourceText('name', input.current?.preset?.name ?? input.name) ?? validateResourceText('note', (input.current?.preset ? input.current.preset.note : input.note) ?? '')
+  if (validation) return { ok: false, error: validation }
   if (input.current && (!input.current.preset || !input.current.checksum)) return invalid('stalePreset')
   try {
     const catalog = await read()

@@ -62,7 +62,7 @@ pub async fn resume_agent_configuration(agent_id: String) -> Result<ProjectWrite
         let home = crate::platform::current_user_home()?;
         let root = std::fs::canonicalize(&home).map_err(|_| AppError::operation_failed())?;
         with_write_lock(|| {
-            project::resume_in(
+            project::recover_once(
                 &home,
                 &root.to_string_lossy(),
                 &agent_id,

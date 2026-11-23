@@ -9,7 +9,7 @@ Agents 页左下角的 Shared skills 入口始终显示，仅管理 `~/.agents/s
 - Adapter：`SharedSkillAdapter.rules` 单向使用共用 Skill 发现、内容比较与计划规则，不引用 Project UI。
 - Rust：独立 Shared 命令及范围校验，复用配置执行器的哈希、备份、符号链接和中断恢复；不允许其他资源或 Agent 原生路径写入。
 - Lock：`~/.ageneat/agents/sharedskill/shared-skills-lock.json`。
-- 未完成操作：同目录 `operation.json`，恢复完成前不允许新 Apply。
+- 未完成操作：同目录 `operation.json`，加载前恢复一次，失败后归档记录并解除新 Apply 的阻塞。
 - Usage 单独列为 Shared skills，不按支持 Agent 重复计数。
 
 共用 Skill 规则变化会同步影响共享区；项目专属规则、UI 和缓存变化不会自动传入。具体共用模块与验收边界见 [配置资源共用边界](configuration-resource-sharing.md)。
@@ -35,3 +35,11 @@ Apply 前展示变更与冲突；执行时重新校验路径和预览哈希。�
 同时满足同名、入口为软链接、链接目标按相对路径归一化后直接指向被移除共享入口时，显示独立 Modal，按 Skill 名称列出路径：`Removing <name> will break the following links. They will also be removed.`，按钮 Cancel / OK。取消整次 Apply 并保留编辑。指向同一 Library 实体但不经过共享入口的链接不匹配；间接多级链接不扩大清理范围。
 
 确认后重新扫描核对清单及原 Agent Lock；目标变化、读取失败、关联 Agent 有待恢复操作时中止。共用执行日志记录已确认链接及原 Lock，先保存共享主体与链接信息至 `~/.ageneat/backups/shared-removal-<hash>/`，再清理链接和对应 Agent Lock 引用，最后处理共享主体与共享 Lock。中断恢复使用已确认清单，不自动扩大删除范围。只删除链接节点，不删除其他位置的实体。
+
+## 未完成操作恢复
+
+- Project、Agent Edit 和 Shared Overview 在读取当前配置前静默恢复一次。
+- 失败后保留已完成的写入，不回滚；原路径缺失且备份校验一致时还原备份。
+- 执行记录改名为 `failed-operation-<uuid>.json`，留作排错，不再作为待恢复操作。
+- 随后按当前状态加载，不显示 Resume / Retry，不阻塞新的 Apply。
+- 路径校验继续保留；文件系统拒绝还原或记录归档时保留记录，不伪装清理成功。

@@ -97,7 +97,7 @@
 .agent-api__active { display: inline-flex; align-items: center; gap: 5px; color: var(--success, #0cc396); font-size: 12px; white-space: nowrap; }
 .agent-api__add { margin-top: 10px; padding: 0; color: var(--foreground-muted); background: none; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 .agent-api__add:not(:disabled):hover { color: #000; }
-.agent-api__add:disabled { opacity: .5; cursor: default; }
+.agent-api__add:disabled { opacity: .5; cursor: not-allowed; }
 
 .agent-api__active-dot { position: relative; width: 4px; height: 4px; flex: 0 0 4px; border-radius: 50%; background: currentColor; }
 .agent-api__active-dot::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: currentColor; opacity: .1; animation: agent-api-active-pulse 2.4s ease-in-out infinite; }
@@ -109,3 +109,5 @@
 .agent-api__delete:not(:disabled):hover { color: var(--danger); }
 
 .modal-agent-api-delete .modal { width: min(440px, calc(100vw - 48px)); }
+
+.agents-sidebar__discovery-error { display: block; width: 100%; text-align: center; font-size: 10px; line-height: 1.4; color: var(--danger); }

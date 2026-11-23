@@ -4,15 +4,15 @@ import type { SharedSkillsServices } from '../../../application/shared-skills'
 import type { SharedSkillsView } from '../../../contracts/shared-skills'
 import { SharedSkillsPanels } from './shared-skills-panels'
 
-const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, pins: [] as string[], editing: false, clean: false, view: null as SharedSkillsView | null }))
+const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)>, cursor: 0, loaded: false, pins: [] as string[], editing: false, pending: false, recoveryOpen: false, clean: false, view: null as SharedSkillsView | null }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: (effect: () => void | (() => void)) => { state.effects.push(effect) },
-  useState: (initial: unknown) => { const index = state.cursor++; return [index === 1 ? state.view : index === 6 ? state.editing : index === 17 ? state.pins : index === 10 && state.clean ? JSON.stringify([[], {}, {}]) : initial, vi.fn()] },
+  useState: (initial: unknown) => { const index = state.cursor++; return [index === 0 ? state.loaded : index === 1 ? state.view : index === 3 ? state.pending : index === 6 ? state.editing : index === 17 ? state.pins : index === 10 && state.clean ? JSON.stringify([[], {}, {}]) : initial, vi.fn()] },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const services = {} as SharedSkillsServices
-beforeEach(() => { state.effects = []; state.cursor = 0; state.editing = false; state.clean = false; state.view = null; state.pins = [] })
+beforeEach(() => { state.effects = []; state.cursor = 0; state.loaded = false; state.editing = false; state.pending = false; state.recoveryOpen = false; state.clean = false; state.view = null; state.pins = [] })
 const render = (active = true) => renderToStaticMarkup(<SharedSkillsPanels active={active} services={services} onCount={() => {}} />)
 
 it('静态说明显示首批支持项，未读取时不伪装为空目录', () => {
@@ -106,4 +106,33 @@ it('共享编辑顶部导航无改动直接返回，有改动时先阻止离开'
   guard.current!(navigate)
   expect(navigate).not.toHaveBeenCalled()
   dirtyCleanups.forEach(cleanup => cleanup?.())
+})
+
+it('共享页面不再保留恢复弹窗和 Resume 入口', () => {
+  const html = render()
+  expect(html).not.toContain('sharedSkills.recoveryFailed')
+  expect(html).not.toContain('sharedSkills.resume')
+})
+
+it('隐藏的 Shared 面板不弹出恢复提示', () => {
+  state.pending = true
+  state.recoveryOpen = true
+  expect(render(false)).not.toContain('aria-modal="true"')
+})
+
+it('首次加载不提供重试，读取失败后才显示重试', () => {
+  expect(render()).not.toContain('libraryDetail.retry')
+  state.cursor = 0
+  state.loaded = true
+  const html = render()
+  expect(html).toContain('sharedSkills.readFailed')
+  expect(html).toContain('libraryDetail.retry')
+})
+it('已有资源刷新期间保留列表，不切回加载占位', () => {
+  state.loaded = false
+  state.view = { path: '/home/.agents/skills', directoryExists: true, rows: [], library: [], modifiedIds: [], selection: [{ id: 'skill/sample', kind: 'skill', name: 'sample', path: '/home/.agents/skills/sample', estimatedTokens: 0, description: '', tags: [] }], inspection: { files: [], resources: [], lock: null } }
+  const html = render()
+  expect(html).toContain('sample')
+  expect(html).not.toContain('libraryDetail.loading')
+  expect(html).not.toContain('libraryDetail.retry')
 })

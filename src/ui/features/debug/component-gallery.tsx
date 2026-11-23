@@ -204,9 +204,10 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       <GallerySection title="表单与选择">
         <ComponentRow name="EditableDetailField" description="Preset、API Key 与描述共用：单行输入、绿色确认、红色取消、空值与只读。">
           <dl className="library-api-key-detail__fields library-instruction-description">
-            <EditableDetailField label="Description" editLabel="编辑描述" errorLabel="保存失败" value={descriptionDemo} maxLength={2000} update={async value => ({ ok: true, value: value.trim() })} onSaved={setDescriptionDemo} />
-            <EditableDetailField label="Note" editLabel="编辑备注" errorLabel="保存失败" value={emptyNoteDemo} maxLength={2000} update={async value => ({ ok: true, value: value.trim() })} onSaved={setEmptyNoteDemo} />
-            <EditableDetailField label="只读描述" editLabel="编辑描述" errorLabel="保存失败" value="受保护资源的描述" maxLength={2000} />
+            <EditableDetailField label="Description" editLabel="编辑描述" value={descriptionDemo} update={async value => ({ ok: true, value: value.trim() })} onSaved={setDescriptionDemo} />
+            <EditableDetailField label="Note" editLabel="编辑备注" value={emptyNoteDemo} update={async value => ({ ok: true, value: value.trim() })} onSaved={setEmptyNoteDemo} />
+            <EditableDetailField label="重名示例" editLabel="编辑名称" value="Existing name" required update={async () => ({ ok: false, error: { code: 'preconditionFailed', params: { reason: 'duplicateName' } } })} />
+            <EditableDetailField label="只读描述" editLabel="编辑描述" value="受保护资源的描述" />
           </dl>
         </ComponentRow>
         <ComponentRow name="FormField"><div className="component-gallery__form-showcase"><FormField label="字段标签"><Input placeholder="标签与输入框组合" /></FormField></div></ComponentRow>

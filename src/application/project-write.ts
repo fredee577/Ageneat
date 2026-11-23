@@ -78,3 +78,17 @@ export function createConfigurationPlanServices(gateway: ConfigurationWriteGatew
 function planFailure(error: unknown): GatewayResult<never> {
   return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as AppError : { code: 'operationFailed', params: { reason: 'invalidFile' } } }
 }
+
+const recoveries = new WeakMap<ConfigurationWriteServices, Map<string, Promise<void>>>()
+export function recoverConfigurationBeforeEdit(services: ConfigurationWriteServices, path: string): Promise<void> {
+  let requests = recoveries.get(services)
+  if (!requests) { requests = new Map(); recoveries.set(services, requests) }
+  const existing = requests.get(path)
+  if (existing) return existing
+  const request = (async () => {
+    const pending = await services.pendingProject(path)
+    if (pending.ok && pending.value) await services.resumeProject(path)
+  })().finally(() => requests!.delete(path))
+  requests.set(path, request)
+  return request
+}

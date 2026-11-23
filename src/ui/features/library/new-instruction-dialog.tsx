@@ -1,3 +1,5 @@
+import { validateResourceText } from '../../../domain/resource-text'
+import { resourceTextError } from '../../resource-text-error'
 import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +18,8 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
   const isMcp = Boolean(inspectMcp)
   const [inspection, setInspection] = useState<{ body: string; transport: string } | null>(null)
   const [configError, setConfigError] = useState('')
+  const [textError, setTextError] = useState<string | null>(null)
+  const lastTextError = useRef<unknown>(null)
   const [maximized, setMaximized] = useState(false)
   const manualName = useRef(false)
   const [name, setName] = useState(''), [note, setNote] = useState(''), [body, setBody] = useState('')
@@ -48,6 +52,9 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
   }
   const submit = async () => {
     if (pending.current) return
+    const validation = (isMcp ? null : validateResourceText('name', name)) ?? validateResourceText('note', note)
+    setTextError(validation ? resourceTextError(validation, t) : null)
+    if (validation && name.trim()) return
     if (!name.trim()) {
       setMaximized(false); setNameInvalid(true)
       const input = fields.current?.querySelector('input')
@@ -64,18 +71,19 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
     try {
       const result = await create({ name, note, tags, body })
       if (result.ok) onCreated(result.value)
-      else { setFailed(true); if (isMcp) setConfigError(result.error.params.reason === 'resourceConflict' ? 'libraryPage.mcpNameConflict' : result.error.params.reason === 'multipleMcpEntries' ? 'libraryPage.mcpSingleEntry' : result.error.code === 'invalidRequest' ? 'libraryPage.mcpInvalidConfig' : '') }
-    } catch { setFailed(true) }
+      else { lastTextError.current = result.error; setTextError(resourceTextError(result.error, t)); setFailed(true); if (isMcp) setConfigError(result.error.params.reason === 'resourceConflict' ? 'libraryPage.mcpNameConflict' : result.error.params.reason === 'multipleMcpEntries' ? 'libraryPage.mcpSingleEntry' : result.error.code === 'invalidRequest' ? 'libraryPage.mcpInvalidConfig' : '') }
+    } catch (error) { lastTextError.current = error; setFailed(true) }
     finally { pending.current = false; setBusy(false) }
   }
   return <><ActionDialog className={`modal-resource-create${maximized ? ' is-editor-maximized' : ''}`} title={<>{t(isMcp ? 'libraryPage.addMcp' : 'libraryPage.newInstruction')}<CloseButton placement="dialog" disabled={busy} label={t('operationError.close')} onClick={close} /></>} busy={busy} onClose={close} closeOnBackdrop footer={null}>
-    <dl ref={fields} className="modal-resource-create__fields" hidden={maximized}>
-      <div><dt><label htmlFor="new-instruction-name">{t('libraryDetail.name')}<span className="modal-resource-create__required" aria-hidden="true">*</span></label></dt><dd className={isMcp ? "modal-resource-create__name-transport" : undefined}><Input density="compact" id="new-instruction-name" aria-required="true" aria-invalid={nameInvalid || undefined} value={name} maxLength={100} disabled={busy} onChange={event => { manualName.current = true; setName(event.target.value); if (event.target.value.trim()) setNameInvalid(false); if (configError === 'libraryPage.mcpNameConflict') setConfigError('') }} />{isMcp && <span className="modal-resource-create__transport"><strong>Transport</strong><span className={inspection?.body === body ? undefined : 'is-placeholder'}>{inspection?.body === body ? inspection.transport : <EmptyValue />}</span></span>}</dd></div>
+    <dl onChangeCapture={() => setTextError(null)} ref={fields} className="modal-resource-create__fields" hidden={maximized}>
+      <div><dt><label htmlFor="new-instruction-name">{t('libraryDetail.name')}<span className="modal-resource-create__required" aria-hidden="true">*</span></label></dt><dd className={isMcp ? "modal-resource-create__name-transport" : undefined}><Input density="compact" id="new-instruction-name" aria-required="true" aria-invalid={nameInvalid || undefined} value={name} maxLength={isMcp ? 100 : undefined} disabled={busy} onChange={event => { manualName.current = true; setName(event.target.value); if (event.target.value.trim()) setNameInvalid(false); if (configError === 'libraryPage.mcpNameConflict') setConfigError('') }} />{isMcp && <span className="modal-resource-create__transport"><strong>Transport</strong><span className={inspection?.body === body ? undefined : 'is-placeholder'}>{inspection?.body === body ? inspection.transport : <EmptyValue />}</span></span>}</dd></div>
       <div><dt>{t('libraryDetail.tags')}</dt><dd className="library-skill-tags">{tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={busy} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => setTags(current => current.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={busy} onClick={() => setPicker(true)} /></dd></div>
-      <div><dt><label htmlFor="new-instruction-note">{t('libraryPage.note')}</label></dt><dd><Input density="compact" id="new-instruction-note" placeholder="optional" value={note} maxLength={2000} disabled={busy} onChange={event => setNote(event.target.value)} /></dd></div>
+      <div><dt><label htmlFor="new-instruction-note">{t('libraryPage.note')}</label></dt><dd><Input density="compact" id="new-instruction-note" placeholder="optional" value={note}  disabled={busy} onChange={event => setNote(event.target.value)} /></dd></div>
     </dl>
+    {textError && <p className="modal-resource-create__error" role="alert">{textError}</p>}
     {configError && <p className="modal-resource-create__error" role="alert">{t(configError)}</p>}
-    {failed && !configError && <p className="modal-resource-create__error" role="alert">{t(isMcp ? 'libraryPage.createMcpFailed' : 'libraryPage.createInstructionFailed')}</p>}
+    {failed && isMcp && !configError && !textError && <p className="modal-resource-create__error" role="alert">{t('libraryPage.createMcpFailed')}</p>}
     <InstructionEditor language={isMcp ? 'json' : 'markdown'} maximized={maximized} onToggleMaximize={() => setMaximized(value => !value)} body={body} onChange={setBody} busy={busy} onSave={() => void submit()} actions={<><Button variant="secondary" disabled={busy} onClick={close}>{t('skillCopy.cancel')}</Button><Button disabled={busy} onClick={() => void submit()}>{t(busy ? 'skillCopy.creating' : isMcp ? 'libraryPage.addMcpAction' : 'skillCopy.create')}</Button></>} />
     {picker && <TagPicker selectedTags={tags} availableTags={availableTags} onApply={setTags} onClose={() => setPicker(false)} />}
   </ActionDialog>{confirmClose && <UnsavedChangesDialog busy={busy} onKeepEditing={() => setConfirmClose(false)} onDiscard={onClose} />}</>

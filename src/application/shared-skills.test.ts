@@ -112,3 +112,31 @@ it('Shared 展示使用独立发现，进入编辑才读取完整快照', async 
   await services.load()
   expect(readSharedSkills).toHaveBeenCalledOnce()
 })
+
+it('自动恢复合并并发请求，无未完成操作时不执行恢复', async () => {
+  const pendingSharedSkills = vi.fn(async () => ({ ok: true as const, value: null }))
+  const resumeSharedSkills = vi.fn()
+  const service = createSharedSkillsServices({ pendingSharedSkills, resumeSharedSkills } as unknown as SharedSkillsGateway, rules, async () => ({ ok: true, value: undefined }))
+  await Promise.all([service.recover(), service.recover()])
+  expect(pendingSharedSkills).toHaveBeenCalledOnce()
+  expect(resumeSharedSkills).not.toHaveBeenCalled()
+})
+it('自动恢复明确传入自动模式，失败透传已保存原因且不循环重试', async () => {
+  const cause = { code: 'preconditionFailed' as const, params: { reason: 'fileChanged', path: '.agents/skills/demo' } }
+  const resumeSharedSkills = vi.fn(async () => ({ ok: false as const, error: { code: 'operationFailed' as const, params: { reason: 'automaticRecoveryFailed', cause } } }))
+  const service = createSharedSkillsServices({ pendingSharedSkills: async () => ({ ok: true, value: { projectId: 'agentsSharedSkills', agentId: 'agentsSharedSkills', paths: [] } }), resumeSharedSkills } as unknown as SharedSkillsGateway, rules, async () => ({ ok: true, value: undefined }))
+  expect(await service.recover()).toEqual({ ok: false, error: cause })
+  expect(resumeSharedSkills).toHaveBeenCalledExactlyOnceWith(true)
+  await service.resume()
+  expect(resumeSharedSkills).toHaveBeenLastCalledWith()
+})
+
+it('自动恢复成功后清除共享发现缓存', async () => {
+  const invalidate = vi.fn()
+  const service = createSharedSkillsServices({
+    pendingSharedSkills: async () => ({ ok: true, value: { projectId: 'agentsSharedSkills', agentId: 'agentsSharedSkills', paths: [] } }),
+    resumeSharedSkills: async () => ({ ok: true, value: {} }),
+  } as unknown as SharedSkillsGateway, rules, async () => ({ ok: true, value: undefined }), { invalidate } as unknown as import('./resource-discovery').ResourceDiscovery)
+  expect(await service.recover()).toEqual({ ok: true, value: undefined })
+  expect(invalidate).toHaveBeenCalledExactlyOnceWith('', 'agentsSharedSkills')
+})

@@ -251,3 +251,36 @@ fn skill_display_reads_native_description_and_text_metrics_without_rewriting_met
         assert_eq!(fs::read_to_string(fixture.0.join(".ageneat/library/skills/demo/resource-meta.json")).unwrap(), metadata);
     }
 }
+
+#[test]
+fn reports_resource_identity_and_safe_reason_for_unknown_preset_field() {
+    let fixture = Fixture::new();
+    fixture.write("presets/1234.json", &json!({
+        "resourceId": "preset/1234", "type": "preset", "name": "General-1",
+        "agentId": "all", "resources": [], "description": "private-note-value"
+    }).to_string());
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(catalog.unavailable_count, 1);
+    let issue = &catalog.issues[0];
+    assert_eq!(issue.kind, "preset");
+    assert_eq!(issue.name, "General-1");
+    assert_eq!(issue.path, "~/.ageneat/library/presets/1234.json");
+    assert_eq!(issue.reason, "unknownField");
+    assert_eq!(issue.field.as_deref(), Some("description"));
+    assert!(!serde_json::to_string(issue).unwrap().contains("private-note-value"));
+}
+
+#[test]
+fn reports_missing_skill_file_without_hiding_other_resources() {
+    let fixture = Fixture::new();
+    fixture.write("skills/missing/resource-meta.json", &json!({
+        "resourceId": "skill/missing", "type": "skill", "name": "Missing skill"
+    }).to_string());
+    fixture.write("mcp/valid/resource-meta.json", &json!({
+        "resourceId": "mcp/valid", "type": "mcp", "name": "Valid MCP"
+    }).to_string());
+    let catalog = read_library_at_home(&fixture.0).unwrap();
+    assert_eq!(catalog.resources.len(), 1);
+    assert_eq!(catalog.issues[0].reason, "missingFile");
+    assert_eq!(catalog.issues[0].name, "Missing skill");
+}

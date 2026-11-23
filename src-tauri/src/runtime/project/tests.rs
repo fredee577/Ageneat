@@ -205,6 +205,7 @@ impl Fixture {
         };
         let bytes = encode(&lock).unwrap();
         let op = Operation {
+            auto_recovery_attempted: false, recovery_error: None,
             linked_removals: vec![],
             retained: vec![],
             schema_version: "1.0".into(),
@@ -425,7 +426,7 @@ fn resumes_before_files_after_files_and_after_lock_commit() {
             apply_file(&f.root, &op.lock).unwrap();
         }
         assert!(pending(&f.home, &f.input().path).unwrap().is_some());
-        resume(&f.home, &f.input().path).unwrap();
+        resume_in(&f.home, &f.input().path, "", WriteScope::Project).unwrap();
         assert!(pending(&f.home, &f.input().path).unwrap().is_none());
         assert!(f.root.join(lock_path("claude").unwrap()).exists());
     }
@@ -436,7 +437,7 @@ fn recovery_stops_on_external_edits_and_keeps_record() {
     let op = f.interrupted();
     apply_file(&f.root, &op.files[0]).unwrap();
     fs::write(f.root.join(".claude/CLAUDE.md"), "External").unwrap();
-    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(resume_in(&f.home, &f.input().path, "", WriteScope::Project).is_err());
     assert!(pending(&f.home, &f.input().path).unwrap().is_some());
     assert!(!f.root.join(lock_path("claude").unwrap()).exists());
 }
@@ -454,7 +455,7 @@ fn rejects_out_of_bounds_writes_and_tampered_recovery_paths() {
         &encode(&op).unwrap(),
     )
     .unwrap();
-    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(resume_in(&f.home, &f.input().path, "", WriteScope::Project).is_err());
     assert!(!f.home.join("escape").exists());
 }
 #[test]
@@ -687,7 +688,7 @@ fn rejects_git_info_exclude_without_a_git_directory_and_inconsistent_recovery_lo
         &encode(&op).unwrap(),
     )
     .unwrap();
-    assert!(resume(&f.home, &f.input().path).is_err());
+    assert!(resume_in(&f.home, &f.input().path, "", WriteScope::Project).is_err());
     assert!(!f.root.join(".claude").exists());
 }
 #[test]
@@ -1102,7 +1103,7 @@ fn recovery_checks_retained_targets_again_before_writing() {
     op.lock.after_hash = op.lock.bytes.as_deref().map(sha256);
     store(&f.home, &operation_path(&op.project_id).unwrap(), &encode(&op).unwrap()).unwrap();
     fs::write(f.root.join(".claude/settings.json"), "Changed again").unwrap();
-    assert!(resume(&f.home, &f.root.to_string_lossy()).is_err());
+    assert!(resume_in(&f.home, &f.root.to_string_lossy(), "", WriteScope::Project).is_err());
     assert!(!f.root.join(".claude/CLAUDE.md").exists());
 }
 
@@ -1854,6 +1855,7 @@ fn skill_symlink_resumes_across_directory_swap_and_detects_stale_preview() {
             lock.outputs[0].target = Some(".ageneat/library/skills/demo".into());
             let bytes = scope.encode_lock(&lock).unwrap();
             let op = Operation {
+            auto_recovery_attempted: false, recovery_error: None,
             linked_removals: vec![],
                 schema_version: "1.0".into(), project_id: lock.project_id.clone(), agent_id: "claude".into(),
                 path: root.to_string_lossy().into_owned(), created_at: String::new(), files: vec![], retained: vec![],
@@ -3313,4 +3315,16 @@ fn resource_apply_preserves_api_binding_and_user_lock_conversion() {
     assert_eq!(lock.api_configuration, Some(binding.clone()));
     let encoded = WriteScope::User.encode_lock(&lock).unwrap();
     assert_eq!(WriteScope::User.decode_lock(&encoded).unwrap().api_configuration, Some(binding));
+}
+
+#[test]
+fn failed_edit_recovery_keeps_external_content_and_unblocks_preparation() {
+    let f = Fixture::new();
+    let op = f.interrupted();
+    apply_file(&f.root, &op.files[0]).unwrap();
+    fs::write(f.root.join(".claude/CLAUDE.md"), "External").unwrap();
+    recover_once(&f.home, &f.input().path, "", WriteScope::Project).unwrap();
+    assert!(pending(&f.home, &f.input().path).unwrap().is_none());
+    assert_eq!(fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(), "External");
+    assert!(snapshot(&f.home, &f.input()).is_ok());
 }

@@ -1,4 +1,6 @@
 export const enUs = {
+  resourceText: { nameRequired: 'Enter a name.', tooLong: 'Use no more than {{limit}} characters.', duplicateName: 'This name already exists.', invalidCharacters: 'Remove unsupported characters: {{characters}}.', changed: 'This resource has changed. Reload and try again.', characters: { lineBreak: 'line break', tab: 'tab', null: 'null character', backspace: 'backspace', delete: 'delete character', other: 'invisible control character' } },
+  libraryReadErrors: { reasonLabel: 'Reason:', pathLabel: 'Path:',"notFile": "The required path is not a regular file.", "fileTooLarge": "The file exceeds the 1 MB reading limit.", "readBudgetExceeded": "The Library reading size limit was reached.", "invalidEncoding": "The file is not valid UTF-8 text.", "unknownField": "Unrecognized field \"{{field}}\".", "missingField": "Required field “{{field}}” is missing.", "invalidJson": "Invalid JSON syntax or incomplete file.", "invalidStructure": "The resource structure or field values do not meet the current format requirements.", "missingIdentity": "Resource metadata is missing resourceId.", "identityMismatch": "The resource ID, type or filename does not match its metadata.", "duplicateIdentity": "Multiple Library resources have the same resource ID.", "symlink": "This Library entry is a symbolic link; Library storage does not accept links.", "unsafePath": "The path contains a symbolic link or is outside the allowed Library location.", "missingFile": "A required resource file is missing.", "permissionDenied": "Permission denied while reading the resource.", "readFailed": "The resource file could not be read.", "invalidName": "The resource name or note does not meet the format requirements.", "unsupportedAgent": "The preset refers to an unsupported agent.", "emptySelection": "The preset exceeds the resource count limit.", "invalidVersion": "The preset contains invalid resource version or application mode fields.", "duplicateResource": "The preset contains duplicate or invalid resource references.", "invalidOrder": "The preset contains missing, duplicate or invalid instruction order fields.", "incompatibleResource": "The plugin references do not match the preset’s agent.", "nestedPreset": "The preset contains an unsupported resource type."},
   appUpdate: {releaseNotes: 'Release notes',failed: 'Update failed', retry: 'Retry',"update": "Update", "check": "Check updates", "upToDate": "Up to date", "downloading": "Downloading…", "installing": "Installing…", "restarting": "Restarting Ageneat…", "keepOpen": "Please keep Ageneat open.", "updated": "Updated to {{version}}", "close": "Close", "noNotes": "No release notes.", "errors": {"authentication": "Updates are currently unavailable.", "credentialReadFailed": "Updates are currently unavailable.", "releaseUnavailable": "Updates are currently unavailable.", "connection": "Could not connect. Try again.", "manifest": "The update manifest is incomplete or invalid.", "configuration": "Updates are currently unavailable.", "checkFailed": "Could not check updates. Try again.", "downloadFailed": "Download or signature verification failed. Try again.", "installFailed": "Installation failed. Try again.", "storage": "Could not save update information.", "busy": "An update is already running.", "checkRequired": "Check for updates first.", "developmentBuild": "Updates are unavailable in this app."}},
   agentApi: {
     projectSpecific: 'Project-specific API key',
@@ -142,6 +144,9 @@ export const enUs = {
     "edit": "Shared skills config",
     "empty": "No shared skills. Choose Edit to add skills.",
     "missing": "The shared skills directory does not exist. It will be created when you Apply skills.",
+    "recoveryFailed": "Recovery failed",
+    "recoveryStopped": "Automatic recovery has stopped. Resolve the issue, then retry.",
+    "recoveryTitle": "Unfinished operation",
     "pending": "An unfinished shared skills operation needs recovery.",
     "resume": "Resume",
     "readFailed": "Could not read shared skills.",
@@ -334,7 +339,6 @@ export const enUs = {
     deleteFailed: 'Could not delete the session. It may have changed; the list will refresh.', newFailed: 'Could not open a new session. Check the project folder and terminal permissions.',
   },
   projects: {
-    autoManageFailed: 'Automatic management failed. Refresh to retry.',
     resourceNotLockedEdit: 'Not managed by Ageneat.\nClick Edit, then Apply.',
     resourceNotLockedCreate: 'Not managed by Ageneat.\nClick + New Custom, then Apply.',
     highlight1: 'Highlight -1', highlight2: 'Highlight -2', projectMenu: 'Project actions: {{name}}', hide: 'Hide from list',
@@ -459,8 +463,10 @@ export const enUs = {
     loading: 'Loading Library', loadFailed: 'Could not read Ageneat Library. Please retry in the desktop app.', retry: 'Retry',
     emptyResources: 'No resources in this Library category.', noMatches: 'No resources match your search or tag.',
     empty: { api: 'API configurations are not part of Library resource selection.' },
-    unavailableResourcesTitle: 'Some Library resources were omitted',
-    unavailableResources: '{{count}} Library resources could not be loaded and were omitted.',
+    unavailableResourcesTitle: 'Load Error',
+    unavailableResources: '{{count}} resources failed to load',
+    unavailableResources_one: '{{count}} resource failed to load',
+    unavailableResources_other: '{{count}} resources failed to load',
     preview: 'Selected resources', remove: 'Remove {{name}}', additionalToken: 'Additional Token',
     model: 'Model',
     originalPrompt: 'Original prompt',
@@ -554,7 +560,7 @@ export const enUs = {
   agentsPage: {
     detecting: 'Detecting installed Agents…', noneDetected: 'No Agent with an installation and default configuration folder was detected.',
     refreshDetection: 'Refresh Agent detection',
-    discoveryFailed: 'Detection failed. Previous results retained.',
+    discoveryFailed: 'Detection failed.',
     backupFiles: 'Backup files',
     repairCommand: 'Repair', recheckCommand: 'Check again', launchCommand: 'CLI Command:', launchStatus: { checking: 'Checking…', available: 'Available', commandNotFound: 'Missing', executionFailed: 'Failed', timeout: 'Timed out', unsupported: 'Not supported' },
     overviewTitle: 'User Scope Overview', title: 'Agents', details: 'Agent details', configuration: 'Agent configuration', configurationTitle: 'Agent config', configurationHint: 'Apply to All Sessions', cliVersion: 'CLI Version', desktopVersion: 'Desktop Version', currentVersion: 'Current CLI Version', latestVersion: 'Latest CLI Version', checkingVersion: 'Checking…', versionTimeout: 'Timed out · Retry', versionFailed: 'Failed · Retry', checkForUpdates: 'Check for updates' },

@@ -54,7 +54,10 @@ export interface LibraryResource {
   checksum?: string
 }
 
+export interface LibraryReadIssue { kind: LibraryResourceKind; name: string; path: string; reason: string; field?: string | null }
+
 export interface LibraryCatalog {
+  issues?: LibraryReadIssue[]
   archive?: import('./library-archive').LibraryArchive
   resources: LibraryResource[]
   unavailableCount: number

@@ -14,7 +14,7 @@ export interface SharedSkillsGateway {
   prepareSharedSkills(input: ProjectInput): Promise<GatewayResult<ProjectSnapshot>>
   applySharedSkills(plan: ProjectPlan, links: SharedSkillLinkedRemoval[]): Promise<GatewayResult<ProjectWriteResult>>
   pendingSharedSkills(): Promise<GatewayResult<PendingProject | null>>
-  resumeSharedSkills(): Promise<GatewayResult<ProjectWriteResult>>
+  resumeSharedSkills(automatic?: boolean): Promise<GatewayResult<ProjectWriteResult>>
   readLibrary(): Promise<GatewayResult<LibraryCatalog>>
 }
 export interface SharedSkillsServices {
@@ -25,11 +25,26 @@ export interface SharedSkillsServices {
   prepare(view: SharedSkillsView, selected: string[], modes: Record<string, SkillWriteMode>, actions?: Record<string, ExistingResourceDraft['action']>): Promise<GatewayResult<ProjectPlan>>
   resolve(plan: ProjectPlan, decisions: Record<string, ProjectConflictResolution>): Promise<GatewayResult<ProjectPlan>>
   apply(plan: ProjectPlan, links?: SharedSkillLinkedRemoval[]): Promise<GatewayResult<ProjectWriteResult>>
+  recover(): Promise<GatewayResult<void>>
   pending(): Promise<GatewayResult<PendingProject | null>>
   resume(): Promise<GatewayResult<ProjectWriteResult>>
   reveal(path: string): Promise<GatewayResult<void>>
 }
 export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: SharedSkillRules, reveal: SharedSkillsServices['reveal'], discovery?: ResourceDiscovery, showModified = false): SharedSkillsServices {
+  let recoveryRequest: Promise<GatewayResult<void>> | null = null
+  const recover = async (): Promise<GatewayResult<void>> => {
+    const pending = await gateway.pendingSharedSkills()
+    if (!pending.ok) return pending
+    if (!pending.value) return { ok: true, value: undefined }
+    const result = await gateway.resumeSharedSkills(true)
+    if (!result.ok) {
+      const cause = result.error.params.cause
+      if (cause && typeof cause === 'object' && 'code' in cause && 'params' in cause) return { ok: false, error: cause as import('../contracts/app-error').AppError }
+      return result
+    }
+    discovery?.invalidate('', 'agentsSharedSkills')
+    return { ok: true, value: undefined }
+  }
   const writes = createConfigurationPlanServices({
     prepareProject: input => gateway.prepareSharedSkills(input),
     applyProject: plan => gateway.applySharedSkills(plan, []),
@@ -86,6 +101,7 @@ export function createSharedSkillsServices(gateway: SharedSkillsGateway, rules: 
     },
     resolve: writes.resolveProjectConflicts,
     apply: (plan, links = []) => gateway.applySharedSkills(plan, links),
+    recover() { return recoveryRequest ??= recover().finally(() => { recoveryRequest = null }) },
     pending: () => gateway.pendingSharedSkills(),
     resume: () => gateway.resumeSharedSkills(),
     reveal,

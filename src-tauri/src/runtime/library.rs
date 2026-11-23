@@ -52,6 +52,7 @@ pub(crate) fn discover_library(home: &Path) -> Result<LibraryInventory, AppError
         catalog: LibraryCatalog {
             resources: Vec::new(),
             unavailable_count: 0,
+            issues: Vec::new(),
         },
         paths: Default::default(),
         rejected: Default::default(),
@@ -77,6 +78,7 @@ pub(crate) fn discover_library(home: &Path) -> Result<LibraryInventory, AppError
         )?;
     }
     read_presets(home, &mut inventory.catalog)?;
+    inventory.catalog.issues.sort_by(|a, b| a.path.cmp(&b.path).then(a.reason.cmp(&b.reason)));
     Ok(inventory)
 }
 
@@ -122,7 +124,7 @@ fn discover_directory(
             .file_type()
             .map_err(|_| AppError::operation_failed())?;
         if file_type.is_symlink() {
-            inventory.catalog.unavailable_count += 1;
+            record_issue(home, &mut inventory.catalog, kind, &path, &AppError::path_out_of_bounds().with_reason("symlink"));
             continue;
         }
         if file_type.is_dir() && kind == "instruction" {
@@ -141,7 +143,7 @@ fn discover_directory(
         let identity = if kind == "instruction" && file_type.is_file() && name.ends_with(".md") {
             read_text(&guarded_library_path(home, &path)?, budget).and_then(|text| {
                 let (header, _) = split_frontmatter(&text);
-                frontmatter_value(header, "resourceId").ok_or_else(AppError::precondition_failed)
+                frontmatter_value(header, "resourceId").ok_or_else(|| AppError::precondition_failed().with_reason("missingIdentity"))
             })
         } else if kind != "instruction" && file_type.is_dir() {
             let meta = entry.path().join("resource-meta.json");
@@ -162,30 +164,27 @@ fn discover_directory(
             }
             guarded_library_path(home, &format!("{path}/resource-meta.json")).and_then(|meta| {
                 let value: Value = serde_json::from_str(&read_text(&meta, budget)?)
-                    .map_err(|_| AppError::precondition_failed())?;
+                    .map_err(json_read_error)?;
                 value["resourceId"]
                     .as_str()
                     .map(str::to_owned)
-                    .ok_or_else(AppError::precondition_failed)
+                    .ok_or_else(|| AppError::precondition_failed().with_reason("missingIdentity"))
             })
         } else {
             continue;
         };
-        let Ok(id) = identity else {
-            inventory.catalog.unavailable_count += 1;
-            continue;
-        };
+        let id = match identity { Ok(id) => id, Err(error) => { record_issue(home, &mut inventory.catalog, kind, &path, &error); continue; } };
         // 重复身份全部排除，写入时不能将其当作新资源。 / Reject every duplicate identity; writes must not treat it as new.
         if !seen.insert(id.clone()) {
-            if inventory.paths.remove(&id).is_some() {
+            if let Some(previous) = inventory.paths.remove(&id) {
                 inventory
                     .catalog
                     .resources
                     .retain(|resource| resource.id != id);
-                inventory.catalog.unavailable_count += 1;
+                record_issue(home, &mut inventory.catalog, kind, &previous, &AppError::precondition_failed().with_reason("duplicateIdentity"));
             }
             inventory.rejected.insert(id);
-            inventory.catalog.unavailable_count += 1;
+            record_issue(home, &mut inventory.catalog, kind, &path, &AppError::precondition_failed().with_reason("duplicateIdentity"));
             continue;
         }
         match read_resource(
@@ -198,9 +197,9 @@ fn discover_directory(
                 inventory.paths.insert(id, path);
                 inventory.catalog.resources.push(resource);
             }
-            Err(_) => {
+            Err(error) => {
                 inventory.rejected.insert(id);
-                inventory.catalog.unavailable_count += 1;
+                record_issue(home, &mut inventory.catalog, kind, &path, &error);
             }
         }
     }
@@ -219,6 +218,7 @@ fn read_presets(home: &Path, catalog: &mut LibraryCatalog) -> Result<(), AppErro
         if index >= MAX_SCANNED_FILE_COUNT {
             return Err(AppError::precondition_failed());
         }
+        let issue_path = entry.as_ref().ok().map(|entry| format!("presets/{}", entry.file_name().to_string_lossy())).unwrap_or_else(|| "presets".into());
         let result = (|| -> Result<Option<LibraryResource>, AppError> {
             let entry = entry.map_err(|_| AppError::operation_failed())?;
             let name = entry.file_name().to_string_lossy().into_owned();
@@ -242,7 +242,7 @@ fn read_presets(home: &Path, catalog: &mut LibraryCatalog) -> Result<(), AppErro
         match result {
             Ok(Some(resource)) => catalog.resources.push(resource),
             Ok(None) => (),
-            Err(_) => catalog.unavailable_count += 1,
+            Err(error) => record_issue(home, catalog, "preset", &issue_path, &error),
         }
     }
     Ok(())
@@ -281,11 +281,11 @@ pub(crate) fn read_resource(
         }
         let text = read_text(&path, budget)?;
         let mut preset: crate::models::preset::PresetDefinition =
-            serde_json::from_str(&text).map_err(|_| AppError::precondition_failed())?;
+            serde_json::from_str(&text).map_err(json_read_error)?;
         super::preset::validate_definition(&preset)?;
         super::preset::normalize_scope(&mut preset);
         if preset.resource_id != id {
-            return Err(AppError::precondition_failed());
+            return Err(AppError::precondition_failed().with_reason("identityMismatch"));
         }
         return Ok(LibraryResource {
             source: None,
@@ -319,7 +319,7 @@ pub(crate) fn read_resource(
         if let Some(value) = frontmatter_value(frontmatter, "name").filter(|value| !value.trim().is_empty()) { name = value; }
         for (field, expected) in [("resourceId", id), ("type", kind)] {
             if frontmatter_value(frontmatter, field).is_some_and(|value| value != expected) {
-                return Err(AppError::precondition_failed());
+                return Err(AppError::precondition_failed().with_reason("identityMismatch"));
             }
         }
         if let Some(value) = frontmatter_value(frontmatter, "note") {
@@ -332,9 +332,9 @@ pub(crate) fn read_resource(
     } else {
         let meta_path = guarded_library_path(home, &format!("{relative}/resource-meta.json"))?;
         let meta: Value = serde_json::from_str(&read_text(&meta_path, budget)?)
-            .map_err(|_| AppError::precondition_failed())?;
+            .map_err(json_read_error)?;
         if meta["resourceId"].as_str() != Some(id) || meta["type"].as_str() != Some(kind) {
-            return Err(AppError::precondition_failed());
+            return Err(AppError::precondition_failed().with_reason("identityMismatch"));
         }
         access = super::resource_policy::metadata_access(&meta);
         note = meta["note"].as_str().map(str::to_owned);
@@ -398,6 +398,38 @@ pub(crate) fn read_resource(
     })
 }
 
+// 仅返回字段名，不把配置值或密钥放入错误信息。 / Report field names, never configuration values or secrets.
+fn json_read_error(error: serde_json::Error) -> AppError {
+    let message = error.to_string();
+    for (prefix, reason) in [("unknown field `", "unknownField"), ("missing field `", "missingField")] {
+        if let Some(rest) = message.strip_prefix(prefix) {
+            let mut result = AppError::precondition_failed().with_reason(reason);
+            result.params.insert("field".into(), rest.split('`').next().unwrap_or("").into());
+            return result;
+        }
+    }
+    AppError::precondition_failed().with_reason(if error.is_syntax() || error.is_eof() { "invalidJson" } else { "invalidStructure" })
+}
+
+fn record_issue(home: &Path, catalog: &mut LibraryCatalog, kind: &str, relative: &str, error: &AppError) {
+    let fallback = Path::new(relative).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let metadata = if kind == "preset" || kind == "instruction" { relative.to_owned() } else { format!("{relative}/resource-meta.json") };
+    let mut name_budget = MAX_TEXT_FILE_BYTES;
+    let name = guarded_library_path(home, &metadata).ok()
+        .and_then(|path| read_text(&path, &mut name_budget).ok())
+        .and_then(|text| if kind == "instruction" { frontmatter_value(split_frontmatter(&text).0, "name") }
+            else { serde_json::from_str::<Value>(&text).ok().and_then(|value| value["name"].as_str().map(str::to_owned)) })
+        .filter(|name| !name.trim().is_empty()).unwrap_or(fallback);
+    catalog.unavailable_count += 1;
+    catalog.issues.push(crate::models::library::LibraryReadIssue {
+        kind: kind.into(), name, path: format!("~/.ageneat/library/{relative}"),
+        reason: error.params.get("reason").and_then(Value::as_str).unwrap_or(match error.code {
+            "pathOutOfBounds" => "unsafePath", "operationFailed" => "readFailed", _ => "invalidStructure",
+        }).into(),
+        field: error.params.get("field").and_then(Value::as_str).map(str::to_owned),
+    });
+}
+
 fn parse_skill_metrics(meta: &Value) -> Option<SkillMetrics> {
     let metrics = meta["metrics"].as_object()?;
     Some(SkillMetrics {
@@ -428,15 +460,19 @@ pub(crate) fn guarded_library_path(home: &Path, relative: &str) -> Result<PathBu
 }
 
 pub(crate) fn read_text(path: &Path, budget: &mut u64) -> Result<String, AppError> {
-    let file = fs::File::open(path).map_err(|_| AppError::operation_failed())?;
+    let file = fs::File::open(path).map_err(|error| AppError::operation_failed().with_reason(match error.kind() {
+        std::io::ErrorKind::NotFound => "missingFile",
+        std::io::ErrorKind::PermissionDenied => "permissionDenied",
+        _ => "readFailed",
+    }))?;
     let meta = file.metadata().map_err(|_| AppError::operation_failed())?;
-    if !meta.is_file() || meta.len() > MAX_TEXT_FILE_BYTES || meta.len() > *budget {
-        return Err(AppError::precondition_failed());
-    }
+    if !meta.is_file() { return Err(AppError::precondition_failed().with_reason("notFile")); }
+    if meta.len() > MAX_TEXT_FILE_BYTES { return Err(AppError::precondition_failed().with_reason("fileTooLarge")); }
+    if meta.len() > *budget { return Err(AppError::precondition_failed().with_reason("readBudgetExceeded")); }
     let mut text = String::new();
     file.take(MAX_TEXT_FILE_BYTES + 1)
         .read_to_string(&mut text)
-        .map_err(|_| AppError::operation_failed())?;
+        .map_err(|error| AppError::operation_failed().with_reason(if error.kind() == std::io::ErrorKind::InvalidData { "invalidEncoding" } else { "readFailed" }))?;
     if text.len() as u64 > MAX_TEXT_FILE_BYTES || text.len() as u64 > *budget {
         return Err(AppError::precondition_failed());
     }

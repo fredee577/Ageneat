@@ -1,3 +1,4 @@
+import { validateResourceText } from '../domain/resource-text'
 import { presetAgent } from '../domain/preset-scope'
 import { executableAgentIds, type ExecutableAgentId } from '../domain/agent'
 import type { ApiKeySummary } from '../contracts/api-key-registry'
@@ -16,14 +17,14 @@ export function orderPinnedResources<T extends { id: string }>(items: readonly T
   return [...items].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)))
 }
 
-export interface LibraryBrowserData { usage?: import('../contracts/resource-usage').ResourceUsage; items: LibraryBrowserItem[]; unavailableCount: number }
+export interface LibraryBrowserData { issues?: LibraryCatalog['issues']; usage?: import('../contracts/resource-usage').ResourceUsage; items: LibraryBrowserItem[]; unavailableCount: number }
 
 export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResult<LibraryCatalog>>, readKeys: () => Promise<GatewayResult<ApiKeySummary[]>>): Promise<GatewayResult<LibraryBrowserData>> {
   try {
     const [library, keys] = await Promise.all([readLibrary(), readKeys()])
     if (!library.ok) return library
     if (!keys.ok) return keys
-    return { ok: true, value: { unavailableCount: library.value.unavailableCount, items: [
+    return { ok: true, value: { issues: library.value.issues, unavailableCount: library.value.unavailableCount, items: [
       ...library.value.resources.map(({ archivedAt, access, id, kind, name, tags, description, note, path, skillMetrics, checksum, preset }) => ({ archivedAt, access, id, agentId: kind === 'preset' ? preset && presetAgent(preset) : kind === 'plugin' ? executableAgentIds.find(agent => agent === id.split('/')[1]) : undefined, kind, name, tags, description, note, path, skillMetrics, checksum, preset, presetResources: preset ? resolvePresetResources(preset, library.value) : undefined })),
       ...keys.value.map(key => ({ archivedAt: library.value.archive?.entries[`apiKey/${key.recordId}`]?.archivedAt, id: `apiKey/${key.recordId}`, kind: 'apiKey', name: key.displayName, tags: [], description: [key.providerId, key.note].filter(Boolean).join(' · '), apiKey: { recordId: key.recordId, displayName: key.displayName, providerId: key.providerId, serviceId: key.serviceId, maskedValue: key.maskedValue, note: key.note, usages: key.usages } })),
     ] } }
@@ -63,8 +64,10 @@ export async function removeLibraryEntry(resource: LibraryBrowserItem, remove: (
 }
 
 export async function updatePresetDetails(resource: LibraryBrowserItem, field: 'name' | 'note', value: string, write: (request: import('../contracts/preset').UpdatePresetDetailsRequest) => Promise<GatewayResult<LibraryResource>>): Promise<GatewayResult<LibraryResource>> {
+  const validation = validateResourceText(field, value)
+  if (validation) return { ok: false, error: validation }
   const text = value.trim()
-  if (resource.kind !== 'preset' || !resource.checksum || field === 'name' && !text || [...text].length > (field === 'name' ? 100 : 2000) || /[\r\n\0]/u.test(text)) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+  if (resource.kind !== 'preset' || !resource.checksum) return { ok: false, error: { code: 'invalidRequest', params: {} } }
   try { return await write({ resourceId: resource.id, expectedChecksum: resource.checksum, [field]: text }) }
   catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }
@@ -77,8 +80,10 @@ export function archivedLibraryItems(items: readonly LibraryBrowserItem[]): Libr
 }
 
 export async function saveLibraryResourceNote(resource: LibraryBrowserItem, value: string, write: (request: import('../contracts/library').SaveLibraryNoteRequest) => Promise<GatewayResult<string>>): Promise<GatewayResult<string>> {
+  const validation = validateResourceText('note', value)
+  if (validation) return { ok: false, error: validation }
   const note = value.trim()
-  if (resource.kind !== 'skill' || !resource.path || resource.access === 'readOnly' || /[\r\n\0]/.test(note) || new TextEncoder().encode(note).length > 2000) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+  if (resource.kind !== 'skill' || !resource.path || resource.access === 'readOnly') return { ok: false, error: { code: 'invalidRequest', params: {} } }
   try { return await write({ resourceId: resource.id, path: resource.path, expectedNote: resource.note ?? '', note }) }
   catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
 }

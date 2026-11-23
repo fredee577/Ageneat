@@ -21,7 +21,6 @@ export const providerLogos: Record<string, string> = {
 
 export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNoteSaved, updateName, onNameSaved }: { fetchModels?: ApiKeyImportServices['fetchModels']; updateName?: ApiKeyImportServices['updateName']; onNameSaved?: (name: string) => void; updateNote?: ApiKeyImportServices['updateNote']; onNoteSaved?: (note: string) => void; entry: ApiKeySummary; readValue?: (recordId: string) => Promise<import('../../../application/ports/native-gateway').GatewayResult<string>> }) {
   const { t } = useTranslation()
-  const [linkError, setLinkError] = useState(false)
   const [models, setModels] = useState<ApiModel[] | null>(null)
   const [fetching, setFetching] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -44,7 +43,7 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
     } catch { if (alive.current) setFetchError('network') }
     finally { if (alive.current) setFetching(false) }
   }
-  const openLink = async (url: string) => setLinkError(!await openExternalUrl(url))
+  const openLink = (url: string) => { void openExternalUrl(url).catch(() => {}) }
   const provider = apiProviders.find(item => item.id === entry.providerId)
   const service = findApiService(entry.serviceId)
   return <div className="library-api-key-detail">
@@ -57,14 +56,13 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
     </header>
     <DottedDivider />
     <dl className="library-detail-fields library-api-key-detail__fields">
-      <EditableDetailField label={t('apiKeyImport.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('apiKeyImport.nameFailed')} value={entry.displayName} maxLength={128} required update={updateName ? value => updateName(entry.recordId, value) : undefined} onSaved={onNameSaved} />
+      <EditableDetailField label={t('apiKeyImport.name')} editLabel={t('apiKeyImport.editName')} value={entry.displayName} required update={updateName ? value => updateName(entry.recordId, value) : undefined} onSaved={onNameSaved} />
       <div><dt>{t('apiKeyLibrary.apiKey')}</dt><dd><ApiKeyValue maskedValue={entry.maskedValue} value={null} loadValue={readValue ? async () => { const result = await readValue(entry.recordId); if (!result.ok) throw new Error('read failed'); return result.value } : undefined} /></dd></div>
       <div><dt>{t('apiKeyImport.plan')}</dt><dd>{service ? t(`apiKeyImport.${service.plan}`) : <EmptyValue />}</dd></div>
       {service?.region && <div><dt>{t('apiKeyImport.region')}</dt><dd>{t(`apiKeyImport.${service.region}`)}</dd></div>}
       <div><dt>{t('apiKeyImport.platform')}</dt><dd>{service ? <ExternalDomainLink url={service.platformUrl} onOpen={url => void openLink(url)} /> : <EmptyValue />}</dd></div>
-      <EditableDetailField label={t('apiKeyImport.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('apiKeyImport.noteFailed')} value={entry.note} maxLength={2000} update={updateNote ? value => updateNote(entry.recordId, value) : undefined} onSaved={onNoteSaved} />
+      <EditableDetailField label={t('apiKeyImport.note')} editLabel={t('apiKeyImport.editNote')} value={entry.note} update={updateNote ? value => updateNote(entry.recordId, value) : undefined} onSaved={onNoteSaved} />
     </dl>
-    {linkError && <p role="alert">{t('apiKeyImport.linkFailed')}</p>}
     <DottedDivider />
     <section>
       <div className="library-api-key-detail__models-heading">

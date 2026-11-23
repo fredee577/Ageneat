@@ -137,3 +137,5 @@
 }
 .home-release-notes:hover:not(:disabled) { color: var(--foreground); }
 .home-release-notes:disabled { cursor: default; opacity: 0.5; }
+
+.home-version__agent-hint { white-space: nowrap; }

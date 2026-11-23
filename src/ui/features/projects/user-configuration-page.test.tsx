@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ReactNode, ReactElement } from 'react'
-import { ProjectConfigurationPage as NewProjectPage } from './new-project-page'
+import { ProjectConfigurationEditor as NewProjectPage } from './new-project-page'
 import { ResourceList } from '../../components/resource-list'
 import { ProjectWriteControls } from './project-write-controls'
 import type { ConfigurationLibraryServices } from '../../../application/project-library'

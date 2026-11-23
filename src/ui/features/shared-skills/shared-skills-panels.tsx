@@ -89,14 +89,24 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     else { onCount(null); setError(result.error) }
   }, [services, onCount])
   const load = useCallback(async (editing = false) => {
-    const recovery = await services.pending()
-    if (!recovery.ok) { setLoaded(true); setError(recovery.error); onCount(null); return null }
-    if (recovery.value) { setPending(true); onCount(null); return null }
-    const result = await (editing || !services.loadOverview ? services.load() : services.loadOverview())
-    if (!result.ok) { setLoaded(true); setError(result.error); onCount(null); return null }
-    setPending(false); setView(result.value); setLoaded(true); await discover()
-    return result.value
-  }, [services, onCount, discover])
+    setLoaded(false)
+    try {
+      const recovery = await services.recover()
+      if (!recovery.ok) console.warn('Shared recovery failed', recovery.error)
+      if (!editing) {
+        const maintained = await maintenance?.run('', 'agentsSharedSkills')
+        if (maintained && !maintained.ok) setError(maintained.error)
+      }
+      const result = await (editing || !services.loadOverview ? services.load() : services.loadOverview())
+      if (!result.ok) { setError(result.error); onCount(null); return null }
+      await discover()
+      setPending(false); setView(result.value)
+      return result.value
+    } catch {
+      setError({ code: 'operationFailed', params: {} }); onCount(null)
+      return null
+    } finally { setLoaded(true) }
+  }, [services, onCount, discover, maintenance])
   useEffect(() => {
     let alive = true
     void services.discover().then(result => {
@@ -110,16 +120,13 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     if (!active) return
     let alive = true
     void (async () => {
-      const result = await maintenance?.run('', 'agentsSharedSkills')
-      if (!alive) return
-      if (result && !result.ok) setError(result.error)
-      await load()
+      if (alive) await load()
     })().catch(() => { if (alive) setError({ code: 'operationFailed', params: {} }) })
     return () => { alive = false }
   }, [active, load, maintenance, maintenanceRound])
   const [importRound, setImportRound] = useState(0)
   const refreshImports = () => { autoImport?.invalidate('', 'agentsSharedSkills'); setImportRound(value => value + 1) }
-  const importView = useResourceAutoImport(active ? autoImport : undefined, autoImportEnabled, 'agentsSharedSkills', importRound * 2 + Number(active))
+  const importView = useResourceAutoImport(active && loaded && !pending ? autoImport : undefined, autoImportEnabled, 'agentsSharedSkills', importRound * 2 + Number(active))
   const imported = importView?.rows.filter(row => row.status === 'added').map(row => row.resourceId).join(',')
   useEffect(() => { if (imported) void discover() }, [imported, discover])
   const run = async (operation: () => Promise<void>) => { setBusy(true); try { await operation() } catch { setError({ code: 'operationFailed', params: {} }) } finally { setBusy(false) } }
@@ -196,7 +203,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />
       <div className="agents-content__identity">{t('sharedSkills.overviewHeading')}</div>
-      {pending ? <p>{t('sharedSkills.pending')} <Button disabled={busy} onClick={() => void run(async () => { const result = await services.resume(); if (!result.ok) setError(result.error); else { refreshImports(); await load() } })}>{t('sharedSkills.resume')}</Button></p> : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')} <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></p> : <>
+      {pending ? null : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')}{loaded && <> <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></>}</p> : <>
         <ManagedResources resources={view.selection} autoImports={importView} showLockIndicators hasProjectLock={Boolean(view.inspection.lock)} nativeInstructions hideEmpty />
         {!view.selection.length && !importView?.rows.length && <p className="projects-overview-message">{t(!view.directoryExists ? 'sharedSkills.missing' : view.rows.length ? 'sharedSkills.noManagedSkills' : 'sharedSkills.empty')}</p>}
       </>}
@@ -219,10 +226,11 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
           </ResourcePreviewSection>
         </div></div>
         <footer className="project-preview__footer"><div className="project-preview__footer-row"><div className="project-preview__actions">
-          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig checkPendingOnMount={false} agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => { setEditing(false); void load() }} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover(true).catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
+          <Button variant="secondary" disabled={busy} onClick={close}>{t('sharedSkills.cancel')}</Button><ProjectWriteControls scope="user" changeConfig agentId="agentsSharedSkills" path={view.path} reviewPath={view.path} resources={selected.map(resourceId => ({ resourceId }))} gitIgnoreMode={null} disabled={false} services={writeServices} onBusyChange={setBusy} beforeApply={beforeApply} onNoChanges={() => { setEditing(false); void load() }} onSaved={result => { refreshImports(); if (result.skippedSkills.length) setError({ code: 'operationFailed', params: { path: result.skippedSkills.join(', ') } }); else { setSaved(true); void discover(true).catch(() => setError({ code: 'operationFailed', params: {} })) } }} />
         </div></div></footer>
       </section>
     </div>}
+
     {linkPrompt && <LinkedSkillsRemovalDialog onCancel={() => answerLinks(false)} onConfirm={() => answerLinks(true)} groups={[...new Set(linkPrompt.links.map(link => link.sharedPath))].map(path => ({ name: path.split('/').at(-1)!, paths: linkPrompt.links.filter(link => link.sharedPath === path).map(link => `~/${link.path}`) }))} />}
     {saved && <InitialSessionCard state="applied" onClose={() => { setSaved(false); setEditing(false); void run(async () => { await load() }) }} />}
     {confirmClose && <ActionDialog title={t('navigationPrompt.title')} onClose={keepEditing} footer={<><Button variant="outline" onClick={keepEditing}>{t('navigationPrompt.keepEditing')}</Button><Button onClick={discardEditing}>{t('navigationPrompt.discard')}</Button></>}><p>{t('sharedSkills.discard')}</p></ActionDialog>}

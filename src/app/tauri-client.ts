@@ -148,8 +148,8 @@ export class TauriNativeGateway implements NativeGateway {
   async pendingSharedSkills(): Promise<GatewayResult<import('../contracts/project-write').PendingProject | null>> {
     try { return { ok: true, value: await invoke('pending_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
-  async resumeSharedSkills(): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
-    try { return { ok: true, value: await invoke('resume_shared_skills') } } catch (error) { return { ok: false, error: toAppError(error) } }
+  async resumeSharedSkills(automatic?: boolean): Promise<GatewayResult<import('../contracts/project-write').ProjectWriteResult>> {
+    try { return { ok: true, value: await invoke('resume_shared_skills', { automatic: automatic ?? false }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async autoManageUser(request: import('../contracts/project-auto-manage').AutoManageRequest): Promise<GatewayResult<number>> {
     try { return { ok: true, value: await invoke('auto_manage_user', { request }) } }

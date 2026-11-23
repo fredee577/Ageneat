@@ -88,3 +88,5 @@ pub(crate) mod mcp_transport;
 pub(crate) mod library_mcp_import;
 
 pub(crate) mod auto_import_ignore;
+
+pub(crate) mod resource_text;

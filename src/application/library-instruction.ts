@@ -1,3 +1,4 @@
+import { validateResourceText } from '../domain/resource-text'
 import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { InstructionDocument, SaveInstructionRequest } from '../contracts/library-instruction'
 export interface InstructionServices {
@@ -17,7 +18,8 @@ export function createInstructionServices(gateway: Pick<NativeGateway, 'createLi
   return {
     create: gateway.createLibraryInstruction ? async request => {
       const name = request.name.trim(), note = request.note.trim()
-      if (!name || [...name].length > 100 || /[\r\n\0]/.test(name + note) || new TextEncoder().encode(note).length > 2000) return { ok: false, error: { code: 'invalidRequest', params: {} } }
+      const validation = validateResourceText('name', request.name) ?? validateResourceText('note', request.note)
+      if (validation) return { ok: false, error: validation }
       try { return await gateway.createLibraryInstruction!({ ...request, name, note, tags: [...new Set(request.tags.map(tag => tag.trim()).filter(Boolean))] }) }
       catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     } : undefined,
@@ -32,9 +34,9 @@ export function createInstructionServices(gateway: Pick<NativeGateway, 'createLi
     read: (id, path) => run(() => gateway.readLibraryInstruction!(id, path)),
     save: request => {
       const name = request.name?.trim()
-      if (name !== undefined && (!name || [...name].length > 100 || /[\r\n\0]/.test(name))) return Promise.resolve({ ok: false, error: { code: 'invalidRequest', params: {} } })
       const note = request.note?.trim()
-      if (note !== undefined && (new TextEncoder().encode(note).length > 2000 || /[\r\n\0]/.test(note))) return Promise.resolve({ ok: false, error: { code: 'invalidRequest', params: {} } })
+      const validation = (request.name !== undefined ? validateResourceText('name', request.name) : null) ?? (request.note !== undefined ? validateResourceText('note', request.note) : null)
+      if (validation) return Promise.resolve({ ok: false, error: validation })
       return run(() => gateway.saveLibraryInstruction!({ ...request, ...(name !== undefined ? { name } : {}), ...(note !== undefined ? { note } : {}), ...(request.tags ? { tags: [...new Set(request.tags.map(tag => tag.trim()).filter(Boolean))] } : {}) }))
     },
   }

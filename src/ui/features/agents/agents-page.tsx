@@ -53,6 +53,13 @@ export interface AgentsPageProps {
 
 export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
+  const [showDiscoveryError, setShowDiscoveryError] = useState(false)
+  useEffect(() => {
+    setShowDiscoveryError(Boolean(discoveryError) && !discoveryBusy)
+    if (!discoveryError || discoveryBusy) return
+    const timer = setTimeout(() => setShowDiscoveryError(false), 3000)
+    return () => clearTimeout(timer)
+  }, [discoveryError, discoveryBusy])
   const agents = executableAgentIds.filter(id => config.agents[id] && (!activeAgentIds || activeAgentIds.includes(id)))
   const [selected, setSelected] = useState(initialAgentId ?? agents[0] ?? executableAgentIds[0])
   const selectedAvailable = agents.includes(selected)
@@ -153,11 +160,11 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
         return <AgentCard key={`${id}:${JSON.stringify(installations[id])}`} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
       })}
       {refreshAgents && <button type="button" className="agents-details__refresh agents-sidebar__refresh" aria-label={t('agentsPage.refreshDetection')} title={t('agentsPage.refreshDetection')} disabled={discoveryBusy} aria-busy={discoveryBusy} onClick={() => {
-        const refresh = () => { maintenance?.reset(); overviewRequests.clear(); setMaintenanceRound(value => value + 1); void refreshAgents().then(result => { if (!result.ok) setError(result.error) }) }
+        const refresh = () => { maintenance?.reset(); overviewRequests.clear(); setMaintenanceRound(value => value + 1); void refreshAgents() }
         if (navigationGuardRef?.current) navigationGuardRef.current(refresh)
         else refresh()
       }}><span aria-hidden="true" className={`agents-details__refresh-icon${discoveryBusy ? ' is-checking' : ''}`} /></button>}
-      {discoveryError && <span role="status">{t('agentsPage.discoveryFailed')}</span>}
+      {showDiscoveryError && <span className="agents-sidebar__discovery-error" role="status">{t('agentsPage.discoveryFailed')}</span>}
       {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => { notification?.acknowledge(); setSharedUnread(false); setSharedActive(true) }}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.entry')}</span><span className="agents-shared-entry__status">{sharedUnread && <span className="agents-shared-entry__new" role="img" aria-label={t('sharedSkills.newSkillsDetected')} />}<span>{sharedCount === null ? <EmptyValue /> : `× ${sharedCount}`}</span></span></button>}
     </nav>
     {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} maintenance={maintenance} maintenanceRound={maintenanceRound} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={updateSharedCount} defaultMode={defaultSkillMode} />}

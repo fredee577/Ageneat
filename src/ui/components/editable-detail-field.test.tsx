@@ -24,7 +24,7 @@ function find(node: unknown, type: unknown): ReactElement<Record<string, any>> |
   const element = node as ReactElement<Record<string, any>>
   return element.type === type ? element : find(element.props.children, type)
 }
-const base = { label: 'Note', editLabel: 'Edit note', errorLabel: 'Failed', value: '', maxLength: 2000 }
+const base = { label: 'Note', editLabel: 'Edit note', value: '' }
 beforeEach(() => { hooks.values = []; hooks.cursor = 0 })
 it('空值只显示编辑入口，取消后丢弃草稿且不保存', () => {
   const update = vi.fn()
@@ -58,4 +58,23 @@ it('保存成功回传新值并退出编辑', async () => {
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(saved).toHaveBeenCalledWith('New')
   expect(find(render(), 'form')).toBeUndefined()
+})
+it('超长备注不提交，继续输入后清除提示', () => {
+  const update = vi.fn()
+  const render = () => { hooks.cursor = 0; return EditableDetailField({ ...base, update }) }
+  find(render(), IconButton)!.props.onClick()
+  find(render(), Input)!.props.onChange({ target: { value: '中'.repeat(501) } })
+  find(render(), 'form')!.props.onSubmit({ preventDefault: vi.fn() })
+  expect(update).not.toHaveBeenCalled()
+  expect(JSON.stringify(render())).toContain('resourceText.tooLong')
+  find(render(), Input)!.props.onChange({ target: { value: 'fixed' } })
+  expect(JSON.stringify(render())).not.toContain('resourceText.tooLong')
+})
+it('未知失败不显示通用报错，也不退出编辑', async () => {
+  const render = () => { hooks.cursor = 0; return EditableDetailField({ ...base, update: async () => ({ ok: false, error: { code: 'operationFailed', params: {} } }) }) }
+  find(render(), IconButton)!.props.onClick()
+  find(render(), 'form')!.props.onSubmit({ preventDefault: vi.fn() })
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(find(render(), 'form')).toBeDefined()
+  expect(JSON.stringify(render())).not.toContain('"role":"alert"')
 })

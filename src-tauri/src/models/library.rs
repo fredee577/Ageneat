@@ -60,6 +60,18 @@ pub struct LibraryResource {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryCatalog {
+    pub issues: Vec<LibraryReadIssue>,
     pub resources: Vec<LibraryResource>,
     pub unavailable_count: usize,
+}
+
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryReadIssue {
+    pub kind: String,
+    pub name: String,
+    pub path: String,
+    pub reason: String,
+    pub field: Option<String>,
 }

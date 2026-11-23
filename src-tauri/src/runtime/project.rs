@@ -1478,6 +1478,11 @@ struct OperationSkill {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Operation {
+    // 执行前持久化，避免重启后无限自动恢复。 / Persist before execution to prevent automatic recovery loops across restarts.
+    #[serde(default)]
+    auto_recovery_attempted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery_error: Option<serde_json::Value>,
     #[serde(default)]
     linked_removals: Vec<shared_skills::LinkedRemoval>,
     schema_version: String,
@@ -1886,7 +1891,39 @@ fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
     Ok(())
 }
 // 只保存待写入内容；中断后向前完成，不备份、不回滚。 / Persist intended bytes only; resume forward without backup or rollback.
-pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> { resume_in(home, path, "", WriteScope::Project) }
+pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> { recover_once(home, path, "", WriteScope::Project) }
+// 恢复失败只还原缺失入口并归档记录，不回滚已完成写入。 / Restore missing entries and archive failed recovery without rolling back completed writes.
+pub(crate) fn recover_once(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
+    let root = scope.root(home, path)?;
+    let mut op = operation_in(home, &root, agent, scope)?.ok_or_else(AppError::not_found)?;
+    let journal = scope.operation_path(&op.project_id)?;
+    let attempted = op.auto_recovery_attempted;
+    op.auto_recovery_attempted = true;
+    store(home, &journal, &encode(&op)?)?;
+    if !attempted {
+        match resume_in(home, path, agent, scope) {
+            Ok(result) => return Ok(result),
+            Err(error) => op.recovery_error = serde_json::to_value(error).ok(),
+        }
+    }
+    for skill in &op.skills {
+        if skill.resource_id == "__remove__" { continue; }
+        let target = skill_leaf(&root, &skill.path)?;
+        let backup = skill_leaf(&root, &skill.backup_path)?;
+        if fs::symlink_metadata(&target).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+            && fs::symlink_metadata(&backup).is_ok()
+            && skill_node_hash(&root, &skill.backup_path)? == skill.before_hash {
+            fs::rename(&backup, &target).map_err(|_| failure("writeFailed", &skill.path))?;
+            sync_parent(&target)?;
+        }
+    }
+    store(home, &journal, &encode(&op)?)?;
+    let source = guard(home, &journal)?;
+    let archived = source.with_file_name(format!("failed-operation-{}.json", uuid::Uuid::new_v4()));
+    fs::rename(&source, archived).map_err(|_| AppError::operation_failed())?;
+    sync_parent(&source)?;
+    Ok(ProjectWriteResult { project_id: op.project_id, path: op.path, skipped_skills: vec![] })
+}
 pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
     let root = write_scope.root(home, path)?;
     let op = operation_in(home, &root, agent, write_scope)?.ok_or_else(AppError::not_found)?;
@@ -2597,6 +2634,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
         return Err(AppError::invalid_request());
     }
     let op = Operation {
+        auto_recovery_attempted: false, recovery_error: None,
         linked_removals: links.to_vec(),
         schema_version: "1.0".into(),
         project_id: fresh.project_id,

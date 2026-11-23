@@ -42,7 +42,7 @@ export interface NativeGateway {
   applySharedSkills?(plan: import('../../contracts/project-write').ProjectPlan, links: import('../../contracts/shared-skills').SharedSkillLinkedRemoval[]): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
   initializeSharedSkills?(): Promise<GatewayResult<void>>
   pendingSharedSkills?(): Promise<GatewayResult<import('../../contracts/project-write').PendingProject | null>>
-  resumeSharedSkills?(): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
+  resumeSharedSkills?(automatic?: boolean): Promise<GatewayResult<import('../../contracts/project-write').ProjectWriteResult>>
   readAgentSettings?(agentId: import('../../domain/agent').ExecutableAgentId): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   writeAgentSettings?(request: import('../../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   copyLibrarySkill?(request: import('../../contracts/resource-copy').ResourceCopyRequest): Promise<GatewayResult<import('../../contracts/resource-copy').ResourceCopyResult>>

@@ -28,7 +28,9 @@ import { Button } from '../../components/button'
 import { IconButton } from '../../components/icon-button'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 
-export interface LibraryPageProps { onNewPreset?: () => void; onEditPreset?: (id: string) => void; resourceDelete?: import('../../../application/library-resource-delete').ResourceDeleteServices; setArchive?: (id: string, archived: boolean) => Promise<GatewayResult<import('../../../contracts/library-archive').LibraryArchive>>; updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'note', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; fetchApiModels?: import('../../../application/api-key-import').ApiKeyImportServices['fetchModels']; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onPluginScan?: () => void; onAddApiKey?: () => void; onImportSkill?: () => void; copyResource?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/resource-copy').ResourceCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryNote?: (resource: LibraryBrowserItem, note: string) => Promise<GatewayResult<string>>; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
+export interface LibrarySelection { category: string; resourceId: string | null; archived: boolean }
+
+export interface LibraryPageProps { dismissedUnavailableKey?: string; onDismissUnavailable?: (key: string) => void; selection?: LibrarySelection; onSelectionChange?: (selection: LibrarySelection) => void; onNewPreset?: () => void; onEditPreset?: (id: string) => void; resourceDelete?: import('../../../application/library-resource-delete').ResourceDeleteServices; setArchive?: (id: string, archived: boolean) => Promise<GatewayResult<import('../../../contracts/library-archive').LibraryArchive>>; updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'note', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; fetchApiModels?: import('../../../application/api-key-import').ApiKeyImportServices['fetchModels']; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onPluginScan?: () => void; onAddApiKey?: () => void; onImportSkill?: () => void; copyResource?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/resource-copy').ResourceCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryNote?: (resource: LibraryBrowserItem, note: string) => Promise<GatewayResult<string>>; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const archiveIcon = new URL('../../../../asset/archive.svg', import.meta.url).href
 const unarchiveIcon = new URL('../../../../asset/square-arrow-right-exit.svg', import.meta.url).href
@@ -45,13 +47,13 @@ const categories = libraryResourceKinds
 
 const missingPluginPrompts = new Set<string>()
 
-export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArchive, updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, fetchApiModels, readApiKeyValue, onPluginScan, onAddApiKey, onImportSkill, copyResource, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryNote, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
+export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable, selection, onSelectionChange, onNewPreset, onEditPreset, resourceDelete, setArchive, updatePresetDetails, removeEntry, updateApiKeyName, updateApiKeyNote, fetchApiModels, readApiKeyValue, onPluginScan, onAddApiKey, onImportSkill, copyResource, pinSettings, load, readPluginFiles, mcpServices, instructionServices, onDirtyChange, readLibraryTree, saveLibraryNote, saveLibraryTags, agentConfig, onRevealLibraryPath }: LibraryPageProps) {
   const updateDirty = useCallback((value: boolean) => { setDirty(value); onDirtyChange(value) }, [onDirtyChange])
   const [missingPluginId, setMissingPluginId] = useState<string | null>(null)
   const [resourceDeleteTarget, setSkillDeleteTarget] = useState<LibraryBrowserItem | null>(null)
   const [skipArchiveConfirmation, setSkipArchiveConfirmation] = useState(false)
   const [dontAskAgain, setDontAskAgain] = useState(false)
-  const [archiveActive, setArchiveActive] = useState(false)
+  const [archiveActive, setArchiveActive] = useState(selection?.archived ?? false)
   const [archiveTarget, setArchiveTarget] = useState<LibraryBrowserItem | null>(null)
   const [archiveBusy, setArchiveBusy] = useState(false)
   const archivePending = useRef(false)
@@ -76,10 +78,29 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
   }, [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<AppError | null>(null)
-  const [category, setCategory] = useState('skill')
+  const [category, setCategory] = useState(selection?.category ?? 'skill')
   const [tag, setTag] = useState('')
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(selection?.resourceId ?? null)
+  const [dismissedKey, setDismissedKey] = useState(dismissedUnavailableKey)
+  const unavailableKey = data.unavailableCount ? JSON.stringify([data.unavailableCount, data.issues ?? []]) : ''
+  const revealUnavailable = async (path: string) => {
+    try {
+      const result = await onRevealLibraryPath(path)
+      if (!result.ok) setError(result.error)
+    } catch { setError({ code: 'operationFailed', params: {} }) }
+  }
+  const dismissUnavailable = () => {
+    setDismissedKey(unavailableKey)
+    onDismissUnavailable?.(unavailableKey)
+  }
+  useEffect(() => {
+    if (!loading && !error && data.unavailableCount === 0) {
+      setDismissedKey('')
+      onDismissUnavailable?.('')
+    }
+  }, [loading, error, data.unavailableCount, onDismissUnavailable])
+
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -96,6 +117,10 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
   const archivedItems = archivedLibraryItems(data.items)
   const items = archiveActive ? archivedItems : filterLibraryBrowser(data.items, category, tag, query, pins)
   const selected = items.find(item => item.id === selectedId) ?? items[0]
+  useEffect(() => {
+    if (!loading && !error) onSelectionChange?.({ category, resourceId: selected?.id ?? null, archived: archiveActive })
+  }, [loading, error, category, selected?.id, archiveActive, onSelectionChange])
+
   const allAgent = { name: 'All', logo: new URL('../../../../asset/agentlogo/all.svg', import.meta.url).href }
   const presetScope = selected?.preset && resolvePresetAgent(selected.preset)
   const presetAgent = presetScope === 'all' ? allAgent : presetScope ? agentConfig.agents[presetScope]?.info : undefined
@@ -233,7 +258,6 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
       <SearchInput aria-label={t('libraryPage.search')} placeholder={t('libraryPage.search')} value={query} onChange={event => { const value = event.target.value; guard(() => changeFilter(tag, value)) }} /></>}
       <div className="library-browser__list">
         {loading ? <p className="resource-list__message">{t('libraryPage.loading')}</p> : <>
-          {!archiveActive && data.unavailableCount > 0 && <p className="resource-list__message" role="status">{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>}
           <ListContainer className={`library-resource-list${archiveActive ? ' library-archive-list' : ''}`} label={t('libraryPage.resourceList')} activeId={selected?.id ?? null} onSelect={id => { if (id !== selected?.id) guard(() => setSelectedId(id)) }} items={items.map(item => {
             const agent = item.agentId === 'all' ? allAgent : item.agentId ? agentConfig.agents[item.agentId]?.info : undefined
             return { id: item.id, label: item.access === 'readOnly' ? <span className="library-resource-readonly-name">{item.name}</span> : item.name, action: archiveActive ? <IconButton className="icon-button--borderless" iconSrc={unarchiveIcon} label={t('libraryPage.unarchive')} disabled={archiveBusy} onClick={() => guard(() => void changeArchive(item, false))} /> : <BookmarkButton name={item.name} pinned={pins.includes(item.id)} disabled={!pinReady || pinBusy || deleteBusy} onClick={() => void togglePin(item.id)} />, leading: archiveActive ? <span className={`resource-preview-card__type resource-preview-card__type--${item.kind} library-archive-type-icon`} title={item.kind === 'apiKey' ? t('libraryPage.apiKey') : t(`newProject.categories.${item.kind}`)}>{item.kind.charAt(0).toUpperCase()}</span> : item.apiKey && providerLogos[item.apiKey.providerId] ? <img className="library-resource-agent-logo" src={providerLogos[item.apiKey.providerId]} alt="" /> : agent ? <img className="library-resource-agent-logo" data-monochrome={item.agentId === 'codex' || undefined} src={agent.logo} alt={agent.name} /> : undefined }
@@ -248,9 +272,9 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
       {selected?.kind === 'preset' && <>
         <div className="library-preset-detail">
           <dl className="library-detail-fields library-preset-detail__fields">
-            <EditableDetailField key={`${selected.id}:name`} label={t('libraryPage.name')} editLabel={t('apiKeyImport.editName')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.name} maxLength={100} required update={updatePresetDetails ? value => savePresetField(selected, 'name', value) : undefined} />
+            <EditableDetailField key={`${selected.id}:name`} label={t('libraryPage.name')} editLabel={t('apiKeyImport.editName')} value={selected.name} required update={updatePresetDetails ? value => savePresetField(selected, 'name', value) : undefined} />
             <div><dt>{t('libraryPage.presetAgent')}</dt><dd className="library-preset-detail__agent">{presetScope !== 'all' && presetAgent && <img src={presetAgent.logo} alt="" />}<span>{presetScope === 'all' ? t('libraryPage.allAgents') : presetAgent?.name ?? <EmptyValue />}</span></dd></div>
-            <EditableDetailField key={`${selected.id}:note`} className="library-preset-detail__note" label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} errorLabel={t('libraryPage.presetEditFailed')} value={selected.note ?? ''} maxLength={2000} update={updatePresetDetails ? value => savePresetField(selected, 'note', value) : undefined} />
+            <EditableDetailField key={`${selected.id}:note`} className="library-preset-detail__note" label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} value={selected.note ?? ''} update={updatePresetDetails ? value => savePresetField(selected, 'note', value) : undefined} />
           </dl>
           <ManagedResources resources={selected.presetResources ?? []} hideEmpty />
         </div>
@@ -295,6 +319,7 @@ export function LibraryPage({ onNewPreset, onEditPreset, resourceDelete, setArch
       void load().then(result => { if (result.ok) setData(result.value); else setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
     }} />}
     {archiveTarget && <ActionDialog className="modal-library-archive" title={t('libraryPage.archiveTitle')} busy={archiveBusy} onClose={() => setArchiveTarget(null)} footer={<><label className="modal-library-archive__remember"><Checkbox checked={dontAskAgain} disabled={archiveBusy} onChange={event => setDontAskAgain(event.target.checked)} />{t('libraryPage.dontAskAgain')}</label><Button variant="secondary" disabled={archiveBusy} onClick={() => setArchiveTarget(null)}>{t('projects.clearCancel')}</Button><Button disabled={archiveBusy} onClick={() => void changeArchive(archiveTarget, true)}>{t('libraryPage.archive')}</Button></>}><ul className="library-archive-notes">{[1, 2, 3].map(index => <li key={index}>{t(`libraryPage.archiveNote${index}`)}</li>)}</ul></ActionDialog>}
+    {!loading && !error && data.unavailableCount > 0 && unavailableKey !== dismissedKey && <ActionDialog title={t('newProject.unavailableResourcesTitle')} onClose={dismissUnavailable} closeOnBackdrop footer={<Button onClick={dismissUnavailable}>{t('operationError.close')}</Button>}><p>{t('newProject.unavailableResources', { count: data.unavailableCount })}</p>{Boolean(data.issues?.length) && <ul className="library-read-issues">{data.issues!.map((issue, index) => <li key={`${issue.path}:${index}`}><strong>{t(`newProject.categories.${issue.kind}`)} · {issue.name}</strong><p><strong>{t('libraryReadErrors.reasonLabel')}</strong> {t(`libraryReadErrors.${issue.reason}`, { field: issue.field ?? '', defaultValue: t('libraryReadErrors.invalidStructure') })}</p><p className="library-read-issues__location"><strong>{t('libraryReadErrors.pathLabel')}</strong> <button type="button" className="library-read-issues__path" title={t('localFileActions.reveal')} onClick={() => void revealUnavailable(issue.path)}>{issue.path}</button></p></li>)}</ul>}</ActionDialog>}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

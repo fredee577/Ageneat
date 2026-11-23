@@ -1,3 +1,4 @@
+import { validateResourceText } from '../domain/resource-text'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { PresetDefinition, SavePresetRequest } from '../contracts/preset'
 import type { SkillWriteMode } from '../contracts/project-write'
@@ -35,7 +36,8 @@ export function createPresetEditorServices(adapters: AdapterRegistry, read: Pres
       if (!result.ok) return result
       const catalog = result.value
       const name = draft.name.trim(), note = draft.note.trim()
-      if (!name || name.length > 100 || note.length > 2000) return invalid('invalidName')
+      const validation = validateResourceText('name', draft.name) ?? validateResourceText('note', draft.note)
+      if (validation) return { ok: false, error: validation }
       if (current && (!current.preset || !current.checksum)) return invalid('stalePreset')
       const selection: LibraryResource[] = []
       for (const id of draft.selectedIds) {

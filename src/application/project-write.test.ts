@@ -58,3 +58,22 @@ it('仅删除记录不预读资源，完整清理才生成带快照的原生配�
   expect((await services.clearProject(request, 'deleteAll')).ok).toBe(false)
   expect(gateway.clearProject).toHaveBeenCalledTimes(2)
 })
+
+
+it('编辑前合并并发恢复检查并等待恢复结束', async () => {
+  const { recoverConfigurationBeforeEdit } = await import('./project-write')
+  let finish!: () => void
+  const calls: string[] = []
+  const services = {
+    pendingProject: async () => { calls.push('check'); return { ok: true, value: {} } },
+    resumeProject: async () => { calls.push('recover'); await new Promise<void>(resolve => { finish = resolve }); calls.push('settled'); return { ok: true, value: {} } },
+  } as unknown as import('./project-write').ConfigurationWriteServices
+  const first = recoverConfigurationBeforeEdit(services, '/project')
+  const second = recoverConfigurationBeforeEdit(services, '/project')
+  expect(first).toBe(second)
+  await Promise.resolve()
+  expect(calls).toEqual(['check', 'recover'])
+  finish()
+  await first
+  expect(calls).toEqual(['check', 'recover', 'settled'])
+})

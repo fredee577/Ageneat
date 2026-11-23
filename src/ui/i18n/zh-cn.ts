@@ -1,4 +1,6 @@
 export const zhCn = {
+  resourceText: { nameRequired: '请输入名称。', tooLong: '最多允许 {{limit}} 个字符。', duplicateName: '该名称已存在。', invalidCharacters: '请移除不支持的字符：{{characters}}。', changed: '资源已发生变化，请重新加载后重试。', characters: { lineBreak: '换行符', tab: '制表符', null: '空字符', backspace: '退格符', delete: '删除控制符', other: '不可见控制字符' } },
+  libraryReadErrors: { reasonLabel: '原因：', pathLabel: '路径：',"notFile": "所需路径不是普通文件。", "fileTooLarge": "文件超过 1 MB 读取限制。", "readBudgetExceeded": "本轮 Library 读取总量已达到上限。", "invalidEncoding": "文件不是有效的 UTF-8 文本。", "unknownField": "无法识别字段“{{field}}”。", "missingField": "缺少必填字段“{{field}}”。", "invalidJson": "JSON 语法错误或文件内容不完整。", "invalidStructure": "资源结构或字段值不符合当前格式要求。", "missingIdentity": "资源元数据缺少 resourceId。", "identityMismatch": "资源 ID、类型或文件名与元数据不一致。", "duplicateIdentity": "Library 中多个资源使用了相同的资源 ID。", "symlink": "该 Library 条目为软链接，资源库存储不接受此类链接。", "unsafePath": "路径包含软链接或超出 Library 允许范围。", "missingFile": "资源所需文件缺失。", "permissionDenied": "没有读取该资源的权限。", "readFailed": "无法读取资源文件。", "invalidName": "资源名称或备注不符合格式要求。", "unsupportedAgent": "预设指定了不支持的智能体。", "emptySelection": "预设资源数量超出限制。", "invalidVersion": "预设中的资源版本或应用方式字段无效。", "duplicateResource": "预设包含重复或无效的资源引用。", "invalidOrder": "预设的提示词顺序字段缺失、重复或无效。", "incompatibleResource": "插件引用与预设指定的智能体不匹配。", "nestedPreset": "预设包含不支持的资源类型。"},
   appUpdate: {releaseNotes: '更新日志',failed: '更新失败', retry: '重试',"update": "立刻更新", "check": "检查更新", "upToDate": "已是最新", "downloading": "下载中…", "installing": "安装中...", "restarting": "正在重启 Ageneat…", "keepOpen": "请保持 Ageneat 打开。", "updated": "已更新至 {{version}}", "close": "关闭", "noNotes": "暂无更新说明。", "errors": {"authentication": "更新暂不可用。", "credentialReadFailed": "更新暂不可用。", "releaseUnavailable": "更新暂不可用。", "connection": "无法连接，请重试。", "manifest": "更新清单不完整或无效。", "configuration": "更新暂不可用。", "checkFailed": "检查更新失败，请重试。", "downloadFailed": "下载或签名验证失败，请重试。", "installFailed": "安装失败，请重试。", "storage": "无法保存更新信息。", "busy": "更新正在进行中。", "checkRequired": "请先检查更新。", "developmentBuild": "当前应用无法安装更新。"}},
   agentApi: {
     projectSpecific: '项目独立 API key',
@@ -161,6 +163,9 @@ export const zhCn = {
     "edit": "共享skill配置",
     "empty": "暂无共享skill，可进入编辑添加。",
     "missing": "共享目录不存在，应用新增skill时才会创建。",
+    "recoveryFailed": "恢复失败",
+    "recoveryStopped": "已停止自动恢复。请处理以下问题后重试。",
+    "recoveryTitle": "未完成的操作",
     "pending": "共享skill存在未完成操作，需要恢复。",
     "resume": "恢复",
     "readFailed": "无法读取共享skill。",
@@ -398,7 +403,6 @@ export const zhCn = {
     "newFailed": "无法新建会话，请检查项目目录和终端权限。"
   },
   "projects": {
-    "autoManageFailed": "自动管理未完成，可刷新重试。",
     "resourceNotLockedEdit": "尚未由 Ageneat 管理。\n点击编辑，再点击应用。",
     "resourceNotLockedCreate": "尚未由 Ageneat 管理。\n点击“新建自定义配置”，再点击应用。",
     "highlight1": "高亮 1",
@@ -661,8 +665,8 @@ export const zhCn = {
     "empty": {
       "api": "API 配置不参与资源库选择。"
     },
-    "unavailableResourcesTitle": "部分资源未加载",
-    "unavailableResources": "{{count}} 个资源无法加载，已跳过。",
+    "unavailableResourcesTitle": "加载错误",
+    "unavailableResources": "{{count}} 个资源加载失败",
     "preview": "已选资源",
     "remove": "移除 {{name}}",
     "additionalToken": "新增 Token",
@@ -780,7 +784,7 @@ export const zhCn = {
     "detecting": "正在检测已安装的智能体…",
     "noneDetected": "未发现同时具有有效安装和默认配置目录的智能体。",
     "refreshDetection": "刷新智能体检测",
-    "discoveryFailed": "检测失败，已保留上次结果。",
+    "discoveryFailed": "检测失败。",
     "backupFiles": "备份文件",
     "repairCommand": "修复",
     "recheckCommand": "重新检测",

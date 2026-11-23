@@ -6,7 +6,7 @@ import { ResourceCopyDialog } from './resource-copy-dialog'
 import { Checkbox } from '../../components/form-controls'
 import { ActionDialog } from '../../components/action-dialog'
 
-const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, kind: 'preset', readOnly: false }))
+const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, kind: 'preset', readOnly: false, unavailableCount: 0 }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useRef: () => ({ current: false }),
@@ -15,7 +15,7 @@ vi.mock('react', async original => ({
   useContext: () => ({ current: null }),
   useState: (initial: unknown) => {
     const index = state.cursor++
-    if (!(index in state.values)) state.values[index] = initial === true ? false : initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '', path: '~/.ageneat/library/mcp/demo', ...(state.readOnly ? { access: 'readOnly' } : {}) }], unavailableCount: 0 } : initial
+    if (!(index in state.values)) state.values[index] = initial === true ? false : initial === 'skill' ? state.kind : typeof initial === 'object' && initial && 'items' in initial ? { items: [{ id: `${state.kind}/demo`, kind: state.kind, name: 'Demo', tags: [], description: '', path: '~/.ageneat/library/mcp/demo', ...(state.readOnly ? { access: 'readOnly' } : {}) }], unavailableCount: state.unavailableCount } : initial
     return [state.values[index], (next: unknown) => { state.values[index] = typeof next === 'function' ? next(state.values[index]) : next }]
   },
 }))
@@ -28,7 +28,7 @@ function find(node: unknown, predicate: (element: ReactElement<Record<string, un
   const element = node as ReactElement<Record<string, unknown>>
   return predicate(element) ? element : Object.values(element.props).map(value => find(value, predicate)).find(Boolean)
 }
-beforeEach(() => { state.values = []; state.cursor = 0; state.readOnly = false })
+beforeEach(() => { state.values = []; state.cursor = 0; state.readOnly = false; state.unavailableCount = 0 })
 it.each(['preset', 'apiKey'])('%s 删除必须确认，取消不写入', async kind => {
   state.kind = kind
   const removeEntry = vi.fn(async () => ({ ok: true as const, value: undefined }))
@@ -140,4 +140,21 @@ it.each([false, true])('MCP 删除入口遵守 Readonly=%s，确认前不执行�
     expect(dialog.props.services).toBe(resourceDelete)
   }
   expect(resourceDelete.remove).not.toHaveBeenCalled()
+})
+
+
+it('资源跳过提示使用可关闭弹窗，并保留跨页面确认状态', () => {
+  state.kind = 'preset'; state.unavailableCount = 1
+  const onDismissUnavailable = vi.fn()
+  const props = { onDismissUnavailable, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: {} } as unknown as LibraryPageProps
+  const render = () => { state.cursor = 0; return LibraryPage(props) }
+  const tree = render()
+  expect(find(tree, element => element.props.className === 'resource-list__message' && element.props.children === 'newProject.unavailableResources')).toBeUndefined()
+  const dialog = find(tree, element => element.type === ActionDialog && element.props.title === 'newProject.unavailableResourcesTitle')!
+  dialog.props.onClose()
+  expect(onDismissUnavailable).toHaveBeenCalledWith('[1,[]]')
+  expect(find(render(), element => element.type === ActionDialog && element.props.title === 'newProject.unavailableResourcesTitle')).toBeUndefined()
+  state.values = []; state.cursor = 0
+  props.dismissedUnavailableKey = '[1,[]]'
+  expect(find(render(), element => element.type === ActionDialog && element.props.title === 'newProject.unavailableResourcesTitle')).toBeUndefined()
 })

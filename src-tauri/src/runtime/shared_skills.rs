@@ -57,7 +57,10 @@ pub(crate) fn pending(home: &Path) -> Result<Option<PendingProject>, AppError> {
         paths: op.files.into_iter().map(|f| f.path).chain(op.skills.into_iter().map(|s| s.path)).collect() }))
 }
 pub(crate) fn resume(home: &Path) -> Result<ProjectWriteResult, AppError> {
-    resume_in(home, &home_path(home)?, SOURCE, SCOPE)
+    resume_checked(home, false)
+}
+pub(crate) fn resume_checked(home: &Path, _automatic: bool) -> Result<ProjectWriteResult, AppError> {
+    recover_once(home, &home_path(home)?, SOURCE, SCOPE)
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -372,6 +375,37 @@ mod tests {
         assert!(backup.join("skills/demo/SKILL.md").is_file()); assert!(backup.join("links.json").is_file());
     }
 
+    #[test]
+    fn failed_recovery_archives_record_and_preserves_current_files() {
+        let f = Fixture::new();
+        let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![], outputs: vec![] };
+        let bytes = encode(&lock).unwrap();
+        let mut op = Operation {
+            auto_recovery_attempted: false, recovery_error: None,
+            linked_removals: vec![], schema_version: "1.0".into(), project_id: SOURCE.into(), agent_id: SOURCE.into(), path: f.0.to_string_lossy().into_owned(), created_at: "now".into(), files: vec![], retained: vec![], skills: vec![],
+            lock: OperationFile { path: SCOPE.lock_path(SOURCE).unwrap(), before_hash: None, after_hash: Some(sha256(&bytes)), bytes: Some(bytes) },
+        };
+        f.skill(".agents/skills/demo", "original");
+        let before_hash = skill_node_hash(&f.0, ".agents/skills/demo").unwrap();
+        let backup = ".agents/skills/.ageneat-backup-test-demo";
+        fs::rename(f.0.join(".agents/skills/demo"), f.0.join(backup)).unwrap();
+        op.skills.push(OperationSkill { resource_id: "skill/demo".into(), path: ".agents/skills/demo".into(), stage_path: ".agents/skills/.ageneat-stage-test/demo".into(), backup_path: backup.into(), before_hash: before_hash.clone(), after_hash: sha256(b"replacement") });
+        let journal = SCOPE.operation_path(SOURCE).unwrap();
+        store(&f.0, &journal, &encode(&op).unwrap()).unwrap();
+        store(&f.0, &op.lock.path, b"external change").unwrap();
+        resume_checked(&f.0, true).unwrap();
+        assert!(pending(&f.0).unwrap().is_none());
+        assert_eq!(fs::read(f.0.join(&op.lock.path)).unwrap(), b"external change");
+        assert_eq!(skill_node_hash(&f.0, ".agents/skills/demo").unwrap(), before_hash);
+        assert!(!f.0.join(backup).exists());
+        let parent = f.0.join(&journal).parent().unwrap().to_path_buf();
+        assert!(fs::read_dir(parent).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("failed-operation-")));
+        fs::remove_file(f.0.join(&op.lock.path)).unwrap();
+        op.skills.clear();
+        store(&f.0, &journal, &encode(&op).unwrap()).unwrap();
+        resume_checked(&f.0, true).unwrap();
+        assert!(pending(&f.0).unwrap().is_none());
+    }
     #[cfg(unix)]
     #[test]
     fn interrupted_link_cleanup_resumes_before_shared_removal() {
@@ -382,6 +416,7 @@ mod tests {
         let lock = AgentLock { api_configuration: None, schema_version: "1.0".into(), agent_id: SOURCE.into(), updated_at: "now".into(), resources: vec![], outputs: vec![] };
         let bytes = encode(&lock).unwrap();
         let op = Operation {
+            auto_recovery_attempted: false, recovery_error: None,
             linked_removals: inspect_links(&f.0, &plan).unwrap(), schema_version: "1.0".into(), project_id: SOURCE.into(), agent_id: SOURCE.into(), path: f.0.to_string_lossy().into_owned(), created_at: "now".into(), files: vec![], retained: vec![],
             skills: vec![OperationSkill { resource_id: "__remove__".into(), path: ".agents/skills/demo".into(), stage_path: ".agents/skills/.ageneat-empty-test/demo".into(), backup_path: ".agents/skills/.ageneat-backup-test-demo".into(), before_hash: skill_node_hash(&f.0, ".agents/skills/demo").unwrap(), after_hash: sha256(b"") }],
             lock: OperationFile { path: SCOPE.lock_path(SOURCE).unwrap(), before_hash: None, after_hash: Some(sha256(&bytes)), bytes: Some(bytes) },

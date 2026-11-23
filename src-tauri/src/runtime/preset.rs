@@ -43,14 +43,10 @@ pub(crate) fn preset_relative_path(id: &str) -> Result<String, AppError> {
 
 pub(crate) fn validate_definition(preset: &PresetDefinition) -> Result<(), AppError> {
     preset_relative_path(&preset.resource_id)?;
+    super::resource_text::validate("name", &preset.name)?;
+    super::resource_text::validate("note", preset.note.as_deref().unwrap_or_default())?;
     if preset.kind != "preset"
-        || preset.name.trim().is_empty()
         || preset.name != preset.name.trim()
-        || preset.name.chars().count() > 100
-        || preset
-            .note
-            .as_ref()
-            .is_some_and(|value| value.chars().count() > 2000)
     {
         return Err(failure("invalidName"));
     }

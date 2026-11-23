@@ -116,13 +116,11 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
   if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
-  const managementNotice = state.data.managementError ? <p role="status">{t('projects.autoManageFailed')}</p> : null
   const apiSection = project.path && agent && apiSettings?.supportsProject(project.agentId) ? <AgentApiOverview key={`${project.agentId}:${project.path}:${importRound}`} projectPath={project.path} agentId={project.agentId} agent={agent} services={apiSettings} apiKeyImport={apiKeyImport} /> : null
-  if (project.managed) return <>{apiSection}{managementNotice}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
+  if (project.managed) return <>{apiSection}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
 
   return <div className="projects-overview-unmanaged">
     {apiSection}
-    {managementNotice}
     <DottedDivider className="projects-overview-divider" />
     <div className="projects-overview-unmanaged__sections">
       {readonlyPreset && <PresetReadonlyDialog prepared={readonlyPreset} remove={services.removeReadonlyPresetReferences} onDone={prepared => { setReadonlyPreset(null); if (prepared.selection.length) setFastPreset(prepared) }} />}
@@ -132,7 +130,6 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
           <Select className={!fastPreset ? 'is-placeholder' : undefined} label={t('projects.fastPreset')} disabled={!presets.length || fastPresetBusy} onChange={(value) => void chooseFastPreset(value)} options={[{ value: '', label: t('projects.choosePreset') }, ...presets.map((preset) => ({ value: preset.id, label: preset.name }))]} value={fastPreset?.resource.id ?? ''} />
           <ProjectWriteControls
             agentId={project.agentId}
-            checkPendingOnMount={false}
             changeConfig
             disabled={fastPresetBusy || !fastPreset || !fastPresetReferences.ok}
             gitIgnoreMode={null}

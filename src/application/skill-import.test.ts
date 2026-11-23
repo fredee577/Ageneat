@@ -160,3 +160,16 @@ it('关闭导入：空任务和全部导入不确认，待处理、失败或运�
   expect(needsSkillImportCloseConfirmation({ ...task.snapshot(), rows: [] })).toBe(true)
   expect(needsSkillImportCloseConfirmation({ ...task.snapshot(), rows: task.snapshot().rows.map(row => ({ ...row, status: 'failed' })) })).toBe(true)
 })
+
+it('清除操作提示保留候选，并允许后续错误再次显示', async () => {
+  const { port, task } = setup([candidate('one')])
+  await task.add(['/input'])
+  vi.mocked(port.prepare).mockRejectedValue({ params: { reason: 'readFailed' } })
+  await task.add(['/other'])
+  const before = task.snapshot()
+  expect(before.error).toBe('readFailed')
+  task.dismissError()
+  expect(task.snapshot()).toEqual({ ...before, error: null })
+  await task.add(['/other'])
+  expect(task.snapshot().error).toBe('readFailed')
+})

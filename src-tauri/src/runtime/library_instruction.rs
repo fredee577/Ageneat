@@ -57,10 +57,8 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
     use std::io::Write;
     let name = request.name.trim();
     let note = request.note.trim();
-    if name.is_empty() || name.chars().count() > 100 || name.contains(['\r', '\n', '\0'])
-        || note.len() > 2000 || note.contains(['\r', '\n', '\0']) {
-        return Err(AppError::invalid_request());
-    }
+    super::resource_text::validate("name", &request.name)?;
+    super::resource_text::validate("note", &request.note)?;
     let mut tags: Vec<_> = request.tags.iter().map(|value| value.trim()).filter(|value| !value.is_empty()).collect();
     tags.sort();
     tags.dedup();
@@ -69,6 +67,7 @@ pub(crate) fn create(home: &Path, request: &CreateInstructionRequest) -> Result<
     let base = instruction_slug(name);
     recover_delete(home)?;
     let inventory = super::library::discover_library(home)?;
+    ensure_unique_name(home, name, None)?;
     let mut index = if base == "instruction" { 1u32 } else { 0u32 };
     let (id, relative) = loop {
         let slug = if index == 0 { base.clone() } else { format!("{base}-{index:02}") };
@@ -414,7 +413,7 @@ pub(crate) fn save(
     recover_delete(home)?;
     let (path, text, _) = source(home, &request.resource_id, &request.path)?;
     if sha256(text.as_bytes()) != request.expected_checksum {
-        return Err(AppError::precondition_failed());
+        return Err(AppError::precondition_failed().with_reason("sourceChanged"));
     }
     let (header, body) = split_frontmatter(&text);
     let mut header = header.to_owned();
@@ -455,12 +454,9 @@ pub(crate) fn save(
     // 显示名称与备注不改变资源身份或正文。 / Display metadata preserves resource identity and body.
     for (field, value) in [("name", &request.name), ("note", &request.note)] {
         if let Some(value) = value {
+            super::resource_text::validate(field, value)?;
             let value = value.trim();
-            if value.contains(['\r', '\n', '\0'])
-                || (field == "name" && (value.is_empty() || value.chars().count() > 100))
-                || (field == "note" && value.len() > 2000) {
-                return Err(AppError::invalid_request());
-            }
+            if field == "name" { ensure_unique_name(home, value, Some(&request.resource_id))?; }
             let prefix = format!("{field}:");
             let mut in_field = false;
             let lines: Vec<_> = header.lines().filter(|line| {
@@ -490,18 +486,22 @@ mod tests {
     #[test]
     fn names_new_files_and_avoids_nested_identity_conflicts() {
         let home = std::env::temp_dir().join(format!("instruction-names-{}", uuid::Uuid::new_v4()));
-        let request = CreateInstructionRequest { name: "Code Review".into(), note: String::new(), tags: vec![], body: "body".into() };
+        let mut request = CreateInstructionRequest { name: "Code Review".into(), note: String::new(), tags: vec![], body: "body".into() };
         assert_eq!(instruction_slug(" ../Code REVIEW!! "), "code-review");
         assert_eq!(instruction_slug("中文"), "instruction");
         assert_eq!(instruction_slug("中文 Review"), "instruction");
-        let chinese = CreateInstructionRequest { name: "中文 Review".into(), note: String::new(), tags: vec![], body: String::new() };
+        let mut chinese = CreateInstructionRequest { name: "中文 Review".into(), note: String::new(), tags: vec![], body: String::new() };
         assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-01");
+        assert_eq!(create(&home, &chinese).unwrap_err().params["reason"], "duplicateName");
+        chinese.name = "中文 Second".into();
         assert_eq!(create(&home, &chinese).unwrap(), "instruction/instruction-02");
         assert_eq!(create(&home, &request).unwrap(), "instruction/code-review");
         let root = home.join(".ageneat/library/instructions");
         std::fs::create_dir(root.join("project")).unwrap();
         std::fs::rename(root.join("code-review.md"), root.join("project/code-review.md")).unwrap();
+        request.name = "Code Review!".into();
         assert_eq!(create(&home, &request).unwrap(), "instruction/code-review-01");
+        request.name = "Code Review!!".into();
         assert_eq!(create(&home, &request).unwrap(), "instruction/code-review-02");
         assert!(root.join("code-review-01.md").is_file());
         std::fs::remove_dir_all(home).unwrap();
@@ -523,7 +523,7 @@ mod tests {
         assert_eq!(resource.note.as_deref(), Some("备注"));
         assert!(resource.description.is_empty());
         assert!(!std::fs::read_to_string(home.join(".ageneat/library").join(&relative)).unwrap().contains("\ndescription:"));
-        assert_ne!(create(&home, &request).unwrap(), id);
+        assert_eq!(create(&home, &request).unwrap_err().params["reason"], "duplicateName");
         request.name = " ".into();
         assert!(create(&home, &request).is_err());
         request.name = "bad\nname".into();
@@ -786,4 +786,12 @@ mod tests {
         }
         std::fs::remove_dir_all(home).unwrap();
     }
+}
+
+fn ensure_unique_name(home: &Path, name: &str, current: Option<&str>) -> Result<(), AppError> {
+    let catalog = super::library::read_library_at_home(home)?;
+    if catalog.resources.iter().any(|resource| resource.kind == "instruction" && Some(resource.id.as_str()) != current && resource.name.to_lowercase() == name.to_lowercase()) {
+        return Err(AppError::precondition_failed().with_reason("duplicateName"));
+    }
+    Ok(())
 }

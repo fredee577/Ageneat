@@ -38,6 +38,7 @@ export class SkillImportTask {
   private cancelled = false
   private running: Promise<void> = Promise.resolve()
   constructor(private port: SkillImportPort) {}
+  dismissError() { if (this.state.error) this.set({ error: null }) }
   snapshot = () => this.state
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private set(update: Partial<ImportState>) { this.state = { ...this.state, ...update }; this.listeners.forEach(fn => fn()) }

@@ -1,3 +1,4 @@
+import { resourceTextError } from '../../resource-text-error'
 import { EmptyValue } from '../../components/empty-value'
 import type { AgentConfig } from '../../../contracts/agent-config'
 import { useContext, useEffect, useRef, useState } from 'react'
@@ -86,7 +87,7 @@ export function PresetEditorMode({ agentConfig, presetId, services, pinSettings,
     pending.current = true; setBusy(true)
     try {
       const result = await services.save({ ...draft, name: asName ?? draft.name }, asName === undefined ? current : undefined)
-      if (!result.ok) { setError(String(result.error.params.reason ?? 'saveFailed')); return false }
+      if (!result.ok) { setError(resourceTextError(result.error, t) ?? String(result.error.params.reason ?? 'saveFailed')); return false }
       const next = presetDraft(result.value)
       setCurrent(result.value); setDraft(next); setBaseline(JSON.stringify(next)); setCopyName(null)
       setCatalog(value => value && ({ ...value, resources: [...value.resources.filter(item => item.id !== result.value.id), result.value] }))
@@ -103,9 +104,9 @@ export function PresetEditorMode({ agentConfig, presetId, services, pinSettings,
     <section className="project-preview" aria-labelledby="preset-editor-title">
       <header className="project-preview__header"><h1 id="preset-editor-title">{t(current ? 'presetEditor.edit' : 'presetEditor.createTitle')}</h1></header>
       <div className="project-preview__fields preset-editor-fields">
-        <label className="project-field"><span>{t('libraryPage.name')} <span className="required-mark">*</span></span><Input required maxLength={100} disabled={busy || loading} value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} /></label>
+        <label className="project-field"><span>{t('libraryPage.name')} <span className="required-mark">*</span></span><Input required disabled={busy || loading} value={draft.name} onChange={event => setDraft(value => ({ ...value, name: event.target.value }))} /></label>
         <div className="project-field"><span>{t('presetEditor.for')}</span><span className="library-preset-detail__agent preset-editor-owner">{ownerInfo && <img src={ownerInfo.logo} alt="" />}<span>{owner === 'all' ? t('libraryPage.allAgents') : ownerInfo?.name ?? <EmptyValue />}</span></span></div>
-        <label className="project-field preset-editor-note"><span>{t('libraryPage.note')}</span><Input maxLength={2000} placeholder={t('presetEditor.optional')} disabled={busy || loading} value={draft.note} onChange={event => setDraft(value => ({ ...value, note: event.target.value }))} /></label>
+        <label className="project-field preset-editor-note"><span>{t('libraryPage.note')}</span><Input placeholder={t('presetEditor.optional')} disabled={busy || loading} value={draft.note} onChange={event => setDraft(value => ({ ...value, note: event.target.value }))} /></label>
       </div>
       <div className="project-preview__groups"><div className="project-preview__groups-content">
         {missing.map(id => <div className="project-preview-resource" key={id}><ReversibleRemove name={id} removed={false} disabled={busy} onToggle={() => remove(id)}><span>{id} · {t('presetEditor.missing')}</span></ReversibleRemove></div>)}
@@ -119,9 +120,9 @@ export function PresetEditorMode({ agentConfig, presetId, services, pinSettings,
     </section>
   </div>
   {!loading && !catalog && <ActionDialog title={t('preset.errorTitle')} onClose={onCancel} footer={<><Button variant="secondary" onClick={onCancel}>{t('preset.cancel')}</Button><Button onClick={() => setReload(value => value + 1)}>{t('newProject.retry')}</Button></>}><p>{t('preset.errors.readFailed')}</p></ActionDialog>}
-  {copyName !== null && <ActionDialog title={t('presetEditor.saveAs')} busy={busy} onClose={() => setCopyName(null)} footer={<><Button variant="secondary" disabled={busy} onClick={() => setCopyName(null)}>{t('preset.cancel')}</Button><Button disabled={busy || !copyName.trim()} onClick={() => void save(copyName)}>{t('libraryDetail.save')}</Button></>}><label>{t('libraryPage.name')}<Input maxLength={100} value={copyName} disabled={busy} onChange={event => setCopyName(event.target.value)} /></label></ActionDialog>}
+  {copyName !== null && <ActionDialog title={t('presetEditor.saveAs')} busy={busy} onClose={() => setCopyName(null)} footer={<><Button variant="secondary" disabled={busy} onClick={() => setCopyName(null)}>{t('preset.cancel')}</Button><Button disabled={busy || !copyName.trim()} onClick={() => void save(copyName)}>{t('libraryDetail.save')}</Button></>}><label>{t('libraryPage.name')}<Input value={copyName} disabled={busy} onChange={event => setCopyName(event.target.value)} /></label></ActionDialog>}
   {confirmExit && <UnsavedChangesDialog busy={busy} onKeepEditing={() => setConfirmExit(false)} onDiscard={onCancel} onSave={() => { void save().then(ok => { if (ok) onCancel() }) }} />}
   {readonlyPrompt && !!readonly.length && <ActionDialog title={t('preset.readonlyTitle')} onClose={() => setReadonlyPrompt(false)} footer={<><Button variant="secondary" onClick={() => setReadonlyPrompt(false)}>{t('preset.keepInPreset')}</Button><Button onClick={() => { readonly.forEach(item => remove(item.id)); setReadonlyPrompt(false) }}>{t('preset.removeReadonly')}</Button></>}><p>{t('presetEditor.readonly')}</p><ul>{readonly.map(item => <li key={item.id}>{item.name}</li>)}</ul></ActionDialog>}
-  {!!error && catalog && <ActionDialog title={t('preset.errorTitle')} onClose={() => setError('')} footer={<Button onClick={() => setError('')}>{t('operationError.close')}</Button>}><p>{t(`preset.errors.${error}`, { defaultValue: t('preset.errors.saveFailed') })}</p></ActionDialog>}
+  {!!error && catalog && <ActionDialog title={t('preset.errorTitle')} onClose={() => setError('')} footer={<Button onClick={() => setError('')}>{t('operationError.close')}</Button>}><p>{t(`preset.errors.${error}`, { defaultValue: error })}</p></ActionDialog>}
   </>
 }

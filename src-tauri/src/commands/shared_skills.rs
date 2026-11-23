@@ -21,8 +21,8 @@ pub async fn pending_shared_skills() -> Result<Option<PendingProject>, AppError>
     tauri::async_runtime::spawn_blocking(|| { let home = crate::platform::current_user_home()?; with_write_lock(|| shared_skills::pending(&home)) }).await.map_err(|_| AppError::operation_failed())?
 }
 #[tauri::command]
-pub async fn resume_shared_skills() -> Result<ProjectWriteResult, AppError> {
-    tauri::async_runtime::spawn_blocking(|| { let home = crate::platform::current_user_home()?; with_write_lock(|| shared_skills::resume(&home)) }).await.map_err(|_| AppError::operation_failed())?
+pub async fn resume_shared_skills(automatic: Option<bool>) -> Result<ProjectWriteResult, AppError> {
+    tauri::async_runtime::spawn_blocking(move || { let home = crate::platform::current_user_home()?; with_write_lock(|| if automatic.unwrap_or(false) { shared_skills::resume_checked(&home, true) } else { shared_skills::resume(&home) }) }).await.map_err(|_| AppError::operation_failed())?
 }
 
 #[tauri::command]

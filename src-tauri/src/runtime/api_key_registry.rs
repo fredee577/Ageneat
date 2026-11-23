@@ -24,10 +24,9 @@ pub(crate) fn create_manual_api_key_at_home(
 ) -> Result<ApiKeyRegistryEntry, AppError> {
     let provider_id = normalize_provider_id(&request.provider_id)?;
     let service = super::api_provider::service(&request.service_id)?;
-    if service.provider_id != provider_id || request.display_name.len() > 128 || request.note.len() > 2000
-        || request.display_name.chars().any(char::is_control) || request.note.chars().any(char::is_control) {
-        return Err(AppError::invalid_request());
-    }
+    if service.provider_id != provider_id { return Err(AppError::invalid_request()); }
+    if !request.display_name.trim().is_empty() { super::resource_text::validate("name", &request.display_name)?; }
+    super::resource_text::validate("note", &request.note)?;
     let value = validate_secret_value(&request.value)?;
     let mut registry = read_registry_at_home(user_home)?;
 
@@ -61,9 +60,8 @@ fn unique_display_name(name: &str, entries: &[ApiKeyRegistryEntry]) -> String {
     let base = name.rsplit_once('-').filter(|(_, suffix)| suffix.len() >= 2 && suffix.bytes().all(|b| b.is_ascii_digit())).map_or(name, |(base, _)| base);
     for index in 1.. {
         let suffix = format!("-{index:02}");
-        let mut end = base.len().min(128 - suffix.len());
-        while !base.is_char_boundary(end) { end -= 1; }
-        let candidate = format!("{}{}", &base[..end], suffix);
+        let prefix: String = base.chars().take(50 - suffix.chars().count()).collect();
+        let candidate = format!("{prefix}{suffix}");
         if !exists(&candidate) { return candidate; }
     }
     unreachable!()
@@ -86,8 +84,9 @@ pub(crate) fn update_api_key_name(record_id: &str, name: &str) -> Result<String,
 }
 
 fn update_api_key_name_at_home(home: &Path, record_id: &str, name: &str) -> Result<String, AppError> {
+    super::resource_text::validate("name", name)?;
     let name = name.trim();
-    if record_id.is_empty() || record_id.len() > 128 || name.is_empty() || name.len() > 128 || name.chars().any(char::is_control) {
+    if record_id.is_empty() || record_id.len() > 128 {
         return Err(AppError::invalid_request());
     }
     let mut registry = read_registry_at_home(home)?;
@@ -106,7 +105,8 @@ pub(crate) fn update_api_key_note(record_id: &str, note: &str) -> Result<String,
 }
 
 fn update_api_key_note_at_home(home: &Path, record_id: &str, note: &str) -> Result<String, AppError> {
-    if record_id.is_empty() || record_id.len() > 128 || note.len() > 2000 || note.chars().any(char::is_control) {
+    super::resource_text::validate("note", note)?;
+    if record_id.is_empty() || record_id.len() > 128 {
         return Err(AppError::invalid_request());
     }
     let mut registry = read_registry_at_home(home)?;
@@ -488,7 +488,7 @@ fn name_updates_preserve_identity_and_handle_collisions() {
     assert_eq!(serde_json::to_value(&registry.entries[0]).unwrap(), expected);
     assert_eq!(serde_json::to_value(&registry.entries[1]).unwrap(), serde_json::to_value(other).unwrap());
     let before = fs::read(registry_path(&home)).unwrap();
-    for (id, name) in [("missing", "Name"), (entry.record_id.as_str(), " "), (entry.record_id.as_str(), "bad\nname"), (entry.record_id.as_str(), "测".repeat(43).as_str())] {
+    for (id, name) in [("missing", "Name"), (entry.record_id.as_str(), " "), (entry.record_id.as_str(), "bad\nname"), (entry.record_id.as_str(), "测".repeat(51).as_str())] {
         assert!(update_api_key_name_at_home(&home, id, name).is_err());
         assert_eq!(fs::read(registry_path(&home)).unwrap(), before);
     }
