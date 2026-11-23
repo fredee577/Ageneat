@@ -5,14 +5,14 @@ import { ResourceList } from '../../components/resource-list'
 import { ProjectWriteControls } from './project-write-controls'
 import type { ConfigurationLibraryServices } from '../../../application/project-library'
 
-const hooks = vi.hoisted(() => ({ setState: vi.fn(), ready: false }))
+const hooks = vi.hoisted(() => ({ setState: vi.fn(), ready: false, unavailableCount: 0 }))
 const { setState } = hooks
-beforeEach(() => { setState.mockClear(); hooks.ready = false })
+beforeEach(() => { setState.mockClear(); hooks.ready = false; hooks.unavailableCount = 0 })
 
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: vi.fn(), useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useRef: (value: unknown) => ({ current: value }),
-  useState: (initial: unknown) => [hooks.ready && initial && typeof initial === 'object' && 'status' in initial && initial.status === 'loading' ? { status: 'ready', catalog: { resources: [] } } : typeof initial === 'function' ? initial() : initial, setState],
+  useState: (initial: unknown) => [hooks.ready && initial && typeof initial === 'object' && 'status' in initial && initial.status === 'loading' ? { status: 'ready', catalog: { resources: [], ...(hooks.unavailableCount ? { unavailableCount: hooks.unavailableCount } : {}) } } : typeof initial === 'function' ? initial() : initial, setState],
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 function find(node: ReactNode, match: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | undefined {
@@ -66,4 +66,12 @@ it('选择 Home 后展示专用错误并保留原有目录', async () => {
   await vi.waitFor(() => expect(setState).toHaveBeenCalledWith(error))
   expect(prepareFolder).toHaveBeenCalledWith('/home/user', 'claude', { resources: [] })
   expect(setState).not.toHaveBeenCalledWith('/home/user')
+})
+
+it.each(['project', 'user'] as const)('Choose Resource 在 %s 范围静默跳过部分资源读取失败', scope => {
+  hooks.ready = true
+  hooks.unavailableCount = 1
+  const tree = NewProjectPage({ loadApiKeyLibrary: vi.fn(), pinSettings: { load: vi.fn(), set: vi.fn() }, scope, initialProject: { agentId: 'claude', path: '/project' }, services: { instructionTarget: () => '.claude/CLAUDE.md' } as unknown as ConfigurationLibraryServices, initialSessions: { hasHistory: vi.fn(), start: vi.fn() }, onChooseProjectFolder: vi.fn(), onCancel: vi.fn(), onSaved: vi.fn() })
+  expect(find(tree, element => element.type === ResourceList)).toBeDefined()
+  expect(find(tree, element => element.props.title === 'newProject.unavailableResourcesTitle')).toBeUndefined()
 })

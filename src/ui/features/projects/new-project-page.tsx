@@ -177,7 +177,6 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const [savedWithIssues, setSavedWithIssues] = useState(false)
   const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
   const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
-  const [dismissedUnavailableCatalog, setDismissedUnavailableCatalog] = useState<string | null>(null)
   const folderOperation = useRef(false)
   const initialProjectPrepared = useRef(false)
   const finalizingInitialSession = useRef(false)
@@ -194,7 +193,6 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const { notification, showToast, dismissToast } = useStatusToast()
   const [skillModes, setSkillModes] = useState<Record<string, SkillWriteMode>>({})
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
-  useEffect(() => { if (state.status === 'loading') setDismissedUnavailableCatalog(null) }, [state.status])
   useEffect(() => {
     if (scope === 'user' || !path || !services.gitInfoExcludeAvailable) { setGitInfoExcludeAvailable(false); return }
     let active = true
@@ -286,8 +284,6 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const pickerResources = (agentId ? services.pickerResources?.(agentId, resources) ?? resources : resources).filter(resource => !resource.archivedAt && (scope !== 'user' || resource.kind !== 'plugin'))
   const tags = useMemo(() => [...new Set(pickerResources.filter((resource) => resource.kind === category).flatMap((resource) => resource.tags))].sort(), [pickerResources, category])
   const visible = orderPinnedResources(filterLibraryResources(pickerResources, category ?? '', query, tag), pins)
-  const unavailableCatalogKey = state.status === 'ready' && state.catalog.unavailableCount > 0 ? `${agentId}:${state.catalog.unavailableCount}` : ''
-  const unavailableResourcesVisible = Boolean(unavailableCatalogKey && unavailableCatalogKey !== dismissedUnavailableCatalog)
   const presetSelected = scope === 'user' ? [...activeSelected, ...resources.filter(resource => resource.kind === 'plugin' && userPlugins?.plugins.some(plugin => plugin.identifier === resource.pluginIdentifier && !plugin.readOnly && plugin.validation.passed && (pluginStates[plugin.identifier] ?? plugin.enabled)))] : activeSelected
   const modified = isPresetModified(appliedPreset, agentId, presetSelected)
   const references = presetReferences(activeSelected)
@@ -592,8 +588,6 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
     </PresetDialog>}
     {presetError && <ActionDialog title={t('preset.errorTitle')} onClose={closePresetError}
       footer={<Button onClick={closePresetError}>{t('operationError.close')}</Button>}><p>{presetErrorMessage}</p></ActionDialog>}
-    {unavailableResourcesVisible && <ActionDialog title={t('newProject.unavailableResourcesTitle')} onClose={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}
-      footer={<Button onClick={() => setDismissedUnavailableCatalog(unavailableCatalogKey)}>{t('operationError.close')}</Button>}><p>{t('newProject.unavailableResources', { count: state.status === 'ready' ? state.catalog.unavailableCount : 0 })}</p></ActionDialog>}
   </ResourcePreviewScopeContext.Provider>
 }
 
