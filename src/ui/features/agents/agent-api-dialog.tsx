@@ -1,3 +1,4 @@
+import { ApiKeyPreview } from '../../components/api-key-preview'
 import { EmptyValue } from '../../components/empty-value'
 import bookmark from '../../../../asset/bookmark.svg?raw'
 import { orderPinnedResources } from '../../../application/library-browser'
@@ -97,7 +98,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
           {orderPinnedResources(keys.map(key => ({ id: `apiKey/${key.recordId}`, key })), pins).map(item => item.key).filter(key => !settings.archivedIds.includes(`apiKey/${key.recordId}`) || `apiKey/${key.recordId}` === slot?.request.resourceId).map(key => {
             const id = `apiKey/${key.recordId}`
             const unavailable = !services.eligible(agentId, key, projectPath) || settings.slots.some(s => s.id !== slot?.id && s.request.resourceId === id)
-            return <button key={key.recordId} type="button" disabled={busy || unavailable} aria-pressed={id === selectedId} onClick={() => selectKey(key)}><img src={apiProviderLogo(key.providerId)} alt="" /><span>{key.displayName}</span>{pins.includes(id) && <span className="bookmark-button is-pinned modal-agent-api-config__pin" title={t('agentApi.pinned')} aria-label={t('agentApi.pinned')}><span aria-hidden="true" dangerouslySetInnerHTML={{ __html: bookmark }} /></span>}</button>
+            return <button key={key.recordId} type="button" disabled={busy || unavailable} aria-pressed={id === selectedId} onClick={() => selectKey(key)}><img src={apiProviderLogo(key.providerId)} alt="" /><span><ApiKeyPreview apiKey={key} readValue={apiKeyImport?.readValue} /></span>{pins.includes(id) && <span className="bookmark-button is-pinned modal-agent-api-config__pin" title={t('agentApi.pinned')} aria-label={t('agentApi.pinned')}><span aria-hidden="true" dangerouslySetInnerHTML={{ __html: bookmark }} /></span>}</button>
           })}
         </aside>
         <form className="modal-api-form__details" onSubmit={event => { event.preventDefault(); void apply() }}>

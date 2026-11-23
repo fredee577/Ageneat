@@ -1323,6 +1323,8 @@ export const zhCn = {
     "incomplete": "使用情况数据不完整。"
   },
   "resourcePreview": {
+    "viewInLibrary": "在 Library 中查看",
+    "libraryResourceUnavailable": "该资源已不在 Library 中。",
     "linkTarget": "链接目标",
     "writeMode": "写入方式",
     "configurationPath": "路径",

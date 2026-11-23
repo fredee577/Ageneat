@@ -997,6 +997,8 @@ export const enUs = {
     incomplete: 'Usage data incomplete.',
   },
   resourcePreview: {
+    viewInLibrary: 'View in Library',
+    libraryResourceUnavailable: 'This resource is no longer available in Library.',
     linkTarget: 'Link target',
     writeMode: 'Write mode',
     configurationPath: 'Path',

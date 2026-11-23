@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import '../i18n'
-import { ResourcePreviewScopeContext, ResourcePreviewModeContext, EditResourcePreviewCard, OverviewResourcePreviewCard, ResourcePreviewRevealContext } from './resource-preview-card'
+import { ResourcePreviewScopeContext, ResourcePreviewModeContext, EditResourcePreviewCard, OverviewResourcePreviewCard, ResourcePreviewRevealContext, ResourcePreviewLibraryContext } from './resource-preview-card'
 it('基础预览隐藏状态，Overview 展示状态和原始 MCP 配置', () => {
   const item = { name: 'demo', kind: 'mcp' as const, body: '{"TOKEN":"raw"}', status: {  } }
   const basic = renderToStaticMarkup(<EditResourcePreviewCard item={item} />)
@@ -224,5 +224,13 @@ it.each([EditResourcePreviewCard, OverviewResourcePreviewCard])('新建 Instruct
       expect(html.includes('resource-preview-card__text')).toBe(Boolean(body.trim()))
       if (body.trim()) expect(html).toContain(mode === 'rendered' ? '<h1>正文</h1>' : '# 正文')
     }
+  }
+})
+
+it('Library 定位入口只显示已匹配资源，Instruction 始终隐藏', () => {
+  for (const kind of ['skill', 'mcp', 'plugin', 'preset', 'instruction'] as const) {
+    const render = (libraryResourceId?: string) => renderToStaticMarkup(<ResourcePreviewLibraryContext.Provider value={async () => {}}><EditResourcePreviewCard item={{ name: 'demo', kind, libraryResourceId }} /></ResourcePreviewLibraryContext.Provider>)
+    expect(render()).not.toContain('View in Library')
+    expect(render(`${kind}/demo`).includes('View in Library')).toBe(kind !== 'instruction')
   }
 })

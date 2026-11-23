@@ -1,3 +1,5 @@
+import { ResourcePreviewLibraryContext } from '../../components/resource-preview-card'
+import { ApiKeyPreview } from '../../components/api-key-preview'
 import { EmptyValue } from '../../components/empty-value'
 import { AgentApiDemo } from './agent-api-demo'
 import { NewProjectPage } from '../projects/new-project-page'
@@ -184,6 +186,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           </div>
         </ComponentRow>
         <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用提示词</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
+        <ComponentRow name="API key HoverCard"><ResourcePreviewLibraryContext.Provider value={async () => {}}><ApiKeyPreview apiKey={{ recordId: 'demo', displayName: 'DeepSeek Demo', providerId: 'deepseek', serviceId: 'deepseek-payg', maskedValue: 'sk-d••••••••demo', note: '仅用于组件预览', usages: [] }} readValue={async () => ({ ok: true, value: 'sk-demo-preview-only' })} /></ResourcePreviewLibraryContext.Provider></ComponentRow>
+        <ComponentRow name="Overview icons">{['square-pen', 'play', 'settings', 'trash'].map(icon => <IconButton key={icon} className={`overview-icon${icon === 'trash' ? ' overview-icon--danger' : ''}`} iconSrc={`/asset/${icon}.svg`} label={icon} />)}<IconButton className="overview-icon" iconSrc="/asset/settings.svg" label="禁用" disabled /></ComponentRow>
         <ComponentRow name="IconButton"><HoverInfo content="Create new copy"><IconButton className="icon-button--borderless library-copy-button" iconSrc="/asset/copy-plus.svg" label="Create new copy" onClick={() => setSkillCopyOpen(true)} /></HoverInfo><IconButton className="icon-button--borderless" iconSrc="/asset/trash.svg" label="Delete resource" disabled /><div className="component-gallery__button-variants"><IconButton label="默认闪耀星图标" onClick={() => undefined} /><IconButton iconSrc="/asset/plus.svg" label="新增" onClick={() => undefined} /><IconButton disabled label="禁用的闪耀星图标" /></div></ComponentRow>
         <ComponentRow name="CloseButton"><CloseButton label="Close preview" onClick={() => showToast('Close clicked')} /><CloseButton label="Close unavailable" disabled /></ComponentRow>
         <ComponentRow name="BookmarkButton">

@@ -133,7 +133,7 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 }
 
 .library-actions__imports { display: grid; grid-template-columns: minmax(10px, 1fr) max-content minmax(10px, 1fr); row-gap: 10px; }
-.library-actions__imports .button:not(:hover), .library-actions__imports .button:disabled { background: var(--surface-hover); color: var(--foreground); }
+.library-actions__imports .button:not(:hover), .library-actions__imports .button:disabled { background: var(--surface-hover); color: var(--foreground-placeholder); }
 .library-actions__imports .button { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 0; padding-inline: 0; justify-content: normal; }
 .library-actions__button-content { grid-column: 2; display: flex; align-items: center; gap: 12px; }
 

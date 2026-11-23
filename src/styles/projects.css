@@ -205,9 +205,6 @@
 .project-preview-resource__symlink-placeholder { color: var(--foreground-placeholder); }
 
 .projects-overview-resource .project-preview-resource__name { align-items: center; display: flex; }
-.overview-instruction-edit.icon-button { display: inline-flex; width: 18px; height: 18px; min-width: 18px; margin-left: 10px; border: 0; padding: 1px; }
-.overview-instruction-edit.icon-button img { width: 14px; height: 14px; filter: brightness(0); opacity: .45; transition: opacity 140ms ease; }
-.overview-instruction-edit.icon-button:hover:not(:disabled) img { opacity: 1; }
 
 .project-instruction-tree__modules > li { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
 .project-instruction-tree__modules > li:last-child { border-bottom: 0; }
@@ -329,3 +326,5 @@
 .projects-agent-filter.is-all .agent-picker__trigger img, .projects-agent-filter .agent-picker__option:first-child img { flex-basis: 16px; width: 16px; height: 14px; }
 
 .modal-project-delete .modal { width: min(460px, calc(100vw - 48px)); }
+
+.overview-instruction-edit.icon-button { margin-left: 10px; }

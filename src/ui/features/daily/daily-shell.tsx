@@ -1,3 +1,4 @@
+import { ResourcePreviewLibraryContext } from '../../components/resource-preview-card'
 import { PluginScanDialog } from '../plugin-scan/plugin-scan-dialog'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ApiKeyDialog } from '../api-key/api-key-dialog'
@@ -141,15 +142,21 @@ export function DailyShell({ agentApiSettings, pluginScan, resourceDelete, setLi
   }
   const agentNavigationGuard = useRef<((navigate: () => void) => void) | null>(null)
   const [agentPageRevision, setAgentPageRevision] = useState(0)
-  const changeNavigation = (item: NavigationItem) => {
+  const libraryTarget = useRef<LibraryPageProps['selection']>(undefined)
+  const finishNavigation = (item: NavigationItem) => {
+    if (item === 'library' && libraryTarget.current) { setLibrarySelection(libraryTarget.current); libraryTarget.current = undefined; setLibraryRevision(value => value + 1) }
+    setActiveItem(item)
+  }
+  const changeNavigation = (item: NavigationItem, target?: LibraryPageProps['selection']) => {
     if (presetEditorBusy) return
-    if (activeItem === 'library' && libraryDirty && item !== activeItem) { setPendingNavigation(item); return }
+    libraryTarget.current = target
+    if (activeItem === 'library' && libraryDirty && (item !== activeItem || libraryTarget.current)) { setPendingNavigation(item); return }
     const navigate = () => {
       setPresetEdit(null)
       closeNewProject()
       setAgentEdit(null)
       if (item === 'agents') setAgentPageRevision(value => value + 1)
-      setActiveItem(item)
+      finishNavigation(item)
     }
     if (activeItem === 'agents' && agentNavigationGuard.current) agentNavigationGuard.current(navigate)
     else navigate()
@@ -168,15 +175,24 @@ export function DailyShell({ agentApiSettings, pluginScan, resourceDelete, setLi
     closeNewProject()
   }
 
-  return <main className="daily-shell">
+  const viewLibraryResource = async (id: string) => {
+    try {
+      const result = await loadLibrary()
+      const resource = result.ok ? result.value.items.find(item => item.id === id) : undefined
+      if (!resource) { showToast(t('resourcePreview.libraryResourceUnavailable'), 'error'); return }
+      changeNavigation('library', { category: resource.kind, resourceId: resource.id, archived: Boolean(resource.archivedAt) })
+    } catch { showToast(t('resourcePreview.libraryResourceUnavailable'), 'error') }
+  }
+
+  return <ResourcePreviewLibraryContext.Provider value={viewLibraryResource}><main className="daily-shell">
     <AppTopBar>
       <AppNavigation activeItem={activeItem} onChange={changeNavigation} />
     </AppTopBar>
-    {pendingNavigation && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => setPendingNavigation(null)} onDiscard={() => { setLibraryDirty(false); setPresetEdit(null); setActiveItem(pendingNavigation); setPendingNavigation(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { setLibraryDirty(false); setPresetEdit(null); setActiveItem(pendingNavigation); setPendingNavigation(null) } } finally { setPendingNavigation(null); setSaveBeforeLeaveBusy(false) } }} />}
+    {pendingNavigation && <UnsavedChangesDialog busy={saveBeforeLeaveBusy} onKeepEditing={() => { libraryTarget.current = undefined; setPendingNavigation(null) }} onDiscard={() => { setLibraryDirty(false); setPresetEdit(null); finishNavigation(pendingNavigation); setPendingNavigation(null) }} onSave={async () => { setSaveBeforeLeaveBusy(true); try { if (await editorSave.current?.()) { setLibraryDirty(false); setPresetEdit(null); finishNavigation(pendingNavigation); setPendingNavigation(null) } } finally { setPendingNavigation(null); setSaveBeforeLeaveBusy(false) } }} />}
     {activeItem === 'projects' && isNewProjectOpen ? <NewProjectPage loadApiKeyLibrary={loadLibrary} pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} initialProject={newProjectTarget ?? undefined} onChooseProjectFolder={onChooseProjectFolder} services={projectLibrary} initialSessions={initialSessions} onCancel={closeNewProject} onSaved={completeProjectWrite} /> : activeItem === 'projects' ? <ProjectsPage apiSettings={agentApiSettings} apiKeyImport={apiKeyImport} key={projectScopeKey} autoImportEnabled={settingsPageProps.preferences?.autoImportProjectResources} timeRange={settingsPageProps.preferences?.projectTimeRange} highlightStyles={settingsPageProps.preferences?.projectHighlightStyles} cachedResult={projectScopeChanged ? null : projectCache} filterSettingsReady={filterSettingsReady} uiState={projectUiState} uiStateReady={projectUiStateReady} onUiStateChange={setPersistedProjectUiState} onCache={setProjectCache} onClearSessionCache={clearProjectSessionCache} onSessionCache={cacheProjectSessions} projectLibrary={projectLibrary} services={projectDiscovery} sessionCache={projectSessionCache} sessionCacheVersion={projectSessionCacheVersion} sessions={projectSessions} filterStates={filterSettings.states} onFilterStateChange={setProjectFilterState} onEditProject={(project) => project.path && openNewProject({ agentId: project.agentId, path: project.path })} onNewProject={() => openNewProject()} onRevealProjectFolder={onRevealProjectFolder} /> : activeItem === 'agents' && agentEdit && agentServices ? <NewProjectPage loadApiKeyLibrary={loadLibrary} pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} scope="user" initialProject={agentEdit} services={agentServices} initialSessions={initialSessions} onChooseProjectFolder={onChooseProjectFolder} onCancel={() => setAgentEdit(null)} onSaved={() => setAgentEdit(null)} /> : activeItem === 'agents' ? <AgentsPage apiSettings={agentApiSettings} apiKeyImport={apiKeyImport} key={agentPageRevision} navigationGuardRef={agentNavigationGuard} pinSettings={libraryPinSettings} autoImport={userAutoImport} maintenance={userMaintenance} autoImportEnabled={settingsPageProps.preferences?.autoImportProjectResources} sharedSkills={sharedSkills} defaultSkillMode={settingsPageProps.preferences?.skillWriteMode} pluginServices={agentConfiguration} checkLaunchCommand={checkLaunchCommand} loadOverview={loadAgentOverview} initialAgentId={lastEditedAgent} onEdit={(agentId, path) => { setLastEditedAgent(agentId); setAgentEdit({ agentId, path }) }} config={agentConfig} activeAgentIds={activeAgentIds} refreshAgents={refreshAgents} discoveryBusy={discoveryBusy} discoveryError={discoveryError} load={loadAgentInstallations} checkLatestVersion={checkLatestVersion} onRevealConfigRoot={onRevealAgentConfigRoot} backupDirectory={backupDirectory} onOpenBackupDirectory={onOpenBackupDirectory} /> : activeItem === 'library' && presetEdit && projectLibrary.presetEditor ? <NewProjectPage mode="preset" agentConfig={agentConfig} presetId={presetEdit.presetId} services={projectLibrary.presetEditor} pinSettings={libraryPinSettings} defaultSkillWriteMode={settingsPageProps.preferences?.skillWriteMode} onDirtyChange={setLibraryDirty} onBusyChange={setPresetEditorBusy} onCancel={() => { setPresetEdit(null); setLibraryDirty(false); setLibraryRevision(value => value + 1) }} /> : activeItem === 'library' ? <LibraryPage dismissedUnavailableKey={dismissedLibraryUnavailableKey} onDismissUnavailable={setDismissedLibraryUnavailableKey} selection={librarySelection} onSelectionChange={setLibrarySelection} onNewPreset={projectLibrary.presetEditor ? () => setPresetEdit({}) : undefined} onEditPreset={projectLibrary.presetEditor ? presetId => setPresetEdit({ presetId }) : undefined} onPluginScan={pluginScan ? () => setPluginScanOpen(true) : undefined} resourceDelete={resourceDelete} setArchive={setLibraryArchive} updatePresetDetails={updatePresetDetails} removeEntry={removeLibraryEntry} fetchApiModels={apiKeyImport?.fetchModels} readApiKeyValue={apiKeyImport?.readValue} updateApiKeyNote={apiKeyImport?.updateNote} updateApiKeyName={apiKeyImport?.updateName} onAddApiKey={apiKeyImport ? () => setApiKeyOpen(true) : undefined} key={libraryRevision} onImportSkill={skillImport ? () => setImportOpen(true) : undefined} copyResource={copyResource} pinSettings={libraryPinSettings} readPluginFiles={readPluginFiles} mcpServices={mcpServices} instructionServices={instructionServices} onDirtyChange={setLibraryDirty} saveLibraryNote={saveLibraryNote} saveLibraryTags={saveLibraryTags} onRevealLibraryPath={onRevealLibraryPath} agentConfig={agentConfig} load={loadLibrary} readLibraryTree={readLibraryTree} /> : activeItem === 'setting' ? <SettingsPage {...settingsPageProps} /> : <HomePage onProjects={() => changeNavigation('projects')} onPluginScan={pluginScan ? () => setPluginScanOpen(true) : undefined} onAddApiKey={apiKeyImport ? () => setApiKeyOpen(true) : undefined} onImportSkill={skillImport ? () => setImportOpen(true) : undefined} agentConfig={agentConfig} onNewProject={() => { setActiveItem('projects'); openNewProject() }} onLibrary={() => changeNavigation('library')} onAgents={() => changeNavigation('agents')} />}
     {pluginScanOpen && pluginScan && <PluginScanDialog services={pluginScan} agents={activeAgentIds ?? []} config={agentConfig} onClose={() => setPluginScanOpen(false)} onImported={() => setLibraryRevision(value => value + 1)} />}
     {apiKeyOpen && apiKeyImport && <ApiKeyDialog services={apiKeyImport} onClose={() => setApiKeyOpen(false)} onSaved={result => { setLibraryRevision(v => v + 1); showToast(t('apiKeyImport.saved', { name: result.displayName, value: result.maskedValue }), 'success') }} />}
     <StatusToast notification={notification} onDismiss={dismissToast} />
     {importOpen && skillImport && <SkillImportDialog services={skillImport} onClose={() => setImportOpen(false)} onImported={() => setLibraryRevision(v => v + 1)} />}
-  </main>
+  </main></ResourcePreviewLibraryContext.Provider>
 }

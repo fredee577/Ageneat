@@ -90,10 +90,6 @@
 .agent-api__row { display: flex; align-items: center; gap: 6px; min-height: 46px; border-bottom: 1px solid var(--border-subtle, var(--border)); }
 .agent-api__row > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agent-api__logo { width: 14px; height: 14px; object-fit: contain; }
-.agent-api__icon { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 5px; border: 0; background: transparent; border-radius: 5px; cursor: pointer; }
-.agent-api__icon img { width: 14px; height: 14px; opacity: .5; }
-.agent-api__icon:hover { background: var(--surface-subtle); }
-.agent-api__icon:disabled { cursor: default; opacity: .4; }
 .agent-api__active { display: inline-flex; align-items: center; gap: 5px; color: var(--success, #0cc396); font-size: 12px; white-space: nowrap; }
 .agent-api__add { margin-top: 10px; padding: 0; color: var(--foreground-muted); background: none; border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 .agent-api__add:not(:disabled):hover { color: #000; }
@@ -104,9 +100,6 @@
 @keyframes agent-api-active-pulse { 0%, 100% { transform: scale(.65); opacity: .08; } 50% { transform: scale(1); opacity: .16; } }
 @media (prefers-reduced-motion: reduce) { .agent-api__active-dot::before { animation: none; } }
 
-.agent-api__delete { color: var(--foreground-muted); }
-.agent-api__delete > span { width: 14px; height: 14px; background: currentColor; mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
-.agent-api__delete:not(:disabled):hover { color: var(--danger); }
 
 .modal-agent-api-delete .modal { width: min(440px, calc(100vw - 48px)); }
 

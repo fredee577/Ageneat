@@ -1,3 +1,4 @@
+import { IconButton } from './icon-button'
 import { EmptyValue } from './empty-value'
 import { ResourceTypeBadge } from './resource-type-badge'
 import { DottedDivider } from './dotted-divider'
@@ -14,6 +15,15 @@ import { useTranslation } from 'react-i18next'
 import type { ResourcePreviewDocument, ResourcePreviewItem, ResourcePreviewRequest, ResourcePreviewRevealRequest, ResourcePreviewContent, ResourcePreviewLocation } from '../../contracts/resource-preview'
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
 import { formatFileSize } from '../formatters/file-size'
+
+export const ResourcePreviewLibraryContext = createContext<((id: string) => Promise<void>) | undefined>(undefined)
+const libraryArrow = new URL('../../../asset/arrow-up-right.svg', import.meta.url).href
+export function ResourcePreviewLibraryButton({ resourceId }: { resourceId?: string }) {
+  const navigate = useContext(ResourcePreviewLibraryContext)
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  return resourceId && navigate ? <IconButton className="overview-icon resource-preview-card__library" iconSrc={libraryArrow} label={t('resourcePreview.viewInLibrary')} title={t('resourcePreview.viewInLibrary')} disabled={busy} onClick={() => { setBusy(true); void navigate(resourceId).finally(() => setBusy(false)) }} /> : null
+}
 
 export const ResourcePreviewRevealContext = createContext<((request: ResourcePreviewRevealRequest) => Promise<GatewayResult<void>>) | undefined>(undefined)
 
@@ -52,7 +62,7 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
   const body = resourcePreviewBody(item.kind, document?.text ?? item.body)
   const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), item.identifier], [t('resourcePreview.version'), item.version], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
   return <>
-    <header><ResourceTypeBadge kind={item.kind} /><strong>{item.name}</strong></header>
+    <header><ResourceTypeBadge kind={item.kind} /><strong>{item.name}</strong>{item.kind !== 'instruction' && <ResourcePreviewLibraryButton resourceId={item.libraryResourceId} />}</header>
     {status}
     <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
       {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
@@ -126,7 +136,11 @@ export function OverviewResourcePreview(props: ResourcePreviewProps) {
   return useResourcePreview(props, 'overview')
 }
 
-function useResourcePreview({ item, children }: ResourcePreviewProps, variant: 'edit' | 'overview') {
+export function ResourcePreviewPopover({ name, resourceId, children, content }: { name: string; resourceId: string; children?: ReactNode; content: ReactNode }) {
+  return useResourcePreview({ name, resourceId, children, content }, 'overview')
+}
+
+function useResourcePreview({ item, children, name, resourceId, content: staticContent }: { item?: ResourcePreviewItem; children?: ReactNode; name?: string; resourceId?: string; content?: ReactNode }, variant: 'edit' | 'overview') {
   const Card = variant === 'overview' ? OverviewResourcePreviewCard : EditResourcePreviewCard
   const { t } = useTranslation()
   const loader = useContext(ResourcePreviewLoaderContext)
@@ -138,7 +152,8 @@ function useResourcePreview({ item, children }: ResourcePreviewProps, variant: '
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const dragging = useRef(false)
   const resizing = useRef<{ x: number; left: number; width: number; top: number; edge: 'left' | 'right' } | null>(null)
-  const key = JSON.stringify([item.resourceId, item.kind, item.name, item.identifier, item.path, item.source, item.revision, item.body, scope])
+  const key = JSON.stringify([item?.resourceId ?? resourceId, item?.kind, item?.name ?? name, item?.identifier, item?.path, item?.source, item?.revision, item?.body, scope])
+  const displayName = item?.name ?? name ?? ''
   const clear = () => { clearTimeout(timer.current) }
   const close = () => { clear(); dragging.current = false; resizing.current = null; setOpen(false) }
   const scheduleClose = () => { clear(); if (!dragging.current) timer.current = setTimeout(() => setOpen(false), 200) }
@@ -207,7 +222,7 @@ function useResourcePreview({ item, children }: ResourcePreviewProps, variant: '
     return () => window.removeEventListener('resource-preview-open', other)
   }, [id])
   useEffect(() => {
-    if (!open || (!loader && (!reader || !item.source)) || content?.key === key) return
+    if (!item || !open || (!loader && (!reader || !item.source)) || content?.key === key) return
     let active = true
     if (pending.current?.key !== key) {
       const promise = loader ? loader(item, scope) : reader!({ agentId: scope.agentId, projectPath: scope.projectPath, scope: item.source!.native ? scope.scope : 'library', path: item.source!.path, kind: item.kind, resourceId: item.source!.resourceId, name: item.name }).then(document => ({ information: resourcePreviewInformation(item), document }))
@@ -216,14 +231,14 @@ function useResourcePreview({ item, children }: ResourcePreviewProps, variant: '
     void pending.current.promise.then(value => { if (active) setContent({ key, ...value }) }).catch(error => { if (active) setContent({ key, information: resourcePreviewInformation(item), error: error instanceof Error ? error.message : t('resourcePreview.readFailed') }) })
     return () => { active = false }
   }, [open, key, reader, loader])
-  const loading = Boolean((loader || reader && item.source) && content?.key !== key)
-  const information = content?.key === key ? content.information : resourcePreviewInformation(item)
+  const loading = Boolean(item && (loader || reader && item.source) && content?.key !== key)
+  const information = content?.key === key ? content.information : item ? resourcePreviewInformation(item) : undefined
   const blur = (event: React.FocusEvent) => { if (!card.current?.contains(event.relatedTarget as Node) && !anchor.current?.contains(event.relatedTarget as Node)) scheduleClose() }
-  return <><span className="resource-preview-trigger" title="" ref={anchor} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={scheduleClose} onFocus={show} onBlur={blur}>{children ?? item.name}</span>
-    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={t('resourcePreview.dialogLabel', { name: item.name })} tabIndex={0} className="resource-preview-popover" style={position} onClick={event => event.stopPropagation()} onPointerDownCapture={() => { clear(); dragging.current = true }} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
+  return <><span className="resource-preview-trigger" title="" ref={anchor} tabIndex={0} aria-describedby={open ? id : undefined} onMouseEnter={show} onMouseLeave={scheduleClose} onFocus={show} onBlur={blur}>{children ?? displayName}</span>
+    {open && createPortal(<div ref={card} id={id} role="dialog" aria-label={t('resourcePreview.dialogLabel', { name: displayName })} tabIndex={0} className="resource-preview-popover" style={position} onClick={event => event.stopPropagation()} onPointerDownCapture={() => { clear(); dragging.current = true }} onMouseEnter={clear} onMouseLeave={scheduleClose} onFocus={clear} onBlur={blur}>
       {/* 滚动区与其兄弟滚动条共享定位和交互边界。 / Share positioning and interaction bounds with the sibling scrollbar layer. */}
       {/* 正文就绪后才初始化滚动条，避免复用加载占位的滚动测量。 / Initialize scrollbars after content loads, never against placeholder geometry. */}
-      <div className="resource-preview-card" aria-busy={loading}><Card item={{ ...item, ...information }} document={content?.key === key ? content.document : undefined} error={content?.key === key ? content.error : undefined} loading={loading} /></div>
+      <div className="resource-preview-card" aria-busy={loading}>{item ? <Card item={{ ...item, ...information }} document={content?.key === key ? content.document : undefined} error={content?.key === key ? content.error : undefined} loading={loading} /> : staticContent}</div>
       {(['left', 'right'] as const).map(edge => <div key={edge} className={`resource-preview-resize resource-preview-resize--${edge}`} aria-hidden="true" onPointerDown={event => {
         if (event.button !== 0) return
         event.preventDefault()

@@ -52,7 +52,7 @@ export function ApiKeyValue({ maskedValue, value, onValueChange, inputProps, loa
   }
 
   return (
-    <span className="api-key-value">
+    <span className={`api-key-value${revealed ? ' is-revealed' : ''}`}>
       {(value || loadValue) && <button
         aria-label={t(revealed ? 'apiKeyValue.hide' : 'apiKeyValue.reveal')}
         className="api-key-toggle"
@@ -64,8 +64,9 @@ export function ApiKeyValue({ maskedValue, value, onValueChange, inputProps, loa
       >
         <ApiKeyVisibilityIcon hidden={revealed} />
       </button>}
-      <span className="api-key-text">{revealed ? value ?? loadedValue : <MaskedKey text={fallbackValue} />}</span>
+      <span className="api-key-value__content"><span className="api-key-text">{revealed ? value ?? loadedValue : <MaskedKey text={fallbackValue} />}</span>
       {(value || loadValue) && <button className="api-key-toggle api-key-copy" type="button" disabled={busy} aria-label={t('apiKeyValue.copy')} title={t('apiKeyValue.copy')} onClick={() => void copy()}><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></svg></button>}
+      </span>
       {feedback && <span className="api-key-feedback" role="status">{t(feedback)}</span>}
       <StatusToast notification={notification} onDismiss={dismissToast} />
     </span>

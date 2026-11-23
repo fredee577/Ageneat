@@ -70,7 +70,7 @@ export function resourcePreviewInformation(item: ResourcePreviewItem, resources:
   const base = resource ? libraryPreview({ ...resource, previewPath: undefined, instructionFile: undefined }) : item.source?.native
     ? { name: item.kind === 'instruction' ? item.source.path.split(/[\\/]/).at(-1) ?? item.name : item.name, kind: item.kind, path: item.source.path, identifier: item.identifier, body: item.body } as ResourcePreviewInformation
     : item
-  return { name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, identifier: base.identifier, metrics: base.metrics,
+  return { libraryResourceId: resource?.id, name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, identifier: base.identifier, metrics: base.metrics,
     preset: base.preset ? { ...base.preset, resources: base.preset.resources.map(entry => ({ ...entry, name: resources.find(resource => resource.id === entry.id)?.name ?? entry.name })) } : undefined,
     tokens: base.kind === 'instruction' && base.body !== undefined ? estimateTokensFromBytes(new TextEncoder().encode(base.body).length) : base.tokens, body: base.body }
 }
