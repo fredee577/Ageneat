@@ -122,6 +122,7 @@ pub fn run() {
             commands::project::is_project_managed,
             commands::project::project_git_info_exclude_available,
             commands::project::read_project_lock,
+            commands::project::remove_configuration_references,
             commands::project::validate_project_folder,
             commands::project::inspect_configuration,
             commands::project::inspect_project_resources,

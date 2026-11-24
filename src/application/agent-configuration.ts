@@ -17,6 +17,7 @@ import type { SavePresetRequest } from '../contracts/preset'
 import type { LibraryResource } from '../contracts/library'
 
 export interface AgentConfigurationGateway {
+  removeConfigurationReferences?(path: string, agentId: AgentId, scope: 'project' | 'user', resourceIds: string[], expectedUpdatedAt: string): Promise<GatewayResult<void>>
   inspectAgentResources?(agentId: AgentId): Promise<GatewayResult<import('../contracts/project-existing').ProjectResourceInspection>>
   readAgentSettings?(agentId: ExecutableAgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   writeAgentSettings?(request: import('../contracts/agent-settings').AgentSettingsWrite): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
@@ -44,7 +45,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   const read = async (): Promise<GatewayResult<LibraryCatalog>> => {
     const result = await gateway.readLibrary()
     if (!result.ok) return result
-    const resources = result.value.resources.filter(resource => resource.access !== 'readOnly' && adapter?.supportsLibraryResource?.(resource))
+    const resources = result.value.resources.filter(resource => adapter?.supportsLibraryResource?.(resource))
     const catalog = { ...result.value, resources }
     return gateway.readPluginSource ? resolvePluginLibraryIdentity(catalog, agentId, (id, path) => gateway.readPluginSource!(id, path)) : { ok: true, value: catalog }
   }
@@ -65,6 +66,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
   }, 'user')
   return {
     ...writes,
+    removeLockReferences: gateway.removeConfigurationReferences ? (path, _agent, ids, expected) => gateway.removeConfigurationReferences!(path, agentId, 'user', ids, expected) : undefined,
     quickSettings: createAgentSettingsServices(agentId, adapters, gateway),
     loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {

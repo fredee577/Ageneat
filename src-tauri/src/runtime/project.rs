@@ -1,3 +1,5 @@
+#[path = "project_reference_cleanup.rs"]
+pub(crate) mod reference_cleanup;
 use super::link_inspection;
 #[path = "project_auto_relink.rs"]
 pub(crate) mod auto_relink;

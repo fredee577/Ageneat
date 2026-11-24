@@ -1,3 +1,4 @@
+import { ConfigurationReferenceDialog } from './configuration-reference-dialog'
 import { recoverConfigurationBeforeEdit } from '../../../application/project-write'
 import { resourceTextError } from '../../resource-text-error'
 import { providerLogos } from '../library/api-key-detail'
@@ -24,7 +25,7 @@ import { ProjectWriteControls } from './project-write-controls'
 import type { InitialSessionOutcome } from '../../../contracts/initial-session'
 import { InitialSessionCard } from './initial-session-card'
 import { ActionDialog } from '../../components/action-dialog'
-import { combineProjectResources, type PreparedProjectFolder } from '../../../application/project-folder'
+import { combineProjectResources, removeUnavailableConfigurationReferences, type PreparedProjectFolder } from '../../../application/project-folder'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { PresetControls } from './preset-controls'
 import { PresetDialog } from './preset-dialog'
@@ -176,6 +177,8 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const [configurationError, setConfigurationError] = useState<AppError | null>(null)
   const [savedWithIssues, setSavedWithIssues] = useState(false)
   const [isChoosingProjectFolder, setChoosingProjectFolder] = useState(false)
+  const [referenceErrors, setReferenceErrors] = useState<PreparedProjectFolder | null>(null)
+  const [ownershipRevision, setOwnershipRevision] = useState(0)
   const [pendingFolder, setPendingFolder] = useState<PreparedProjectFolder | null>(null)
   const folderOperation = useRef(false)
   const initialProjectPrepared = useRef(false)
@@ -244,7 +247,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
       else setConfigurationError(result.error)
     }).catch(() => { if (active) setConfigurationError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
-  }, [scope, path, agentId, services])
+  }, [scope, path, agentId, services, ownershipRevision])
   useEffect(() => {
     let active = true
     setExistingResources(null); setNativeActions({})
@@ -256,7 +259,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
       else setConfigurationError(result.error)
     }).catch(() => { if (active) setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }) })
     return () => { active = false }
-  }, [scope, path, agentId, services])
+  }, [scope, path, agentId, services, ownershipRevision])
   const { native: nativeDrafts, nativeIds, adopted: adoptedNative, input: nativeInput } = configurationResourceDrafts(existingResources ?? [], nativeActions)
   const toggleNativeRemoval = (id: string) => setNativeActions(current => ({ ...current, [id]: nextNativeResourceAction(nativeDrafts.find(row => row.resourceId === id)!) }))
   const toggleExistingPlugin = (identifier: string) => setRemovedExistingPlugins(current => {
@@ -403,7 +406,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
     if (mode === 'replace') setAppliedPreset(null)
     if (mode === 'replace') setGitIgnoreMode(folder.gitIgnoreMode)
     setPendingFolder(null)
-    if (folder.skippedCount) showToast(t('newProject.folderSkipped', { count: folder.skippedCount }), 'warning')
+    if (folder.skippedResources?.length) setReferenceErrors(folder)
   }
   useEffect(() => {
     if (!initialProject || initialProjectPrepared.current || agentId !== initialProject.agentId || state.status !== 'ready') return
@@ -557,6 +560,15 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
       </footer>
     </section>
   </div>
+    {referenceErrors?.skippedResources?.length && <ConfigurationReferenceDialog items={referenceErrors.skippedResources} onDismiss={() => setReferenceErrors(null)} remove={async ids => {
+      if (!agentId || state.status !== 'ready') return { ok: false, error: { code: 'invalidRequest', params: {} } }
+      const result = await removeUnavailableConfigurationReferences(services, referenceErrors, agentId, state.catalog, ids)
+      if (!result.ok) return result
+      setOwnershipRevision(value => value + 1)
+      setReferenceErrors(result.value?.skippedResources?.length ? result.value : null)
+      return { ok: true, value: undefined }
+
+    }} />}
     {configurationError && <ActionDialog title={t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorTitle' : scope === 'user' ? 'agentWrite.errorTitle' : 'projectWrite.errorTitle')} onClose={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}
       footer={<Button onClick={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}>{t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}>
       <p>{t(`projectWrite.errors.${configurationError.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: configurationError.params.path ?? '' })}</p>

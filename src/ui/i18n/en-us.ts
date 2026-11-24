@@ -456,6 +456,7 @@ export const enUs = {
     merge: 'Merge',
     replace: 'Replace',
     folderReadFailed: 'Unable to read the project configuration. Your folder and selections have not changed.',
+    referenceErrors: {"title": "Unavailable resources", "description": "These resources were skipped. Remove only clears their Lock references; files and existing configurations stay unchanged.", "missing": "Not found in the available Library resources.", "readOnly": "This resource is read-only and cannot be configured in Edit.", "invalidReference": "This resource type cannot be referenced by a configuration Lock.", "readFailed": "The Library resource could not be read.", "ignore": "Ignore", "remove": "Remove", "removeFailed": "Could not remove the reference. Reopen Edit to refresh the configuration, then try again."},
     folderSkipped: '{{count}} unavailable or incompatible resources were skipped.',
     comingSoon: 'Coming soon', title: 'New Project', changeConfig: 'Project Config', stepOne: 'Step–1', chooseAgent: 'Choose Agent', chooseResource: 'Choose Resource', library: 'Ageneat Library',
     categories: { preset: 'Preset', instruction: 'Instruction', skill: 'Skill', plugin: 'Plugin', mcp: 'MCP', api: 'API' },

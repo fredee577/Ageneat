@@ -68,6 +68,8 @@ pub(crate) struct AgentBoundary {
     pub plugin_roots: Vec<String>,
     #[serde(default)]
     pub plugin_config_key: Option<String>,
+    // 对应 Adapter 的资源 ID 来源，仅用于解除 Lock 归属。 / Mirror Adapter identity sources for lock detachment only.
+    pub plugin_resource_identity: Option<String>,
     #[serde(default)]
     pub allow_user_plugin_entry_addition: bool,
     #[serde(default)]

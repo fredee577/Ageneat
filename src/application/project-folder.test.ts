@@ -18,8 +18,8 @@ it('ignores absent or other-agent configuration', async () => {
   expect(await prepare(null)).toEqual({ ok: true, value: null })
   expect(await prepare({ ...lock, agentId: 'codex' })).toEqual({ ok: true, value: null })
 })
-it('skips missing and incompatible resources', async () => {
-  expect(await prepare({ ...lock, resources: [...lock.resources, { resourceId: 'skill/missing' }, { resourceId: plugin.id, version: '1' }] })).toMatchObject({ ok: true, value: { selection: [a, b], skippedCount: 2 } })
+it('跳过缺失资源，Plugin 版本变化仍按 ID 恢复选择', async () => {
+  expect(await prepare({ ...lock, resources: [...lock.resources, { resourceId: 'skill/missing' }, { resourceId: plugin.id, version: '1' }] })).toMatchObject({ ok: true, value: { selection: [a, b, plugin], skippedCount: 1 } })
 })
 it('rejects duplicate references and invalid instruction ordering', async () => {
   expect((await prepare({ ...lock, resources: [lock.resources[0], lock.resources[0]] })).ok).toBe(false)
@@ -81,4 +81,36 @@ it('关闭概览差异检测仍读取 Lock 资源，编辑器默认继续检查'
   const editor = await prepareProjectFolder('/project', 'claude', catalog, read, inspection)
   expect(editor.ok && editor.value?.selection.every(row => row.modified)).toBe(true)
   expect(files).toHaveBeenCalledOnce()
+})
+
+
+it('区分缺失、读取失败与只读资源，提供 ID、名称及读取原因', async () => {
+  const readonly = { ...plugin, access: 'readOnly' as const }
+  const result = await prepareProjectFolder('/project', 'claude', {
+    resources: [readonly], unavailableCount: 1,
+    issues: [{ kind: 'skill', name: 'Broken skill', path: '~/.ageneat/library/skills/broken', reason: 'unknownField', field: 'not' }],
+  }, async () => ({ ok: true, value: { ...lock, resources: [{ resourceId: 'skill/missing' }, { resourceId: 'skill/broken' }, { resourceId: plugin.id }] } }))
+  expect(result).toMatchObject({ ok: true, value: { skippedCount: 3, lockUpdatedAt: lock.updatedAt, skippedResources: [
+    { resourceId: 'skill/missing', reason: 'missing' },
+    { resourceId: 'skill/broken', name: 'Broken skill', reason: 'readFailed', readReason: 'unknownField', field: 'not' },
+    { resourceId: plugin.id, name: plugin.name, reason: 'readOnly' },
+  ] } })
+})
+
+it('移除仅接受本次跳过的引用，成功后刷新，失败不继续加载', async () => {
+  const { removeUnavailableConfigurationReferences } = await import('./project-folder')
+  const removeLockReferences = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const prepareFolder = vi.fn(async () => ({ ok: true as const, value: null }))
+  const invalidate = vi.fn()
+  const services = { removeLockReferences, prepareFolder, discovery: { invalidate } } as unknown as import('./project-library').ConfigurationLibraryServices
+  const folder = { path: '/project', selection: [], skippedCount: 1, gitIgnoreMode: null, lockUpdatedAt: 'before', skippedResources: [{ resourceId: 'skill/missing', name: 'missing', kind: 'skill', reason: 'missing' as const }] }
+  expect((await removeUnavailableConfigurationReferences(services, folder, 'claude', catalog, ['skill/other'])).ok).toBe(false)
+  expect(removeLockReferences).not.toHaveBeenCalled()
+  expect(await removeUnavailableConfigurationReferences(services, folder, 'claude', catalog, ['skill/missing'])).toEqual({ ok: true, value: null })
+  expect(removeLockReferences).toHaveBeenCalledWith('/project', 'claude', ['skill/missing'], 'before')
+  expect(invalidate).toHaveBeenCalledWith('/project', 'claude')
+  expect(prepareFolder).toHaveBeenCalledTimes(1)
+  services.removeLockReferences = async () => ({ ok: false, error: { code: 'filePermissionDenied', params: {} } })
+  expect((await removeUnavailableConfigurationReferences(services, folder, 'claude', catalog, ['skill/missing'])).ok).toBe(false)
+  expect(prepareFolder).toHaveBeenCalledTimes(1)
 })

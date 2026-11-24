@@ -269,3 +269,13 @@ pub async fn read_skill_display_metrics(request: crate::runtime::project::auto_i
         crate::runtime::project::resource_discovery::display_metrics(&home, &request, user_scope, &paths)
     }).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn remove_configuration_references(path: String, agent_id: String, scope: String, resource_ids: Vec<String>, expected_updated_at: String) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use crate::runtime::project::{reference_cleanup, WriteScope};
+        let scope = match scope.as_str() { "project" => WriteScope::Project, "user" => WriteScope::User, _ => return Err(AppError::invalid_request()) };
+        let home = crate::platform::current_user_home()?;
+        crate::runtime::with_write_lock(|| reference_cleanup::remove_references(&home, &path, &agent_id, scope, &resource_ids, &expected_updated_at))
+    }).await.map_err(|_| AppError::operation_failed())?
+}

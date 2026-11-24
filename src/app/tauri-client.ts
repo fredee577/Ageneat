@@ -407,6 +407,11 @@ export class TauriNativeGateway implements NativeGateway {
     catch (error) { return { ok: false, error: toAppError(error) } }
   }
 
+  async removeConfigurationReferences(path: string, agentId: import('../domain/agent').AgentId, scope: 'project' | 'user', resourceIds: string[], expectedUpdatedAt: string): Promise<GatewayResult<void>> {
+    try { await invoke('remove_configuration_references', { path, agentId, scope, resourceIds, expectedUpdatedAt }); return { ok: true, value: undefined } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
+
   async readProjectLock(path: string, agentId: import('../domain/agent').AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>> {
     try { return { ok: true, value: await invoke('read_project_lock', { path, agentId }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }

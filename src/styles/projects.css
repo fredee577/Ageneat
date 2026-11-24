@@ -328,3 +328,5 @@
 .modal-project-delete .modal { width: min(460px, calc(100vw - 48px)); }
 
 .overview-instruction-edit.icon-button { margin-left: 10px; }
+
+.configuration-reference-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }

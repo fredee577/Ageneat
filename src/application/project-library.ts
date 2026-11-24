@@ -25,6 +25,7 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   supportsApiConfiguration?(agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): boolean
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
   loadInstructionOverview?(path: string, agentId: AgentId): Promise<GatewayResult<LibraryResource[]>>
+  removeLockReferences?(path: string, agentId: AgentId, resourceIds: string[], expectedUpdatedAt: string): Promise<GatewayResult<void>>
   prepareFolder(path: string, agentId: AgentId, catalog: LibraryCatalog, overviewOnly?: boolean, inspection?: import('../contracts/project-existing').ProjectResourceInspection): Promise<GatewayResult<import('./project-folder').PreparedProjectFolder | null>>
   gitInfoExcludeAvailable?(path: string): Promise<GatewayResult<boolean>>
   instructionTarget(agentId: AgentId): string | undefined

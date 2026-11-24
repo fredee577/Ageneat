@@ -31,10 +31,20 @@ export function nextNativeResourceAction(row: ExistingProjectResource, fromPicke
   return row.action === 'remove' ? 'retain' : 'remove'
 }
 
-export function configurationLockSelection(resources: readonly LibraryResource[], lock: ProjectLock | null, modifiedIds: ReadonlySet<string>, files?: readonly ProjectFile[]): GatewayResult<{ selection: LibraryResource[]; skippedCount: number }> {
+export interface SkippedConfigurationResource {
+  resourceId: string
+  name: string
+  kind: string
+  reason: 'missing' | 'readOnly' | 'invalidReference' | 'readFailed'
+  path?: string
+  readReason?: string
+  field?: string | null
+}
+
+export function configurationLockSelection(resources: readonly LibraryResource[], lock: ProjectLock | null, modifiedIds: ReadonlySet<string>, files?: readonly ProjectFile[]): GatewayResult<{ selection: LibraryResource[]; skippedCount: number; skippedResources: SkippedConfigurationResource[] }> {
   const selection: LibraryResource[] = []
-  let skippedCount = 0
-  if (!lock) return { ok: true, value: { selection, skippedCount } }
+  const skippedResources: SkippedConfigurationResource[] = []
+  if (!lock) return { ok: true, value: { selection, skippedCount: skippedResources.length, skippedResources } }
   const seen = new Set<string>()
   const orders = new Set<number>()
   for (const reference of lock.resources) {
@@ -45,15 +55,15 @@ export function configurationLockSelection(resources: readonly LibraryResource[]
   }
   for (const reference of [...lock.resources].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))) {
     const resource = resources.find((entry) => entry.id === reference.resourceId)
-    if (!resource || resource.access === 'readOnly' || resource.kind === 'preset' || (resource.kind === 'plugin' && reference.version && reference.version !== resource.version)) {
-      skippedCount += 1
+    if (!resource || resource.access === 'readOnly' || resource.kind === 'preset') {
+      skippedResources.push({ resourceId: reference.resourceId, name: resource?.name ?? reference.resourceId, kind: reference.resourceId.split('/')[0], reason: !resource ? 'missing' : resource.access === 'readOnly' ? 'readOnly' : 'invalidReference', path: resource?.path })
     } else {
       const output = resource.kind === 'skill' ? lock.outputs.find(output => output.path.endsWith('/' + reference.resourceId.slice('skill/'.length))) : undefined
       const nativePath = resource.kind === 'mcp' ? lock.outputs.find(output => output.entries?.some(entry => entry.resourceId === resource.id))?.path : output?.path
       selection.push({ ...resource, previewPath: nativePath, modified: modifiedIds.has(resource.id), ...(resource.kind === 'skill' ? { skillMode: output?.mode ?? 'copy', previewPath: output?.path, previewTarget: files?.find(file => file.path === output?.path)?.directTarget } : {}) })
     }
   }
-  return { ok: true, value: { selection, skippedCount } }
+  return { ok: true, value: { selection, skippedCount: skippedResources.length, skippedResources } }
 }
 
 // 未纳管项保留发现顺序，其余项保留选择顺序；删除草稿不重排。 / Keep discovery order before selection order, including removal drafts.

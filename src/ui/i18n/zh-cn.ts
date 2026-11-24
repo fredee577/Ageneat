@@ -637,6 +637,7 @@ export const zhCn = {
     "merge": "合并",
     "replace": "替换",
     "folderReadFailed": "无法读取项目配置，目录和选择均未更改。",
+    referenceErrors: {"title": "不可用资源", "description": "已跳过以下资源。移除仅清理 Lock 引用，文件和已有配置保持不变。", "missing": "在可用的 Library 资源中未找到。", "readOnly": "该资源为只读，不能在 Edit 中配置。", "invalidReference": "配置 Lock 不支持引用此资源类型。", "readFailed": "无法读取 Library 资源。", "ignore": "忽略", "remove": "移除", "removeFailed": "无法移除引用。请重新进入 Edit 刷新配置后重试。"},
     "folderSkipped": "已跳过 {{count}} 个不可用或不兼容的资源。",
     "comingSoon": "即将推出",
     "title": "新建项目",

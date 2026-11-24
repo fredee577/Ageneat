@@ -243,6 +243,7 @@
     "pluginRoots": [
       ".claude/plugins/cache"
     ],
+    "pluginResourceIdentity": "name",
     "pluginConfigKey": "enabledPlugins",
     "allowUserPluginEntryAddition": true,
     "pluginEnabledPath": [],
@@ -546,6 +547,7 @@
     "pluginRoots": [
       ".codex/plugins/cache"
     ],
+    "pluginResourceIdentity": "identifier",
     "pluginConfigKey": "plugins",
     "pluginEnabledPath": [
       "enabled"
