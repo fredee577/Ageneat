@@ -114,7 +114,7 @@
 .home-update-progress > div { display: flex; justify-content: space-between; gap: 4px; }
 .home-update-progress > div > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-update-progress > div > span:last-child { flex-shrink: 0; }
-.home-update-progress progress { display: block; width: 100%; height: 4px; border: 0; border-radius: 4px; overflow: hidden; accent-color: var(--accent); }
+.home-update-progress progress { display: block; width: 100%; height: 3px; border: 0; border-radius: 4px; overflow: hidden; accent-color: var(--accent); }
 .home-update-progress progress::-webkit-progress-bar { background: #e5e5e5; }
 .home-update-progress progress::-webkit-progress-value { background: var(--accent); }
 .home-update-icon { display: inline-block; width: 13px; height: 13px; background: currentColor; mask: url('/asset/circle-fading-arrow-up.svg') center / contain no-repeat; -webkit-mask: url('/asset/circle-fading-arrow-up.svg') center / contain no-repeat; }
@@ -139,3 +139,5 @@
 .home-release-notes:disabled { cursor: default; opacity: 0.5; }
 
 .home-version__agent-hint { white-space: nowrap; }
+
+.home-version--updating { position: relative; z-index: 31; background: var(--background); }

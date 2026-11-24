@@ -24,10 +24,15 @@ mod tests;
 pub(crate) fn with_write_lock<T>(
     operation: impl FnOnce() -> Result<T, crate::errors::AppError>,
 ) -> Result<T, crate::errors::AppError> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _guard = LOCK
+    if UPDATE_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(crate::errors::AppError::operation_failed());
+    }
+    let _guard = WRITE_LOCK
         .lock()
         .map_err(|_| crate::errors::AppError::operation_failed())?;
+    if UPDATE_ACTIVE.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(crate::errors::AppError::operation_failed());
+    }
     operation()
 }
 
@@ -90,3 +95,53 @@ pub(crate) mod library_mcp_import;
 pub(crate) mod auto_import_ignore;
 
 pub(crate) mod resource_text;
+
+static WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static UPDATE_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// 更新期间拒绝新写入，已持锁操作完整结束。 / Block new writes while allowing the active operation to finish.
+pub(crate) struct UpdateWritePause<'a> {
+    active: &'a std::sync::atomic::AtomicBool,
+    lock: &'a std::sync::Mutex<()>,
+}
+impl UpdateWritePause<'static> {
+    pub(crate) fn begin() -> Result<Self, String> {
+        Self::acquire(&UPDATE_ACTIVE, &WRITE_LOCK)
+    }
+}
+impl<'a> UpdateWritePause<'a> {
+    fn acquire(active: &'a std::sync::atomic::AtomicBool, lock: &'a std::sync::Mutex<()>) -> Result<Self, String> {
+        active.compare_exchange(false, true, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst).map_err(|_| "busy")?;
+        Ok(Self { active, lock })
+    }
+    pub(crate) fn drained(&self) -> Result<bool, String> {
+        match self.lock.try_lock() {
+            Ok(_) => Ok(true),
+            Err(std::sync::TryLockError::WouldBlock) => Ok(false),
+            Err(_) => Err("writesBusy".into()),
+        }
+    }
+}
+impl Drop for UpdateWritePause<'_> {
+    fn drop(&mut self) { self.active.store(false, std::sync::atomic::Ordering::SeqCst); }
+}
+
+#[cfg(test)]
+mod update_pause_tests {
+    use super::*;
+    #[test]
+    fn waits_for_current_write_and_releases_pause_on_exit() {
+        let lock = std::sync::Mutex::new(());
+        let active = std::sync::atomic::AtomicBool::new(false);
+        let writing = lock.lock().unwrap();
+        let pause = UpdateWritePause::acquire(&active, &lock).unwrap();
+        assert!(active.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(!pause.drained().unwrap());
+        assert!(UpdateWritePause::acquire(&active, &lock).is_err());
+        drop(writing);
+        assert!(pause.drained().unwrap());
+        drop(pause);
+        assert!(!active.load(std::sync::atomic::Ordering::SeqCst));
+        assert!(UpdateWritePause::acquire(&active, &lock).is_ok());
+    }
+}

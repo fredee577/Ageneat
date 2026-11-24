@@ -5,6 +5,7 @@ export interface UpdateProgress { phase: 'downloading' | 'installing' | 'restart
 export interface AppUpdatePort {
   check(): Promise<AppUpdateCheck>
   install(): Promise<void>
+  cancel(): Promise<boolean>
   listen(callback: (progress: UpdateProgress) => void): Promise<() => void>
   completed(): Promise<AppUpdateInfo | null>
   dismiss(): Promise<void>
@@ -46,6 +47,10 @@ export class AppUpdater {
     } catch (error) { this.set({ phase: 'error', error: typeof error === 'string' ? error : 'checkFailed' }) }
     finally { this.running = false }
   }
+  async cancel() {
+    if (this.snapshot.phase !== 'downloading') return
+    try { await this.port.cancel() } catch { /* 等待实际下载结束再解锁。 / Unlock only after the download settles. */ }
+  }
   async install() {
     if (this.running || !this.snapshot.update) return
     this.running = true
@@ -55,7 +60,7 @@ export class AppUpdater {
       stop = await this.port.listen(progress => this.set({ ...progress, total: progress.total && progress.total > 0 ? progress.total : null }))
       await this.port.install()
       this.set({ phase: 'restarting' })
-    } catch (error) { this.set({ phase: 'error', error: typeof error === 'string' ? error : 'downloadFailed' }) }
+    } catch (error) { this.set(error === 'cancelled' ? { phase: 'available', error: null, downloaded: 0, total: null } : { phase: 'error', error: typeof error === 'string' ? error : 'downloadFailed' }) }
     finally { stop?.(); this.running = false }
   }
 }

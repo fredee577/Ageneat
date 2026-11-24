@@ -5,6 +5,7 @@ import { AppUpdater, type AppUpdateInfo, type AppUpdateCheck, type UpdateProgres
 export const appUpdater = new AppUpdater({
   check: () => invoke<AppUpdateCheck>('check_app_update'),
   install: () => invoke<void>('install_app_update'),
+  cancel: () => invoke<boolean>('cancel_app_update'),
   listen: callback => listen<UpdateProgress>('app-update-progress', event => callback(event.payload)),
   completed: () => invoke<AppUpdateInfo | null>('read_completed_app_update'),
   dismiss: () => invoke<void>('dismiss_completed_app_update'),

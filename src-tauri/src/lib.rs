@@ -16,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app_update::check_app_update,
             commands::app_update::install_app_update,
+            commands::app_update::cancel_app_update,
             commands::app_update::read_completed_app_update,
             commands::app_update::dismiss_completed_app_update,
             commands::mcp_probe::open_mcp_probe,

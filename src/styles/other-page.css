@@ -361,3 +361,23 @@
 .library-read-issues__location > strong { flex-shrink: 0; }
 
 .skill-import-drop-content p.skill-import-error { font-size: 12px; }
+
+
+.app-update-session-overlay .modal-backdrop { padding: 0; }
+.modal-update-session { position: fixed; left: var(--update-panel-left); top: var(--update-panel-top); width: min(calc(var(--update-panel-width) * 2), calc(100vw - var(--update-panel-left) - 16px)); height: var(--update-panel-height); max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.modal-update-session > .modal__title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modal-update-session > .modal__body { height: 100%; min-height: 0; margin: 0; padding: 0; overflow: hidden; }
+.app-update-session-panel { box-sizing: border-box; background: white; border-radius: 13px; padding: 24px; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 24px; }
+.app-update-session-action { text-align: center; }
+.app-update-download-links { display: flex; flex-direction: column; gap: 8px; font-size: 12px; overflow-wrap: anywhere; }
+
+.app-update-session-panel .app-update-notes { min-height: 0; overflow-y: auto; flex: 1; }
+
+.app-update-session-action .button { border-radius: 7px;height: 28px; min-height: 28px; padding: 0 10px; font-size: 14px; }
+.app-update-session-panel .app-update-section-title { font-size: 15px; font-weight: 500; line-height: 1.4; margin: 0 0 12px; }
+.app-update-section-content { padding-left: 15px; }
+.app-update-link-list { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.app-update-session-panel .app-update-section-content :is(h1, h2, h3, h4) { font-size: 13px; font-weight: 400; line-height: 1.4; margin: 18px 0 8px; }
+.app-update-session-panel .app-update-section-content > :first-child { margin-top: 0; }
+
+.app-update-session-panel > .dotted-divider { flex-shrink: 0; }

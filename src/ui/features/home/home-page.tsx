@@ -6,10 +6,9 @@ import { useTranslation } from 'react-i18next'
 import { GuideStyleReference } from './guide-style-reference'
 import { GuideManagementReference } from './guide-management-reference'
 import { DottedDivider } from '../../components/dotted-divider'
-import { HoverInfo } from '../../components/hover-info'
+import { HomeVersionCard } from './home-version-card'
 import { useRef, useState } from 'react'
 import type { AgentConfig } from '../../../contracts/agent-config'
-import appConfig from '../../../../src-tauri/tauri.conf.json'
 
 
 const quickAccessIcons = {
@@ -43,12 +42,7 @@ export function HomePage({ onProjects, onPluginScan, onAddApiKey, agentConfig, o
   }
   return <section className="home-layout" aria-label={t('homePage.home')}>
     <aside className="home-sidebar">
-      <section className="home-version" aria-label={t('homePage.ageneatVersion')}>
-        <div className="home-version__heading"><h1>{t('homePage.ageneat')}</h1><AppUpdateControl /></div><DottedDivider />
-        <dl><div><dt>{t('homePage.currentVersion')}</dt><dd>{appConfig.version}</dd></div><div><dt>{t('homePage.latestVersion')}</dt><dd><LatestAppVersion /></dd></div></dl>
-        <div className="home-version__supported"><h2>{t('homePage.supportedAgents')}</h2>
-        <ul>{Object.entries(agentConfig.agents).map(([id, entry]) => entry && <li key={id}><HoverInfo content={<span className="home-version__agent-hint">{entry.info.name} - {entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}</span>}><span className="home-version__agent" tabIndex={0} aria-label={`${entry.info.name}: ${entry.info.editions.map(edition => edition === 'cli' ? 'CLI' : 'Desktop').join(' · ')}`}><img src={entry.info.logo} alt="" /></span></HoverInfo></li>)}</ul></div>
-      </section>
+      <HomeVersionCard agentConfig={agentConfig} control={<AppUpdateControl />} latest={<LatestAppVersion />} />
       <section className="home-quick" aria-label={t('homePage.quickAccess')}><h2>{t('homePage.quickAccess')}</h2><div className="home-quick__links">
         <button type="button" onClick={onNewProject}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.project)} />{t('homePage.newProject')}</span></button>
         <button type="button" onClick={onProjects}><span><i aria-hidden="true" className="home-quick__icon" style={mask(quickAccessIcons.projects)} />{t('homePage.myProjects')}</span></button>

@@ -7,6 +7,7 @@ function setup() {
     check: vi.fn(async () => ({ latestVersion: '0.2.0', latestNotes: 'notes', update: { version: '0.2.0', notes: 'notes' } })),
     install: vi.fn(async () => { progress({ phase: 'installing', downloaded: 100, total: 100 }) }),
     listen: vi.fn(async callback => { progress = callback; return stop }),
+    cancel: vi.fn(async () => true),
     completed: vi.fn(async () => ({ version: '0.2.0', notes: 'notes' })),
     dismiss: vi.fn(async () => {}),
   }
@@ -71,4 +72,30 @@ describe('application updater', () => {
     await updater.dismissCompleted()
     expect(updater.getSnapshot().completed).toBeNull()
   })
+  it('keeps the screen locked until cancellation settles and allows retry', async () => {
+    const { updater, port } = setup()
+    let rejectDownload!: (reason: string) => void
+    port.install = vi.fn(() => new Promise<void>((_, reject) => { rejectDownload = reject }))
+    await updater.check()
+    const task = updater.install()
+    await Promise.resolve()
+    await updater.cancel()
+    expect(port.cancel).toHaveBeenCalledOnce()
+    expect(updater.getSnapshot().phase).toBe('downloading')
+    rejectDownload('cancelled')
+    await task
+    expect(updater.getSnapshot().phase).toBe('available')
+    expect(updater.getSnapshot().error).toBeNull()
+  })
+  it('cannot cancel once installation starts', async () => {
+    const { updater, port, emit } = setup()
+    port.install = vi.fn(async () => {
+      emit({ phase: 'installing', downloaded: 100, total: 100 })
+      await updater.cancel()
+      expect(port.cancel).not.toHaveBeenCalled()
+    })
+    await updater.check()
+    await updater.install()
+  })
+
 })

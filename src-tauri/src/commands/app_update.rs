@@ -8,7 +8,29 @@ const REPOSITORY: &str = "fredee577/Ageneat";
 const EVENT: &str = "app-update-progress";
 
 #[derive(Default)]
-pub struct UpdateState(pub Mutex<Option<Update>>);
+pub struct UpdateState(pub Mutex<Option<Update>>, std::sync::atomic::AtomicU8);
+
+struct UpdateAttempt<'a>(&'a std::sync::atomic::AtomicU8);
+impl Drop for UpdateAttempt<'_> {
+    fn drop(&mut self) { self.0.store(0, std::sync::atomic::Ordering::SeqCst); }
+}
+
+#[tauri::command]
+pub fn cancel_app_update(state: State<'_, UpdateState>) -> bool {
+    cancel_download(&state.1)
+}
+fn cancel_download(phase: &std::sync::atomic::AtomicU8) -> bool {
+    phase.compare_exchange(1, 2, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst).is_ok()
+}
+fn begin_install(phase: &std::sync::atomic::AtomicU8) -> Result<(), String> {
+    phase.compare_exchange(1, 3, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst).map(|_| ()).map_err(|_| "cancelled".into())
+}
+
+async fn wait_cancelled(state: &UpdateState) {
+    while state.1.load(std::sync::atomic::Ordering::SeqCst) != 2 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,9 +206,18 @@ pub async fn install_app_update(
     if cfg!(debug_assertions) {
         return Err("developmentBuild".into());
     }
+    state.1.store(1, std::sync::atomic::Ordering::SeqCst);
+    let _attempt = UpdateAttempt(&state.1);
+    let pause = crate::runtime::UpdateWritePause::begin()?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while !pause.drained()? {
+        if state.1.load(std::sync::atomic::Ordering::SeqCst) == 2 { return Err("cancelled".into()); }
+        if std::time::Instant::now() >= deadline { return Err("writesBusy".into()); }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     let mut downloaded = 0_u64;
     let mut last = std::time::Instant::now() - Duration::from_secs(1);
-    let bytes = update
+    let download = update
         .download(
             |length, total| {
                 downloaded = downloaded.saturating_add(length as u64);
@@ -203,9 +234,13 @@ pub async fn install_app_update(
                 }
             },
             || {},
-        )
-        .await
-        .map_err(|_| "downloadFailed")?;
+        );
+    let bytes = tokio::select! {
+        result = download => result.map_err(|_| "downloadFailed")?,
+        _ = wait_cancelled(&state) => return Err("cancelled".into()),
+    };
+    // 取消与安装只允许一个胜出，安装开始后不可取消。 / Cancellation and installation are mutually exclusive.
+    begin_install(&state.1)?;
     // download 已验签；重启后仅当版本匹配才展示日志。 / Download verifies the signature; show notes only after matching the installed version.
     let receipt = receipt_path(&app)?;
     crate::runtime::filesystem::replace_file_atomically_with_mode(
@@ -269,6 +304,17 @@ pub fn dismiss_completed_app_update(app: AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancel_and_install_are_mutually_exclusive() {
+        let phase = std::sync::atomic::AtomicU8::new(1);
+        assert!(cancel_download(&phase));
+        assert!(begin_install(&phase).is_err());
+        phase.store(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(begin_install(&phase).is_ok());
+        assert!(!cancel_download(&phase));
+        drop(UpdateAttempt(&phase));
+        assert_eq!(phase.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
     #[test]
     fn receipt_requires_successfully_installed_version() {
         let bytes = br#"{"version":"0.2.0","notes":"Changes"}"#;
