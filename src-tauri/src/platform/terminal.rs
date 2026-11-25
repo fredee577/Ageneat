@@ -5,6 +5,9 @@ pub trait TerminalLauncher {
 }
 struct SystemTerminal;
 
+#[cfg(windows)]
+mod windows;
+
 pub fn launch(terminal_id: &str, command: &TerminalCommand) -> Result<(), AppError> {
     let launcher: &dyn TerminalLauncher = match terminal_id {
         "system" => &SystemTerminal,
@@ -42,22 +45,8 @@ impl TerminalLauncher for SystemTerminal {
         }
         #[cfg(target_os = "windows")]
         {
-            use std::os::windows::process::CommandExt;
-            let quote = |text: &str| format!("'{}'", text.replace('\'', "''"));
-            let script = format!(
-                "Set-Location -LiteralPath {}; & {} {}",
-                quote(&command.cwd),
-                quote(&command.executable),
-                command
-                    .args
-                    .iter()
-                    .map(|arg| quote(arg))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            );
-            std::process::Command::new("powershell.exe")
-                .args(["-NoExit", "-Command", &script])
-                .creation_flags(0x00000010)
+            let environment = windows::profile_environment()?;
+            windows::command(command, &environment)?
                 .spawn()
                 .map_err(|_| AppError::operation_failed())?;
             Ok(())
