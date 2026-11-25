@@ -169,12 +169,12 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
     <GalleryContent>
       <GallerySection title="中英文排版">
-        <ComponentRow name="LocaleLayout" description="切换语言，检查单行控件高度、文字裁切及正文换行。"><LocaleLayoutDemo /></ComponentRow>
+        <ComponentRow name="LocaleLayout" description="默认字重 300，中等 450，强调 650；英文使用 Inter，中文使用系统字体。切换语言检查控件高度、文字裁切及正文换行；开启系统字体后英文也跟随系统。"><LocaleLayoutDemo /></ComponentRow>
       </GallerySection>
       <GallerySection title="按钮与操作">
         <ComponentRow name="Button">
           <div className="component-gallery__button-variants">
-            <Button onClick={() => undefined}>Primary</Button>
+            <Button onClick={() => undefined}>主要操作 Primary</Button>
             <Button variant="danger">Delete</Button>
             <Button variant="danger" disabled>Delete · Disabled</Button>
             <Button onClick={() => undefined} variant="secondary">Secondary</Button>
@@ -182,7 +182,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             <Button disabled variant="outline">Keep editing · Disabled</Button>
             <Button onClick={() => undefined} variant="ghost">Ghost</Button>
             <Button onClick={() => undefined} variant="text">Text</Button>
-            <Button disabled>Disabled</Button>
+            <Button disabled>禁用 Disabled</Button>
           </div>
         </ComponentRow>
         <ComponentRow name="IconTextButton"><div className="component-gallery__button-variants"><IconTextButton onClick={() => undefined}>应用提示词</IconTextButton><IconTextButton iconSrc="/asset/save.svg" onClick={() => undefined} variant="secondary">保存预设</IconTextButton><IconTextButton disabled>禁用状态</IconTextButton></div></ComponentRow>
