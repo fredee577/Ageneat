@@ -76,7 +76,7 @@
 .projects-overview-create { align-items: center; display: flex; flex-direction: column; gap: 28px; justify-content: center; min-height: 350px; }
 .projects-overview-custom-group { align-items: center; display: flex; flex-direction: column; gap: 10px; }
 .projects-overview-custom-group p { color: var(--danger); font-size: 12px; margin: 0; }
-.projects-overview-custom { gap: 6px; }
+.projects-overview-custom { gap: 6px; padding: 7px 20px 7px 10px; }
 .projects-overview-custom img { filter: invert(1); height: 14px; width: 14px; }
 .projects-overview-fast-preset { align-items: center; display: grid; gap: 8px; grid-template-columns: max-content minmax(150px, 1fr) max-content; width: min(100%, 350px); }
 .projects-overview-fast-preset > span { font-size: 12px; }
