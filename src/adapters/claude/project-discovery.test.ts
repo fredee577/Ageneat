@@ -6,6 +6,11 @@ const id = '12345678-1234-1234-1234-123456789012'
 const file = (content: string, name = `${id}.jsonl`) => ({ directory: '-Users-a-my-app', name, content, truncated: false })
 const snapshot = (files: ProjectHistorySnapshot['files']): ProjectHistorySnapshot => ({ directories: ['-Users-a-my-app'], files, incomplete: false })
 describe('Claude project discovery', () => {
+  it('preserves POSIX literal backslashes in registry and session paths', () => {
+    const cwd = '/Users/demo/project\\'
+    const input = { ...snapshot([file(JSON.stringify({ sessionId: id, cwd }))]), indexContent: JSON.stringify({ projects: { [cwd]: {} } }) }
+    expect(interpretProjectHistory(input).projects.map(project => project.path)).toEqual([cwd, cwd])
+  })
   it('uses main session modification time and excludes subagent updates', () => {
     const result = interpretProjectHistory(snapshot([
       { ...file(JSON.stringify({ sessionId: id, cwd: '/project' })), modifiedAt: 100 },

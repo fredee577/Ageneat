@@ -202,7 +202,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
           <ReversibleRemove name="Disabled" removed={false} disabled onToggle={() => {}}>Disabled</ReversibleRemove>
           <ReversibleRemove name="Disabled restore" removed disabled onToggle={() => {}}>Disabled restore</ReversibleRemove>
         </ComponentRow>
-        <ComponentRow name="LocalFileActions"><LocalFileActions displayPath="~/.ageneat/library/demo.md" onReveal={() => undefined} title="/Users/demo/.ageneat/library/demo.md" /></ComponentRow>
+        <ComponentRow name="LocalFileActions">{['/Users/demo/.codex/config.toml', String.raw`\\?\C:\Users\demo\.codex\config.toml`, String.raw`\\?\UNC\server\share\config.toml`].map(path => <LocalFileActions key={path} displayPath={path} onReveal={() => undefined} title={path} />)}</ComponentRow>
       </GallerySection>
 
       <GallerySection title="表单与选择">

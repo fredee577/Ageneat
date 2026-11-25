@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { EmptyValue } from '../../components/empty-value'
 import { estimateTokensFromBytes } from '../../../domain/token-estimate'
 import { ActionDialog } from '../../components/action-dialog'
@@ -89,7 +90,7 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
   useLayoutEffect(() => { editorSave.current = () => save(); return () => { editorSave.current = null } })
   return <div data-custom-scrollbar={resource.kind === 'mcp' ? true : undefined} className={`library-instruction-detail${resource.kind === 'mcp' ? ' library-mcp-detail' : ''}${maximized ? ' is-editor-maximized' : ''}`}>
     <div className="library-instruction-metadata" inert={maximized || undefined} aria-hidden={maximized || undefined}><div className="library-instruction-metadata__inner">
-    <button className="library-skill-path" type="button" title={t('libraryDetail.revealInFinder')} onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{resource.path}</span></button>
+    <button className="library-skill-path" type="button" title={t('libraryDetail.revealInFinder')} onClick={() => void onReveal(resource.path!).then(result => { if (!result.ok) setError(result.error) })}><img src="/asset/folder-open.svg" alt="" /><span>{formatPath(resource.path)}</span></button>
     <dl className="library-detail-fields library-api-key-detail__fields library-instruction-description">
       <EditableDetailField label={t('libraryDetail.name')} editLabel={t('apiKeyImport.editName')} value={document?.name ?? resource.name} required update={document && !busy && !toolsBusy && !metadataReadOnly ? value => saveMetadata('name', value) : undefined} />
       <div><dt>{t('libraryDetail.tags')}</dt><dd><div className="library-skill-tags">{(document?.tags ?? resource.tags).map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={!document || busy || toolsBusy || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void save(document!.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={!document || busy || toolsBusy || resource.access === 'readOnly'} onClick={() => setPicker(true)} /></div></dd></div>

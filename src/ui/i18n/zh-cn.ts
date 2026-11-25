@@ -669,6 +669,8 @@ export const zhCn = {
     },
     "unavailableResourcesTitle": "加载错误",
     "unavailableResources": "{{count}} 个资源加载失败",
+    "unavailableResources_one": "{{count}} 个资源加载失败",
+    "unavailableResources_other": "{{count}} 个资源加载失败",
     "preview": "已选资源",
     "remove": "移除 {{name}}",
     "additionalToken": "新增 Token",

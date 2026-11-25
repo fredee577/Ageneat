@@ -194,7 +194,7 @@ pub(super) fn cleanup_links(home: &Path, op: &Operation) -> Result<(), AppError>
         } else if read_file(home, &link.lock.path)?.bytes.is_some() { return Err(failure("fileChanged", &link.lock.path)); }
     }
     // 先保存主体及链接记录，清理中断后复用同一份备份。 / Back up shared entities and link records before resumable cleanup.
-    let backup_root = format!(".ageneat/backups/shared-removal-{}", sha256(&encode(op)?));
+    let backup_root = format!(".ageneat/backups/shared-removal-{}", super::super::filesystem::sha256_path_component(&encode(op)?));
     for skill in op.skills.iter().filter(|s| s.resource_id == "__remove__") {
         if let Some(hash) = skill_node_hash(home, &skill.path)? {
             if Some(hash) != skill.before_hash { return Err(failure("skillChanged", &skill.path)); }
@@ -279,6 +279,18 @@ mod tests {
         }
     }
     impl Drop for Fixture { fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); } }
+    #[test]
+    fn removal_creates_portable_backup_before_deleting_skill() {
+        let f = Fixture::new();
+        f.skill(".agents/skills/demo", "original skill");
+        let plan = f.plan(true, SkillWriteMode::Copy);
+        apply(&f.0, &plan).unwrap();
+        assert!(!f.0.join(".agents/skills/demo").exists());
+        let backups: Vec<_> = fs::read_dir(f.0.join(".ageneat/backups")).unwrap().map(|entry| entry.unwrap().path()).collect();
+        assert_eq!(backups.len(), 1);
+        assert!(!backups[0].file_name().unwrap().to_string_lossy().contains(':'));
+        assert_eq!(fs::read_to_string(backups[0].join("skills/demo/SKILL.md")).unwrap(), "original skill");
+    }
     #[test]
     fn absent_empty_invalid_and_lock_preservation() {
         let f=Fixture::new(); initialize(&f.0).unwrap(); assert!(!f.0.join(".agents").exists()); assert!(!f.0.join(SCOPE.lock_path(SOURCE).unwrap()).exists());

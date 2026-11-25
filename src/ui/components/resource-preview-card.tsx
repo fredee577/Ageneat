@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { IconButton } from './icon-button'
 import { EmptyValue } from './empty-value'
 import { ResourceTypeBadge } from './resource-type-badge'
@@ -113,15 +114,15 @@ function ResourcePreviewStatus({ item, document }: Pick<ResourcePreviewCardProps
   return <>
     <section className="resource-preview-card__status"><dl>{displayStatus.map(([key, value]) => {
       const isPath = key === 'configurationPath'
-      const project = scope.projectPath.replace(/\\/g, '/').replace(/\/$/, '')
-      let displayValue = value
+      const project = formatPath(scope.projectPath).replace(/\\/g, '/').replace(/\/$/, '')
+      let displayValue = isPath ? formatPath(value) : value
       // 仅缩短显示路径；定位仍使用原始路径。 / Format the label only; reveal keeps the original path.
       if (isPath && value && project && scope.scope === 'project' && !(item.source && !item.source.native)) {
-        const path = value.replace(/\\/g, '/')
+        const path = formatPath(value).replace(/\\/g, '/')
         const relative = path.startsWith(`${project}/`) ? path.slice(project.length + 1) : !/^(?:\/|[a-zA-Z]:|~)/.test(path) ? path.replace(/^\.\//, '') : undefined
         if (relative !== undefined) displayValue = `${project.split('/').at(-1)}/${relative}`
       }
-      if (isPath && value && scope.scope === 'user' && !(item.source && !item.source.native) && !/^(?:\/|[a-zA-Z]:|~)/.test(value)) displayValue = `~/${value.replace(/^\.\//, '')}`
+      if (isPath && value && scope.scope === 'user' && !(item.source && !item.source.native) && !/^(?:[\\/]|[a-zA-Z]:|~)/.test(value)) displayValue = `~/${value.replace(/^\.\//, '')}`
       return <div key={key}><dt>{t(`resourcePreview.${key}`)}</dt><dd>{isPath && value && reveal ? <button type="button" className="resource-preview-card__path" title={t('localFileActions.reveal')} disabled={revealing} onClick={() => void revealPath(value)}>{displayValue}</button> : displayValue?.trim() || <EmptyValue />}</dd></div>
     })}</dl></section>
     {revealFailed && <p role="alert" className="resource-preview-card__error">{t('resourcePreview.revealFailed')}</p>}

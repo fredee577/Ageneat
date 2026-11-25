@@ -180,7 +180,7 @@ fn editor_target(home: &Path, target: &InstructionTarget) -> Result<(std::path::
     // 仅允许已发现的原生 Instruction，路径边界由 Rust 再次校验。 / Revalidate native Instruction membership and paths in Rust.
     if !read(home, &request)?.iter().any(|file| file.path == target.file_path) { return Err(AppError::invalid_request()); }
     let root = if target.scope == "user" { home.to_path_buf() } else { project_root(home, &target.path)? };
-    let relative = Path::new(&target.file_path).strip_prefix(&root).map_err(|_| AppError::invalid_request())?.to_str().ok_or_else(AppError::invalid_request)?.to_string();
+    let relative = crate::platform::relative_path(&root, Path::new(&target.file_path)).ok_or_else(AppError::invalid_request)?;
     guard(&root, &relative)?;
     Ok((root, relative))
 }

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { formatPath } from '../format-path'
 
 export function LocalFileActions({
   displayPath,
@@ -16,8 +17,8 @@ export function LocalFileActions({
       <button aria-label={t('localFileActions.reveal')} className="local-file-action-button" onClick={onReveal} title={t('localFileActions.reveal')} type="button">
         <img alt="" src="/asset/folder-open.svg" />
       </button>
-      <button aria-label={t('localFileActions.reveal')} className="local-file-path" onClick={onReveal} title={title} type="button">
-        {displayPath}
+      <button aria-label={t('localFileActions.reveal')} className="local-file-path" onClick={onReveal} title={formatPath(title)} type="button">
+        {formatPath(displayPath)}
       </button>
     </span>
   )

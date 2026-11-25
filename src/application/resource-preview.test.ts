@@ -31,6 +31,13 @@ it('Plugin 只展示定义，不展示保存的启用状态', async () => {
   expect(result.text).not.toContain('enabled')
 })
 
+it.each([String.raw`\\server\share\file`, String.raw`\\?\C:\work\file`, String.raw`\\?\UNC\server\share\file`])('reveals absolute Windows paths unchanged within the project boundary: %s', async path => {
+  const { createResourcePreviewRevealer } = await import('./resource-preview')
+  const reveal = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  await createResourcePreviewRevealer(reveal)({ scope: 'project', projectPath: 'C:\\work', path })
+  expect(reveal).toHaveBeenCalledWith({ boundary: 'projectFolder', path })
+})
+
 it('路径定位按项目、用户与资源库选择现有安全边界', async () => {
   const { createResourcePreviewRevealer } = await import('./resource-preview')
   const reveal = vi.fn(async () => ({ ok: true as const, value: undefined }))

@@ -73,17 +73,8 @@ pub(crate) fn replace_file_atomically_with_mode(
         std::process::id()
     ));
     let write_result = (|| {
-        let mut options = OpenOptions::new();
-        options.create_new(true).write(true);
-        // 权限随暂存文件一起提交，避免续写遇到内容与权限的中间状态。 / Commit permissions with staged bytes to avoid partial permission updates.
-        #[cfg(unix)]
-        if let Some(mode) = mode {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(mode);
-        }
-        #[cfg(not(unix))]
-        let _ = mode;
-        let mut temporary_file = options.open(&temporary_path).map_err(|error| {
+        let opened = crate::platform::filesystem::create_staged_file(&temporary_path, mode);
+        let mut temporary_file = opened.map_err(|error| {
             AppError::filesystem(FilesystemOperation::Write, &temporary_path, &error)
         })?;
         temporary_file
@@ -182,6 +173,55 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
     format!("sha256:{:x}", hasher.finalize())
 }
 
+// 摘要标记不作为文件名；避免 Windows 冒号与数据流语义。 / Keep digest labels out of filenames and Windows stream syntax.
+pub(crate) fn sha256_path_component(bytes: &[u8]) -> String {
+    sha256(bytes).replace(':', "-")
+}
+
+// Windows 读取链接可去掉扩展前缀；不解析目标，仍检测相对链接和改指向。 / Windows may strip verbatim prefixes; hash spelling without resolving targets or hiding retargeting.
+pub(crate) fn symlink_target_hash(target: &Path) -> String {
+    sha256(format!("symlink:{}", crate::platform::path_spelling(target).to_string_lossy()).as_bytes())
+}
+
+#[cfg(test)]
+mod symlink_hash_tests {
+    use super::*;
+    #[test]
+    fn preserves_relative_text_and_detects_retargeting() {
+        assert_eq!(symlink_target_hash(Path::new("demo")), sha256(b"symlink:demo"));
+        assert_ne!(symlink_target_hash(Path::new("demo")), symlink_target_hash(Path::new("other")));
+        assert_ne!(symlink_target_hash(Path::new("demo")), symlink_target_hash(Path::new("../demo")));
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_prefix_does_not_change_target_identity() {
+        for (ordinary, extended) in [(r"C:\home\skill", r"\\?\C:\home\skill"), (r"\\server\share\skill", r"\\?\UNC\server\share\skill")] {
+            assert_eq!(symlink_target_hash(Path::new(ordinary)), symlink_target_hash(Path::new(extended)));
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod private_mode_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn atomic_private_writes_preserve_unix_permissions() {
+        let root = std::env::temp_dir().join(format!("ageneat-mode-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        set_private_directory_permissions(&root).unwrap();
+        assert_eq!(fs::metadata(&root).unwrap().permissions().mode() & 0o777, 0o700);
+        let path = root.join("private.json");
+        for bytes in [b"first".as_slice(), b"second".as_slice()] {
+            replace_file_atomically_with_mode(&path, bytes, Some(0o600)).unwrap();
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
 pub(crate) fn copy_node(source: &Path, destination: &Path) -> Result<(), AppError> {
     let destination_parent = destination.parent().ok_or_else(AppError::backup_failed)?;
     fs::create_dir_all(destination_parent).map_err(|error| {
@@ -216,25 +256,10 @@ pub(crate) fn copy_node(source: &Path, destination: &Path) -> Result<(), AppErro
 pub(crate) fn copy_symlink(source: &Path, destination: &Path) -> Result<(), AppError> {
     let target = fs::read_link(source)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?;
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, destination)
-            .map_err(|error| AppError::filesystem(FilesystemOperation::Copy, destination, &error))
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::FileTypeExt;
-        // 失效链接仍须保留节点类型。 / Preserve the node type even when its target is missing.
-        let target_is_directory = fs::symlink_metadata(source)
-            .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?
-            .file_type().is_symlink_dir();
-        if target_is_directory {
-            std::os::windows::fs::symlink_dir(target, destination)
-        } else {
-            std::os::windows::fs::symlink_file(target, destination)
-        }
+    let directory = crate::platform::filesystem::symlink_is_directory(source)
+        .map_err(|error| AppError::filesystem(FilesystemOperation::Read, source, &error))?;
+    crate::platform::filesystem::create_symlink(&target, destination, directory)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Copy, destination, &error))
-    }
 }
 
 pub(crate) fn protect_backup_node(path: &Path) -> Result<(), AppError> {
@@ -259,30 +284,14 @@ pub(crate) fn protect_backup_node(path: &Path) -> Result<(), AppError> {
     }
 }
 
-#[cfg(unix)]
 pub(crate) fn set_private_directory_permissions(path: &Path) -> Result<(), AppError> {
-    use std::os::unix::fs::PermissionsExt;
-
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+    crate::platform::filesystem::set_private_permissions(path, true)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, path, &error))
 }
 
-#[cfg(not(unix))]
-pub(crate) fn set_private_directory_permissions(_path: &Path) -> Result<(), AppError> {
-    Ok(())
-}
-
-#[cfg(unix)]
 pub(crate) fn set_private_file_permissions(path: &Path) -> Result<(), AppError> {
-    use std::os::unix::fs::PermissionsExt;
-
-    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+    crate::platform::filesystem::set_private_permissions(path, false)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, path, &error))
-}
-
-#[cfg(not(unix))]
-pub(crate) fn set_private_file_permissions(_path: &Path) -> Result<(), AppError> {
-    Ok(())
 }
 
 pub(crate) fn link_target_scope(

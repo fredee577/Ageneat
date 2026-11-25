@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { applyUserSkips, userSkipItems } from '../../../application/organize-user-skip'
@@ -196,7 +197,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
           return <div className="execution-result-row" key={agentId}>
             <span>{t(`backup.agents.${agentId}`)}</span>
             {agentResult
-              ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{agentResult.backupPath}</Button>
+              ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{formatPath(agentResult.backupPath)}</Button>
               : <span className="backup-path"><EmptyValue /></span>}
             <span className={`execution-result-status is-${displayStatus}`}>
               {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}

@@ -1,8 +1,6 @@
 name: Cross-platform regression tests / 跨平台回归测试
 on:
-  pull_request:
-  push:
-    branches: [main]
+  # 私有仓库阶段仅手动或发布前运行。 / Run manually or before release while private.
   workflow_dispatch:
   workflow_call:
 permissions:

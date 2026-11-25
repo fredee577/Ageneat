@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { EmptyValue } from '../../components/empty-value'
 import { ExternalDomainLink } from '../../components/external-domain-link'
 import { openExternalUrl } from '../../open-external-url'
@@ -77,7 +78,7 @@ export function DirectoryResourceDetail({ onMissing, resource, onResourceRead, u
     <div className="library-skill-info">
       <button type="button" className="library-skill-path" title={t('libraryDetail.revealInFinder')} disabled={!displayPath} onClick={() => {
         void onReveal(displayPath!).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
-      }}><img src="/asset/folder-open.svg" alt="" /><span>{displayPath ?? (unavailable ? t('libraryDetail.pluginDirectoryUnavailable') : t('libraryDetail.locatingPlugin'))}</span></button>
+      }}><img src="/asset/folder-open.svg" alt="" /><span>{(displayPath == null ? null : formatPath(displayPath)) ?? (unavailable ? t('libraryDetail.pluginDirectoryUnavailable') : t('libraryDetail.locatingPlugin'))}</span></button>
       <dl className="library-detail-fields"><dt className="library-detail-label">{t('libraryDetail.name')}</dt><dd>{resource.name}</dd><dt className="library-detail-label library-detail-fields__multiline">{t('libraryDetail.description')}</dt><dd className="library-detail-fields__multiline">{(isPlugin ? resource.description : freshResource?.description) || <EmptyValue />}</dd><dt className="library-detail-label">{t('libraryDetail.tags')}</dt><dd className="library-skill-tags">{resource.tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={savingTags || resource.access === 'readOnly'} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => void saveTags(resource.tags.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={savingTags || resource.access === 'readOnly'} onClick={() => setPickerOpen(true)} /></dd>{resource.kind === 'skill' && <EditableDetailField className="library-skill-note" label={t('libraryPage.note')} editLabel={t('apiKeyImport.editNote')} value={resource.note ?? ''} update={resource.access !== 'readOnly' ? onSaveNote : undefined} />}
       {importFrom && <>
         <dt className="library-detail-label">{t('libraryDetail.source')}</dt><dd>{importFrom}</dd>
@@ -95,7 +96,7 @@ export function DirectoryResourceDetail({ onMissing, resource, onResourceRead, u
         <div className="library-plugin-components-list">{components === null ? <span>{unavailable ? t('libraryDetail.unavailable') : t('libraryDetail.loading')}</span> : components.length ? components.map(component => <span key={component.label}>{component.label} × {formatNumber(component.count, i18n.language)}</span>) : <span><EmptyValue /></span>}</div>
       </section>}
       <section aria-label={t('libraryDetail.resourceFiles')}>
-        {unavailable ? <p role="status">{t('libraryDetail.pluginDirectoryUnavailable')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : nodes ? <FileTree rootName={displayPath?.split('/').filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>{t('libraryDetail.unableToLoadFiles')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : <p role="status">{t('libraryDetail.loadingFiles')}</p>}
+        {unavailable ? <p role="status">{t('libraryDetail.pluginDirectoryUnavailable')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : nodes ? <FileTree rootName={displayPath?.split(/[\\/]/).filter(Boolean).at(-1) ?? resource.name} nodes={nodes} /> : failed ? <p>{t('libraryDetail.unableToLoadFiles')} <button type="button" className="library-files-retry" onClick={() => setAttempt(value => value + 1)}>{t('libraryDetail.retry')}</button></p> : <p role="status">{t('libraryDetail.loadingFiles')}</p>}
       </section>
     </div>
     {pickerOpen && <TagPicker availableTags={availableTags} selectedTags={resource.tags} onApply={tags => void saveTags(tags)} onClose={() => setPickerOpen(false)} />}

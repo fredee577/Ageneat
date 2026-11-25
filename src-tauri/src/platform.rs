@@ -2,11 +2,59 @@ use std::env;
 pub(crate) mod terminal;
 pub(crate) mod discovery;
 pub(crate) mod cli_launch;
+pub(crate) mod filesystem;
+#[cfg(windows)]
+pub(crate) mod private_permissions;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::errors::AppError;
 use crate::models::scan_result::SupportedPlatform;
+
+// 仅统一路径表示，不解析链接；调用方仍执行边界和链接校验。 / Normalize spelling only; callers still validate boundaries and links.
+pub(crate) fn path_spelling(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(text) = path.to_str() {
+            if let Some(tail) = text.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{tail}"));
+            }
+            if let Some(tail) = text.strip_prefix(r"\\?\") {
+                return PathBuf::from(tail);
+            }
+        }
+    }
+    path.to_path_buf()
+}
+
+pub(crate) fn relative_path(root: &Path, path: &Path) -> Option<String> {
+    let root = path_spelling(root);
+    let path = path_spelling(path);
+    path.strip_prefix(root).ok()?.components().map(|part| match part {
+        std::path::Component::Normal(value) => value.to_str().map(str::to_owned),
+        _ => None,
+    }).collect::<Option<Vec<_>>>().map(|parts| parts.join("/"))
+}
+
+#[cfg(all(test, windows))]
+mod path_spelling_tests {
+    use super::*;
+
+    #[test]
+    fn drive_and_unc_paths_preserve_boundaries_without_resolving_links() {
+        for (root, path) in [
+            (r"\\?\C:\Users\demo", r"C:\Users\demo\.claude\CLAUDE.md"),
+            (r"C:\Users\demo", r"\\?\C:\Users\demo\.claude\CLAUDE.md"),
+            (r"\\?\UNC\server\share\demo", r"\\server\share\demo\.claude\CLAUDE.md"),
+        ] {
+            assert_eq!(relative_path(Path::new(root), Path::new(path)).as_deref(), Some(".claude/CLAUDE.md"));
+        }
+        let root = Path::new(r"\\?\C:\Users\demo");
+        for path in [r"C:\Users\demo-other\file", r"D:\Users\demo\file", r"C:\Users\demo\..\outside"] {
+            assert!(relative_path(root, Path::new(path)).is_none());
+        }
+    }
+}
 
 pub(crate) struct PlatformCommandResolver {
     path_entries: Vec<PathBuf>,
@@ -160,14 +208,7 @@ pub(crate) fn current_user_home() -> Result<PathBuf, AppError> {
 }
 
 pub(crate) fn create_directory_symlink(target: &Path, destination: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, destination)
-    }
-    #[cfg(windows)]
-    {
-        std::os::windows::fs::symlink_dir(target, destination)
-    }
+    filesystem::create_symlink(target, destination, true)
 }
 
 

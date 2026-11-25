@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { EmptyValue } from './empty-value'
 import type { AgentConfig } from '../../contracts/agent-config'
 import type { ResourceUsage, ResourceUsageLocation } from '../../contracts/resource-usage'
@@ -23,7 +24,7 @@ export function ResourceUsageSection({ resourceId, usage, agentConfig }: Resourc
     const isProject = location.scope === 'project'
     const name = isProject ? location.projectName || location.path.split('/').filter(Boolean).at(-1) || location.path : agentName
     return <li key={`${location.scope}:${location.agentId}:${location.path}`} className={isProject ? 'resource-usage__project' : 'resource-usage__agent'}>
-      <HoverInfo content={<>{t(isProject ? 'resourceUsage.projectScope' : 'resourceUsage.userScope')}<br />{location.path}</>}>
+      <HoverInfo content={<>{t(isProject ? 'resourceUsage.projectScope' : 'resourceUsage.userScope')}<br />{formatPath(location.path)}</>}>
         <span className="resource-usage__identity" tabIndex={0}>
           {isProject && info?.logo && <img src={info.logo} alt="" />}<span className="resource-usage__name">{name}</span>
         </span>

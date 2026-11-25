@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { ConfigurationReferenceDialog } from './configuration-reference-dialog'
 import { recoverConfigurationBeforeEdit } from '../../../application/project-write'
 import { resourceTextError } from '../../resource-text-error'
@@ -508,7 +509,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
           onSave={() => { setPresetName(''); setPresetNote(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
       {scope === 'user' ? <div className="agents-content__identity agent-config__identity">{agentId && <img src={agentIcons[agentId]} alt="" />}<span>{t(`initialization.agents.${agentId}`)}</span></div> : <div className="project-preview__fields">
-        <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{path || t('newProject.pathPlaceholder')}</button></div>
+        <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{formatPath(path) || t('newProject.pathPlaceholder')}</button></div>
         <div className="project-field"><span>{t('newProject.agent')}</span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
       </div>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
@@ -571,8 +572,8 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
     }} />}
     {configurationError && <ActionDialog title={t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorTitle' : scope === 'user' ? 'agentWrite.errorTitle' : 'projectWrite.errorTitle')} onClose={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}
       footer={<Button onClick={() => { setConfigurationError(null); if (savedWithIssues && agentId) void onSaved({ agentId, path }) }}>{t(configurationError.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}>
-      <p>{t(`projectWrite.errors.${configurationError.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: configurationError.params.path ?? '' })}</p>
-      {configurationError.params.reason !== 'homeFolder' && configurationError.params.path && <code>{configurationError.params.path}</code>}
+      <p>{t(`projectWrite.errors.${configurationError.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: formatPath(String(configurationError.params.path ?? '')) })}</p>
+      {configurationError.params.reason !== 'homeFolder' && configurationError.params.path && <code>{formatPath(String(configurationError.params.path ?? ''))}</code>}
     </ActionDialog>}
     {pendingFolder && <ActionDialog title={t('newProject.folderConfigTitle')} onClose={() => setPendingFolder(null)}
       footer={<><Button variant="secondary" onClick={() => setPendingFolder(null)}>{t('preset.cancel')}</Button><Button variant="secondary" onClick={() => commitFolder(pendingFolder, 'merge')}>{t('newProject.merge')}</Button><Button onClick={() => commitFolder(pendingFolder, 'replace')}>{t('newProject.replace')}</Button></>}>

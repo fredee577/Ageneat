@@ -2,6 +2,21 @@ import { expect, it, vi } from 'vitest'
 import { createProjectDiscoveryServices } from './project-discovery'
 import { ClaudeAdapter } from '../adapters/claude/adapter'
 
+it('merges Windows extended paths with ordinary spellings while retaining the raw I/O path', async () => {
+  const adapter = new ClaudeAdapter()
+  const extended = String.raw`\\?\C:\work\demo`
+  adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [
+    { agentId: 'claude', source: 'one', path: 'C:\\work\\demo', sessionIds: ['a'] },
+    { agentId: 'claude', source: 'two', path: extended, sessionIds: ['b'] },
+  ] })
+  const validate = vi.fn(async () => ({ ok: true as const, value: undefined }))
+  const service = createProjectDiscoveryServices([adapter], async () => ({ directories: [], files: [], incomplete: false }), undefined, undefined, validate)
+  const result = await service.load()
+  expect(result.projects).toHaveLength(1)
+  expect(result.projects[0]).toMatchObject({ id: 'claude:C:/work/demo', sessionCount: 2 })
+  expect(validate).toHaveBeenCalledWith(extended)
+})
+
 it('merges full paths and unique sessions, retaining same-name folders at different paths', async () => {
   const adapter = new ClaudeAdapter()
   adapter.interpretProjectHistory = () => ({ incomplete: false, projects: [

@@ -6,6 +6,10 @@ const user = (uuid: string, text = 'Same text') => ({ sessionId: id, type: 'user
 const parse = (records: unknown[]) => parseSession(reference, { content: records.map((record) => JSON.stringify(record)).join('\n'), checksum: 'hash' })
 
 describe('Claude session summaries', () => {
+  it('keeps POSIX literal backslashes when resuming a session', () => {
+    const cwd = '/Users/demo/project\\'
+    expect(sessionResumeCommand(parse([{ ...user('one'), cwd }])).cwd).toBe(cwd)
+  })
   it('counts distinct user sends, excluding tools, injected records and subagents', () => {
     const summary = parse([user('one'), user('one'), user('two'),
       { ...user('tool'), message: { content: [{ type: 'tool_result', content: 'result' }] } },

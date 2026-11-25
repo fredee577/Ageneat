@@ -72,7 +72,7 @@ pub(super) fn save_verified(home: &Path, root: &Path, agent: &str, before: &Proj
     let bytes = file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
     if root == home { super::resource_policy::ensure_config_unchanged(&file.path, before.bytes.as_deref(), file.bytes.as_deref())?; }
     // 写入前备份并重新检查基准，新增条目与开关共享同一安全边界。 / Additions and switches share backup and freshness safeguards.
-    let backup_relative = format!("{backup_directory}/{}.json", sha256(format!("{}:{}", root.display(), agent).as_bytes()));
+    let backup_relative = format!("{backup_directory}/{}.json", super::filesystem::sha256_path_component(format!("{}:{}", root.display(), agent).as_bytes()));
     let backup = guard(home, &backup_relative)?;
     fs::create_dir_all(backup.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
     let saved = serde_json::to_vec(&serde_json::json!({ "path": root.join(&file.path), "checksum": before.hash, "bytes": before.bytes })).map_err(|_| AppError::operation_failed())?;
@@ -160,6 +160,11 @@ mod tests {
         request.file.path = path.into();
         add_missing_user(&home, &request).unwrap();
         assert_eq!(fs::read_to_string(home.join(path)).unwrap(), next);
+        let backups: Vec<_> = fs::read_dir(home.join(".ageneat/plugin-switch-backups")).unwrap().map(|entry| entry.unwrap().path()).collect();
+        assert_eq!(backups.len(), 1);
+        assert!(!backups[0].file_name().unwrap().to_string_lossy().contains(':'));
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&backups[0]).unwrap()).unwrap();
+        assert_eq!(saved["checksum"], sha256(original.as_bytes()));
         assert!(add_missing_user(&home, &request).is_err());
         request.expected_hash = Some(sha256(next.as_bytes()));
         assert!(add_missing_user(&home, &request).is_err());

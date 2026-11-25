@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { useTranslation } from 'react-i18next'
 import type { DiscoveredAgent } from '../../../application/find-installed-agents'
 import type { Edition } from '../../../contracts/agent-discovery'
@@ -29,7 +30,7 @@ export function DiscoveryResults({ agents, config, finding, saving, canStart, re
             {!info?.editions.includes(edition) ? <span className="discovery-results__unsupported">{t(edition === 'desktop' ? 'initialization.discovery.cliOnly' : 'initialization.discovery.desktopOnly')}</span> :
               <Select label={`${info.name} ${edition}`} disabled={finding || revealing || saving} className={pending || !agent.editions?.[edition]?.installed ? 'discovery-results__muted' : ''} value={pending ? '' : agent.editions?.[edition]?.installed ? 'installed' : 'uninstalled'} onChange={value => onChange(agent.agentId, edition, value === 'installed')} options={[...(pending ? [{ value: '', label: '-' }] : []), { value: 'installed', label: t('initialization.discovery.installed') }, { value: 'uninstalled', label: t('initialization.discovery.uninstalled') }]} />}
           </td>})}
-          <td className={rootPending || !agent.configRoot ? 'discovery-results__muted' : ''}>{agent.targetRoot}{!rootPending && <span> → <span className={agent.configRoot ? 'discovery-results__found' : undefined}>{t(agent.configRoot ? 'initialization.discovery.found' : 'initialization.discovery.notFound')}</span></span>}</td>
+          <td className={rootPending || !agent.configRoot ? 'discovery-results__muted' : ''}>{formatPath(agent.targetRoot)}{!rootPending && <span> → <span className={agent.configRoot ? 'discovery-results__found' : undefined}>{t(agent.configRoot ? 'initialization.discovery.found' : 'initialization.discovery.notFound')}</span></span>}</td>
         </tr>
       })}</tbody>
     </table>

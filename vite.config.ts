@@ -31,5 +31,9 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 1420,
     strictPort: true,
+    watch: {
+      // Rust files are watched by Tauri; avoid locked build artifacts. / Rust 文件由 Tauri 监听，避开被锁定的编译产物。
+      ignored: ['**/src-tauri/**'],
+    },
   },
 })

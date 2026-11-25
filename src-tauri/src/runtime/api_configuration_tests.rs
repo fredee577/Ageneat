@@ -1,4 +1,16 @@
 use super::*;
+
+#[test]
+fn journal_path_is_a_portable_directory_and_supports_round_trip() {
+    let f = Fixture::new();
+    let target = Target { agent_id: "claude".into(), scope: "user".into(), project_path: None };
+    let context = context(&f.0, &target).unwrap();
+    let parent = context.journal.parent().unwrap();
+    assert!(!parent.file_name().unwrap().to_string_lossy().contains(':'));
+    fs::create_dir_all(parent).unwrap();
+    private_write(&context.journal, "{}").unwrap();
+    assert_eq!(fs::read(&context.journal).unwrap(), b"{}");
+}
 use crate::models::{
     api_key_registry::CreateManualApiKeyRequest,
     project::{AgentLock, ProjectLock},

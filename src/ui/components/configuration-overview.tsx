@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { ResourceStatusLabel } from './resource-status-label'
 import { ResourceLinkIndicator } from './resource-link-indicator'
 import { useContext, useState } from 'react'
@@ -31,7 +32,7 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
   const issues = (kind: string) => autoImports?.issues.filter(issue => issue.kind === kind) ?? []
   const extra = (kind: 'skill' | 'mcp') => <>
     {modifiedResources.filter(resource => resource.kind === kind && !resources.some(item => item.id === resource.id)).map(resource => <ReadonlyResource key={resource.id} resource={resource} showStatus managed={false} hasLock={hasProjectLock} />)}
-    {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={issue.path} reason={issue.reason} />)}
+    {issues(kind).map((issue, index) => <ImportFailure key={`${issue.path}:${index}`} name={formatPath(issue.path)} reason={issue.reason} />)}
     {discovered(kind).map((row, index) => <div className="project-preview-resource projects-overview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><OverviewResourcePreview item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: { path: row.path } }} /><ResourceLinkIndicator target={row.directTarget} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <ResourceStatusLabel className={`project-import-status is-${row.status}`} label={row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')} />}</div>)}
   </>
   return <div className="projects-overview-resources">
@@ -39,7 +40,7 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
       const resource = { ...editing.resource, body, estimatedTokens: body.trim() ? estimateTokensFromBytes(new TextEncoder().encode(body).length) : 0, instructionFile: { empty: !body.trim() } }
       setUpdated(current => ({ ...current, [resource.id]: resource })); onInstructionSaved?.(resource)
     }} />}
-    {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={issue.path} reason={issue.reason} />)}
+    {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={formatPath(issue.path)} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
     </ResourcePreviewSection>}

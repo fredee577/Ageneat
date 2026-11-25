@@ -1,4 +1,4 @@
-import { isAbsoluteProjectPath } from '../../domain/project-path'
+import { isAbsoluteProjectPath, trimProjectPath } from '../../domain/project-path'
 import { claudeRules } from '../agent-rules'
 import type { DiscoveredProject, ProjectHistorySnapshot } from '../../contracts/project-discovery'
 
@@ -27,7 +27,7 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
       if (registry && typeof registry === 'object' && !Array.isArray(registry)) {
         for (const registeredPath of Object.keys(registry)) {
           if (!isAbsoluteProjectPath(registeredPath)) continue
-          const path = /^[a-z]:[\\/]$/i.test(registeredPath) ? registeredPath : registeredPath.replace(/[\\/]+$/, '') || '/'
+          const path = trimProjectPath(registeredPath)
           projects.push({ agentId: 'claude', source: '.claude.json', path, sessionIds: [], sessionFiles: [] })
         }
       }
@@ -47,7 +47,7 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot): { pro
           if (!record || record.sessionId !== id) continue
           if (record.isSidechain === true) { sidechain = true; break }
           if (typeof record.cwd === 'string' && isAbsoluteProjectPath(record.cwd)) {
-            path = /^[a-z]:[\\/]$/i.test(record.cwd) ? record.cwd : record.cwd.replace(/[\\/]+$/, '') || '/'
+            path = trimProjectPath(record.cwd)
             break
           }
         } catch { /* 不完整或损坏的行不阻止其他会话发现。 / Ignore malformed lines independently. */ }

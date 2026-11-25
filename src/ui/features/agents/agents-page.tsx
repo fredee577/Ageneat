@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { EmptyValue } from '../../components/empty-value'
 import { AgentApiOverview } from './agent-api-overview'
 import { sharedSkillNotification } from '../../../application/shared-skill-notification'
@@ -171,14 +172,14 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
     {!sharedActive && !selectedAvailable && <section className="agents-details" role="status">{t(discoveryBusy ? 'agentsPage.detecting' : 'agentsPage.noneDetected')}</section>}
     {!sharedActive && selectedAvailable && <>
     <section aria-label={t('agentsPage.details')} className="agents-details">
-      {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{installation.configRoot}</button> : <span><EmptyValue /></span>}</div>
+      {info && <><div className="agents-details__root"><span aria-hidden="true" className="agents-details__folder-icon" />{installation?.configRoot ? <button aria-label={t('localFileActions.reveal')} className="agents-details__root-path" onClick={() => void onRevealConfigRoot(installation.configRoot!).then((ok) => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))} title={t('localFileActions.reveal')} type="button">{formatPath(installation.configRoot)}</button> : <span><EmptyValue /></span>}</div>
         <dl className="agents-details__versions">
           <div><dt>{t('agentsPage.currentVersion')}</dt><dd>{installation?.editions.cli?.version ?? <EmptyValue />}</dd></div>
           <div><dt>{t('agentsPage.latestVersion')}</dt><dd><button type="button" className="agents-details__refresh" aria-label={t('agentsPage.checkForUpdates')} title={t('agentsPage.checkForUpdates')} disabled={!latestVersion} onClick={refreshLatestVersion}><span aria-hidden="true" className={`agents-details__refresh-icon${!latestVersion ? ' is-checking' : ''}`} /></button>{latestVersion?.status === 'available' ? latestVersion.version : latestVersion?.status === 'timeout' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionTimeout')}</button> : latestVersion?.status === 'failed' ? <button className="agents-details__retry" onClick={refreshLatestVersion}>{t('agentsPage.versionFailed')}</button> : latestVersion?.status === 'unsupported' || latestVersion?.status === 'notChecked' ? <EmptyValue /> : t('agentsPage.checkingVersion')}</dd></div>
         </dl>
         {checkLaunchCommand && <div className="agents-details__launch" aria-live="polite" aria-busy={!launch}>
           <span className="agents-details__launch-label">{t('agentsPage.launchCommand')}</span>
-          <span title={launch?.commandPath ?? undefined}>{launch?.command === '-' ? <EmptyValue /> : launch?.command ?? installation?.editions.cli?.launch?.command ?? selected}</span>
+          <span title={formatPath(launch?.commandPath) || undefined}>{launch?.command === '-' ? <EmptyValue /> : launch?.command ?? installation?.editions.cli?.launch?.command ?? selected}</span>
           {launch && launch.status !== 'available' && launch.status !== 'unsupported' && <button type="button" className="agents-details__repair" onClick={() => setRepairOpen(true)}>{t('agentsPage.repairCommand')}</button>}
           <button type="button" aria-label={`${t('agentsPage.recheckCommand')}: ${t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}`} title={t('agentsPage.recheckCommand')} disabled={!launch || launch.status === 'unsupported'} onClick={refreshLaunchCommand} className={`agents-details__launch-status${launch?.status === 'available' ? ' is-available' : launch && launch.status !== 'unsupported' ? ' is-error' : ''}`}>{launch?.status === 'available' ? <span aria-hidden="true" className="agents-details__launch-check" /> : t(`agentsPage.launchStatus.${launch?.status ?? 'checking'}`)}</button>
         </div>}
@@ -189,7 +190,7 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
         <button className="agents-details__backup-path" disabled={!backupDirectory} onClick={() => {
           if (!backupDirectory) return
           void onOpenBackupDirectory(backupDirectory).then(result => { if (!result.ok) setError(result.error) }).catch(() => setError({ code: 'operationFailed', params: {} }))
-        }} title={backupDirectory ?? undefined} type="button">{backupDirectory ?? <EmptyValue />}</button>
+        }} title={formatPath(backupDirectory) || undefined} type="button">{backupDirectory == null ? <EmptyValue /> : formatPath(backupDirectory)}</button>
       </div>
       {plugins?.quickSettings && <><DottedDivider /><AgentSettings key={selected} services={plugins.quickSettings} /></>}
     </section>

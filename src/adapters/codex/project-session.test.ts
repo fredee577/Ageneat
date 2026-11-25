@@ -8,6 +8,10 @@ const user = (turn: string, text: string) => ({ type: 'response_item', payload: 
 const parse = (records: unknown[], title?: string) => parseSession({ ...reference, title }, { content: records.map((record) => JSON.stringify(record)).join('\n'), checksum: 'hash' })
 
 describe('Codex session summaries', () => {
+  it('keeps POSIX literal backslashes when resuming a session', () => {
+    const cwd = '/Users/demo/project\\'
+    expect(sessionResumeCommand(parse([{ ...meta, payload: { ...meta.payload, cwd } }, user('one', 'Hello')])).cwd).toBe(cwd)
+  })
   it('counts distinct user message keys across paired events and responses', () => {
     const result = parse([meta, user('one', 'Hello'), { type: 'event_msg', payload: { type: 'user_message', turn_id: 'one', message: 'Hello' } }, user('two', 'Hello'), user('three', 'Last')])
     expect(result).toMatchObject({ userMessageCount: 3, title: 'Hello', preview: 'Last', projectPath: '/project' })
