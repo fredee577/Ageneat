@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { EmptyValue } from './empty-value'
 import { configurationChanges, isReapplyOnly } from '../../application/configuration-changes'
 import { Checkbox } from './form-controls'
@@ -117,17 +118,17 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
     } catch { setError({ code: 'operationFailed', params: {} }) }
     finally { setLoading(false) }
   }
-  const errorMessage = error ? t(`${scope === 'user' && ['identityConflict', 'pendingOperation'].includes(String(error.params.reason)) ? 'agentWrite.errors' : 'projectWrite.errors'}.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: error.params.path ?? '' }) : ''
+  const errorMessage = error ? t(`${scope === 'user' && ['identityConflict', 'pendingOperation'].includes(String(error.params.reason)) ? 'agentWrite.errors' : 'projectWrite.errors'}.${error.params.reason ?? 'writeFailed'}`, { defaultValue: t('projectWrite.errors.writeFailed'), path: formatPath(String(error.params.path ?? '')) }) : ''
   return <div className="project-write-controls">
     {error && createPortal(<ActionDialog title={t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorTitle' : `${labels}.errorTitle`)} onClose={() => setError(null)}
-      footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{error.params.path}</code>}</ActionDialog>, document.body)}
+      footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{formatPath(String(error.params.path ?? ''))}</code>}</ActionDialog>, document.body)}
     {noChanges && createPortal(<ActionDialog title={t(`${labels}.noChangesTitle`)} onClose={() => setNoChanges(false)}
       footer={<Button onClick={() => { setNoChanges(false); onNoChanges?.() }}>{t('projectWrite.folderErrorConfirm')}</Button>}><p>{t(`${labels}.noChanges`)}</p></ActionDialog>, document.body)}
     <Button disabled={disabled || loading || !path || !agentId || !readyToPrepare} onClick={() => void prepare()}><img src={star} alt="" />{t(loading ? 'projectWrite.working' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
     {plan && !awaitingConfirmation && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : creating ? 'projectWrite.createReview' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setConflictDecisions({}) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : creating ? 'projectWrite.createConfirm' : 'projectWrite.confirm')}</Button></>}>
-      {!conflicts.length && <p className="project-write-path">{reviewPath ?? plan?.snapshot.input.path ?? path}</p>}
-      {conflicts.length > 0 && <div className="project-write-conflicts"><p className="project-write-conflicts__hint">{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span title={conflict.path}>{t(`newProject.categories.${conflict.kind}`)}: {conflict.kind === 'mcp' || conflict.kind === 'plugin' ? conflict.path.split(': ').at(-1) : conflict.path.split('/').at(-1)}</span><div>{conflict.resolutions.map((resolution) => {
+      {!conflicts.length && <p className="project-write-path">{formatPath(reviewPath ?? plan?.snapshot.input.path ?? path)}</p>}
+      {conflicts.length > 0 && <div className="project-write-conflicts"><p className="project-write-conflicts__hint">{t('projectWrite.conflictExists')}</p>{conflicts.map((conflict) => <div className="project-write-conflict" key={conflict.id}><span title={formatPath(conflict.path)}>{t(`newProject.categories.${conflict.kind}`)}: {conflict.kind === 'mcp' || conflict.kind === 'plugin' ? conflict.path.split(': ').at(-1) : conflict.path.split(/[\\/]/).at(-1)}</span><div>{conflict.resolutions.map((resolution) => {
         const button = <Button disabled={loading} className={`project-write-conflict__option${conflictDecisions[conflict.id] === resolution ? ' is-selected' : ''}`} aria-pressed={conflictDecisions[conflict.id] === resolution} onClick={() => setConflictDecision(conflict.id, resolution)} variant="secondary">{t(`projectWrite.${resolution}`)}</Button>
         return resolution === 'append' ? <HoverInfo key={resolution} showOnFocus={false} content={t('projectWrite.appendHint')}>{button}</HoverInfo> : <span key={resolution}>{button}</span>
       })}</div></div>)}</div>}

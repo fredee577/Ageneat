@@ -574,15 +574,8 @@ pub(crate) fn copy_node_for_restore(source: &Path, destination: &Path) -> Result
 pub(crate) fn create_restore_symlink(target: &Path, destination: &Path) -> Result<(), AppError> {
     let parent = destination.parent().ok_or_else(AppError::restore_failed)?;
     fs::create_dir_all(parent).map_err(|_| AppError::restore_failed())?;
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(target, destination).map_err(|_| AppError::restore_failed())
-    }
-    #[cfg(windows)]
-    {
-        std::os::windows::fs::symlink_dir(target, destination)
-            .map_err(|_| AppError::restore_failed())
-    }
+    crate::platform::create_directory_symlink(target, destination)
+        .map_err(|_| AppError::restore_failed())
 }
 
 pub(crate) fn remove_node(path: &Path) -> Result<(), AppError> {

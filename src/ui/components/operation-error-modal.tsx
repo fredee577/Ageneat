@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { useTranslation } from 'react-i18next'
 import { isDevelopmentDiagnostics } from '../../app/development-diagnostics'
 import type { AppError } from '../../contracts/app-error'
@@ -15,7 +16,7 @@ export function OperationErrorModal({ error, onClose }: { error: AppError, onClo
     titleId="operation-error-title"
   >
     <p>{t(`errors.${error.code}`)}</p>
-    {path && <code className="modal-operation-error__path">{path}</code>}
+    {path && <code className="modal-operation-error__path">{formatPath(path)}</code>}
     {isDevelopmentDiagnostics && error.diagnostic && <pre className="modal-operation-error__diagnostic">[{error.code}] {error.diagnostic}</pre>}
   </Modal>
 }

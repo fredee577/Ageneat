@@ -200,9 +200,7 @@ fn write_registry_at_home(user_home: &Path, registry: &ApiKeyRegistry) -> Result
     let parent = path.parent().ok_or_else(AppError::operation_failed)?;
     fs::create_dir_all(parent)
         .map_err(|error| AppError::filesystem(FilesystemOperation::Write, parent, &error))?;
-    #[cfg(unix)]
-    fs::set_permissions(parent, std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, parent, &error))?;
+    super::filesystem::set_private_directory_permissions(parent)?;
     let mut next = registry.clone();
     next.schema_version = REGISTRY_SCHEMA_VERSION.to_owned();
     next.updated_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);

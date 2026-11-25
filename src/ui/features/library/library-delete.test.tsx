@@ -124,21 +124,18 @@ it.each([false, true])('MCP 副本复用弹窗，Readonly=%s 时隐藏入口', r
   expect(copyResource).not.toHaveBeenCalled()
 })
 
-it.each([false, true])('MCP 删除入口遵守 Readonly=%s，确认前不执行删除', readOnly => {
+it.each([false, true])('MCP 删除与只读记录移除均需确认，Readonly=%s 时不直接执行删除', readOnly => {
   state.kind = 'mcp'; state.readOnly = readOnly
   const resourceDelete = { prepare: vi.fn(), remove: vi.fn() }
   const props = { resourceDelete, instructionServices: {}, mcpServices: {}, agentConfig: { agents: {} }, onDirtyChange: vi.fn(), pinSettings: {}, load: vi.fn() } as unknown as LibraryPageProps
   const render = () => { state.cursor = 0; return LibraryPage(props) }
   const header = find(render(), element => Boolean(element.props.actions))!
   const button = find(header.props.actions, element => element.props['aria-label'] === 'libraryPage.deleteResource')
-  if (readOnly) expect(button).toBeUndefined()
-  else {
-    expect(button!.props.disabled).toBe(false)
-    button!.props.onClick()
-    const dialog = find(render(), element => element.type === ResourceDeleteDialog)!
-    expect(dialog.props.resourceId).toBe('mcp/demo')
-    expect(dialog.props.services).toBe(resourceDelete)
-  }
+  expect(button!.props.disabled).toBe(false)
+  button!.props.onClick()
+  const dialog = find(render(), element => element.type === ResourceDeleteDialog)!
+  expect(dialog.props.resourceId).toBe('mcp/demo')
+  expect(dialog.props.services).toBe(resourceDelete)
   expect(resourceDelete.remove).not.toHaveBeenCalled()
 })
 

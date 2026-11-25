@@ -209,13 +209,8 @@ fn store(root: &Path, relative: &str, bytes: &[u8]) -> Result<(), AppError> {
     sync_parent(&path)
 }
 fn sync_parent(path: &Path) -> Result<(), AppError> {
-    #[cfg(unix)]
-    {
-        fs::File::open(path.parent().unwrap())
-            .and_then(|file| file.sync_all())
-            .map_err(|_| failure("writeFailed", &path.to_string_lossy()))?;
-    }
-    Ok(())
+    crate::platform::filesystem::sync_parent(path)
+        .map_err(|_| failure("writeFailed", &path.to_string_lossy()))
 }
 fn info_path(id: &str) -> Result<String, AppError> {
     if uuid::Uuid::parse_str(id).is_err() {
@@ -247,7 +242,9 @@ impl WriteScope {
             return project_root(home, path);
         }
         let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
-        if Path::new(path) != root {
+        // 比较真实目录，避免 Windows 扩展路径前缀造成误拒绝。 / Compare real directories to accept Windows extended-path spelling.
+        if !Path::new(path).is_absolute()
+            || fs::canonicalize(path).map_err(|_| AppError::path_out_of_bounds())? != root {
             return Err(AppError::path_out_of_bounds());
         }
         Ok(root)
@@ -1165,11 +1162,11 @@ fn skill_node_hash(root: &Path, relative: &str) -> Result<Option<String>, AppErr
     let path = skill_leaf(root, relative)?;
     if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
         let target = fs::read_link(&path).map_err(|_| failure("readFailed", relative))?;
-        return Ok(Some(sha256(format!("symlink:{}", target.to_string_lossy()).as_bytes())));
+        return Ok(Some(super::filesystem::symlink_target_hash(&target)));
     }
     skill_directory_hash(root, relative)
 }
-// 返回最终目标；直接目标另行读取，节点哈希保留原链接文本。 / Return the resolved target; read direct targets separately and hash raw link text.
+// 返回最终目标；直接目标另行读取，节点哈希仅统一 Windows 前缀。 / Return resolved targets separately; node hashes only normalize Windows prefixes.
 pub(crate) fn resolved_skill_target(home: &Path, path: &Path) -> std::io::Result<String> {
     let target = link_inspection::resolve_target(path)?;
     Ok(skill_target_label(home, &target))
@@ -1615,7 +1612,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
             let expected = library_skill_target(home, target)?;
             if !write_scope.is_skill(&op.agent_id, &output.path) || output.hash.is_some() || output.expected_hash.is_some() { return Err(AppError::invalid_request()); }
             for skill in op.skills.iter().filter(|skill| skill.path == output.path) {
-                if skill.after_hash != sha256(format!("symlink:{}", expected.to_string_lossy()).as_bytes()) { return Err(AppError::invalid_request()); }
+                if skill.after_hash != super::filesystem::symlink_target_hash(&expected) { return Err(AppError::invalid_request()); }
             }
         }
         let valid = if op.retained.iter().any(|file| file.path == output.path) { true } else if write_scope.is_skill(&op.agent_id, &output.path) {
@@ -1757,15 +1754,8 @@ fn copy_skill_tree(source: &Path, destination: &Path, relative: &str) -> Result<
     output
         .sync_all()
         .map_err(|_| failure("writeFailed", relative))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(
-            destination,
-            fs::Permissions::from_mode(metadata.permissions().mode()),
-        )
+    crate::platform::filesystem::preserve_copy_permissions(&metadata, destination)
         .map_err(|_| failure("writeFailed", relative))?;
-    }
     Ok(())
 }
 
@@ -2156,6 +2146,13 @@ pub(crate) fn apply_in(home: &Path, plan: &ProjectPlan, write_scope: WriteScope)
     apply_with_links(home, plan, write_scope, &[])
 }
 fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, links: &[shared_skills::LinkedRemoval]) -> Result<ProjectWriteResult, AppError> {
+    apply_with_skill_stager(home, plan, write_scope, links, stage_skill)
+}
+
+fn apply_with_skill_stager(
+    home: &Path, plan: &ProjectPlan, write_scope: WriteScope, links: &[shared_skills::LinkedRemoval],
+    stage: impl Fn(&Path, &Path, &str, &str, &str, &str, WriteScope, &SkillWriteMode) -> Result<(String, String), AppError>,
+) -> Result<ProjectWriteResult, AppError> {
     if write_scope == WriteScope::Shared {
         if encode(&shared_skills::inspect_links(home, plan)?)? != encode(&links)? { return Err(failure("previewExpired", "shared links")); }
     } else if !links.is_empty() { return Err(AppError::invalid_request()); }
@@ -2493,7 +2490,7 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
                 });
                 continue;
             }
-            match stage_skill(
+            match stage(
                 home,
                 &root,
                 &fresh.input.agent_id,
@@ -2532,7 +2529,14 @@ fn apply_with_links(home: &Path, plan: &ProjectPlan, write_scope: WriteScope, li
                         after_hash,
                     });
                 }
-                Err(_) => skipped_skills.push(resource_id.clone()),
+                // 权限失败在写日志前返回；其他跳过项保留原输出的校验记录。 / Return permission failures before journaling; retain validation records for other skipped outputs.
+                Err(error) if matches!(error.code, "symlinkPermissionRequired" | "filePermissionDenied" | "filesystemReadOnly") => return Err(error),
+                Err(_) => {
+                    if managed.is_some() {
+                        retained.push(ProjectFile { bytes: None, content_hash: None, ..current.clone() });
+                    }
+                    skipped_skills.push(resource_id.clone());
+                },
             }
         } else {
             if action.keep_existing { return Err(AppError::invalid_request()); }

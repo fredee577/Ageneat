@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -32,7 +33,7 @@ export function useAgentApiChangeConfirmation() {
   const settle = (confirmed: boolean) => { pending.current?.(confirmed); pending.current = null; setPreview(null) }
   const confirm: ConfirmAgentApiChange = value => new Promise(resolve => { pending.current?.(false); pending.current = resolve; setSplit(0.5); setPreview(value) })
   const dialog = preview && createPortal(<ActionDialog className="modal-agent-api-change" modalClassName="modal--standard" title={t('agentApi.reviewTitle')} initialFocus="container" onClose={() => settle(false)} footer={<><Button variant="secondary" onClick={() => settle(false)}>{t('agentApi.reviewCancel')}</Button><Button onClick={() => settle(true)}>{t('agentApi.reviewConfirm')}</Button></>}>
-    <p className="modal-agent-api-change__path">{preview.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(preview.path) ? preview.path : `~/${preview.path}`}</p>
+    <p className="modal-agent-api-change__path">{/^(?:[\\/]|[A-Za-z]:)/.test(preview.path) ? formatPath(preview.path) : `~/${preview.path}`}</p>
     <div className="modal-agent-api-change__columns" ref={columns} style={{ gridTemplateColumns: `minmax(36px, ${split}fr) 16px minmax(36px, ${1 - split}fr)` }}><div className="modal-agent-api-change__column" role="group" aria-label={t('agentApi.reviewRemoved')}><span className="modal-agent-api-change__remove">{t('agentApi.reviewRemoved')}</span><div className="modal-agent-api-change__editor"><InstructionEditor language="json" lineWrapping={false} readOnly body={preview.removed} onChange={() => {}} onSave={() => {}} /><IconButton className="modal-agent-api-change__copy" iconSrc="/asset/copy.svg" label={t('agentApi.reviewCopy')} title={t('agentApi.reviewCopy')} onClick={() => void copy(preview.removed)} /></div></div><div
       className="modal-agent-api-change__splitter"
       role="separator" aria-orientation="vertical" aria-label={t('agentApi.reviewResize')}

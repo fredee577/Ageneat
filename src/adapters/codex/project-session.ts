@@ -1,4 +1,4 @@
-import { isAbsoluteProjectPath } from '../../domain/project-path'
+import { isAbsoluteProjectPath, trimProjectPath } from '../../domain/project-path'
 import { codexRules } from '../agent-rules'
 const policy = codexRules.sessionPolicy
 import type { SessionReference, SessionSnapshot, SessionSummary, TerminalCommand } from '../../contracts/project-session'
@@ -24,7 +24,7 @@ export function sessionMetadata(content: string, expectedId: string) {
   if (records.some((record) => (record.payload?.id ?? record.payload?.session_id) !== expectedId)) throw new Error('Invalid session identity')
   const cwd = typeof meta.cwd === 'string' && isAbsoluteProjectPath(meta.cwd) ? meta.cwd : null
   const origin = policy.desktopClients.some(client => client.originator === meta.originator && client.source === meta.source) ? 'desktop' : policy.cliOrigins.includes(meta.originator) && policy.cliSources.includes(meta.source) ? 'cli' : 'unknown'
-  return { origin: origin as 'desktop' | 'cli' | 'unknown', id: expectedId, path: cwd ? (/^[a-z]:[\\/]$/i.test(cwd) ? cwd : cwd.replace(/[\\/]+$/, '') || '/') : null, timestamp: meta.timestamp }
+  return { origin: origin as 'desktop' | 'cli' | 'unknown', id: expectedId, path: cwd ? (trimProjectPath(cwd)) : null, timestamp: meta.timestamp }
 }
 
 function userText(text: string): string {

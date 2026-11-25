@@ -16,7 +16,10 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
     } else {
         let scope = match request.scope.as_str() { "project" => WriteScope::Project, "user" => WriteScope::User, _ => return Err(AppError::invalid_request()) };
         let root = if scope == WriteScope::User { fs::canonicalize(home).map_err(|_| AppError::operation_failed())? } else { scope.root(home, &request.project_path)? };
-        let relative = Path::new(&request.path).strip_prefix(&root).ok().and_then(Path::to_str).unwrap_or(&request.path);
+        let relative_path = if Path::new(&request.path).is_absolute() {
+            crate::platform::relative_path(&root, Path::new(&request.path)).ok_or_else(AppError::path_out_of_bounds)?
+        } else { request.path.clone() };
+        let relative = relative_path.as_str();
         let b = boundary(&request.agent_id)?;
         match request.kind.as_str() {
             "skill" => {
@@ -48,4 +51,26 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
     let text = String::from_utf8(bytes).map_err(|_| failure("invalidFile", &request.path))?;
     let _ = &request.name;
     Ok(PreviewDocument { text, target, truncated: false })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_preview_accepts_absolute_and_relative_paths_but_rejects_escape() {
+        let home = std::env::temp_dir().join(format!("ageneat-preview-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(home.join(".claude/CLAUDE.md"), "preview fixture").unwrap();
+        let mut request = PreviewRequest { scope: "user".into(), agent_id: "claude".into(), project_path: String::new(), path: String::new(), kind: "instruction".into(), resource_id: String::new(), name: String::new() };
+        for path in [home.join(".claude/CLAUDE.md"), fs::canonicalize(home.join(".claude/CLAUDE.md")).unwrap(), PathBuf::from(".claude/CLAUDE.md")] {
+            request.path = path.to_string_lossy().into_owned();
+            assert_eq!(read(&home, &request).unwrap().text, "preview fixture");
+        }
+        for path in ["../CLAUDE.md".to_owned(), home.join("../CLAUDE.md").to_string_lossy().into_owned(), home.join(".claude/../../CLAUDE.md").to_string_lossy().into_owned()] {
+            request.path = path;
+            assert!(read(&home, &request).is_err());
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
 }

@@ -1,3 +1,4 @@
+import { resolveProjectPath } from '../domain/project-path'
 import { presetAgent } from '../domain/preset-scope'
 import type { ProjectFile } from '../contracts/project-write'
 import type { ReadPluginSource } from './plugin-library-identity'
@@ -52,9 +53,8 @@ export function nativePluginPreview(plugin: { name: string; identifier: string; 
 
 export function createResourcePreviewRevealer(reveal: (reference: LocalFileReference) => Promise<GatewayResult<void>>) {
   return (request: ResourcePreviewRevealRequest): Promise<GatewayResult<void>> => {
-    const absolute = /^(?:\/|[a-zA-Z]:[\\/])/.test(request.path)
     // 项目相对路径基于项目目录定位，最终访问仍由原生边界校验。 / Resolve project-relative paths; native boundaries still validate access.
-    const path = !absolute && request.scope === 'project' ? `${request.projectPath.replace(/[\\/]$/, '')}/${request.path}` : request.path
+    const path = request.scope === 'project' ? resolveProjectPath(request.projectPath, request.path) : request.path
     return reveal({ boundary: request.scope === 'library' ? 'ageneatLibrary' : request.scope === 'project' ? 'projectFolder' : 'userScan', path })
   }
 }

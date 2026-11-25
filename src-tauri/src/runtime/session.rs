@@ -236,7 +236,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("ageneat-session-{}", uuid::Uuid::new_v4()));
         let reference = SessionReference { agent_id: "codex".into(), path: ".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-12345678-1234-1234-1234-123456789012_22345678-1234-1234-1234-123456789012.jsonl".into() };
         fs::create_dir_all(home.join(".codex/sessions/2026/09/25")).unwrap();
-        let content = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"12345678-1234-1234-1234-123456789012\",\"cwd\":\"/project\",\"source\":\"cli\",\"originator\":\"codex-tui\"}}}}\n");
+        let content = serde_json::json!({"type":"session_meta","payload":{"id":"12345678-1234-1234-1234-123456789012","cwd":home.join("project"),"source":"cli","originator":"codex-tui"}}).to_string();
         fs::write(home.join(&reference.path), &content).unwrap();
         fs::write(home.join(".codex/session_index.jsonl"), "index").unwrap();
         let snapshot = read_at_home(&home, &reference).unwrap();
@@ -291,7 +291,7 @@ mod tests {
         let ids = ["12345678-1234-1234-1234-123456789012", "22345678-1234-1234-1234-123456789012"];
         let paths: Vec<String> = ids.iter().map(|id| format!(".codex/sessions/2026/09/25/rollout-2026-09-25T10-00-00-{id}.jsonl")).collect();
         for (index, id) in ids.iter().enumerate() {
-            fs::write(home.join(&paths[index]), serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":"/project","source":if index == 0 {"cli"} else {"vscode"},"originator":if index == 0 {"codex-tui"} else {"Codex Desktop"}}}).to_string()).unwrap();
+            fs::write(home.join(&paths[index]), serde_json::json!({"type":"session_meta","payload":{"id":id,"cwd":home.join("project"),"source":if index == 0 {"cli"} else {"vscode"},"originator":if index == 0 {"codex-tui"} else {"Codex Desktop"}}}).to_string()).unwrap();
         }
         let reference = SessionReference { agent_id: "codex".into(), path: paths[0].clone() };
         let deletion = DeleteSession { reference: reference.clone(), checksum: read_at_home(&home, &reference).unwrap().checksum };
@@ -303,7 +303,7 @@ mod tests {
         assert!(validate_session_link(&home, &link).is_err());
         link.url = "https://example.com".into();
         assert!(validate_session_link(&home, &link).is_err());
-        fs::write(home.join(&paths[1]), serde_json::json!({"type":"session_meta","payload":{"id":ids[1],"cwd":"/project","source":"exec","originator":"codex_sdk_ts"}}).to_string()).unwrap();
+        fs::write(home.join(&paths[1]), serde_json::json!({"type":"session_meta","payload":{"id":ids[1],"cwd":home.join("project"),"source":"exec","originator":"codex_sdk_ts"}}).to_string()).unwrap();
         assert!(delete_at_home(&home, &deletion).is_err());
         fs::remove_file(home.join(&paths[1])).unwrap();
         assert!(delete_at_home(&home, &deletion).is_ok());

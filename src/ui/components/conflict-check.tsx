@@ -1,3 +1,4 @@
+import { formatPath } from '../format-path'
 import { textInputBehavior } from './form-controls'
 import { Button } from './button'
 import { useTranslation } from 'react-i18next'
@@ -94,8 +95,8 @@ function ConflictParticipantRow({ label, onReveal, participant }: { label: strin
     <span title={participant.source}>{participant.source}</span>
     <strong>{t('conflictCheck.path')}</strong>
     {participant.revealReference && onReveal
-      ? <Button className="conflict-card__path" onClick={() => onReveal(participant.revealReference!)} title={participant.path} variant="text"><img alt="" src="/asset/folder-open.svg" /><span>{participant.path}</span></Button>
-      : <span title={participant.path}>{participant.path}</span>}
+      ? <Button className="conflict-card__path" onClick={() => onReveal(participant.revealReference!)} title={formatPath(participant.path)} variant="text"><img alt="" src="/asset/folder-open.svg" /><span>{formatPath(participant.path)}</span></Button>
+      : <span title={formatPath(participant.path)}>{formatPath(participant.path)}</span>}
   </div>
 }
 

@@ -213,7 +213,7 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
             protocol.constants.extend(rules.desktop_constants.clone());
         }
     }
-    let id = sha256(format!("{}:{}:{}", root.display(), target.agent_id, target.scope).as_bytes());
+    let id = super::filesystem::sha256_path_component(format!("{}:{}:{}", root.display(), target.agent_id, target.scope).as_bytes());
     let journal = guard(
         home,
         &format!(".ageneat/api-config-operations/{id}/pending.json"),

@@ -1906,7 +1906,7 @@ fn kept_skill_link_preserves_target_and_tracks_expected_library_target() {
     plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, WriteScope::User).unwrap();
     plan.skills[0].keep_existing = true;
     apply_in(&f.home, &plan, WriteScope::User).unwrap();
-    assert_eq!(fs::read_link(&target).unwrap(), outside);
+    assert_eq!(fs::canonicalize(fs::read_link(&target).unwrap()).unwrap(), fs::canonicalize(&outside).unwrap());
     let lock = read_agent_lock(&f.home, "claude").unwrap().unwrap();
     assert_eq!(lock.outputs[0].mode, Some(SkillWriteMode::Symlink));
     assert!(!skill_output_matches(&f.home, &f.home, &lock.outputs[0]).unwrap());
@@ -3327,4 +3327,136 @@ fn failed_edit_recovery_keeps_external_content_and_unblocks_preparation() {
     assert!(pending(&f.home, &f.input().path).unwrap().is_none());
     assert_eq!(fs::read_to_string(f.root.join(".claude/CLAUDE.md")).unwrap(), "External");
     assert!(snapshot(&f.home, &f.input()).is_ok());
+}
+#[test]
+fn user_scope_accepts_home_spellings_and_rejects_other_roots() {
+    let home = std::env::temp_dir().join(format!("ageneat-home-spelling-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(home.join("other")).unwrap();
+    let canonical = fs::canonicalize(&home).unwrap();
+    for path in [&home, &canonical] {
+        assert_eq!(WriteScope::User.root(&home, &path.to_string_lossy()).unwrap(), canonical);
+        let request = resource_discovery::AutoImportRequest { path: String::new(), agent_id: "claude".into(), skill_root: ".claude/skills".into(), mcp_paths: vec![] };
+        assert!(resource_discovery::discover(path, &request, true, false).is_ok());
+    }
+    assert!(WriteScope::User.root(&home, &home.join("other").to_string_lossy()).is_err());
+    assert!(WriteScope::User.root(&home, ".").is_err());
+    fs::remove_dir_all(home).unwrap();
+}
+
+fn managed_copy_for_staging_test(f: &Fixture, scope: WriteScope) -> ProjectPlan {
+    let mut plan = initial_skill_plan(f, "claude");
+    let root = if scope == WriteScope::User { &f.home } else { &f.root };
+    plan.snapshot.input.path = root.to_string_lossy().into_owned();
+    plan.skills[0].replace = true;
+    plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+    apply_in(&f.home, &plan, scope).unwrap();
+    plan.snapshot.input.skill_modes.insert("skill/demo".into(), SkillWriteMode::Symlink);
+    plan.skills[0].mode = SkillWriteMode::Symlink;
+    plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+    plan
+}
+
+#[test]
+fn staging_permission_errors_preserve_copy_and_lock_without_journal() {
+    for scope in [WriteScope::Project, WriteScope::User] {
+        for code in ["symlinkPermissionRequired", "filePermissionDenied", "filesystemReadOnly"] {
+            let f = Fixture::new();
+            let plan = managed_copy_for_staging_test(&f, scope);
+            let root = if scope == WriteScope::User { &f.home } else { &f.root };
+            let lock_path = root.join(scope.lock_path("claude").unwrap());
+            let before = fs::read(&lock_path).unwrap();
+            let error = apply_with_skill_stager(&f.home, &plan, scope, &[], |_, _, _, _, _, _, _, _| {
+                Err(AppError { code, params: BTreeMap::from([("operation".into(), "write".into())]), diagnostic: Some("staging fixture".into()) })
+            }).unwrap_err();
+            assert_eq!(error.code, code);
+            assert_eq!(error.params["operation"], "write");
+            assert_eq!(error.diagnostic.as_deref(), Some("staging fixture"));
+            assert_eq!(fs::read(lock_path).unwrap(), before);
+            let target = root.join(&plan.skills[0].path);
+            assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+            assert_eq!(fs::read_to_string(target.join("SKILL.md")).unwrap(), "# Demo");
+            assert!(!f.home.join(scope.operation_path(&plan.snapshot.project_id).unwrap()).exists());
+            assert!(snapshot_in(&f.home, &plan.snapshot.input, scope).is_ok());
+        }
+    }
+}
+
+#[test]
+fn skipped_managed_skill_retains_valid_output_and_finishes_without_pending_journal() {
+    for scope in [WriteScope::Project, WriteScope::User] {
+        let f = Fixture::new();
+        let plan = managed_copy_for_staging_test(&f, scope);
+        let before = encode(&plan.snapshot.lock.as_ref().unwrap().outputs).unwrap();
+        let result = apply_with_skill_stager(&f.home, &plan, scope, &[], |_, _, _, _, target, _, _, _| {
+            Err(failure("writeFailed", target))
+        }).unwrap();
+        assert_eq!(result.skipped_skills, vec!["skill/demo"]);
+        let after = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+        assert_eq!(encode(&after.lock.as_ref().unwrap().outputs).unwrap(), before);
+        assert!(!f.home.join(scope.operation_path(&plan.snapshot.project_id).unwrap()).exists());
+        let root = if scope == WriteScope::User { &f.home } else { &f.root };
+        assert_eq!(fs::read_to_string(root.join(&plan.skills[0].path).join("SKILL.md")).unwrap(), "# Demo");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_native_link_capability_preserves_state_when_permission_is_missing() {
+    for scope in [WriteScope::Project, WriteScope::User] {
+        let f = Fixture::new();
+        let plan = managed_copy_for_staging_test(&f, scope);
+        let root = if scope == WriteScope::User { &f.home } else { &f.root };
+        let target = root.join(&plan.skills[0].path);
+        let lock_path = root.join(scope.lock_path("claude").unwrap());
+        let before = fs::read(&lock_path).unwrap();
+        match apply_in(&f.home, &plan, scope) {
+            Ok(result) => {
+                assert!(result.skipped_skills.is_empty());
+                assert!(fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+            }
+            Err(error) => {
+                assert_eq!(error.code, "symlinkPermissionRequired");
+                assert_eq!(fs::read(lock_path).unwrap(), before);
+                assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+                assert_eq!(fs::read_dir(target.parent().unwrap()).unwrap().count(), 1);
+            }
+        }
+        assert_eq!(fs::read_to_string(target.join("SKILL.md")).unwrap(), "# Demo");
+        assert!(!f.home.join(scope.operation_path(&plan.snapshot.project_id).unwrap()).exists());
+    }
+}
+
+#[test]
+fn new_skill_staging_failure_preserves_partial_skip_behavior() {
+    let f = Fixture::new();
+    let mut plan = initial_skill_plan(&f, "claude");
+    plan.snapshot.input.path = f.root.to_string_lossy().into_owned();
+    plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, WriteScope::Project).unwrap();
+    let result = apply_with_skill_stager(&f.home, &plan, WriteScope::Project, &[], |_, _, _, _, target, _, _, _| {
+        Err(failure("writeFailed", target))
+    }).unwrap();
+    assert_eq!(result.skipped_skills, vec!["skill/demo"]);
+    let after = snapshot_in(&f.home, &plan.snapshot.input, WriteScope::Project).unwrap();
+    let lock = after.lock.unwrap();
+    assert!(lock.resources.is_empty());
+    assert!(lock.outputs.is_empty());
+    assert!(!f.root.join(&plan.skills[0].path).exists());
+    assert!(!f.home.join(WriteScope::Project.operation_path(&plan.snapshot.project_id).unwrap()).exists());
+}
+
+#[test]
+fn inspection_skips_unmanaged_directories_without_entry_file_without_link_privilege() {
+    for (agent, scope) in [("claude", WriteScope::Project), ("codex", WriteScope::Project), ("claude", WriteScope::User), ("codex", WriteScope::User), ("agentsSharedSkills", WriteScope::Shared)] {
+        let f = Fixture::new();
+        let root = if scope == WriteScope::Project { &f.root } else { &f.home };
+        let prefix = scope.skill_prefix(agent).unwrap();
+        fs::create_dir_all(root.join(prefix).join("notes")).unwrap();
+        fs::write(root.join(prefix).join("notes/README.md"), "keep").unwrap();
+        fs::create_dir_all(root.join(prefix).join("valid")).unwrap();
+        fs::write(root.join(prefix).join("valid/SKILL.md"), "skill").unwrap();
+        let inspection = existing::inspect_in(&f.home, &root.to_string_lossy(), agent, scope).unwrap();
+        assert!(inspection.files.iter().any(|file| file.path == format!("{prefix}/valid")));
+        assert!(!inspection.files.iter().any(|file| file.path == format!("{prefix}/notes")));
+        assert_eq!(fs::read_to_string(root.join(prefix).join("notes/README.md")).unwrap(), "keep");
+    }
 }

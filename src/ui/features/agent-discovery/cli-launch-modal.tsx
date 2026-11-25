@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { CloseButton } from '../../components/close-button'
 import { useTranslation } from 'react-i18next'
 import type { cliLaunchWarnings } from '../../../application/find-installed-agents'
@@ -16,7 +17,7 @@ export function CliLaunchModal({ warnings, onClose, onRecheck }: { onRecheck?: (
     {warnings.map(warning => {
       const agent = name(warning.agentId)
       const reason = t(`initialization.cliLaunch.status.${warning.launch.status}`)
-      const prompt = t('initialization.cliLaunch.prompt', { agent, command: warning.launch.command, path: warning.executablePath ?? t('initialization.discovery.notFound'), commandPath: warning.launch.commandPath ?? t('initialization.discovery.notFound'), reason })
+      const prompt = t('initialization.cliLaunch.prompt', { agent, command: warning.launch.command, path: formatPath(warning.executablePath) || t('initialization.discovery.notFound'), commandPath: formatPath(warning.launch.commandPath) || t('initialization.discovery.notFound'), reason })
       return <section className="modal-cli-launch__agent" key={warning.agentId}>
         <h3 className="modal-cli-launch__error">{t('initialization.cliLaunch.failure', { agent, command: warning.launch.command })}</h3>
         {!onRecheck && <div className="modal-cli-launch__solution"><strong>{t('initialization.cliLaunch.solutionA')}</strong><p>{t('initialization.cliLaunch.repairLater', { agent })}</p></div>}

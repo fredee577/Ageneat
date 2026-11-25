@@ -227,6 +227,16 @@ it.each([EditResourcePreviewCard, OverviewResourcePreviewCard])('新建 Instruct
   }
 })
 
+it.each([
+  [String.raw`\\?\C:\Users\demo\.codex\config.toml`, String.raw`C:\Users\demo\.codex\config.toml`],
+  [String.raw`\\?\UNC\server\share\config.toml`, String.raw`\\server\share\config.toml`],
+  ['/Users/demo/.codex/config.toml', '/Users/demo/.codex/config.toml'],
+])('user previews show normal absolute paths without a spurious home prefix: %s', (path, expected) => {
+  const html = renderToStaticMarkup(<ResourcePreviewScopeContext.Provider value={{ agentId: 'codex', scope: 'user', projectPath: '' }}><OverviewResourcePreviewCard item={{ name: 'mcp', kind: 'mcp', status: { path } }} /></ResourcePreviewScopeContext.Provider>)
+  expect(html).toContain(`>${expected}</dd>`)
+  expect(html).not.toContain('~/')
+})
+
 it('Library 定位入口只显示已匹配资源，Instruction 始终隐藏', () => {
   for (const kind of ['skill', 'mcp', 'plugin', 'preset', 'instruction'] as const) {
     const render = (libraryResourceId?: string) => renderToStaticMarkup(<ResourcePreviewLibraryContext.Provider value={async () => {}}><EditResourcePreviewCard item={{ name: 'demo', kind, libraryResourceId }} /></ResourcePreviewLibraryContext.Provider>)

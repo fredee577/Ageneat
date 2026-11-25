@@ -1628,6 +1628,7 @@ fn removes_linked_instruction_without_ingesting_its_target() {
 }
 
 #[test]
+#[cfg(unix)]
 fn finds_a_macos_executable_in_path() {
     let temporary_directory = std::env::temp_dir().join(format!(
         "ageneat-macos-command-resolver-{}",
@@ -1812,9 +1813,8 @@ fn scans_shared_skills_without_requiring_a_claude_root() {
 
     assert!(result.agents_root_available);
     assert_eq!(result.files.len(), 1);
-    assert!(result.files[0]
-        .source_path
-        .ends_with(".agents/skills/example/SKILL.md"));
+    assert!(std::path::Path::new(&result.files[0].source_path)
+        .ends_with(std::path::Path::new(".agents/skills/example/SKILL.md")));
     fs::remove_dir_all(temporary_directory).expect("应清理临时目录");
 }
 

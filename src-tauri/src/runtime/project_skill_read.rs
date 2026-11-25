@@ -28,7 +28,7 @@ pub(super) fn file(home: &Path, root: &Path, relative: &str) -> Result<ProjectFi
     let target = if let Some(node) = linked { Some(skill_target_label(home, &node.resolved_target().map_err(|_| failure("readFailed", relative))?)) } else { None };
     let hash = if let Some(node) = linked {
         let target = node.raw_target().map_err(|_| failure("readFailed", relative))?;
-        Some(sha256(format!("symlink:{}", target.to_string_lossy()).as_bytes()))
+        Some(super::super::filesystem::symlink_target_hash(&target))
     } else { skill_directory_hash(&resolved_parent, name)? };
     Ok(ProjectFile { direct_target: linked.and_then(|node| node.direct_target().ok()).map(|target| skill_target_label(home, &target)), path: relative.into(), bytes: None, hash, content_hash: None, directory: true, target })
 }

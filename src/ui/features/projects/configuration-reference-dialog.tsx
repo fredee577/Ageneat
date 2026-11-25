@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SkippedConfigurationResource } from '../../../application/configuration-resources'
@@ -32,7 +33,7 @@ export function ConfigurationReferenceDialog({ items, remove, onDismiss }: {
       <p><strong>{t('libraryReadErrors.reasonLabel')}</strong> {item.readReason
         ? t(`libraryReadErrors.${item.readReason}`, { field: item.field ?? '', defaultValue: t('newProject.referenceErrors.readFailed') })
         : t(`newProject.referenceErrors.${item.reason}`)}</p>
-      {item.path && <p><strong>{t('libraryReadErrors.pathLabel')}</strong> {item.path}</p>}
+      {item.path && <p><strong>{t('libraryReadErrors.pathLabel')}</strong> {formatPath(item.path)}</p>}
       <div className="configuration-reference-actions">
         {item.reason !== 'readOnly' && <Button variant="secondary" disabled={busy} onClick={() => {
           setIgnored(current => [...current, item.resourceId])

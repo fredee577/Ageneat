@@ -1,3 +1,4 @@
+import { formatPath } from '../../format-path'
 import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { nativePluginPreview } from '../../../application/resource-preview'
 import { OverviewResourcePreview } from '../../components/resource-preview-card'
@@ -113,7 +114,7 @@ export function UserPluginOverview({ services, onChange }: { services: UserPlugi
   }
   return <div aria-busy={busy}>
     {failed && <p role="status" className="user-plugin-reason">{t('userPlugins.failed')}</p>}
-    {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={issue.path}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
+    {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={formatPath(issue.path)}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
     {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
     {prompt.length > 0 && !error && <MissingPluginDialog plugins={prompt} busy={busy} onChoose={choice => void choosePrompt(choice)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
