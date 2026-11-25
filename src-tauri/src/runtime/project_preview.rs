@@ -17,7 +17,11 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
         let scope = match request.scope.as_str() { "project" => WriteScope::Project, "user" => WriteScope::User, _ => return Err(AppError::invalid_request()) };
         let root = if scope == WriteScope::User { fs::canonicalize(home).map_err(|_| AppError::operation_failed())? } else { scope.root(home, &request.project_path)? };
         let relative_path = if Path::new(&request.path).is_absolute() {
-            crate::platform::relative_path(&root, Path::new(&request.path)).ok_or_else(AppError::path_out_of_bounds)?
+            // 根目录可使用系统别名（macOS /var → /private/var），保留入口再做资源边界校验。 / Accept root aliases while retaining subsequent resource-boundary validation.
+            let entry_root = if scope == WriteScope::User { home } else { Path::new(&request.project_path) };
+            crate::platform::relative_path(&root, Path::new(&request.path))
+                .or_else(|| crate::platform::relative_path(entry_root, Path::new(&request.path)))
+                .ok_or_else(AppError::path_out_of_bounds)?
         } else { request.path.clone() };
         let relative = relative_path.as_str();
         let b = boundary(&request.agent_id)?;
@@ -56,6 +60,21 @@ pub fn read(home: &Path, request: &PreviewRequest) -> Result<PreviewDocument, Ap
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_accepts_root_aliases_without_accepting_traversal() {
+        let base = std::env::temp_dir().join(format!("ageneat-preview-alias-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home");
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        fs::write(home.join(".claude/CLAUDE.md"), "alias fixture").unwrap();
+        let alias = base.join("alias");
+        crate::platform::create_directory_symlink(&home, &alias).unwrap();
+        let mut request = PreviewRequest { scope: "user".into(), agent_id: "claude".into(), project_path: String::new(), path: alias.join(".claude/CLAUDE.md").to_string_lossy().into_owned(), kind: "instruction".into(), resource_id: String::new(), name: String::new() };
+        assert_eq!(read(&alias, &request).unwrap().text, "alias fixture");
+        request.path = alias.join("../home/.claude/CLAUDE.md").to_string_lossy().into_owned();
+        assert!(read(&alias, &request).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
 
     #[test]
     fn native_preview_accepts_absolute_and_relative_paths_but_rejects_escape() {
