@@ -2,7 +2,7 @@ name: Cross-platform regression tests / 跨平台回归测试
 on:
   pull_request:
   push:
-    branches: [main, 'ci/**']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
