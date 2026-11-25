@@ -17,6 +17,8 @@ impl Default for ProjectHighlightStyles {
 pub(crate) struct Preferences {
     #[serde(default = "default_markdown_preview_mode")]
     pub markdown_preview_mode: String,
+    #[serde(default)]
+    pub use_system_font: bool,
     pub locale: String,
     pub cli_version_frequency: String,
     pub terminal_id: String,
@@ -42,6 +44,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             markdown_preview_mode: "source".into(),
+            use_system_font: false,
             locale: "en-US".into(),
             cli_version_frequency: "daily".into(),
             terminal_id: "system".into(),
@@ -197,6 +200,7 @@ mod tests {
         .unwrap();
         let preferences = Preferences {
             markdown_preview_mode: "rendered".into(),
+            use_system_font: true,
             locale: "zh-CN".into(),
             cli_version_frequency: "weekly".into(),
             terminal_id: "system".into(),

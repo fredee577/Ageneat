@@ -14,7 +14,10 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  validate:
+    uses: ./.github/workflows/rust-tests.yml
   build:
+    needs: validate
     if: ${{ !inputs.artifactsRunId }}
     strategy:
       fail-fast: false
@@ -34,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '24'
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -43,8 +46,6 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: node --test scripts/update-release.test.mjs
-      - run: npx vitest run src/application/updates/app-updater.test.ts
       - name: Validate release inputs
         shell: bash
         env:
@@ -75,8 +76,8 @@ jobs:
           path: release-assets/
           if-no-files-found: error
   release:
-    if: ${{ !cancelled() && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.artifactsRunId != '')) }}
-    needs: build
+    if: ${{ !cancelled() && needs.validate.result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.artifactsRunId != '')) }}
+    needs: [validate, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,7 +86,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '24'
+      - name: Validate reused artifacts / 校验复用产物
+        if: ${{ inputs.artifactsRunId != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACTS_RUN_ID: ${{ inputs.artifactsRunId }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARTIFACTS_RUN_ID" > artifact-run.json
+          node -e 'const r=require("./artifact-run.json"); if(r.head_sha!==process.env.GITHUB_SHA || r.path!==".github/workflows/release.yml") { console.error("Artifacts must come from the release workflow at the validated commit"); process.exit(1); }'
       - uses: actions/download-artifact@v4
         with:
           pattern: updater-*

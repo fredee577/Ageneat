@@ -63,7 +63,9 @@ function UpdateOverlay({ state, onCancel }: { state: ProgressState; onCancel: ()
   useLayoutEffect(() => {
     const card = document.querySelector('.home-version')
     const guide = document.querySelector('.home-guide__nav')
+    const star = document.querySelector('.home-star')
     card?.classList.add('home-version--updating')
+    star?.classList.add('home-star--updating')
     const align = () => {
       if (!guide) return
       const g = guide.getBoundingClientRect()
@@ -82,6 +84,7 @@ function UpdateOverlay({ state, onCancel }: { state: ProgressState; onCancel: ()
     if (root) root.inert = true
     return () => {
       card?.classList.remove('home-version--updating')
+      star?.classList.remove('home-star--updating')
       if (root) root.inert = wasInert ?? false
       observer.disconnect()
       window.removeEventListener('resize', align)

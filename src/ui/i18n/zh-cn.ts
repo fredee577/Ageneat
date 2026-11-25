@@ -195,7 +195,7 @@ export const zhCn = {
     "currentVersion": "当前版本",
     "latestVersion": "最新版本",
     "updateCheckingIsNotAvailableYet": "暂未开放更新检查",
-    "supportedAgents": "支持的智能体",
+    "supportedAgents": "支持智能体",
     "quickAccess": "快捷入口",
     "comingSoon": "即将推出",
     "maintenanceScan": "维护扫描",
@@ -317,6 +317,7 @@ export const zhCn = {
     }
   },
   "settingsPage": {
+    useSystemFont: '跟随系统字体', useSystemFontHint: '使用系统界面字体，字号和字重保持不变。',
     "ui": "界面",
     "markdownPreviewMode": "资源悬浮卡 Markdown 默认显示方式",
     "markdownSource": "Markdown 原文",
@@ -442,7 +443,7 @@ export const zhCn = {
     "latestSessionUpdate": "最近会话更新",
     "fastPreset": "快捷预设",
     "choosePreset": "选择预设",
-    "newCustomConfig": "新建自定义配置",
+    "newCustomConfig": "自定义配置",
     "notManagedYet": "尚未由 Ageneat 管理",
     "newSession": "新建",
     "incomplete": "部分项目记录无法读取。",
@@ -861,7 +862,7 @@ export const zhCn = {
       "complete": "整理完成",
       "completeWithIssues": "已完成，部分项目异常",
       "settingNewInstruction": "设置新提示词",
-      "completed": "🎉 已完成"
+      "completed": "🎉 "
     },
     "stepsLabel": "初始化步骤",
     "finding": "检测中",
@@ -871,7 +872,7 @@ export const zhCn = {
     "setting": "设置中",
     "finishing": "收尾中",
     "done": "完成",
-    "completed": "🎉 已完成",
+    "completed": "🎉 ",
     "stepNumber": "第 {{number}} 步",
     "installed": "已安装",
     "comingSoon": "开发中，敬请期待",
@@ -1028,12 +1029,12 @@ export const zhCn = {
   },
   "organizeStages": {
     "precheck": "预检",
-    "conflictCheck": "冲突检查",
+    "conflictCheck": "文件冲突",
     "instruction": "提示词",
     "skill": "skill",
     "mcp": "MCP",
     "plugin": "插件",
-    "nextInstruction": "设置新提示词 >",
+    "nextInstruction": "新提示词 >",
     "back": "返回",
     "backRetry": "重试",
     "startOrganize": "开始整理 >",

@@ -47,6 +47,7 @@ export function SettingsPage({ preferences, error, onRetry, onSave }: SettingsPa
         </section>
         <section id="settings-ui" className="settings-section">
           <ResourcePreviewSection title={t('settingsPage.ui')} />
+          <div className="settings-row"><div><span className="settings-row__label">{t('settingsPage.useSystemFont')}</span><p>{t('settingsPage.useSystemFontHint')}</p></div><Switch label={t('settingsPage.useSystemFont')} checked={preferences.useSystemFont} disabled={saving} onCheckedChange={value => void update({ useSystemFont: value })} /></div>
           <div className="settings-row"><span className="settings-row__label">{t('settingsPage.markdownPreviewMode')}</span><Select label={t('settingsPage.markdownPreviewMode')} value={preferences.markdownPreviewMode} disabled={saving} onChange={value => void update({ markdownPreviewMode: value as Preferences['markdownPreviewMode'] })} options={[{ value: 'source', label: t('settingsPage.markdownSource') }, { value: 'rendered', label: t('settingsPage.markdownRendered') }]} /></div>
         </section>
         <section id="settings-management" className="settings-section">

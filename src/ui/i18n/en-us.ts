@@ -298,6 +298,7 @@ export const enUs = {
     }
   },
   settingsPage: {
+    useSystemFont: 'Use system font', useSystemFontHint: 'Use the system UI font. Font size and weight stay unchanged.',
     ui: 'UI', markdownPreviewMode: 'Resource hover card Markdown default preview mode', markdownSource: 'MD source', markdownRendered: 'MD rendered',
     showModifiedStatusInOverview: 'Show modified status in Overview', showModifiedStatusInOverviewHint: 'Check against lock or Library baselines. When off, modified status remains available in the editor. May increase loading time.',
     autoRelinkSkills: 'Auto relink Skills', autoRelinkSkillsHint: 'Point individual Skill symlinks to matching Library resources only when contents are identical. Runs after Auto import and before Auto manage.', autoRelinkSkillsScope: 'Project · Agent · .agents/skills. Existing Library links, folders and broken links are skipped.',

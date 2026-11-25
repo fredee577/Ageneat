@@ -4,6 +4,8 @@ export type ProjectTimeRange = 'all' | 'oneMonth' | 'threeMonths' | 'sixMonths' 
 export interface Preferences {
   // 默认保留原文预览，仅作用于卡片 Markdown。 / Default to source; affects card Markdown only.
   markdownPreviewMode: 'source' | 'rendered'
+  // 默认保留内置字体；开启后使用系统界面字体。 / Keep bundled fonts by default; opt into system UI fonts.
+  useSystemFont: boolean
   locale: Locale
   cliVersionFrequency: 'daily' | 'weekly' | 'never'
   terminalId: 'system'
@@ -19,4 +21,4 @@ export interface Preferences {
   // 两档共用的列表文字样式预设。 / Shared list text presets for both highlight levels.
   projectHighlightStyles: { highlight1: ProjectHighlightStyle; highlight2: ProjectHighlightStyle }
 }
-export const defaultPreferences: Preferences = { markdownPreviewMode: 'source', locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'symlink', projectTimeRange: 'all', autoImportProjectResources: true, autoManageProjectResources: false, autoRelinkSkills: false, showModifiedStatusInOverview: false, projectHighlightStyles: { highlight1: 'rainbow', highlight2: 'shimmer' } }
+export const defaultPreferences: Preferences = { useSystemFont: false, markdownPreviewMode: 'source', locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'symlink', projectTimeRange: 'all', autoImportProjectResources: true, autoManageProjectResources: false, autoRelinkSkills: false, showModifiedStatusInOverview: false, projectHighlightStyles: { highlight1: 'rainbow', highlight2: 'shimmer' } }

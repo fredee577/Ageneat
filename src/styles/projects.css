@@ -235,7 +235,7 @@
 .project-initial-session-option .form-checkbox { flex: 0 0 14px; background-repeat: no-repeat; background-position: center; }
 
 .projects-sidebar { position: relative; }
-.project-highlight--bold, .project-highlight--green, .project-highlight--red { font-weight: 400; }
+.project-highlight--bold, .project-highlight--green, .project-highlight--red { font-weight: 600; }
 .project-highlight--green { color: var(--accent); }
 .project-highlight--red { color: var(--danger); }
 .projects-session-count { font-size: 13px; font-weight: 300; margin-left: 12px; white-space: nowrap; }
@@ -272,7 +272,7 @@
 
 @media (prefers-reduced-motion: reduce) { .projects-hidden, .projects-hidden-toggle, .projects-hidden .projects-hidden-body { transition: none; } }
 
-.project-highlight--rainbow, .project-highlight--shimmer, .project-highlight--gradient, .project-highlight--blink { font-weight: 400; }
+.project-highlight--rainbow, .project-highlight--shimmer, .project-highlight--gradient, .project-highlight--blink { font-weight: 600; }
 .project-highlight--gradient { animation: project-highlight-gradient 6s ease-in-out infinite; }
 @supports ((background-clip: text) or (-webkit-background-clip: text)) {
   .project-highlight--rainbow, .project-highlight--shimmer { background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; }

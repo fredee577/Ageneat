@@ -37,3 +37,10 @@ it('Auto relink 独立展示且默认关闭', () => {
   expect(html).toContain('settingsPage.autoRelinkSkillsHint')
   expect(html).toMatch(/aria-label="settingsPage.autoRelinkSkills"/)
 })
+
+ it.each([false, true])('系统字体开关反映已保存的选择：%s', useSystemFont => {
+  const html = renderToStaticMarkup(<SettingsPage preferences={{ ...defaultPreferences, useSystemFont }} error={false} onRetry={() => {}} onSave={vi.fn()} />)
+  expect(defaultPreferences.useSystemFont).toBe(false)
+  const toggle = html.match(/<button[^>]*aria-label="settingsPage.useSystemFont"[^>]*>/)?.[0]
+  expect(toggle).toContain(`aria-checked="${useSystemFont}"`)
+})

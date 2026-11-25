@@ -182,10 +182,11 @@ export function AppShell() {
   }, [preferenceServices])
   useEffect(() => {
     if (preferences) {
+      document.documentElement.dataset.systemFont = String(preferences.useSystemFont ?? false)
       void i18n.changeLanguage(preferences.locale)
       document.documentElement.lang = preferences.locale
     }
-  }, [preferences?.locale])
+  }, [preferences?.locale, preferences?.useSystemFont])
   const settingsPageProps = { preferences, error: preferencesError, onRetry: reloadPreferences, onSave: savePreferences }
   const windowSize = useWindowSize(nativeGateway)
   const adapterRegistry = useMemo(() => createAdapterRegistry(), [])
