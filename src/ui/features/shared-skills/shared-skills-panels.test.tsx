@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ effects: [] as Array<() => void | (() => void)
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
   useEffect: (effect: () => void | (() => void)) => { state.effects.push(effect) },
-  useState: (initial: unknown) => { const index = state.cursor++; return [index === 0 ? state.loaded : index === 1 ? state.view : index === 3 ? state.pending : index === 6 ? state.editing : index === 17 ? state.pins : index === 10 && state.clean ? JSON.stringify([[], {}, {}]) : initial, vi.fn()] },
+  useState: (initial: unknown) => { const index = state.cursor++; return [index === 0 ? state.loaded : index === 1 ? state.view : index === 3 ? state.pending : index === 6 ? state.editing : index === 17 ? state.pins : index === 10 && state.clean ? JSON.stringify([[], {}, {}]) : typeof initial === 'function' ? (initial as () => unknown)() : initial, vi.fn()] },
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const services = {} as SharedSkillsServices
@@ -29,6 +29,14 @@ it('不存在共享目录仍可进入 Edit，并明确提示目录缺失', () =>
   expect(html).toContain('sharedSkills.missing')
   expect(html).toMatch(/<button[^>]*(?<!disabled="")>projects.edit<\/button>/)
   expect(html).not.toContain('sharedSkills.empty')
+})
+
+it('空配置仍展示 SKILL 分区标题', () => {
+  state.view = { path: '/home/.agents/skills', directoryExists: true, rows: [], library: [], modifiedIds: [], selection: [], inspection: { files: [], resources: [], lock: null } }
+  const html = render()
+  expect(html).toContain('NEWPROJECT.CATEGORIES.SKILL')
+  expect(html).not.toContain('sharedSkills.empty')
+  expect(html).not.toContain('NEWPROJECT.CATEGORIES.MCP')
 })
 
 it('切换到 Agent 时保留共享面板且隐藏两个区域', () => {
@@ -135,4 +143,11 @@ it('已有资源刷新期间保留列表，不切回加载占位', () => {
   expect(html).toContain('sample')
   expect(html).not.toContain('libraryDetail.loading')
   expect(html).not.toContain('libraryDetail.retry')
+})
+
+it('记住不再提示后不展示共享目录建议', () => {
+  vi.stubGlobal('localStorage', { getItem: vi.fn(() => 'true') })
+  try {
+    expect(render()).not.toContain('class="shared-skills-tip"')
+  } finally { vi.unstubAllGlobals() }
 })

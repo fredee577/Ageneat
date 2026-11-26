@@ -31,8 +31,9 @@ export function NewInstructionStep({
 }) {
   const { t, i18n } = useTranslation()
   const displayLocale = i18n.language.startsWith('zh') ? 'zhCN' : 'enUS'
-  const [language, setLanguage] = useState<NewInstructionLanguage>('followUser')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  // 新建默认使用中文与基础回复规则，仍允许手动调整。 / Default to Chinese and basic response rules; remain editable.
+  const [language, setLanguage] = useState<NewInstructionLanguage>('zhCN')
+  const [selectedIds, setSelectedIds] = useState<string[]>(['professional', 'lead-with-conclusion', 'concise', 'state-uncertainty', 'visualize'])
   const [lastAddedId, setLastAddedId] = useState<string | null>(null)
   const [editorMode, setEditorMode] = useState<EditorMode>('preset')
   const [customContent, setCustomContent] = useState('')

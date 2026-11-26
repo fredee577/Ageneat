@@ -139,7 +139,7 @@ export const zhCn = {
   },
   "sharedSkills": {
     "newSkillsDetected": "检测到skill数量增加",
-    "overviewHeading": "共享skill",
+    "overviewHeading": "Shared Skills",
     "primary": "主目录",
     "supportedDetail": "以下智能体也会读取共享skill：",
     "noManagedSkills": "暂无已管理skill。进入编辑查看目录中的资源。",
@@ -151,15 +151,17 @@ export const zhCn = {
       "notInLibrary": "保留后将在应用时加入资源库。"
     },
     "entry": "共享skill",
+    "navigationEntry": "~/.agents/skills/",
     "title": "用户级概览",
     "subtitle": "由支持的智能体读取",
     "supported": "除各自的主目录外，",
-    "tipIntro": "使用多个智能体时：",
-    "recommend": "强烈建议",
-    "tipBody": "保持共享skill目录精简或为空。",
+    "dontShowAgain": "不再提示",
+    "tipIntro": "同时使用多个智能体时：",
+    "recommend": "强烈建议，",
+    "tipBody": "保持 ~/.agents/skills/ 精简或为空。",
     "tipRisk": "共享规则使用不当可能导致加载异常和 Token 浪费。",
     "ignore": "仅在以下情况忽略：",
-    "tipException": "确需共享，且了解相关规则。",
+    "tipException": "除非你有明确的 skill 共用需求，且了解加载规则。",
     "edit": "共享skill配置",
     "empty": "暂无共享skill，可进入编辑添加。",
     "missing": "共享目录不存在，应用新增skill时才会创建。",
@@ -317,7 +319,6 @@ export const zhCn = {
     }
   },
   "settingsPage": {
-    useSystemFont: '跟随系统字体', useSystemFontHint: '使用系统界面字体，字号和字重保持不变。',
     "ui": "界面",
     "markdownPreviewMode": "资源悬浮卡 Markdown 默认显示方式",
     "markdownSource": "Markdown 原文",
@@ -858,7 +859,7 @@ export const zhCn = {
       "prechecking": "预检中",
       "creatingBackup": "创建备份中",
       "resolvingConflicts": "需要处理 · 解决冲突",
-      "checkingPlan": "查看整理方案",
+      "checkingPlan": "整理方案预览",
       "organizing": "整理资源中",
       "finalCheck": "最终检查",
       "complete": "整理完成",
@@ -1030,6 +1031,7 @@ export const zhCn = {
     }
   },
   "organizeStages": {
+    introduction: {"title": "初始化整理说明", "summary": "清理用户级全局配置，将资源收录到 Library，统一管理、按需使用。", "resource": "资源", "source": "原位置处理", "library": "入库方式", "rows": {"instruction": {"name": "提示词", "source": "清空原内容", "library": "保存为可复用模块"}, "skill": {"name": "Skill", "source": "移动或复制 skill 本体\n删除或重建软链接", "library": "skill 本体"}, "plugin": {"name": "Plugin", "source": "用户级范围禁用", "library": "仅收录插件信息"}, "mcp": {"name": "MCP", "source": "用户级范围禁用", "library": "完整配置信息"}}, "readOnlyLabel": "只读保护：", "readOnly": "仅收录信息，不进行任何修改操作。", "backup": "开始整理前会自动备份。", "presetTag": "[ 预设 ]", "presetSuffix": "：Previous setup，可以一键快速应用原有配置。", "presetLabel": "整理后会生成", "presetHint": "可以一键快速应用原有配置。", "confirm": "知道了"},
     "precheck": "预检",
     "conflictCheck": "文件冲突",
     "instruction": "提示词",
@@ -1055,9 +1057,11 @@ export const zhCn = {
       "running": "处理中",
       "done": "已完成",
       "failed": "失败",
-      "protected": "受保护"
+      "protected": "只读保护"
     },
     "execution": {
+      values: {"remove": "删除", "copy": "复制", "move": "移动", "replace": "替换", "new": "新建入库", "relink": "重建链接", "skip": "跳过", "userSkip": "用户跳过", "update": "更新", "user scope disable": "用户级禁用", "update + user scope disable": "更新并用户级禁用", "directory": "文件夹", "symlink": "软链接", "symlinkTarget": "链接目标", "user": "用户级", "external": "链接源文件"},
+      readOnlyHint: "只读资源，禁用可能会影响 Agent 的基础功能，建议去原生应用中按需手动关闭。",
       "fileName": "文件名",
       "from": "来源",
       "moduleTransform": "模块转换",

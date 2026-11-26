@@ -31,14 +31,14 @@
 
 入口在 [organize-workflow.ts](../../src/application/organize-workflow.ts)：
 
-- `prepareOrganize()`：候选预检 → 必要备份 → 等待用户执行。会创建备份，不是完全只读阶段；仅有 `libraryOnly` 时跳过备份，仍等待点击。
-- `startOrganize()`：用户点击后整理选中资源 → `libraryOnly` 静默入库 → 满足完成条件后进入收尾。初始化收尾登记 agent-lock、创建初始 Preset，再进入后续初始化步骤。
+- `prepareOrganize()`：候选预检 → 处理冲突 → 等待用户执行。点击前不创建备份；点击 `Start Organize` 后先完成备份，再按已确认计划整理，备份失败不执行整理。仅有 `libraryOnly` 时跳过备份，仍等待点击。
+- `startOrganize()`：用户点击后备份 → 备份成功后整理选中资源 → `libraryOnly` 静默入库 → 满足完成条件后进入收尾。初始化收尾登记 agent-lock、创建初始 Preset，再进入后续初始化步骤。
 
 | 术语 | 含义 |
 | --- | --- |
 | Mode 未选类别 | 不整理来源；符合条件的 Skill、MCP、Plugin 最后走 `libraryOnly`，Instruction 不入库。 |
 | `userSkip`：保留来源 | 已选类别中的单项选择：Instruction 跳过整项；Skill 改为复制；MCP、Plugin 保留来源配置后仍可入库。冲突关联项、软链接不提供相应跳过选项。 |
-| Protected：策略禁止 | `access:readOnly`，允许扫描与入库时走 `libraryOnly`；不修改原生来源、不进入 Lock。被选中的只读项在计划页展示为 Protected。 |
+| Protected：策略禁止 | `access:readOnly`，允许扫描与入库时走 `libraryOnly`；不修改原生来源、不进入 Lock。被选中的只读项在计划页展示为 Read only / 只读。 |
 | `libraryOnly`：仅入库 | 不修改来源、不创建备份；同名不同内容静默跳过，失败静默且不标记成功。执行时重新检查 Library。 |
 
 备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与Skill、MCP、Plugin 配置应用的 `Keep existing / Replace` 属于不同流程。

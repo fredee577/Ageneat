@@ -180,8 +180,9 @@ describe('Neat 排除选项展示', () => {
     reports: [{ report: { ...report, resources: [{ kind: 'instruction' as const, id: 'instruction:test', name: 'Test', type: 'main' as const, importOrigin: null, sourcePath: '/test', resolvedPath: '/test', fullLoadBytes: 4000, fullLoadTokens: 1000 }] } }],
     organizeAgentIds: ['codex' as const], onOrganize: vi.fn(), onRevealLocalFile: reveal, onRevealSharedSkillFile: reveal,
   }
-  it('默认排除小 Instruction，保留选项并禁用下一步', () => {
+  it('勾选排除小 Instruction 后禁用下一步', () => {
     renderState.mode = 'neat'
+    renderState.options = { excludeSmallInstructions: true, excludeInstructions: false }
     const html = renderToStaticMarkup(<ScanReportView {...props} />)
     expect(html).toContain('neat-mode-options')
     expect(html).toContain('Exclude instruction &lt; 1500 tokens')
@@ -189,9 +190,9 @@ describe('Neat 排除选项展示', () => {
     expect(html).not.toContain('scan-summary-card is-selected')
     expect(html).toContain('organize-next-button" type="button" disabled=""')
   })
-  it('两个都不选时保留 Instruction 并允许继续', () => {
+  it('默认两个都不选，保留 Instruction 并允许继续', () => {
     renderState.mode = 'neat'
-    renderState.options = { excludeSmallInstructions: false, excludeInstructions: false }
+    renderState.options = undefined
     const html = renderToStaticMarkup(<ScanReportView {...props} />)
     expect(html).toContain('scan-summary-card is-selected')
     expect(html).not.toContain('organize-next-button" type="button" disabled=""')

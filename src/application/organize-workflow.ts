@@ -256,14 +256,11 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     setSkillDecisions(nextSkillDecisions)
     setResourceDecisions(nextResourceDecisions)
 
-    // 预检仅确定候选项与冲突；备份必须先完成，用户再决定入库方式。 / Preflight only determines candidates and conflicts; back up before the user decides ingestion.
-    const backup = await createBackupSnapshot(preparedInstructionsForRun, preparedSkillsForRun, preparedResourcesForRun)
-    if (!backup) return
-    // 备份与预检完成后停在计划页；任何实际整理均须由用户显式启动。 / Pause on the plan after backup and preflight; actual organization always needs an explicit start.
+    // 计划阶段不备份；用户确认后才进入写入流程。 / Back up only after explicit confirmation.
     if (!hasConflicts) setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
   }
 
-  // 准备包含预检、必要备份与等待执行；不执行来源整理。 / Preparation covers preflight, required backup and waiting, without source organization.
+  // 准备仅预检并等待冲突决策。 / Preparation only preflights and waits for conflict decisions.
   const prepareOrganize = async () => {
     if (started) return
     started = true
@@ -294,21 +291,24 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
 
   const startOrganize = async () => {
     if (executing || finished || completed || !preparationComplete) return
-    if (!result && !(status === 'skipped' && options.onLibraryOnly)) return
+    if (blocked || error) return
     if (!hasCompleteConflictDecisions(preparedSkills, skillDecisions, preparedResources, resourceDecisions)) return
     setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
     executing = true
     publish()
     try {
-      if (!result) { await completeRun(); return }
+      if (status === 'skipped') { await completeRun(); return }
+      const backup = await createBackupSnapshot(preparedInstructions, preparedSkills, preparedResources)
+      if (!backup) return
+      setStageStatuses((current) => ({ ...current, conflictCheck: 'done' }))
       const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
-      await organizePreparedResources(result, selected.instructions, selected.skills, skillDecisions, selected.resources, resourceDecisions)
+      await organizePreparedResources(backup, selected.instructions, selected.skills, skillDecisions, selected.resources, resourceDecisions)
     } finally { executing = false; publish() }
   }
 
   return {
     changeUserSkip: (itemId: string, checked: boolean) => {
-      if (executing || finished || completed || status !== 'done' || !preparationComplete) return
+      if (executing || finished || completed || status !== 'pending' || !preparationComplete) return
       if (!userSkipItems(preparedInstructions, preparedSkills, preparedResources).has(itemId)) return
       userSkips = { ...userSkips, [itemId]: checked }
       publish()

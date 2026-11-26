@@ -21,19 +21,43 @@ function options(calls: string[]): OrganizeWorkflowOptions {
 }
 
 describe('独立整理流程', () => {
-  it('不挂载 React 也会在预检与备份后暂停，显式开始才执行整理', async () => {
+  it('不挂载 React 也会在预检后暂停，显式开始才备份并整理', async () => {
     const calls: string[] = []
     const workflow = createOrganizeWorkflow(options(calls))
     const listener = vi.fn()
     const unsubscribe = workflow.subscribe(listener)
     await Promise.all([workflow.prepareOrganize(), workflow.prepareOrganize()])
-    expect(calls).toEqual(['prepareInstruction', 'prepareSkill', 'prepareResource', 'backup'])
+    expect(calls).toEqual(['prepareInstruction', 'prepareSkill', 'prepareResource'])
     expect(workflow.getSnapshot().completed).toBe(false)
     await Promise.all([workflow.startOrganize(), workflow.startOrganize()])
     expect(calls).toEqual(['prepareInstruction', 'prepareSkill', 'prepareResource', 'backup', 'instruction', 'skill', 'resource', 'complete'])
     expect(workflow.getSnapshot().completed).toBe(true)
     expect(listener).toHaveBeenCalled()
     unsubscribe()
+  })
+
+  it('等待备份完成期间不执行整理，也不重复启动备份', async () => {
+    const calls: string[] = []
+    let finishBackup!: () => void
+    const waiting = new Promise<void>(resolve => { finishBackup = resolve })
+    const dependencies = options(calls)
+    dependencies.onCreateBackup = async () => {
+      calls.push('backup')
+      await waiting
+      return { ok: true, value: backup }
+    }
+    const workflow = createOrganizeWorkflow(dependencies)
+    await workflow.prepareOrganize()
+    expect(workflow.getSnapshot().status).toBe('pending')
+    const running = workflow.startOrganize()
+    await workflow.startOrganize()
+    expect(calls.filter(call => call === 'backup')).toHaveLength(1)
+    expect(calls).not.toContain('instruction')
+    expect(workflow.getSnapshot().executing).toBe(true)
+    finishBackup()
+    await running
+    expect(calls.indexOf('backup')).toBeLessThan(calls.indexOf('instruction'))
+    expect(workflow.getSnapshot().completed).toBe(true)
   })
 
   it('预检或备份失败不执行写入；执行中失败不执行后续资源', async () => {
@@ -43,7 +67,7 @@ describe('独立整理流程', () => {
       dependencies[point] = async () => ({ ok: false, error })
       const workflow = createOrganizeWorkflow(dependencies)
       await workflow.prepareOrganize()
-      if (point === 'onOrganizeSkills') await workflow.startOrganize()
+      if (point !== 'onPrepareSkills') await workflow.startOrganize()
       expect(workflow.getSnapshot().error).toEqual(error)
       expect(workflow.getSnapshot().completed).toBe(false)
       expect(calls).not.toContain('resource')
@@ -176,11 +200,11 @@ describe('确定无操作时跳过备份', () => {
     { ...resources, plugins: [{ ...plugin, libraryAction: 'register' as const }] },
     { ...resources, conflicts: [{ kind: 'plugin' as const, candidateKey: 'example', existingChecksum: 'hash', existingName: 'example', existingPath: 'example', existingRevealPath: 'example', existingSource: 'library', candidateRevealPath: 'example', name: 'example' }] },
     { ...resources, plugins: [plugin], issues: [{ phase: 'preflight' as const, operation: 'prepare', error, effect: 'unchanged' as const }] },
-  ])('实际操作、冲突或预检问题保留原备份流程', async (prepared) => {
+  ])('实际操作、冲突或预检问题在确认前均不备份', async (prepared) => {
     const calls: string[] = []
     const workflow = createOrganizeWorkflow(noOpOptions(calls, prepared))
     await workflow.prepareOrganize()
-    expect(calls).toContain('backup')
+    expect(calls).not.toContain('backup')
     expect(workflow.getSnapshot().completed).toBe(false)
   })
 

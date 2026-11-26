@@ -127,5 +127,3 @@ button, input, select, textarea { font: inherit; }
 .daily-page-content { text-align: center; }
 .daily-page-content h1 { font-size: 32px; margin: 0; }
 .daily-page-content p { color: var(--foreground-secondary); font-size: 14px; margin: 8px 0 0; }
-
-:root[data-system-font="true"] { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }

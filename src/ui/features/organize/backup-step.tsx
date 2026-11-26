@@ -1,4 +1,6 @@
+import { OrganizeIntroductionDialog } from './organize-introduction-dialog'
 import { formatPath } from '../../format-path'
+import { HoverInfo } from '../../components/hover-info'
 import { EmptyValue } from '../../components/empty-value'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { applyUserSkips, userSkipItems } from '../../../application/organize-user-skip'
@@ -110,6 +112,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
   const [isReturningToScan, setReturningToScan] = useState(false)
   const [backError, setBackError] = useState<import('../../../contracts/app-error').AppError | null>(null)
   useEffect(() => { void workflow.prepareOrganize() }, [workflow])
+  const [introductionDismissed, setIntroductionDismissed] = useState(false)
   const eligibleUserSkips = userSkipItems(preparedInstructions, preparedSkills, preparedResources)
   const selectedPlan = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
 
@@ -140,7 +143,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
     preparationComplete,
   })
   useEffect(() => { onHeaderStatusChange(headerStatus) }, [headerStatus, onHeaderStatusChange])
-  const canStartOrganize = (status === 'done' || status === 'skipped')
+  const canStartOrganize = (status === 'pending' || status === 'skipped')
     && !executing
     && preparationComplete
     && !completed
@@ -174,48 +177,48 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       title={<>{t('organizeStages.precheck')}<FailureCount count={precheckIssues.length} /></>}
       titleLevel="h1"
     />
-    <CollapsibleStage
-      className={`backup-step is-${status}`}
-      collapseLabel={t('backup.collapse')}
-      description={hasBackupDetails ? t('backup.description') : undefined}
-      expandLabel={t('backup.expand')}
-      expanded={hasBackupDetails ? expanded : undefined}
-      onExpandedChange={hasBackupDetails ? setExpanded : undefined}
-      status={<StageIndicator isEmpty={status === 'skipped'} status={status} />}
-      title={t('backup.title')}
-      titleLevel="h1"
-    >
-      {hasBackupDetails && <div className="execution-result-table is-backup" role="status">
-        <div className="execution-result-row is-header">
-          <span>{t('backup.columns.agent')}</span>
-          <span>{t('backup.columns.path')}</span>
-          <span>{t('backup.columns.status')}</span>
-        </div>
-        {agentIds.map((agentId) => {
-          const agentResult = result?.agentBackups.find((backup) => backup.agentId === agentId)
-          const displayStatus = status
-          return <div className="execution-result-row" key={agentId}>
-            <span>{t(`backup.agents.${agentId}`)}</span>
-            {agentResult
-              ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{formatPath(agentResult.backupPath)}</Button>
-              : <span className="backup-path"><EmptyValue /></span>}
-            <span className={`execution-result-status is-${displayStatus}`}>
-              {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}
-              {displayStatus === 'done' && <span aria-hidden="true" className="ui-symbol ui-symbol--check" />}
-              {t(`backup.status.${displayStatus}`)}
-            </span>
-          </div>
-        })}
-      </div>}
-    </CollapsibleStage>
     <div className="organize-stage-list">
-      {organizeStageKeys.map((stage) => {
+      {(['conflictCheck', 'backup', ...organizeStageKeys.filter((stage) => stage !== 'conflictCheck')] as const).map((stage) => {
+        if (stage === 'backup') return <CollapsibleStage key="backup"
+          className={`backup-step is-${status}`}
+          collapseLabel={t('backup.collapse')}
+          description={hasBackupDetails ? t('backup.description') : undefined}
+          expandLabel={t('backup.expand')}
+          expanded={hasBackupDetails ? expanded : undefined}
+          onExpandedChange={hasBackupDetails ? setExpanded : undefined}
+          status={<StageIndicator isEmpty={status === 'skipped'} status={status} />}
+          title={t('backup.title')}
+          titleLevel="h1"
+        >
+          {hasBackupDetails && <div className="execution-result-table is-backup" role="status">
+            <div className="execution-result-row is-header">
+              <span>{t('backup.columns.agent')}</span>
+              <span>{t('backup.columns.path')}</span>
+              <span>{t('backup.columns.status')}</span>
+            </div>
+            {agentIds.map((agentId) => {
+              const agentResult = result?.agentBackups.find((backup) => backup.agentId === agentId)
+              const displayStatus = status
+              return <div className="execution-result-row" key={agentId}>
+                <span>{t(`backup.agents.${agentId}`)}</span>
+                {agentResult
+                  ? <Button className="backup-path" onClick={() => void onRevealBackup(agentResult.backupPath)} variant="text">{formatPath(agentResult.backupPath)}</Button>
+                  : <span className="backup-path"><EmptyValue /></span>}
+                <span className={`execution-result-status is-${displayStatus}`}>
+                  {displayStatus === 'running' && <span aria-hidden="true" className="backup-spinner" />}
+                  {displayStatus === 'done' && <span aria-hidden="true" className="ui-symbol ui-symbol--check" />}
+                  {t(`backup.status.${displayStatus}`)}
+                </span>
+              </div>
+            })}
+          </div>}
+        </CollapsibleStage>
         const baseRows = stage === 'instruction' ? instructionRows : stage === 'skill' ? skillRows : stage === 'plugin' ? pluginRows : stage === 'mcp' ? mcpRows : []
         const rows = applyExecutionOutcomes(baseRows, outcomes.filter((item) => item.kind === stage), finished, hiddenResourceOutcomeIds)
         const failureCount = new Set(issues.filter((issue) => issue.kind === stage && issue.itemId).map((issue) => issue.itemId)).size
         const isExecutionStage = stage === 'instruction' || stage === 'skill' || stage === 'plugin' || stage === 'mcp'
         const isExpanded = isExecutionStage ? expandedExecutionStages[stage] : false
-        const hasConflicts = stage === 'conflictCheck' && ((preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'done' && stageStatuses.conflictCheck === 'pending'
+        const hasConflicts = stage === 'conflictCheck' && ((preparedSkills?.conflicts.length ?? 0) > 0 || (preparedResources?.conflicts.length ?? 0) > 0) && status === 'pending' && !executing && stageStatuses.conflictCheck === 'pending'
         const hasContent = (isExecutionStage && rows.length > 0) || hasConflicts
         return <CollapsibleStage
           className={`is-${stageStatuses[stage]}`}
@@ -224,11 +227,11 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
           expanded={isExecutionStage && rows.length > 0 ? isExpanded : undefined}
           key={stage}
           onExpandedChange={isExecutionStage && rows.length > 0 ? (nextExpanded) => setExpandedExecutionStages((current) => ({ ...current, [stage]: nextExpanded })) : undefined}
-          status={<StageIndicator isEmpty={preparationComplete && !stageHasSecondaryContent[stage] && !failureCount} status={stageStatuses[stage]} />}
+          status={<StageIndicator isEmpty={stage !== 'conflictCheck' && preparationComplete && !stageHasSecondaryContent[stage] && !failureCount} status={stageStatuses[stage]} />}
           title={<>{t(`organizeStages.${stage}`)}<FailureCount count={failureCount} /></>}
         >
         {hasContent && <>
-        {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} userSkips={userSkips} eligibleUserSkips={eligibleUserSkips} userSkipDisabled={status !== 'done' || isOrganizeRunning || finished || completed} onUserSkipChange={workflow.changeUserSkip} />}
+        {isExecutionStage && rows.length > 0 && <ExecutionResultTable kind={stage} rows={rows} userSkips={userSkips} eligibleUserSkips={eligibleUserSkips} userSkipDisabled={status !== 'pending' || isOrganizeRunning || finished || completed} onUserSkipChange={workflow.changeUserSkip} />}
         {hasConflicts && <ConflictCheck
           items={conflictItems}
           onNewNameChange={workflow.changeNewName}
@@ -239,6 +242,7 @@ export function BackupStep(props: OrganizeWorkflowOptions & {
       </CollapsibleStage>
       })}
     </div>
+    {preparationComplete && !blocked && !finished && !completed && !executing && !issuesVisible && !showNothingToOrganize && !introductionDismissed && <OrganizeIntroductionDialog onClose={() => setIntroductionDismissed(true)} />}
     {issuesVisible && <OrganizeIssuesModal issues={issues} outcomes={outcomes} blocked={blocked} onClose={workflow.dismissError} />}
     {backError && <ActionDialog
       footer={<><Button disabled={isReturningToScan} onClick={() => void backToScan()}>{t('organizeStages.backRetry')}</Button><Button disabled={isReturningToScan} onClick={() => setBackError(null)} variant="secondary">{t('operationError.close')}</Button></>}
@@ -364,7 +368,10 @@ function ExecutionResultTable({ kind, rows, userSkips, eligibleUserSkips, userSk
     {rows.map((row) => <div className="execution-result-row" key={row.id}>
       {row.cells.map((cell, index) => {
         const displayCell = userSkips[row.id] && index === row.cells.length - 1 && kind !== 'skill' ? 'userSkip' : userSkips[row.id] && kind === 'instruction' && index === 2 ? '-' : cell
-        return <span key={`${row.id}-${index}`} title={displayCell}>{displayCell === '-' ? <EmptyValue /> : displayCell}</span>
+        // 只翻译枚举列，保留资源名称与文件路径。 / Translate enum columns only, preserving names and paths.
+        const isEnumCell = index === row.cells.length - 1 || (kind === 'skill' && (index === 1 || index === 2 || (index === 3 && displayCell === 'external')))
+        const label = isEnumCell && displayCell !== '-' ? t(`organizeStages.execution.values.${displayCell}`, { defaultValue: displayCell }) : displayCell
+        return <span key={`${row.id}-${index}`} title={label}>{displayCell === '-' ? <EmptyValue /> : label}</span>
       })}
       <ExecutionRowStatus status={row.status} />
       <span className="execution-result-user-skip">{eligibleUserSkips.has(row.id) && <Checkbox aria-label={`${t('organizeStages.execution.userSkip')} ${row.cells[0]}`} title={t('organizeStages.execution.userSkipHint')} checked={userSkips[row.id] === true} disabled={userSkipDisabled} onChange={(event) => onUserSkipChange(row.id, event.target.checked)} />}</span>
@@ -377,7 +384,7 @@ function ExecutionRowStatus({ status }: { status: ExecutionRowStatus }) {
   if (status === 'done') return <span className="execution-result-status is-done"><span aria-hidden="true" className="ui-symbol ui-symbol--check" />{t('organizeStages.status.done')}</span>
   if (status === 'skipped') return <span className="execution-result-status is-skipped">{t('organizeStages.execution.skipped')}</span>
   if (status === 'failed') return <span className="execution-result-status is-failed">{t('organizeStages.status.failed')}</span>
-  if (status === 'protected') return <span className="execution-result-status is-protected">{t('organizeStages.status.protected')}</span>
+  if (status === 'protected') return <span className="execution-result-status is-protected"><HoverInfo content={t('organizeStages.execution.readOnlyHint')} fitViewport><span tabIndex={0}>{t('organizeStages.status.protected')}</span></HoverInfo></span>
   return <span className="execution-result-status">{t(`organizeStages.status.${status}`)}</span>
 }
 

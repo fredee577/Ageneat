@@ -45,7 +45,7 @@ export const newInstructionPresets: readonly NewInstructionPreset[] = [
     groupId: 'constraints',
     id: 'concise',
     label: { enUS: 'Concise', zhCN: '极简易读' },
-    prompt: { enUS: 'Keep only what is needed to understand the answer. Use short sentences and list distinct points. Avoid repetition and long explanations.', zhCN: '只保留理解答案所需的信息。多用短句，多个要点分条列出，避免重复和大段说明。' },
+    prompt: { enUS: 'Keep only what is needed to understand the answer. Use short sentences and list distinct points. Avoid repetition and long explanations.', zhCN: '精简回答内容，只保留理解答案所需的关键信息。多用短句，多个要点分条列出，避免重复和大段说明。' },
   },
   {
     groupId: 'constraints',
@@ -81,7 +81,7 @@ export const newInstructionPresets: readonly NewInstructionPreset[] = [
     groupId: 'clarification',
     id: 'choose-best',
     label: { enUS: 'Best approach', zhCN: '为我选择最优解' },
-    prompt: { enUS: 'For minor ambiguities, choose the approach that best fits the goals and constraints, and briefly state your assumptions. Ask me first if interpretations would change the deliverable.', zhCN: '遇到小的歧义，按最符合当前目标和约束的方案推进，并简要说明假设。若不同理解会改变交付结果，先问我。' },
+    prompt: { enUS: 'For minor ambiguities, choose the approach that best fits the goals and constraints, and briefly state your assumptions. Ask me first if interpretations would change the deliverable.', zhCN: '遇到歧义，按最符合当前目标和约束的方案推进，并简要说明假设。若不同理解会改变交付结果，先问我。' },
   },
   {
     groupId: 'clarification',

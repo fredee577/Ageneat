@@ -46,7 +46,14 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
   const [error, setError] = useState<AppError | null>(null)
   const [pending, setPending] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [tip, setTip] = useState(true)
+  const [tip, setTip] = useState(() => {
+    try { return localStorage.getItem('ageneat.sharedSkillsTipDismissed') !== 'true' } catch { return true }
+  })
+  const dismissTip = () => {
+    setTip(false)
+    // 仅记住提示偏好，不影响共享资源。 / Persist only the hint preference, not shared resources.
+    try { localStorage.setItem('ageneat.sharedSkillsTipDismissed', 'true') } catch { /* 存储不可用时仍关闭。 / Still dismiss when storage is unavailable. */ }
+  }
   const [editing, setEditing] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
@@ -199,14 +206,14 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
       <h2>{t('sharedSkills.supported')}<span className="shared-skills-details__intro">{t('sharedSkills.supportedDetail')}</span></h2>
       <div className="shared-skills-supported__header">{t('sharedSkills.primary')}</div>
       <ul className="shared-skills-supported">{supportedAgents.map(agent => <li key={agent.name}><span className="shared-skills-supported__agent"><img src={agent.logo} alt="" />{agent.name}</span><span className="shared-skills-supported__path">{agent.primary}</span></li>)}</ul>
-      {tip && <aside className="shared-skills-tip"><CloseButton label={t('operationError.close')} onClick={() => setTip(false)} /><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p><strong>{t('sharedSkills.ignore')}</strong> {t('sharedSkills.tipException')}</p></aside>}
+      {tip && <aside className="shared-skills-tip"><div className="shared-skills-tip__dismiss"><button type="button" onClick={dismissTip}>{t('sharedSkills.dontShowAgain')}</button><CloseButton label={t('sharedSkills.dontShowAgain')} onClick={dismissTip} /></div><p>{t('sharedSkills.tipIntro')}</p><p><strong>{t('sharedSkills.recommend')}</strong> {t('sharedSkills.tipBody')}</p><p><strong>{t('sharedSkills.tipException')}</strong></p></aside>}
     </section>
     <section className="shared-skills-overview agents-content" hidden={!active || editing}>
       <PanelHeader title={t('sharedSkills.title')} description={t('sharedSkills.subtitle')} actions={<Button className="agents-content__edit" disabled={busy || !view || pending} onClick={edit}>{t('projects.edit')}</Button>} />
       <div className="agents-content__identity">{t('sharedSkills.overviewHeading')}</div>
       {pending ? null : !view ? <p>{t(loaded ? 'sharedSkills.readFailed' : 'libraryDetail.loading')}{loaded && <> <Button disabled={busy} onClick={() => void run(async () => { await load() })}>{t('libraryDetail.retry')}</Button></>}</p> : <>
         <ManagedResources resources={view.selection} autoImports={importView} showLockIndicators hasProjectLock={Boolean(view.inspection.lock)} nativeInstructions hideEmpty />
-        {!view.selection.length && !importView?.rows.length && <p className="projects-overview-message">{t(!view.directoryExists ? 'sharedSkills.missing' : view.rows.length ? 'sharedSkills.noManagedSkills' : 'sharedSkills.empty')}</p>}
+        {!view.selection.length && !importView?.rows.length && !importView?.issues.some(issue => issue.kind === 'skill') && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>{(!view.directoryExists || view.rows.length > 0) && <p className="projects-overview-message">{t(!view.directoryExists ? 'sharedSkills.missing' : 'sharedSkills.noManagedSkills')}</p>}</ResourcePreviewSection>}
       </>}
     </section>
     {editing && view && <div className="new-project-layout new-project-layout--user shared-skills-edit-layout">

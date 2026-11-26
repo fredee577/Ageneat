@@ -14,22 +14,25 @@ describe('Neat Instruction 排除规则', () => {
     expect(neatModeSelections([{ report: report(4000) }], ['codex'], options(small, all)).length > 0).toBe(retainsSmall)
     expect(neatModeSelections([{ report: report(8000) }], ['codex'], options(small, all)).length > 0).toBe(retainsLarge)
   })
-  it('默认仅排除小于 1500，按汇总字节估算而非逐文件 token 求和', () => {
-    expect(defaultNeatModeOptions).toEqual(options(true, false))
-    expect(neatModeSelections([{ report: report(5996) }], ['codex'], defaultNeatModeOptions)).toEqual([])
+  it('默认不排除小提示词', () => {
+    expect(defaultNeatModeOptions).toEqual(options(false, false))
+    expect(neatModeSelections([{ report: report(4000) }], ['codex'], defaultNeatModeOptions)[0].selectedKinds).toEqual(['instruction'])
+  })
+  it('勾选后仅排除小于 1500，按汇总字节估算', () => {
+    expect(neatModeSelections([{ report: report(5996) }], ['codex'], options(true, false))).toEqual([])
     const aggregate = { ...report(0), resources: [instruction(2997), instruction(2997)] }
-    expect(neatModeSelections([{ report: aggregate }], ['codex'], defaultNeatModeOptions)).toEqual([])
-    expect(neatModeSelections([{ report: report(5997) }], ['codex'], defaultNeatModeOptions)[0].selectedKinds).toEqual(['instruction'])
-    expect(neatModeSelections([{ report: report(6000) }], ['codex'], defaultNeatModeOptions)).toHaveLength(1)
+    expect(neatModeSelections([{ report: aggregate }], ['codex'], options(true, false))).toEqual([])
+    expect(neatModeSelections([{ report: report(5997) }], ['codex'], options(true, false))[0].selectedKinds).toEqual(['instruction'])
+    expect(neatModeSelections([{ report: report(6000) }], ['codex'], options(true, false))).toHaveLength(1)
   })
   it('每个 Agent 独立判断，保留其他类别及原失败/跳过限制', () => {
     const codex = report(4000)
     codex.resources.push({ kind: 'mcp', id: 'mcp:test', name: 'Test', sourcePath: '/mcp', resolvedPath: '/mcp', description: null, transport: 'stdio' })
-    expect(neatModeSelections([{ report: codex }, { report: { ...report(8000), agentId: 'claude' } }], ['codex', 'claude'], defaultNeatModeOptions)).toEqual([
+    expect(neatModeSelections([{ report: codex }, { report: { ...report(8000), agentId: 'claude' } }], ['codex', 'claude'], options(true, false))).toEqual([
       { agentId: 'codex', selectedKinds: ['mcp'] }, { agentId: 'claude', selectedKinds: ['instruction'] },
     ])
-    expect(neatModeSelections([{ report: codex, skippedKinds: ['mcp'] }], ['codex'], defaultNeatModeOptions)).toEqual([])
-    expect(neatModeSelections([{ report: codex, failures: [{ kind: 'mcp', phase: 'nativeScan', error: { code: 'scanFailed', params: {} } }] }], ['codex'], defaultNeatModeOptions)).toEqual([])
+    expect(neatModeSelections([{ report: codex, skippedKinds: ['mcp'] }], ['codex'], options(true, false))).toEqual([])
+    expect(neatModeSelections([{ report: codex, failures: [{ kind: 'mcp', phase: 'nativeScan', error: { code: 'scanFailed', params: {} } }] }], ['codex'], options(true, false))).toEqual([])
     expect(neatModeSelections([{ report: codex, error: { code: 'scanFailed', params: {} } }], ['codex'], options(false, false))).toEqual([])
     expect(neatModeSelections([{ report: codex }], [], options(false, false))).toEqual([])
   })

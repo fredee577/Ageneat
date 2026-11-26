@@ -41,7 +41,7 @@ describe('预检与备份展示', () => {
     workflow.changeUserSkip(organizeItem('instruction', candidate.agentId, candidate.originalPath).itemId, true)
     html = render(workflow)
     expect(html).toContain('checked=""')
-    expect(html).toContain('>userSkip</span>')
+    expect(html).toContain('>user skip</span>')
     await workflow.startOrganize()
     expect(render(workflow)).toMatch(/type="checkbox"[^>]*disabled=""/)
   })
@@ -70,7 +70,7 @@ describe('预检与备份展示', () => {
     expect(html).toContain('organize-action-footer')
   })
 
-  it('备份与预检完成后显示返回扫描结果的按钮', async () => {
+  it('预检完成后展示说明弹窗及返回扫描结果的按钮', async () => {
     const workflow = workflows.createOrganizeWorkflow({
       onPrepareInstructions: async () => ({ ok: true, value: { candidates: [{ agentId: 'codex' as const, originalPath: '.codex/AGENTS.md', checksum: 'hash', resourceId: 'instruction/main', sourceType: 'main' as const, moduleFileName: 'main.md' }] } }),
       onCreateBackup: async () => ({ ok: true, value: { backupId: 'fixture', backupPath: '', agentIds: [], agentBackups: [], entries: [] } }),
@@ -78,6 +78,11 @@ describe('预检与备份展示', () => {
     await workflow.prepareOrganize()
 
     const html = render(workflow)
+    expect(html).toContain('What organization will do')
+    expect(html).toContain('[ Preset ]')
+    expect(html).toContain('Previous setup')
+    expect(html).toContain('aria-modal="true"')
+    expect(workflow.getSnapshot().result).toBeNull()
     expect(html).toContain('>back</button>')
     expect(html).toContain('start organize')
     expect(html).not.toContain('Nothing to organize')
@@ -147,7 +152,7 @@ describe('预检与备份展示', () => {
     expect(html).not.toContain('backup-spinner')
   })
 
-  it('策略保护的资源仅展示为 Protected，不进入工作流候选', () => {
+  it('策略保护的资源仅展示为 Read only，不进入工作流候选', () => {
     const workflow = workflows.createOrganizeWorkflow({ onCreateBackup: vi.fn() })
     const html = render(workflow, [{
       agentId: 'codex',
@@ -158,7 +163,7 @@ describe('预检与备份展示', () => {
     }])
 
     expect(html).toContain('computer-use')
-    expect(html).toContain('Protected')
+    expect(html).toContain('Read only')
     expect(html).toContain('><span class="empty-value">-</span></span>')
   })
 })

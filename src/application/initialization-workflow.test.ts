@@ -64,6 +64,10 @@ describe('初始化恢复边界', () => {
     await workflow.prepareOrganize()
     expect(createUserBackup).not.toHaveBeenCalled()
     expect(onCompleted).not.toHaveBeenCalled()
+    expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'pending' })
+    await workflow.startOrganize()
+    expect(createUserBackup).not.toHaveBeenCalled()
+    expect(onCompleted).not.toHaveBeenCalled()
     expect(workflow.getSnapshot()).toMatchObject({ completed: false, status: 'failed' })
   })
 

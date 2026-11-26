@@ -8,7 +8,8 @@ export interface NeatModeOptions {
   excludeInstructions: boolean
 }
 export const defaultNeatModeOptions: Readonly<NeatModeOptions> = {
-  excludeSmallInstructions: true,
+  // 默认保留小提示词，由用户主动排除。 / Keep short instructions unless explicitly excluded.
+  excludeSmallInstructions: false,
   excludeInstructions: false,
 }
 

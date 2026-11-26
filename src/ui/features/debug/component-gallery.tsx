@@ -169,7 +169,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
     <GalleryContent>
       <GallerySection title="中英文排版">
-        <ComponentRow name="LocaleLayout" description="默认字重 300，中等 450，强调 650；英文使用 Inter，中文使用系统字体。切换语言检查控件高度、文字裁切及正文换行；开启系统字体后英文也跟随系统。"><LocaleLayoutDemo /></ComponentRow>
+        <ComponentRow name="LocaleLayout" description="默认字重 300，中等 450，强调 650；英文使用 Inter，中文使用系统字体。切换语言检查控件高度、文字裁切及正文换行。"><LocaleLayoutDemo /></ComponentRow>
       </GallerySection>
       <GallerySection title="按钮与操作">
         <ComponentRow name="Button">
