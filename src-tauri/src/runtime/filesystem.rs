@@ -376,3 +376,11 @@ pub(crate) fn collect_file_entries(
     }
     Ok(())
 }
+
+/// 操作日志集中到 tmp，目标附近只留原子替换暂存。 / Centralize journals in tmp; keep atomic staging beside targets.
+pub(crate) fn operation_temp_path(home: &Path, name: &str) -> Result<PathBuf, AppError> {
+    let relative = format!(".ageneat/tmp/{name}");
+    let path = super::project::guard(home, &relative)?;
+    fs::create_dir_all(path.parent().ok_or_else(AppError::operation_failed)?).map_err(|_| AppError::operation_failed())?;
+    super::project::guard(home, &relative)
+}

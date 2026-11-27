@@ -578,8 +578,8 @@
 
 .organize-introduction .modal { width: min(670px, calc(100vw - 48px)); }
 .organize-introduction .modal__body { font-size: 13px; }
-.organize-introduction__table { font-size: 11px; table-layout: fixed; width: 100%; border-collapse: collapse; text-align: left; margin-bottom: 22px; }
-.organize-introduction__table th, .organize-introduction__table td { padding: 12px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; white-space: pre-line; }
+.organize-introduction__table { font-size: 11px; table-layout: fixed; width: 100%; border-collapse: collapse; text-align: left; margin-top: 2lh; margin-bottom: calc(22px + 1lh); }
+.organize-introduction__table th, .organize-introduction__table td { padding: 7px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; white-space: pre-line; }
 .organize-introduction__table th { font-weight: 450; }
 .organize-introduction__table thead { background: var(--surface-subtle); }
 .organize-introduction__table thead th { font-size: 13px; font-weight: 600; }

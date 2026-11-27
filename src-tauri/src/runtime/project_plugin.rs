@@ -65,7 +65,7 @@ fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<()
     if !target.is_boolean() { return Err(AppError::precondition_failed()); }
     *target = serde_json::json!(request.enabled);
     if expected != project::entry_document(&request.file.path, Some(bytes))? { return Err(AppError::invalid_request()); }
-    save_verified(home, root, &request.agent_id, &before, &request.file, ".ageneat/plugin-switch-backups")
+    save_verified(home, root, &request.agent_id, &before, &request.file, ".ageneat/tmp/plugin-switch")
 }
 
 pub(super) fn save_verified(home: &Path, root: &Path, agent: &str, before: &ProjectFile, file: &ProjectFile, backup_directory: &str) -> Result<(), AppError> {
@@ -83,7 +83,10 @@ pub(super) fn save_verified(home: &Path, root: &Path, agent: &str, before: &Proj
     if project::read_file(root, &file.path)?.hash != before.hash { return Err(AppError::precondition_failed()); }
     let target = guard(root, &file.path)?;
     fs::create_dir_all(target.parent().ok_or_else(AppError::invalid_request)?).map_err(|_| AppError::operation_failed())?;
-    replace_file_atomically_with_mode(&guard(root, &file.path)?, bytes, Some(0o600))
+    replace_file_atomically_with_mode(&guard(root, &file.path)?, bytes, Some(0o600))?;
+    if project::read_file(root, &file.path)?.bytes.as_deref() != Some(bytes) { return Err(AppError::precondition_failed()); }
+    let _ = fs::remove_file(guard(home, &backup_relative)?);
+    Ok(())
 }
 
 #[derive(serde::Deserialize)]
@@ -118,7 +121,7 @@ pub(crate) fn add_missing_user(home: &Path, request: &AddMissingUserPlugins) -> 
         entries.insert(identifier.clone(), serde_json::json!(false));
     }
     if expected != project::entry_document(&request.file.path, Some(bytes))? { return Err(AppError::invalid_request()); }
-    save_verified(home, home, &request.agent_id, &before, &request.file, ".ageneat/plugin-switch-backups")
+    save_verified(home, home, &request.agent_id, &before, &request.file, ".ageneat/tmp/plugin-switch")
 }
 
 #[cfg(test)]
@@ -160,11 +163,7 @@ mod tests {
         request.file.path = path.into();
         add_missing_user(&home, &request).unwrap();
         assert_eq!(fs::read_to_string(home.join(path)).unwrap(), next);
-        let backups: Vec<_> = fs::read_dir(home.join(".ageneat/plugin-switch-backups")).unwrap().map(|entry| entry.unwrap().path()).collect();
-        assert_eq!(backups.len(), 1);
-        assert!(!backups[0].file_name().unwrap().to_string_lossy().contains(':'));
-        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&backups[0]).unwrap()).unwrap();
-        assert_eq!(saved["checksum"], sha256(original.as_bytes()));
+        assert_eq!(fs::read_dir(home.join(".ageneat/tmp/plugin-switch")).unwrap().count(), 0);
         assert!(add_missing_user(&home, &request).is_err());
         request.expected_hash = Some(sha256(next.as_bytes()));
         assert!(add_missing_user(&home, &request).is_err());
@@ -218,7 +217,7 @@ mod tests {
             write(&home, &request).unwrap();
             assert_eq!(fs::read_to_string(root.join(path)).unwrap(), next);
             assert!(!root.join(".ageneat").exists());
-            assert_eq!(fs::read_dir(home.join(".ageneat/plugin-switch-backups")).unwrap().count(), 1);
+            assert_eq!(fs::read_dir(home.join(".ageneat/tmp/plugin-switch")).unwrap().count(), 0);
             assert!(write(&home, &request).is_err());
             fs::remove_dir_all(home).unwrap();
         }

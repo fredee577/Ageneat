@@ -201,7 +201,7 @@ pub(crate) fn save_document(home: &Path, request: &InstructionSave) -> Result<su
     if before.hash.as_deref() != Some(request.expected_checksum.as_str()) { return Err(AppError::precondition_failed()); }
     let mut after = before.clone();
     after.bytes = Some(request.body.as_bytes().to_vec());
-    super::project_plugin::save_verified(home, &root, &target.agent_id, &before, &after, ".ageneat/backups/instruction-edit")?;
+    super::project_plugin::save_verified(home, &root, &target.agent_id, &before, &after, ".ageneat/tmp/instruction-edit")?;
     read_document(home, target)
 }
 
@@ -227,9 +227,7 @@ mod editor_tests {
             assert!(save_document(&home, &request).is_err());
             assert_eq!(fs::read_to_string(&path).unwrap(), "external change");
         }
-        let backups: Vec<_> = fs::read_dir(home.join(".ageneat/backups/instruction-edit")).unwrap().collect();
-        assert_eq!(backups.len(), 2);
-        for backup in backups { let value: serde_json::Value = serde_json::from_slice(&fs::read(backup.unwrap().path()).unwrap()).unwrap(); assert_eq!(value["bytes"], serde_json::json!(b"original\n".to_vec())); }
+        assert_eq!(fs::read_dir(home.join(".ageneat/tmp/instruction-edit")).unwrap().count(), 0);
         fs::remove_dir_all(base).unwrap();
     }
     #[test]

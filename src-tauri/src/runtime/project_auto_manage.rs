@@ -93,10 +93,12 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
     lock.resources = resources;
     lock.outputs = outputs;
     lock.updated_at = chrono::Utc::now().to_rfc3339();
+    let mut temporary_backup = None;
     if let Some(bytes) = lock_file.bytes.as_ref() {
-        let backup = format!(".ageneat/backups/project-auto-manage/{}/project-lock.json", uuid::Uuid::new_v4());
+        let backup = format!(".ageneat/tmp/project-auto-manage/{}/project-lock.json", uuid::Uuid::new_v4());
         store(home, &backup, bytes)?;
         if read_file(home, &backup)?.bytes.as_ref() != Some(bytes) { return Err(AppError::precondition_failed()); }
+        temporary_backup = Some(backup);
     }
     if read_file(&root, &lock_path)?.hash != lock_file.hash { return Err(failure("previewExpired", &request.path)); }
     let bytes = scope.encode_lock(&lock)?;
@@ -109,6 +111,11 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
         sync_parent(&path)?;
     }
     if read_file(&root, &lock_path)?.bytes.as_ref() != Some(&bytes) { return Err(failure("previewExpired", &request.path)); }
+    if let Some(backup) = temporary_backup {
+        let path = guard(home, &backup)?;
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_dir(path.parent().unwrap());
+    }
     Ok(added)
 }
 

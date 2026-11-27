@@ -1,3 +1,4 @@
+import { attachEditContextMenu } from './edit-context-menu'
 import { createAdapterRegistry as createApiSlotAdapters } from './adapter-registry'
 import { createAgentApiSettings } from '../application/agent-api-settings'
 import { createPluginRemovalServices } from '../application/plugin-removal'
@@ -123,6 +124,7 @@ const supportedAgents = agentDefinitions.filter((agent) => createScanAdapterRegi
 
 export function AppShell() {
   const { t } = useTranslation()
+  useEffect(() => attachEditContextMenu({ copy: t('editContextMenu.copy'), paste: t('editContextMenu.paste') }), [t])
   const [applicationMode, setApplicationMode] = useState<ApplicationMode>('checking')
   const [revealedDiscoveryCount, setRevealedDiscoveryCount] = useState(0)
   const [findingErrors, setFindingErrors] = useState<AppError[]>([])

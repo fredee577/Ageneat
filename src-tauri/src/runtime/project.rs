@@ -220,7 +220,7 @@ fn info_path(id: &str) -> Result<String, AppError> {
 }
 fn operation_path(id: &str) -> Result<String, AppError> {
     info_path(id)?;
-    Ok(format!(".ageneat/projects/{id}/operation.json"))
+    Ok(format!(".ageneat/tmp/projects/{id}/operation.json"))
 }
 fn lock_path(agent: &str) -> Result<String, AppError> {
     Ok(format!(
@@ -331,10 +331,10 @@ impl WriteScope {
             return operation_path(id);
         }
         if self == Self::Shared {
-            return Ok(format!("{}/operation.json", Path::new(&self.lock_path(id)?).parent().unwrap().to_string_lossy()));
+            return Ok(format!(".ageneat/tmp/agents/{}/operation.json", Path::new(&self.lock_path(id)?).parent().unwrap().file_name().unwrap().to_string_lossy()));
         }
         Ok(format!(
-            ".ageneat/agents/{}/operation.json",
+            ".ageneat/tmp/agents/{}/operation.json",
             boundary(id)?.directory
         ))
     }
@@ -1884,7 +1884,7 @@ fn apply_skill(root: &Path, skill: &OperationSkill) -> Result<(), AppError> {
 }
 // 只保存待写入内容；中断后向前完成，不备份、不回滚。 / Persist intended bytes only; resume forward without backup or rollback.
 pub(crate) fn resume(home: &Path, path: &str) -> Result<ProjectWriteResult, AppError> { recover_once(home, path, "", WriteScope::Project) }
-// 恢复失败只还原缺失入口并归档记录，不回滚已完成写入。 / Restore missing entries and archive failed recovery without rolling back completed writes.
+// 恢复失败只还原缺失入口并清理记录，不回滚已完成写入。 / Restore missing entries and clear failed recovery without rolling back completed writes.
 pub(crate) fn recover_once(home: &Path, path: &str, agent: &str, scope: WriteScope) -> Result<ProjectWriteResult, AppError> {
     let root = scope.root(home, path)?;
     let mut op = operation_in(home, &root, agent, scope)?.ok_or_else(AppError::not_found)?;
@@ -1908,11 +1908,21 @@ pub(crate) fn recover_once(home: &Path, path: &str, agent: &str, scope: WriteSco
             fs::rename(&backup, &target).map_err(|_| failure("writeFailed", &skill.path))?;
             sync_parent(&target)?;
         }
+        if skill_node_hash(&root, &skill.stage_path)?.as_deref() == Some(&skill.after_hash) {
+            remove_skill_node(&root, &skill.stage_path)?;
+            let stage = skill_leaf(&root, &skill.stage_path)?;
+            if let Some(parent) = stage.parent() { let _ = fs::remove_dir(parent); }
+        }
+        if fs::symlink_metadata(&target).is_ok() && skill.before_hash.is_some()
+            && skill_node_hash(&root, &skill.backup_path)? == skill.before_hash {
+            remove_skill_node(&root, &skill.backup_path)?;
+        }
     }
     store(home, &journal, &encode(&op)?)?;
     let source = guard(home, &journal)?;
-    let archived = source.with_file_name(format!("failed-operation-{}.json", uuid::Uuid::new_v4()));
-    fs::rename(&source, archived).map_err(|_| AppError::operation_failed())?;
+    // 放弃恢复后仅保留当前配置，清除操作中转。 / Clear operation staging after abandoning recovery, retaining current configuration.
+    if scope == WriteScope::Shared { shared_skills::clear_removal_staging(home, &op)?; }
+    fs::remove_file(&source).map_err(|_| AppError::operation_failed())?;
     sync_parent(&source)?;
     Ok(ProjectWriteResult { project_id: op.project_id, path: op.path, skipped_skills: vec![] })
 }
@@ -1947,6 +1957,7 @@ pub(crate) fn resume_in(home: &Path, path: &str, agent: &str, write_scope: Write
     ?;
     verify_skill_outputs(home, &root, &op.agent_id, &lock.outputs.iter().filter(|output| !op.retained.iter().any(|file| file.path == output.path)).cloned().collect::<Vec<_>>(), write_scope)?;
     apply_file(&root, &op.lock)?;
+    if write_scope == WriteScope::Shared { shared_skills::clear_removal_staging(home, &op)?; }
     let journal = guard(home, &write_scope.operation_path(&op.project_id)?)?;
     fs::remove_file(&journal).map_err(|_| AppError::operation_failed())?;
     sync_parent(&journal)?;

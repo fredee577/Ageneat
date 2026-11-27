@@ -1,4 +1,6 @@
 use super::*;
+use crate::runtime::constants::ATOMIC_FILE_SEQUENCE;
+use std::sync::atomic::Ordering;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -32,7 +34,8 @@ impl Fixture {
         fs::read_to_string(self.0.join(".ageneat/library").join(relative)).unwrap()
     }
     fn write(&self, relative: &str, text: &str) {
-        fs::write(self.0.join(".ageneat/library").join(relative), text).unwrap()
+        let path = if relative == JOURNAL_PATH { crate::runtime::filesystem::operation_temp_path(&self.0, relative).unwrap() } else { self.0.join(".ageneat/library").join(relative) };
+        fs::write(path, text).unwrap()
     }
     fn request(&self) -> SavePresetRequest {
         let mut preset: PresetDefinition =
@@ -76,14 +79,9 @@ fn reads_two_test_presets_and_creates_then_updates_only_library() {
     assert!(!fixture.0.join(".claude").exists());
     assert!(!fixture
         .0
-        .join(".ageneat/library/preset-write.json")
+        .join(".ageneat/tmp/preset-write.json")
         .exists());
-    assert_eq!(
-        fs::read_dir(fixture.0.join(".ageneat/library/preset-backups"))
-            .unwrap()
-            .count(),
-        2
-    );
+    assert!(!fixture.0.join(".ageneat/library/preset-backups").exists());
 }
 
 #[test]
@@ -135,7 +133,8 @@ fn rejects_symlinked_preset_or_backup_directory_and_path_traversal() {
     .unwrap();
     assert!(save_preset_at_home(&fixture.0, &request).is_err());
     fs::remove_file(fixture.0.join(".ageneat/library/presets/new-preset.json")).unwrap();
-    std::os::unix::fs::symlink("presets", fixture.0.join(".ageneat/library/preset-backups"))
+    fs::remove_dir(fixture.0.join(".ageneat/tmp")).unwrap();
+    std::os::unix::fs::symlink("library", fixture.0.join(".ageneat/tmp"))
         .unwrap();
     assert!(save_preset_at_home(&fixture.0, &request).is_err());
 }

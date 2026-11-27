@@ -46,7 +46,7 @@ pub(crate) fn write(home: &Path, request: &AgentSettingsWrite) -> Result<Project
     bytes.push(b'\n');
     if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
     let file = ProjectFile { direct_target: None, path: path.into(), bytes: Some(bytes), hash: None, content_hash: None, target: None, directory: false };
-    save_verified(home, home, &request.agent_id, &before, &file, ".ageneat/backups/agent-settings")?;
+    save_verified(home, home, &request.agent_id, &before, &file, ".ageneat/tmp/agent-settings")?;
     project::read_file(home, path)
 }
 
@@ -77,9 +77,7 @@ mod tests {
         assert_eq!(value["permissions"], json!({"allow":["Read"],"defaultMode":"bypassPermissions"}));
         assert_eq!(value["env"], json!({"KEEP":"value"}));
         assert_eq!(value["enabledPlugins"], json!({"demo":true}));
-        let backup = fs::read_dir(home.join(".ageneat/backups/agent-settings")).unwrap().next().unwrap().unwrap().path();
-        let saved: Value = serde_json::from_slice(&fs::read(backup).unwrap()).unwrap();
-        assert_eq!(saved["bytes"], json!(original.to_vec()));
+        assert_eq!(fs::read_dir(home.join(".ageneat/tmp/agent-settings")).unwrap().count(), 0);
         assert!(write(&home, &request).is_err());
         fs::remove_dir_all(home).unwrap();
     }

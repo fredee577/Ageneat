@@ -12,7 +12,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-const JOURNAL: &str = ".ageneat/skill-delete.json";
+const JOURNAL: &str = ".ageneat/tmp/skill-delete.json";
 
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -329,11 +329,11 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
         let operation = if location.scope == "project" {
             let project_id = after["projectId"].as_str().ok_or_else(fail)?;
             uuid::Uuid::parse_str(project_id).map_err(|_| fail())?;
-            format!(".ageneat/projects/{project_id}/operation.json")
+            format!(".ageneat/tmp/projects/{project_id}/operation.json")
         } else {
             format!(
-                "{}/operation.json",
-                Path::new(&lock_rel).parent().unwrap().to_string_lossy()
+                ".ageneat/tmp/agents/{}/operation.json",
+                Path::new(&lock_rel).parent().unwrap().file_name().unwrap().to_string_lossy()
             )
         };
         if guard(home, &operation)?.exists() {
@@ -595,6 +595,8 @@ fn store(home: &Path, journal: &Journal) -> Result<(), AppError> {
     if bytes.len() as u64 > super::constants::MAX_TEXT_FILE_BYTES {
         return Err(fail());
     }
+    let path = guard(home, JOURNAL)?;
+    fs::create_dir_all(path.parent().unwrap()).map_err(|_| AppError::operation_failed())?;
     replace_file_atomically(&guard(home, JOURNAL)?, &bytes)
 }
 // 未提交事务回滚；提交后只清理隔离区，绝不再次删除原路径。 / Roll back uncommitted work; after commit only purge quarantine.
@@ -1245,7 +1247,7 @@ command='keep'
     fn refuses_incomplete_lock_inventory_and_pending_operations() {
         let f = Fixture::new();
         f.lock("user", false);
-        let pending = f.home.join(".ageneat/agents/claude/operation.json");
+        let pending = f.home.join(".ageneat/tmp/agents/claude/operation.json");
         write(&pending, json!({}));
         assert!(prepare(&f.home, "skill/demo").is_err());
         fs::remove_file(pending).unwrap();

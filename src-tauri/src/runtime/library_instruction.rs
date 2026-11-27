@@ -244,7 +244,7 @@ fn optional_text(home: &Path, relative: &str) -> Result<Option<String>, AppError
 }
 // 日志保留删除前内容，执行前校验所有目标；中断后继续完成同一操作。 / Retain originals and validate every target before replaying an interrupted deletion.
 pub(crate) fn recover_delete(home: &Path) -> Result<(), AppError> {
-    let journal_path = guarded_library_path(home, DELETE_JOURNAL)?;
+    let journal_path = super::filesystem::operation_temp_path(home, DELETE_JOURNAL)?;
     if !journal_path
         .try_exists()
         .map_err(|_| AppError::operation_failed())?
@@ -366,7 +366,7 @@ pub(crate) fn delete(home: &Path, request: &DeleteInstructionRequest) -> Result<
     if bytes.len() as u64 > 40 * MAX_TEXT_FILE_BYTES {
         return Err(AppError::precondition_failed());
     }
-    replace_file_atomically(&guarded_library_path(home, DELETE_JOURNAL)?, &bytes)?;
+    replace_file_atomically(&super::filesystem::operation_temp_path(home, DELETE_JOURNAL)?, &bytes)?;
     recover_delete(home)
 }
 
@@ -617,7 +617,7 @@ mod tests {
             presets: changes.into_iter().map(|item| item.1).collect(),
         };
         std::fs::write(
-            root.join(DELETE_JOURNAL),
+            crate::runtime::filesystem::operation_temp_path(&home, DELETE_JOURNAL).unwrap(),
             serde_json::to_vec(&journal).unwrap(),
         )
         .unwrap();
@@ -636,7 +636,7 @@ mod tests {
         .unwrap();
         recover_delete(&home).unwrap();
         assert!(!root.join("instructions/demo.md").exists());
-        assert!(!root.join(DELETE_JOURNAL).exists());
+        assert!(!crate::runtime::filesystem::operation_temp_path(&home, DELETE_JOURNAL).unwrap().exists());
         let one: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(root.join("presets/one.json")).unwrap())
                 .unwrap();
@@ -667,7 +667,7 @@ mod tests {
         let changed = format!("{}\n", journal.presets[0].before);
         std::fs::write(root.join(&journal.presets[0].relative), &changed).unwrap();
         assert!(delete(&home, &request).is_err());
-        assert!(!root.join(DELETE_JOURNAL).exists());
+        assert!(!crate::runtime::filesystem::operation_temp_path(&home, DELETE_JOURNAL).unwrap().exists());
         assert!(root.join("instructions/demo.md").exists());
         std::fs::write(
             root.join(&journal.presets[0].relative),

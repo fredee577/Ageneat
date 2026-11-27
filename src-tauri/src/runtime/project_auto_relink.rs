@@ -14,9 +14,11 @@ pub struct Changed { pub direct_target: String, pub path: String, pub target: St
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Journal { token: String, path: String, old_link: String, new_link: String, before: Option<Vec<u8>>, after: Option<Vec<u8>> }
 
-fn journal_path(scope: WriteScope, agent: &str) -> Result<String, AppError> {
-    Ok(format!("{}/auto-relink.json", Path::new(&scope.lock_path(agent)?).parent().unwrap().to_string_lossy()))
+fn journal_path(root: &Path, scope: WriteScope, agent: &str) -> Result<String, AppError> {
+    let key = super::super::filesystem::sha256_path_component(format!("{}:{}", root.display(), scope.lock_path(agent)?).as_bytes());
+    Ok(format!(".ageneat/tmp/auto-relink/{key}.json"))
 }
+
 fn valid_entry(scope: WriteScope, agent: &str, path: &str) -> bool {
     scope.is_skill(agent, path) && scope.writable(agent, path)
 }
@@ -46,8 +48,8 @@ fn changed(home: &Path, root: &Path, path: &str) -> Result<Changed, AppError> {
 
 // 日志只恢复本次链接节点及对应 Lock；从不删除或修改链接目标。 / Recover only link nodes and their lock, never linked directories.
 fn recover(home: &Path, root: &Path, agent: &str, scope: WriteScope) -> Result<Option<Changed>, AppError> {
-    let relative = journal_path(scope, agent)?;
-    let file = read_file(root, &relative)?;
+    let relative = journal_path(root, scope, agent)?;
+    let file = read_file(home, &relative)?;
     let Some(bytes) = file.bytes else { return Ok(None) };
     let journal: Journal = serde_json::from_slice(&bytes).map_err(|_| AppError::invalid_request())?;
     if !valid_entry(scope, agent, &journal.path) { return Err(AppError::path_out_of_bounds()); }
@@ -94,8 +96,8 @@ fn recover(home: &Path, root: &Path, agent: &str, scope: WriteScope) -> Result<O
         }
     }
     sync_parent(&leaf)?;
-    fs::remove_file(guard(root, &relative)?).map_err(|_| AppError::operation_failed())?;
-    sync_parent(&guard(root, &relative)?)?;
+    fs::remove_file(guard(home, &relative)?).map_err(|_| AppError::operation_failed())?;
+    sync_parent(&guard(home, &relative)?)?;
     Ok(Some(changed(home, root, &journal.path)?))
 }
 
@@ -161,8 +163,8 @@ pub fn apply(home: &Path, request: &Request) -> Result<Vec<Changed>, AppError> {
             || hash_entity(&source).ok().as_ref() != Some(&source_hash) || hash_entity(&library_real).ok().as_ref() != Some(&library_hash)
             || read_file(&root, &lock_path)?.bytes != before { continue; }
         let journal = Journal { token: uuid::Uuid::new_v4().to_string(), path: candidate.path.clone(), old_link: candidate.expected_link.clone(), new_link: destination.to_string_lossy().into_owned(), before, after };
-        let relative = journal_path(scope, &request.agent_id)?;
-        store(&root, &relative, &encode(&journal)?)?;
+        let relative = journal_path(&root, scope, &request.agent_id)?;
+        store(home, &relative, &encode(&journal)?)?;
         let (_, backup, stage) = stage_paths(&root, &journal)?;
         let execution = (|| {
             crate::platform::create_directory_symlink(&destination, &stage).map_err(|_| AppError::operation_failed())?;
@@ -207,7 +209,7 @@ mod tests {
             let journal = Journal { token: uuid::Uuid::new_v4().to_string(), path: relative.into(), old_link: old.to_string_lossy().into_owned(), new_link: new.to_string_lossy().into_owned(), before: before.clone(), after: after.clone() };
             let lock_path = WriteScope::Project.lock_path("claude").unwrap();
             store(&root, &lock_path, before.as_ref().unwrap()).unwrap();
-            store(&root, &journal_path(WriteScope::Project, "claude").unwrap(), &encode(&journal).unwrap()).unwrap();
+            store(&home, &journal_path(&root, WriteScope::Project, "claude").unwrap(), &encode(&journal).unwrap()).unwrap();
             let (_, backup, stage) = stage_paths(&root, &journal).unwrap();
             crate::platform::create_directory_symlink(&new, &stage).unwrap();
             if step >= 1 { fs::rename(&leaf, &backup).unwrap(); }

@@ -194,7 +194,7 @@ pub(super) fn cleanup_links(home: &Path, op: &Operation) -> Result<(), AppError>
         } else if read_file(home, &link.lock.path)?.bytes.is_some() { return Err(failure("fileChanged", &link.lock.path)); }
     }
     // 先保存主体及链接记录，清理中断后复用同一份备份。 / Back up shared entities and link records before resumable cleanup.
-    let backup_root = format!(".ageneat/backups/shared-removal-{}", super::super::filesystem::sha256_path_component(&encode(op)?));
+    let backup_root = format!(".ageneat/tmp/shared-removal-{}", super::super::filesystem::sha256_path_component(format!("{}:{}", op.project_id, op.created_at).as_bytes()));
     for skill in op.skills.iter().filter(|s| s.resource_id == "__remove__") {
         if let Some(hash) = skill_node_hash(home, &skill.path)? {
             if Some(hash) != skill.before_hash { return Err(failure("skillChanged", &skill.path)); }
@@ -286,10 +286,8 @@ mod tests {
         let plan = f.plan(true, SkillWriteMode::Copy);
         apply(&f.0, &plan).unwrap();
         assert!(!f.0.join(".agents/skills/demo").exists());
-        let backups: Vec<_> = fs::read_dir(f.0.join(".ageneat/backups")).unwrap().map(|entry| entry.unwrap().path()).collect();
-        assert_eq!(backups.len(), 1);
-        assert!(!backups[0].file_name().unwrap().to_string_lossy().contains(':'));
-        assert_eq!(fs::read_to_string(backups[0].join("skills/demo/SKILL.md")).unwrap(), "original skill");
+        assert!(!f.0.join(".ageneat/backups").exists());
+        assert!(!fs::read_dir(f.0.join(".ageneat/tmp")).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().starts_with("shared-removal-")));
     }
     #[test]
     fn absent_empty_invalid_and_lock_preservation() {
@@ -383,8 +381,7 @@ mod tests {
         assert!(f.0.join(".codex/skills/demo/SKILL.md").is_file());
         let after: AgentLock = json(&read_file(&f.0, &WriteScope::User.lock_path("claude").unwrap()).unwrap()).unwrap();
         assert_eq!(after.resources.len(), 1); assert_eq!(after.resources[0].resource_id, "skill/keep"); assert!(after.outputs.is_empty());
-        let backup = fs::read_dir(f.0.join(".ageneat/backups")).unwrap().next().unwrap().unwrap().path();
-        assert!(backup.join("skills/demo/SKILL.md").is_file()); assert!(backup.join("links.json").is_file());
+        assert!(!f.0.join(".ageneat/backups").exists());
     }
 
     #[test]
@@ -411,7 +408,7 @@ mod tests {
         assert_eq!(skill_node_hash(&f.0, ".agents/skills/demo").unwrap(), before_hash);
         assert!(!f.0.join(backup).exists());
         let parent = f.0.join(&journal).parent().unwrap().to_path_buf();
-        assert!(fs::read_dir(parent).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("failed-operation-")));
+        assert!(!fs::read_dir(parent).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("failed-operation-")));
         fs::remove_file(f.0.join(&op.lock.path)).unwrap();
         op.skills.clear();
         store(&f.0, &journal, &encode(&op).unwrap()).unwrap();
@@ -463,4 +460,11 @@ mod tests {
         let f=Fixture::new(); fs::create_dir_all(f.0.join(".agents/skills")).unwrap(); std::os::unix::fs::symlink("/nonexistent-shared-skill",f.0.join(".agents/skills/demo")).unwrap(); assert!(read(&f.0).is_err());
         fs::remove_dir_all(f.0.join(".agents/skills")).unwrap(); f.skill("outside","test"); std::os::unix::fs::symlink(f.0.join("outside"),f.0.join(".agents/skills")).unwrap(); assert!(read(&f.0).is_ok());
     }
+}
+
+pub(super) fn clear_removal_staging(home: &Path, op: &Operation) -> Result<(), AppError> {
+    let relative = format!(".ageneat/tmp/shared-removal-{}", super::super::filesystem::sha256_path_component(format!("{}:{}", op.project_id, op.created_at).as_bytes()));
+    let path = guard(home, &relative)?;
+    if path.exists() { let _ = fs::remove_dir_all(path); }
+    Ok(())
 }

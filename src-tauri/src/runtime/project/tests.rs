@@ -2711,7 +2711,6 @@ fn auto_manage_merges_mcp_preserves_lock_and_backs_up_previous_bytes() {
     for (agent, path, content) in [("claude", ".mcp.json", "{\"mcpServers\":{\"demo\":{\"command\":\"test\"}}}\n"), ("codex", ".codex/config.toml", "# keep formatting\n[mcp_servers.demo]\ncommand='test'\n")] {
         let (f, mut request) = auto_manage_fixture(agent);
         auto_manage::apply(&f.home, &request).unwrap();
-        let old = fs::read(f.root.join(lock_path(agent).unwrap())).unwrap();
         let id = read_lock(&request.path, agent).unwrap().unwrap().project_id;
         fs::create_dir_all(f.root.join(path).parent().unwrap()).unwrap();
         fs::write(f.root.join(path), content).unwrap();
@@ -2725,9 +2724,7 @@ fn auto_manage_merges_mcp_preserves_lock_and_backs_up_previous_bytes() {
         assert_eq!(lock.resources.len(), 2);
         assert_eq!(fs::read_to_string(f.root.join(path)).unwrap(), content);
         assert_eq!(fs::metadata(f.root.join(path)).unwrap().modified().unwrap(), modified);
-        let backups = fs::read_dir(f.home.join(".ageneat/backups/project-auto-manage")).unwrap();
-        let backup = backups.into_iter().next().unwrap().unwrap().path().join("project-lock.json");
-        assert_eq!(fs::read(backup).unwrap(), old);
+        assert_eq!(fs::read_dir(f.home.join(".ageneat/tmp/project-auto-manage")).unwrap().count(), 0);
     }
 }
 

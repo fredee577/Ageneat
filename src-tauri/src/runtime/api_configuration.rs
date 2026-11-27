@@ -216,7 +216,7 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
     let id = super::filesystem::sha256_path_component(format!("{}:{}:{}", root.display(), target.agent_id, target.scope).as_bytes());
     let journal = guard(
         home,
-        &format!(".ageneat/api-config-operations/{id}/pending.json"),
+        &format!(".ageneat/tmp/api-config-operations/{id}/pending.json"),
     )?;
     guard(&root, &path)?;
     guard(&root, &lock_path)?;

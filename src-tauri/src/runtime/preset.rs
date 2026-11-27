@@ -1,5 +1,5 @@
 use super::{
-    constants::{ATOMIC_FILE_SEQUENCE, MAX_TEXT_FILE_BYTES},
+    constants::MAX_TEXT_FILE_BYTES,
     filesystem::{replace_file_atomically, sha256},
     library::{guarded_library_path, read_library_at_home, read_resource, read_text},
     path_guard::boundary,
@@ -13,7 +13,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::{collections::BTreeSet, fs, path::Path, sync::atomic::Ordering};
+use std::{collections::BTreeSet, fs, path::Path};
 
 const JOURNAL_PATH: &str = "preset-write.json";
 
@@ -108,7 +108,7 @@ struct PresetWriteJournal {
 }
 
 fn read_optional(home: &Path, relative: &str) -> Result<Option<String>, AppError> {
-    let path = guarded_library_path(home, relative)?;
+    let path = if relative == JOURNAL_PATH { super::filesystem::operation_temp_path(home, relative)? } else { guarded_library_path(home, relative)? };
     if !path
         .try_exists()
         .map_err(|_| AppError::operation_failed())?
@@ -147,7 +147,7 @@ pub(crate) fn recover_pending(home: &Path) -> Result<(), AppError> {
             }
         }
     }
-    fs::remove_file(guarded_library_path(home, JOURNAL_PATH)?)
+    fs::remove_file(super::filesystem::operation_temp_path(home, JOURNAL_PATH)?)
         .map_err(|_| AppError::operation_failed())
 }
 
@@ -223,27 +223,11 @@ fn save_preset_inner(home: &Path, request: &SavePresetRequest, details_only: boo
     {
         return Err(AppError::precondition_failed());
     }
-    for directory in ["presets", "preset-backups"] {
-        fs::create_dir_all(guarded_library_path(home, directory)?)
-            .map_err(|_| AppError::operation_failed())?;
-        guarded_library_path(home, directory)?;
-    }
-    let sequence = ATOMIC_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let backup_relative = format!(
-        "preset-backups/{}-{}-{sequence}.json",
-        chrono::Utc::now().timestamp_micros(),
-        std::process::id()
-    );
-    let backup_path = guarded_library_path(home, &backup_relative)?;
-    super::filesystem::write_file_if_absent(&backup_path, backup.as_bytes())?;
-    let mut backup_budget = MAX_TEXT_FILE_BYTES;
-    if read_text(&backup_path, &mut backup_budget)? != backup {
-        return Err(failure("backupFailed"));
-    }
+    fs::create_dir_all(guarded_library_path(home, "presets")?).map_err(|_| AppError::operation_failed())?;
     if read_optional(home, &relative)? != journal.previous_preset {
         return Err(failure("stalePreset"));
     }
-    let journal_path = guarded_library_path(home, JOURNAL_PATH)?;
+    let journal_path = super::filesystem::operation_temp_path(home, JOURNAL_PATH)?;
     replace_file_atomically(&journal_path, backup.as_bytes())?;
     let write_result = (|| {
         replace_file_atomically(
