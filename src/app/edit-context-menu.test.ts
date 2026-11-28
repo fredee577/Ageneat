@@ -19,6 +19,7 @@ class InputStub extends ElementStub {
 const listeners = new Map<string, (event: MouseEvent) => void>()
 let selected = ''
 beforeEach(() => {
+  vi.stubEnv('DEV', false)
   selected = ''
   vi.stubGlobal('Element', ElementStub)
   vi.stubGlobal('HTMLElement', ElementStub)
@@ -30,7 +31,7 @@ beforeEach(() => {
     removeEventListener: (name: string) => listeners.delete(name),
   })
 })
-afterEach(() => { listeners.clear(); vi.unstubAllGlobals(); vi.clearAllMocks() })
+afterEach(() => { listeners.clear(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.clearAllMocks() })
 it('空白区域复制粘贴均置灰，关闭后释放菜单', async () => {
   mock.disabled.mockImplementation(async () => ({ close: mock.close }))
   mock.menu.mockResolvedValue({ popup: mock.popup, close: mock.close })
@@ -64,4 +65,12 @@ it('可编辑正文允许粘贴', () => {
   const editor = new ElementStub()
   editor.isContentEditable = true
   expect(editContextAvailability(editor as unknown as EventTarget)).toEqual({ copy: false, paste: true })
+})
+
+it('开发版不拦截右键，保留原生检查元素的命中位置', () => {
+  vi.stubEnv('DEV', true)
+  const dispose = attachEditContextMenu({ copy: '复制', paste: '粘贴' })
+  expect(listeners.has('contextmenu')).toBe(false)
+  expect(mock.menu).not.toHaveBeenCalled()
+  dispose()
 })

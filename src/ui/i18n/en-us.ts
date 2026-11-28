@@ -378,7 +378,7 @@ export const enUs = {
     conflictTitle: 'Content conflict', conflictConfirm: 'Confirm', keep: 'Keep existing', appendHint: 'Keep the existing instruction and append the new content.',
     conflictExists: 'Choose how to apply each item.',
     partialSaved: 'Project configuration saved. {{count}} Skill resources were skipped.',
-    details: 'File details', addCount: 'add {{count}}', removeCount: 'remove {{count}}', reapplyCount: 'reapply {{count}}',
+    details: 'File details', updateCount: 'update {{count}}', addCount: 'add {{count}}', removeCount: 'remove {{count}}', reapplyCount: 'reapply {{count}}',
     interruptedTitle: 'Unfinished project write',
     interrupted: 'An unfinished write exists for this project. Resume it before applying new selections.',
     resumeDescription: 'Continue the previously confirmed write. Current selections will not replace the unfinished operation. Files changed outside Ageneat will stop recovery.',
@@ -452,6 +452,7 @@ export const enUs = {
     userPluginNotice: 'At user scope, Ageneat only provides enable/disable switches for installed plugins.',
     categories: 'Resource categories', tags: 'Filter by tag', allTags: 'All tags', search: 'Search resources', chooseCategory: 'Choose a resource category.',
   },
+  instructionFiles: {"total": "total", "fileName": "File name", "rename": "Rename file", "project": "Project", "move": "Move {{name}}", "dragHint": "Drag to reorder or move to another file. Alt + ↑ / ↓ to reorder.", "dropHere": "Drop instruction modules here", "add": "+ Add {{name}}", "removeTitle": "Remove instruction file", "remove": "Remove", "removeBody": "Remove {{name}} and its module references from this configuration? Library resources will be kept. Existing files are deleted only after Apply.", "invalidName": "Use a valid file name without path separators, reserved names, or these characters: < > : \" / \\ | ? *"},
   newProject: {
     inLibrary: 'In library',
     folderConfigTitle: 'Ageneat configuration found',
@@ -1036,6 +1037,7 @@ export const enUs = {
     actions: { new: 'new', replace: 'replace', remove: 'remove' },
   },
   libraryDetail: {
+    copyEditor: 'Copy content', copiedEditor: 'Copied', copyEditorFailed: 'Could not copy content.',
     maximizeEditor: 'Maximize editor', restoreEditor: 'Restore editor',
     source: "Import from",
     sourceLocation: "Address",

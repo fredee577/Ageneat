@@ -528,6 +528,7 @@ export const zhCn = {
     "conflictExists": "请选择各项的处理方式。",
     "partialSaved": "项目配置已保存，跳过 {{count}} 个skill。",
     "details": "文件详情",
+    "updateCount": "更新 {{count}} 项",
     "addCount": "新增 {{count}} 项",
     "removeCount": "移除 {{count}} 项",
     "reapplyCount": "重新应用 {{count}} 项",
@@ -633,6 +634,7 @@ export const zhCn = {
     "search": "搜索资源",
     "chooseCategory": "请选择资源分类。"
   },
+  instructionFiles: {"total": "共计", "fileName": "文件名", "rename": "重命名文件", "project": "项目", "move": "移动 {{name}}", "dragHint": "拖动排序或移至其他文件；Alt + ↑ / ↓ 调整顺序。", "dropHere": "拖入提示词模块", "add": "+ 添加 {{name}}", "removeTitle": "移除提示词文件", "remove": "移除", "removeBody": "从此配置移除 {{name}} 及其模块引用？Library 资源会保留，已有文件在 Apply 后才会删除。", "invalidName": "请使用有效文件名，不能包含路径分隔符、系统保留名或以下字符：< > : \" / \\ | ? *"},
   "newProject": {
     "inLibrary": "已入库",
     "folderConfigTitle": "发现 Ageneat 配置",
@@ -1364,6 +1366,7 @@ export const zhCn = {
     "actions": { "new": "重命名", "replace": "替换", "remove": "移除" }
   },
   "libraryDetail": {
+    copyEditor: '复制正文', copiedEditor: '已复制', copyEditorFailed: '复制失败。',
     "maximizeEditor": "最大化编辑器",
     "restoreEditor": "还原编辑器",
     "source": "导入来源",

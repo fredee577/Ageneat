@@ -37,7 +37,7 @@ import { createScheduledVersionChecker } from '../application/cli-version-schedu
 import { cliVersionCache } from './cli-version-cache'
 import { createPreferenceServices } from '../application/preferences'
 import type { Preferences } from '../contracts/preferences'
-import { loadInstructionDraft } from '../application/project-library'
+import { loadInstructionDraft, loadInstructionFiles } from '../application/project-library'
 import { instructionOverviewResources } from '../application/instruction-overview'
 import { loadPluginFiles } from '../application/plugin-files'
 import { createInstructionServices } from '../application/library-instruction'
@@ -338,6 +338,8 @@ export function AppShell() {
     pluginConfigurationPath: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.pluginConfigurationPath,
     ...createExistingProjectServices(adapterRegistry, (path, agent) => nativeGateway.inspectProjectResources(path, agent), resourcePolicies),
     ...createProjectPluginServices(adapterRegistry, (path, agent) => nativeGateway.inspectConfiguration(path, agent, 'project', false), request => nativeGateway.writeProjectPlugin!(request), resourcePolicies, (path, agent) => nativeGateway.readProjectLock(path, agent)),
+    instructionTypes: (agentId: import('../domain/agent').AgentId) => adapterRegistry.get(agentId)?.instructionTypes ?? [],
+    loadInstructionFiles: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionFiles(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     loadInstructionDraft: (path: string, agentId: import('../domain/agent').AgentId) => loadInstructionDraft(path, agentId, 'project', adapterRegistry, () => nativeGateway.inspectConfiguration(path, agentId, 'project')),
     removeLockReferences: (path: string, agentId: import('../domain/agent').AgentId, ids: string[], expected: string) => nativeGateway.removeConfigurationReferences(path, agentId, 'project', ids, expected),
     prepareFolder: (path: string, agentId: import('../domain/agent').AgentId, catalog: import('../contracts/library').LibraryCatalog, overviewOnly = false, inspection?: import('../contracts/project-existing').ProjectResourceInspection) => prepareProjectFolder(path, agentId, catalog, async (folder, agent) => { if (overviewOnly && inspection) return { ok: true as const, value: inspection.lock }; const validation = await nativeGateway.validateProjectFolder(folder); return validation.ok ? nativeGateway.readProjectLock(folder, agent) : validation }, { adapter: adapterRegistry.get(agentId), scope: 'project', omitInstructions: true, checkModified: !overviewOnly || (preferences?.showModifiedStatusInOverview ?? false), files: () => overviewOnly && inspection ? Promise.resolve({ ok: true as const, value: inspection.files }) : nativeGateway.inspectConfiguration(path, agentId, 'project') }),

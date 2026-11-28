@@ -1,3 +1,5 @@
+import { planInstructionFiles } from '../../application/instruction-files'
+import { instructionTypes } from './instruction-types'
 import { claudeRules, skillEntryRoot } from '../agent-rules'
 import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
@@ -38,7 +40,7 @@ export function configurationModifiedResources(snapshot: ProjectSnapshot, scope:
 
 export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly<Record<string, import('../../contracts/project-write').ProjectConflictResolution>> = {}, scope: import('../../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ProjectPlan {
   const originalSnapshot = snapshot
-  const instructionPaths = new Set([projectInstructionPath])
+  const instructionPaths = new Set([projectInstructionPath, ...(snapshot.input.instructionFiles?.map(file => file.path) ?? [])])
   snapshot = { ...snapshot, lock: snapshot.lock ? { ...snapshot.lock, resources: snapshot.lock.resources.filter(ref => !ref.resourceId.startsWith('instruction/')), outputs: snapshot.lock.outputs.filter(output => !instructionPaths.has(output.path)) } : null }
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
@@ -48,7 +50,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
     if (writes.has(path)) fail('resourceConflict', path)
     writes.set(path, { path, bytes, ownedKeys, ...(entries?.length ? { entries } : {}) })
   }
-  if (!protectedKinds.includes('instruction')) planInstruction(snapshot, projectInstructionPath, state, write)
+  if (!protectedKinds.includes('instruction')) { if (snapshot.input.instructionFiles) planInstructionFiles(snapshot, instructionTypes, scope, write); else planInstruction(snapshot, projectInstructionPath, state, write) }
   const nativeGroups = [
     { kind: 'plugin', path: claudeRules.pluginConfigPath, field: 'enabledPlugins' },
     { kind: 'mcp', path: scope === 'user' ? claudeRules.userMcpPath : claudeRules.projectMcpPath, field: 'mcpServers' },

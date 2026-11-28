@@ -14,6 +14,21 @@ pub enum ProjectGitIgnoreMode {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum InstructionBlock {
+    Existing { path: String, #[serde(rename = "expectedHash")] expected_hash: String },
+    Resource { #[serde(rename = "resourceId")] resource_id: String },
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstructionFileDraft {
+    pub path: String,
+    pub expected_hash: Option<String>,
+    pub removed: bool,
+    pub blocks: Vec<InstructionBlock>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InstructionDraft {
     pub path: String,
@@ -55,6 +70,8 @@ pub struct ProjectInput {
     pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction: Option<InstructionDraft>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instruction_files: Vec<InstructionFileDraft>,
     #[serde(default)]
     pub removed_resources: Vec<String>,
     #[serde(default)]
@@ -273,6 +290,8 @@ pub struct AgentConfigurationInput {
     pub plugin_state: Option<PluginStateDraft>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instruction: Option<InstructionDraft>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instruction_files: Vec<InstructionFileDraft>,
     #[serde(default)]
     pub removed_resources: Vec<String>,
     #[serde(default)]

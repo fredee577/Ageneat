@@ -1,4 +1,5 @@
 import { apiConfiguration } from './api-config'
+import { instructionTypes } from './instruction-types'
 import { presetSupportsAgent } from '../../domain/preset-scope'
 import { projectClearWrites } from '../project-clear'
 import { skillDescription } from '../skill-metadata'
@@ -44,6 +45,7 @@ export class CodexAdapter implements AgentAdapter {
 
   readonly projectInstructionPath = projectInstructionPath
   readonly userInstructionPath = codexRules.userInstructionPath
+  readonly instructionTypes = instructionTypes
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   validatePluginAvailability = validatePluginAvailability

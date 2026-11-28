@@ -12,7 +12,7 @@ it('保持内边缘定位，自身滚动不测量，外层滚动合并更新并�
   const cancel = vi.fn()
   const disconnect = vi.fn()
   const remove = vi.fn()
-  class ElementStub { contains() { return true } }
+  class ElementStub { contains() { return true } matches() { return false } }
   const header = { classList: { contains: () => false } }
   const parent = Object.assign(new ElementStub(), {
     children: [header],
@@ -37,7 +37,8 @@ it('保持内边缘定位，自身滚动不测量，外层滚动合并更新并�
   vi.stubGlobal('requestAnimationFrame', request)
   vi.stubGlobal('cancelAnimationFrame', cancel)
   vi.stubGlobal('ResizeObserver', class { constructor(callback: ResizeObserverCallback) { resize = callback } observe = observe; disconnect = disconnect })
-  const result = createScrollbarLayer(viewport as unknown as HTMLElement)
+  const onResize = vi.fn()
+  const result = createScrollbarLayer(viewport as unknown as HTMLElement, onResize)
   expect(layer.style).toMatchObject({ left: '40px', top: '50px', width: '200px', height: '120px', borderRadius: '0px', zIndex: '1200' })
   events.get('scroll')!({ target: viewport } as unknown as Event)
   expect(request).not.toHaveBeenCalled()
@@ -60,6 +61,13 @@ it('保持内边缘定位，自身滚动不测量，外层滚动合并更新并�
   expect(layer.style).toMatchObject({ left: '260px', top: '270px', width: '148px', height: '48px', borderRadius: '0px' })
   expect(layer.style.setProperty).toHaveBeenCalledWith('--scrollbar-bottom-inset', '8px')
   expect(layer.style.setProperty).toHaveBeenCalledWith('--scrollbar-top-inset', '7px')
+  viewport.clientHeight = 160
+  resize([], {} as ResizeObserver)
+  pending(0)
+  expect(onResize).toHaveBeenCalledOnce()
+  result.update()
+  pending(0)
+  expect(onResize).toHaveBeenCalledOnce()
   result.destroy()
   expect(disconnect).toHaveBeenCalledOnce()
   expect(cancel).toHaveBeenCalled()

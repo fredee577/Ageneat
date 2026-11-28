@@ -1,3 +1,6 @@
+import { InstructionFileEditor } from '../../components/instruction-file-editor'
+import { createInstructionFiles, reconcileInstructionModules } from '../../../application/instruction-files'
+import { instructionTypes as demoInstructionTypes } from '../../../adapters/claude/instruction-types'
 import { ResourcePreviewLibraryContext } from '../../components/resource-preview-card'
 import { ApiKeyPreview } from '../../components/api-key-preview'
 import { EmptyValue } from '../../components/empty-value'
@@ -249,7 +252,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
       <GallerySection title="内容与编辑">
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
-        <ComponentRow name="InstructionEditor"><div style={{ height: editorMaximized ? 560 : 360, width: '100%', display: 'flex' }}><InstructionEditor maximized={editorMaximized} onToggleMaximize={() => setEditorMaximized(value => !value)} body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); setEditorMaximized(false); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button><div style={{ height: 240, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} onSave={() => {}} actions={<><Button variant="secondary">Cancel</Button><Button disabled={!editorText.trim()} onClick={() => showToast('Created（演示）', 'success')}>Create</Button></>} /></div></ComponentRow>
+        <ComponentRow name="InstructionEditor"><div style={{ height: editorMaximized ? 560 : 360, width: '100%', display: 'flex' }}><InstructionEditor showCopy maximized={editorMaximized} onToggleMaximize={() => setEditorMaximized(value => !value)} body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); setEditorMaximized(false); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button><div style={{ height: 240, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} onSave={() => {}} actions={<><Button variant="secondary">Cancel</Button><Button disabled={!editorText.trim()} onClick={() => showToast('Created（演示）', 'success')}>Create</Button></>} /></div></ComponentRow>
         <ComponentRow name="MCP JSON editor"><div style={{ height: mcpMaximized ? 560 : 300, width: '100%', display: 'flex' }}><InstructionEditor language="json" maximized={mcpMaximized} onToggleMaximize={() => setMcpMaximized(value => !value)} body={mcpText} onChange={setMcpText} dirty={mcpText !== mcpSaved} onSave={() => { setMcpSaved(mcpText); setMcpMaximized(false) }} /></div><div style={{ height: 180, width: '100%', display: 'flex' }}><InstructionEditor language="json" body={mcpSaved} onChange={() => {}} onSave={() => {}} readOnly /></div></ComponentRow>
         <ComponentRow name="CodeEditor">
           <p>点击行号选中整行，拖动选择多行；不包含末尾换行，行号本身不可选中。语法高亮仅区分文字颜色。</p>
@@ -289,6 +292,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="EmptyValue"><EmptyValue /></ComponentRow>
         <ComponentRow name="DottedDivider"><div className="component-gallery__divider-examples"><DottedDivider /><div className="component-gallery__divider-title"><span>分组标题</span><DottedDivider /></div></div></ComponentRow>
         <ComponentRow name="Preset editor" description="仅内存保存，验证新建、编辑、另存为和离开确认。"><PresetEditorDemo /></ComponentRow>
+        <ComponentRow name="Instruction files" description="按住六点手柄排序或跨文件移动；Esc 或拖出区域取消。点击一级文件切换新增目标；展示选中、悬停、token、改名及禁用状态，仅修改演示草稿。"><InstructionFilesDemo /></ComponentRow>
         <ComponentRow name="Editor initial overflow" description="首次挂载即加载长内容；对比切换、重建和最大化后的滚动条。"><InitialOverflowEditorDemo /></ComponentRow>
         <ComponentRow name="PageScrollbars" description="灰色滑块，覆盖默认、悬停和拖动状态。"><ExistingScrollDemo /></ComponentRow>
         <ComponentRow name="ListContainer"><div style={{ height: 150, maxWidth: 560, width: '100%' }}><ListContainer
@@ -554,6 +558,7 @@ function InitialOverflowEditorDemo() {
   return <div style={{ width: '100%' }}>
     <Button variant="secondary" onClick={() => reset('markdown')}>首次加载长 Instruction</Button>
     <Button variant="secondary" onClick={() => reset('json')}>首次加载长 MCP</Button>
+    <p>纵向滚动条位于右侧留白；滚动到底后切换最大化与还原，滑块应保持同步。</p>
     <div style={{ height: maximized ? 560 : 300, display: 'flex', marginTop: 12 }}>
       <InstructionEditor key={revision} language={language} body={body} onChange={setBody} onSave={() => {}} maximized={maximized} onToggleMaximize={() => setMaximized(value => !value)} />
     </div>
@@ -646,5 +651,20 @@ function LocaleLayoutDemo() {
       <Button variant="secondary" onClick={() => setDialog(true)}>{labels.open}</Button>
     </section>
     {dialog && <ActionDialog title={labels.title} onClose={() => setDialog(false)} footer={<Button onClick={() => setDialog(false)}>{labels.cancel}</Button>}><p>{labels.body}</p></ActionDialog>}
+  </div>
+}
+
+export function InstructionFilesDemo() {
+  const sources = [{ path: '.claude/CLAUDE.md', hash: 'demo', bytes: [...new TextEncoder().encode('Original prompt\n')] }]
+  const resources = ['style', 'testing'].map(name => ({ id: `instruction/${name}`, kind: 'instruction' as const, name, path: `instructions/${name}.md`, tags: [], description: '', estimatedTokens: 20 }))
+  const [files, setFiles] = useState(() => createInstructionFiles(sources))
+  const [selected, setSelected] = useState<string[]>([])
+  const [latest, setLatest] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const draft = reconcileInstructionModules(files, selected, latest)
+  return <div style={{ width: '100%' }}>
+    <label><Checkbox checked={busy} onChange={event => setBusy(event.target.checked)} />禁用编辑</label>
+    {resources.map(resource => <label key={resource.id}><Checkbox disabled={busy} checked={selected.includes(resource.id)} onChange={event => setSelected(ids => event.target.checked ? [...ids, resource.id] : ids.filter(id => id !== resource.id))} />{resource.name}</label>)}
+    <InstructionFileEditor files={draft} sources={sources} resources={resources} types={demoInstructionTypes} scope="project" busy={busy} selectedPath={latest} onChange={setFiles} onLatest={(path, previousPath) => setLatest(current => !previousPath || current === previousPath ? path : current)} onRemoveResource={id => setSelected(ids => ids.filter(value => value !== id))} />
   </div>
 }

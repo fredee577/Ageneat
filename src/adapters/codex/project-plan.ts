@@ -1,3 +1,5 @@
+import { planInstructionFiles } from '../../application/instruction-files'
+import { instructionTypes } from './instruction-types'
 import { codexRules, skillEntryRoot } from '../agent-rules'
 import { planExistingResources } from '../project-existing'
 import { planUserPluginChanges } from '../user-plugin-plan'
@@ -110,7 +112,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   // 用户级优先使用已有 override，包括空文件。 / User scope prefers an existing override, including an empty file.
   const instructionPath = scope === 'user' ? (snapshot.files.some(file => file.path === codexRules.userInstructionOverridePath && file.hash !== null) ? codexRules.userInstructionOverridePath : codexRules.userInstructionPath) : projectInstructionPath
   const originalSnapshot = snapshot
-  const instructionPaths = new Set([...(scope === 'user' ? [codexRules.userInstructionPath, codexRules.userInstructionOverridePath] : []), instructionPath])
+  const instructionPaths = new Set([...(scope === 'user' ? [codexRules.userInstructionPath, codexRules.userInstructionOverridePath] : []), instructionPath, ...(snapshot.input.instructionFiles?.map(file => file.path) ?? [])])
   snapshot = { ...snapshot, lock: snapshot.lock ? { ...snapshot.lock, resources: snapshot.lock.resources.filter(ref => !ref.resourceId.startsWith('instruction/')), outputs: snapshot.lock.outputs.filter(output => !instructionPaths.has(output.path)) } : null }
   const writes = new Map<string, ProjectWrite>()
   const previous = snapshot.lock?.outputs ?? []
@@ -124,7 +126,7 @@ export function createProjectPlan(snapshot: ProjectSnapshot, decisions: Readonly
   if (protectedKinds.includes('instruction')) {
     const output = previous.find(output => output.path === instructionPath)
     if (output && !state.blocked(instructionPath)) write(instructionPath, current(instructionPath).bytes, output.ownedKeys)
-  } else planInstruction(snapshot, instructionPath, state, write)
+  } else { if (snapshot.input.instructionFiles) planInstructionFiles(snapshot, instructionTypes, scope, write); else planInstruction(snapshot, instructionPath, state, write) }
 
   let mcp: ReturnType<typeof mcpEntryState> | undefined
   if (!state.blocked(configPath)) {

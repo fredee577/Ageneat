@@ -1,3 +1,4 @@
+import { instructionTargetMatches } from './instruction-files'
 import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { ProjectWriteServices } from './project-write'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
@@ -21,6 +22,8 @@ export interface ProjectLibraryServices extends ProjectWriteServices {
   loadExistingProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
   loadProjectPlugins?(path: string, agent: AgentId): Promise<GatewayResult<import('../contracts/project-plugin').ProjectPlugin[]>>
   setProjectPluginEnabled?(path: string, agent: AgentId, plugin: import('../contracts/project-plugin').ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>>
+  instructionTypes?(agentId: AgentId): readonly import('../contracts/instruction-type').InstructionType[]
+  loadInstructionFiles?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>
   loadInstructionDraft?(path: string, agentId: AgentId): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>>
   supportsApiConfiguration?(agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope): boolean
   pickerResources?(agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[]
@@ -81,4 +84,16 @@ export async function loadInstructionDraft(path: string, agentId: AgentId, scope
   const target = adapters.get(agentId)?.configurationResourcePaths?.(snapshot, scope, 'instruction/main')[0]
   const file = result.value.find(file => file.path === target)
   return file ? { ok: true, value: file } : { ok: false, error: { code: 'unsupported', params: {} } }
+}
+
+export async function loadInstructionFiles(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope, adapters: AdapterRegistry, inspect: () => Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>> {
+  const result = await inspect()
+  if (!result.ok) return result
+  const adapter = adapters.get(agentId)
+  const snapshot: import('../contracts/project-write').ProjectSnapshot = { input: { path, agentId, resources: [] }, files: result.value, projectId: '', lock: null, lockHash: null, resources: [] }
+  const main = adapter?.configurationResourcePaths?.(snapshot, scope, 'instruction/main')[0]
+  if (!main) return { ok: false, error: { code: 'unsupported', params: {} } }
+  const targets = adapter?.instructionTypes?.flatMap(type => type.id !== 'main' && type.targets[scope] ? [type.targets[scope]!] : []) ?? []
+  const primary = result.value.find(file => file.path === main) ?? { path: main, bytes: null, hash: null }
+  return { ok: true, value: [primary, ...result.value.filter(file => file.path !== main && file.hash !== null && targets.some(target => instructionTargetMatches(file.path, target)))] }
 }

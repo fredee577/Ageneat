@@ -1,3 +1,5 @@
+#[path = "project_instruction_files.rs"]
+mod instruction_files;
 #[path = "project_reference_cleanup.rs"]
 pub(crate) mod reference_cleanup;
 use super::link_inspection;
@@ -306,7 +308,7 @@ impl WriteScope {
             && (self
                 .files(agent)
                 .is_ok_and(|files| files.iter().any(|file| file == path))
-                || self.skill_root(agent, path).is_some())
+                || self.skill_root(agent, path).is_some() || instruction_files::allowed(self, agent, path))
     }
     fn writable(self, agent: &str, path: &str) -> bool {
         self.allowed(agent, path) && (self.skill_root(agent, path).is_none()
@@ -432,7 +434,7 @@ pub(crate) fn user_snapshot(
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
     snapshot_in(
         home,
-        &ProjectInput { existing_resources: input.existing_resources.clone(), plugin_removal: None, plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(),
+        &ProjectInput { existing_resources: input.existing_resources.clone(), plugin_removal: None, plugin_state: input.plugin_state.clone(), removed_resources: input.removed_resources.clone(), instruction: input.instruction.clone(), instruction_files: input.instruction_files.clone(),
             skill_modes: input.skill_modes.clone(),
             path: root.to_string_lossy().into(),
             agent_id: input.agent_id.clone(),
@@ -446,7 +448,7 @@ pub(crate) fn user_snapshot(
 // 初始化登记与配置应用分离：读取快照不会清理文件，提交仅创建 Lock。 / Adoption reads without cleanup and only creates a lock.
 pub(crate) fn initial_agent_lock_snapshot(home: &Path, input: &AgentConfigurationInput) -> Result<ProjectSnapshot, AppError> {
     let root = fs::canonicalize(home).map_err(|_| AppError::operation_failed())?;
-    configuration_snapshot(home, &ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, removed_resources: vec![], instruction: None,
+    configuration_snapshot(home, &ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, removed_resources: vec![], instruction: None, instruction_files: vec![],
         skill_modes: Default::default(),
         path: root.to_string_lossy().into(), agent_id: input.agent_id.clone(),
         resources: input.resources.clone(), git_ignore_mode: None,
@@ -470,7 +472,7 @@ pub(crate) fn create_initial_agent_lock(home: &Path, request: &InitialAgentLockR
             || !plan.conflicts.is_empty() || !plan.retained_paths.is_empty()
             || encode(&plan.resources)? != encode(&plan.snapshot.input.resources)?
         { return Err(AppError::invalid_request()); }
-        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { existing_resources: vec![], plugin_state: None, removed_resources: vec![], instruction: None,
+        let fresh = initial_agent_lock_snapshot(home, &AgentConfigurationInput { existing_resources: vec![], plugin_state: None, removed_resources: vec![], instruction: None, instruction_files: vec![],
             skill_modes: Default::default(),
             agent_id: request.agent_id.clone(), resources: plan.snapshot.input.resources.clone(),
         })?;
@@ -718,6 +720,7 @@ pub(crate) fn inspect_configuration_filtered(home: &Path, path: &str, agent: &st
             .filter(|path| scope.allowed(agent, path))
             .cloned(),
     );
+    instruction_files::collect(&root, scope, agent, &mut paths)?;
     // 项目 Plugin 概览读取原生内容，不依赖 Lock 条目。 / Project plugin overview reads native content independently of lock entries.
     let plugin_path = if scope == WriteScope::Project {
         boundary.plugin_config_path.as_ref()
@@ -745,7 +748,7 @@ pub(crate) fn inspect_configuration_filtered(home: &Path, path: &str, agent: &st
                         .any(|output| output.path == *path && !output.entries.is_empty())
                 });
                 Ok(
-                    if instructions.contains(path) || has_entries || plugin_path == Some(path) {
+                    if instructions.contains(path) || instruction_files::allowed(scope, agent, path) || has_entries || plugin_path == Some(path) {
                         file
                     } else {
                         ProjectFile { content_hash: None,
@@ -1396,6 +1399,7 @@ fn configuration_snapshot_filtered(home: &Path, input: &ProjectInput, write_scop
         });
     }
     let mut paths: BTreeSet<String> = write_scope.files(&input.agent_id)?.iter().cloned().collect();
+    instruction_files::snapshot_paths(&input, write_scope, &mut paths)?;
     let mut skill_directories = BTreeSet::new();
     if let Some(lock) = &lock {
         for output in &lock.outputs {
@@ -1636,7 +1640,7 @@ fn operation_in(home: &Path, root: &Path, agent: &str, write_scope: WriteScope) 
         }
     }
     if op.files.iter().any(|file| {
-        let covered = instruction_paths.contains(&file.path) || ((boundary.plugin_config_path.as_deref() == Some(&file.path) || boundary.mcp_config_paths.contains(&file.path))) || output_paths.contains(&file.path)
+        let covered = instruction_paths.contains(&file.path) || instruction_files::allowed(write_scope, &op.agent_id, &file.path) || ((boundary.plugin_config_path.as_deref() == Some(&file.path) || boundary.mcp_config_paths.contains(&file.path))) || output_paths.contains(&file.path)
             || write_scope.skill_root(&op.agent_id, &file.path)
                 .is_some_and(|root| output_paths.contains(&root));
         !(write_scope == WriteScope::Project && is_git_ignore_path(&file.path)) && file.bytes.is_some() && !covered
@@ -2201,6 +2205,8 @@ fn apply_with_skill_stager(
         if !instruction_paths.contains(&draft.path) || file.hash != draft.expected_hash { return Err(failure("previewExpired", &draft.path)); }
     }
 
+    instruction_files::validate(&fresh, plan, write_scope)?;
+
     // 保留项不写入，旧 Lock 基线不变；恢复时校验预检时的实体。 / Retained outputs preserve lock baselines and validate their preview state during recovery.
     let mut retained = Vec::new();
     let mut retained_names = BTreeSet::new();
@@ -2232,7 +2238,7 @@ fn apply_with_skill_stager(
         })
         .unwrap_or_default();
     // Instruction 仅参与本次执行校验，不再成为持久化托管输出。 / Instructions participate in execution checks, not persistent ownership.
-    outputs.retain(|path, output| !instruction_paths.contains(path) && !(write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(path) && output.entries.is_empty() && !boundary.mcp_config_paths.contains(path)));
+    outputs.retain(|path, output| !instruction_paths.contains(path) && !instruction_files::allowed(write_scope, &fresh.input.agent_id, path) && !(write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(path) && output.entries.is_empty() && !boundary.mcp_config_paths.contains(path)));
     let mut budget = MAX_BYTES;
     if plan.writes.len() > MAX_FILES {
         return Err(AppError::invalid_request());
@@ -2274,7 +2280,7 @@ fn apply_with_skill_stager(
             }
         }
         validate_entry_write(write_scope == WriteScope::User, &fresh.input.agent_id, old, write, validation_owned.as_ref(), &plan.resources)?;
-        if let Some(owned) = owned.filter(|_| !instruction_paths.contains(&write.path)) {
+        if let Some(owned) = owned.filter(|_| !instruction_paths.contains(&write.path) && !instruction_files::allowed(write_scope, &fresh.input.agent_id, &write.path)) {
             if owned.hash.is_some() && owned.entries.is_empty() && old.hash.as_ref() != owned.hash.as_ref() {
                 return Err(failure("fileChanged", &write.path));
             }
@@ -2289,7 +2295,7 @@ fn apply_with_skill_stager(
                 return Err(failure("skillChanged", &owned.path));
             }
         }
-        if write.bytes.is_none() && owned.is_none() && skill_owned.is_none() && !fresh.input.instruction.as_ref().is_some_and(|draft| draft.path == write.path && draft.removed) {
+        if write.bytes.is_none() && owned.is_none() && skill_owned.is_none() && !fresh.input.instruction.as_ref().is_some_and(|draft| draft.path == write.path && draft.removed) && !fresh.input.instruction_files.iter().any(|draft| draft.path == write.path && draft.removed) {
             return Err(AppError::invalid_request());
         }
         budget = budget
@@ -2297,7 +2303,7 @@ fn apply_with_skill_stager(
             .ok_or_else(AppError::invalid_request)?;
         let after_hash = write.bytes.as_deref().map(sha256);
         if let Some(hash) = &after_hash {
-            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path)
+            if write_scope.skill_root(&fresh.input.agent_id, &write.path).is_none() && !instruction_paths.contains(&write.path) && !instruction_files::allowed(write_scope, &fresh.input.agent_id, &write.path)
                 && !((write_scope == WriteScope::User || fresh.input.plugin_removal.is_some()) && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty() && write.plugin_keys.is_empty()) {
                 outputs.insert(
                     write.path.clone(),
@@ -2329,7 +2335,7 @@ fn apply_with_skill_stager(
             outputs.remove(&write.path);
         }
         if old.hash == after_hash && after_hash.is_some() {
-            if instruction_paths.contains(&write.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) { outputs.remove(&write.path); continue; }
+            if instruction_paths.contains(&write.path) || instruction_files::allowed(write_scope, &fresh.input.agent_id, &write.path) || (write_scope == WriteScope::User && boundary.plugin_config_path.as_deref() == Some(&write.path) && write.entries.is_empty() && write.owned_keys.is_empty()) { outputs.remove(&write.path); continue; }
             retained.push(ProjectFile { content_hash: None, bytes: None, ..old.clone() });
             continue;
         }
@@ -2344,7 +2350,7 @@ fn apply_with_skill_stager(
     if fresh.lock.as_ref().is_some_and(|lock| {
         lock.outputs.iter().any(|output| {
             write_scope.skill_root(&fresh.input.agent_id, &output.path).is_none()
-                && !instruction_paths.contains(&output.path) && !seen.contains(&output.path) && !retained_names.contains(&output.path)
+                && !instruction_paths.contains(&output.path) && !instruction_files::allowed(write_scope, &fresh.input.agent_id, &output.path) && !seen.contains(&output.path) && !retained_names.contains(&output.path)
         })
     }) {
         return Err(AppError::invalid_request());

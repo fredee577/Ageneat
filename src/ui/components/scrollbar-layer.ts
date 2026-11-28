@@ -1,9 +1,13 @@
 // 滑块与视口作为兄弟节点，避免依赖 JS 反向抵消原生滚动。 / Keep bars beside the viewport to avoid JS counter-scrolling.
-export function createScrollbarLayer(viewport: HTMLElement) {
+export function createScrollbarLayer(viewport: HTMLElement, onViewportResize?: () => void) {
   const layer = document.createElement('div')
   layer.className = 'scrollbar-layer'
-  viewport.parentElement!.append(layer)
+  const editor = viewport.matches('.cm-scroller') ? viewport.closest<HTMLElement>('.instruction-editor') : null
+  if (editor) layer.classList.add('scrollbar-layer--instruction')
+  // 避开 CodeMirror 的内容裁剪，仅将纵向轨道移入外层留白。 / Escape content clipping and move only the vertical bar into editor padding.
+  ;(editor ?? viewport.parentElement!).append(layer)
   let frame = 0
+  let viewportSize = `${viewport.clientWidth}:${viewport.clientHeight}`
   const update = () => {
     frame = 0
     if (!viewport.isConnected || !layer.isConnected) return
@@ -57,6 +61,13 @@ export function createScrollbarLayer(viewport: HTMLElement) {
     })
     layer.style.setProperty('--scrollbar-top-inset', `${Math.ceil(topGap)}px`)
     layer.style.setProperty('--scrollbar-bottom-inset', `${Math.ceil(bottomGap)}px`)
+    if (editor) layer.style.setProperty('--editor-scrollbar-offset', getComputedStyle(editor).paddingRight)
+    const nextSize = `${viewport.clientWidth}:${viewport.clientHeight}`
+    if (nextSize !== viewportSize) {
+      viewportSize = nextSize
+      // 最大化动画完成测量后同步滚动范围，避免仅移动轨道。 / Refresh scroll metrics after resizing, not just track geometry.
+      onViewportResize?.()
+    }
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update) }
   const onScroll = (event: Event) => {

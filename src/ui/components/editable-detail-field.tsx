@@ -7,14 +7,14 @@ import { useTranslation } from 'react-i18next'
 
 const editIcon = new URL('../../../asset/square-pen.svg', import.meta.url).href
 
-export function EditableDetailField({ label, editLabel, value, required, update, onSaved, className }: {
-  className?: string; label: string; editLabel: string; value: string; required?: boolean;
+export function EditableDetailField({ label, editLabel, value, editValue = value, required, update, onSaved, className }: {
+  className?: string; label: string; editLabel: string; value: string; editValue?: string; required?: boolean;
   update?: (value: string) => Promise<import('../../application/ports/native-gateway').GatewayResult<string>>;
   onSaved?: (value: string) => void;
 }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
+  const [draft, setDraft] = useState(editValue)
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const lastError = useRef<unknown>(null)
@@ -38,5 +38,5 @@ export function EditableDetailField({ label, editLabel, value, required, update,
         <button className="editable-detail-field__confirm" type="submit" disabled={saving} aria-label={t('apiKeyImport.saveNote')} title={t('apiKeyImport.saveNote')}><span aria-hidden="true" /></button>
         <button className="editable-detail-field__cancel" type="button" disabled={saving} onClick={() => setEditing(false)} aria-label={t('apiKeyImport.cancelNote')} title={t('apiKeyImport.cancelNote')}><span aria-hidden="true" /></button>
         {failure && <span role="alert">{failure}</span>}
-      </form>}<span aria-hidden={editing || undefined} className={`editable-detail-field__content${editing ? ' is-editing' : ''}`}>{value && <span>{value}</span>}{update && <IconButton className="overview-icon overview-instruction-edit" iconSrc={editIcon} tabIndex={editing ? -1 : undefined} label={editLabel} onClick={() => { setDraft(value); setFailure(null); setEditing(true) }} />}</span></dd></div>
+      </form>}<span aria-hidden={editing || undefined} className={`editable-detail-field__content${editing ? ' is-editing' : ''}`}>{value && <span>{value}</span>}{update && <IconButton className="overview-icon overview-instruction-edit" iconSrc={editIcon} tabIndex={editing ? -1 : undefined} label={editLabel} onClick={() => { setDraft(editValue); setFailure(null); setEditing(true) }} />}</span></dd></div>
 }

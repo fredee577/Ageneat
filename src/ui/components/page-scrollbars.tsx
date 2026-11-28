@@ -42,8 +42,9 @@ export function PageScrollbars({ enabled, root }: { enabled: boolean; root?: Ref
         if (!x && !y) continue
         const position = element.style.position
         if (style.position !== 'static') element.style.position = style.position
-        const overlay = createScrollbarLayer(element)
-        const instance = OverlayScrollbars({ target: element, elements: { viewport: element, padding: false, content: false }, scrollbars: { slot: overlay.layer } }, {
+        let instance: ScrollbarInstance | undefined
+        const overlay = createScrollbarLayer(element, () => instance?.update(true))
+        instance = OverlayScrollbars({ target: element, elements: { viewport: element, padding: false, content: false }, scrollbars: { slot: overlay.layer } }, {
           overflow: { x: x ? 'scroll' : 'hidden', y: y ? 'scroll' : 'hidden' },
           scrollbars: { theme: 'ageneat-scrollbars', autoHide: 'scroll', autoHideDelay: 600, autoHideSuspend: false },
         }, { updated: () => overlay.update() })

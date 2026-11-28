@@ -26,7 +26,7 @@ function preview(bytes: number[] | null) {
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
 
-export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions, existingResources, pluginRemoval, pluginState, removedResources, instruction, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig }: {
+export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions, existingResources, pluginRemoval, pluginState, removedResources, instruction, instructionFiles, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig }: {
   reviewPath?: string
   beforeApply?: (plan: ProjectPlan) => Promise<boolean>
   existingResources?: import('../../contracts/project-existing').ExistingResourceDraft[]
@@ -34,6 +34,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
   pluginRemoval?: import('../../contracts/project-write').PluginRemovalDraft
   pluginState?: import('../../contracts/project-write').PluginStateDraft
   removedResources?: string[]
+  instructionFiles?: import('../../contracts/project-write').InstructionFileDraft[]
   instruction?: import('../../contracts/project-write').InstructionDraft
   scope?: 'project' | 'user'
   skillModes?: Record<string, import('../../contracts/project-write').SkillWriteMode>
@@ -61,7 +62,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
     if (!agentId || loading || !readyToPrepare) return
     setLoading(true); setError(null)
     try {
-      const result = await services.prepareProject({ path, agentId, existingResources, instruction, removedResources, resources, gitIgnoreMode, ...(pluginRemoval ? { pluginRemoval } : {}), ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
+      const result = await services.prepareProject({ path, agentId, existingResources, instruction, instructionFiles, removedResources, resources, gitIgnoreMode, ...(pluginRemoval ? { pluginRemoval } : {}), ...(pluginState ? { pluginState } : {}), ...(skillModes ? { skillModes } : {}) })
       if (result.ok) {
         let offerInitialSession = false
         if (initialSessions) {
@@ -136,6 +137,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
       <p>{t(creating ? 'projectWrite.createDescription' : `${labels}.description`)}</p>
       {plan && <ul>{changes.map((change) => <li key={change.kind}>
         {t(`newProject.categories.${change.kind}`)}: {[
+          change.updated ? t('projectWrite.updateCount', { count: change.updated }) : '',
           change.added ? t('projectWrite.addCount', { count: change.added }) : '',
           change.adopted ? `manage ${change.adopted}` : '',
           change.removed ? t('projectWrite.removeCount', { count: change.removed }) : '',

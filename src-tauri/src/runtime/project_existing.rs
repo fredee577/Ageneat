@@ -81,7 +81,7 @@ pub(super) fn inspect_filtered(home: &Path, path: &str, agent: &str, scope: Writ
         }
     }
     let catalog = read_library_at_home(home)?;
-    let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
+    let input = ProjectInput { existing_resources: vec![], plugin_removal: None, plugin_state: None, instruction: None, instruction_files: vec![], removed_resources: vec![], skill_modes: Default::default(), path: path.into(), agent_id: agent.into(), git_ignore_mode: None,
         resources: catalog.resources.iter().filter(|r| ((scope == WriteScope::Project && r.kind == "plugin" && r.id.starts_with(&format!("plugin/{agent}/"))) || (scope != WriteScope::Shared && r.kind == "mcp") || r.kind == "skill" && r.id.strip_prefix("skill/").is_some_and(|name| skill_names.contains_key(name))) && (scope != WriteScope::User || r.access != "readOnly") && (!unmanaged_only || !lock.as_ref().is_some_and(|lock| lock.resources.iter().any(|owned| owned.resource_id == r.id) || lock.outputs.iter().any(|output| output.entries.iter().any(|entry| entry.resource_id == r.id))))).map(|r| crate::models::preset::PresetResourceReference { resource_id: r.id.clone(), order: None, version: None }).collect() };
     let snapshot = configuration_snapshot_filtered(home, &input, scope, true, unmanaged_only)?;
     let mut files: BTreeMap<String, ProjectFile> = snapshot.files.into_iter().map(|f| (f.path.clone(), f)).collect();

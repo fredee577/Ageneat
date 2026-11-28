@@ -2,7 +2,7 @@ import { overlayDiscoveredResources, type ResourceDiscovery } from './resource-d
 import { createAgentSettingsServices, type AgentSettingsServices } from './agent-settings'
 import { resolvePluginLibraryIdentity } from './plugin-library-identity'
 import type { UserPluginServices } from './user-plugin'
-import { loadInstructionDraft } from './project-library'
+import { loadInstructionDraft, loadInstructionFiles } from './project-library'
 import { instructionOverviewResources } from './instruction-overview'
 import type { LibraryCatalog } from '../contracts/library'
 import type { AgentConfigurationInput, AgentLock, PendingProject, ProjectPlan, ProjectSnapshot, ProjectWriteResult } from '../contracts/project-write'
@@ -58,7 +58,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (input.agentId !== agentId || resources.some(resource => !catalog.value.resources.some(item => item.id === resource.resourceId) && !input.existingResources?.some(item => item.resourceId === resource.resourceId && item.action === 'retain'))) {
         return { ok: false, error: { code: 'invalidRequest', params: {} } }
       }
-      return gateway.prepareAgentConfiguration({ agentId, resources, existingResources: input.existingResources, ...(input.pluginState ? { pluginState: input.pluginState } : {}), instruction: input.instruction, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
+      return gateway.prepareAgentConfiguration({ agentId, resources, existingResources: input.existingResources, ...(input.pluginState ? { pluginState: input.pluginState } : {}), instruction: input.instruction, instructionFiles: input.instructionFiles, removedResources: input.removedResources, ...(input.skillModes ? { skillModes: input.skillModes } : {}) })
     },
     applyProject: plan => gateway.applyAgentConfiguration(plan),
     pendingProject: () => gateway.pendingAgentConfiguration(agentId),
@@ -68,6 +68,8 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
     ...writes,
     removeLockReferences: gateway.removeConfigurationReferences ? (path, _agent, ids, expected) => gateway.removeConfigurationReferences!(path, agentId, 'user', ids, expected) : undefined,
     quickSettings: createAgentSettingsServices(agentId, adapters, gateway),
+    instructionTypes: () => adapter?.instructionTypes ?? [],
+    loadInstructionFiles: path => loadInstructionFiles(path, agentId, 'user', adapters, inspection.files),
     loadInstructionDraft: (path) => loadInstructionDraft(path, agentId, 'user', adapters, inspection.files),
     async loadOverview() {
       const lock = await gateway.ensureAgentLock(agentId)

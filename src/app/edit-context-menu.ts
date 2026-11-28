@@ -18,7 +18,8 @@ export function editContextAvailability(target: EventTarget | null): { copy: boo
 }
 
 export function attachEditContextMenu(labels: { copy: string; paste: string }): () => void {
-  if (!isTauri()) return () => {}
+  // 开发版保留原生命中位置，让检查元素定位到右键节点。 / Native development menus preserve the hit target for element inspection.
+  if (!isTauri() || import.meta.env.DEV) return () => {}
   let disposed = false
   let opening = false
   const show = (event: MouseEvent) => {

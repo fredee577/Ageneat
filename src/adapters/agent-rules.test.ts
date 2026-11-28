@@ -6,6 +6,7 @@ import { ClaudeAdapter } from './claude/adapter'
 import { CodexAdapter } from './codex/adapter'
 import { SharedSkillAdapter } from './shared-skill-source/adapter'
 import type { ProjectSnapshot } from '../contracts/project-write'
+import type { InstructionType } from '../contracts/instruction-type'
 
 const within = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
 const safe = (path: string) => path.length > 0 && !path.includes('\\') && path.split('/').every(part => part !== '' && part !== '.' && part !== '..')
@@ -13,6 +14,30 @@ const bytes = (value: string) => [...new TextEncoder().encode(value)]
 
 for (const adapter of [new ClaudeAdapter(), new CodexAdapter()]) describe(`${adapter.agentId} 规则契约`, () => {
   const rules = boundaries[adapter.agentId]
+  it('提示词类型复用原生边界，固定主文件与自定义目录分开声明', () => {
+    const types: readonly InstructionType[] = adapter.instructionTypes
+    expect(new Set(types.map(type => type.id)).size).toBe(types.length)
+    expect(types.map(type => type.id)).toEqual(adapter.agentId === 'claude' ? ['main', 'rule'] : ['main'])
+    for (const scope of ['user', 'project'] as const) {
+      const files = scope === 'user' ? rules.instructionFiles : rules.projectInstructionFiles
+      const roots = scope === 'user' ? rules.instructionRoots : rules.projectInstructionRoots
+      expect(types.find(type => type.id === 'main')?.targets[scope]).toEqual({
+        kind: 'file', path: scope === 'user' ? adapter.userInstructionPath : adapter.projectInstructionPath,
+      })
+      for (const type of types) {
+        const target = type.targets[scope]
+        if (!target) continue
+        expect(safe(target.path)).toBe(true)
+        if (target.kind === 'file') expect(files).toContain(target.path)
+        else {
+          expect(roots).toContain(target.path)
+          expect(target).toMatchObject({ extension: '.md', allowSubdirectories: true })
+        }
+      }
+    }
+    expect(adapter.createNewInstructionTargets()).toHaveLength(1)
+
+  })
   it('实际扫描请求、自动导入及主文件位于声明的读取范围', () => {
     expect(discovery[adapter.agentId].configDirectory).toBe(rules.scanRoot)
     for (const kind of ['instruction', 'skill', 'mcp', 'plugin'] as const) {
