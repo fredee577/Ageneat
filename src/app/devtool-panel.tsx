@@ -35,6 +35,19 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onToggleLo
     finally { languageBusy.current = false }
   }
   const busy = useRef(false)
+  const enterDaily = async () => {
+    if (busy.current) return
+    busy.current = true
+    setError(null)
+    try {
+      // 先保存完成状态，避免重启后再次进入初始化。 / Persist completion before navigation to keep restarts in daily mode.
+      const result = await gateway.setInitializationStatus?.({ status: 'done', backupId: backupId ?? undefined })
+      if (!result?.ok) { setError(t('errors.operationFailed')); return }
+      setGalleryOpen(false)
+      onEnterDaily()
+    } catch { setError(t('errors.operationFailed')) }
+    finally { busy.current = false }
+  }
   const restore = async () => {
     if (busy.current || !backupId) return
     busy.current = true
@@ -84,7 +97,7 @@ export default function DevtoolPanel({ gateway, backupId, windowSize, onToggleLo
       onToggleBrandLogo={toggleBrandLogo}
       onOpenComponentGallery={() => setGalleryOpen(true)} onResetWindowSize={() => void resetWindow()}
       onRestoreBackup={restore} windowSize={windowSize}
-      onEnterDaily={() => { setGalleryOpen(false); onEnterDaily() }}
+      onEnterDaily={() => void enterDaily()}
       onReturnToInitialization={() => { setGalleryOpen(false); setError(null); onReturnToInitialization() }} />
   </>
 }

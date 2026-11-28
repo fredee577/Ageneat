@@ -1032,7 +1032,7 @@ export const zhCn = {
     }
   },
   "organizeStages": {
-    introduction: {"title": "初始化整理说明", "summary": "清理用户级全局配置，将资源收录到 Library，统一管理、按需使用。", "resource": "资源", "source": "原位置处理", "library": "入库方式", "rows": {"instruction": {"name": "提示词", "source": "清空原内容", "library": "保存为可复用模块"}, "skill": {"name": "Skill", "source": "移动或复制 skill 本体\n删除或重建软链接", "library": "skill 本体"}, "plugin": {"name": "Plugin", "source": "用户级范围禁用", "library": "仅收录插件信息"}, "mcp": {"name": "MCP", "source": "用户级范围禁用", "library": "完整配置信息"}}, "readOnlyLabel": "只读保护：", "readOnly": "仅收录信息，不进行任何修改操作。", "backup": "开始整理前会自动备份。", "presetTag": "[ 预设 ]", "presetSuffix": "：Previous setup，可以一键快速应用原有配置。", "presetLabel": "整理后会生成", "presetHint": "可以一键快速应用原有配置。", "confirm": "知道了"},
+    introduction: {"title": "初始化整理说明", "summary": "清理用户级全局配置，将资源收录到 Library，统一管理、按需使用。", "resource": "资源", "source": "原位置处理", "library": "入库方式", "rows": {"instruction": {"name": "提示词", "source": "清空原内容", "library": "保存为可复用模块"}, "skill": {"name": "Skill", "source": "移动或复制 skill 本体\n删除或重建软链接", "library": "skill 本体"}, "plugin": {"name": "Plugin", "source": "用户级范围禁用", "library": "仅收录插件信息"}, "mcp": {"name": "MCP", "source": "用户级范围禁用", "library": "完整配置信息"}}, "readOnlyLabel": "只读保护：", "readOnly": "仅收录信息，不进行任何修改操作。", "backup": "开始整理前会自动备份。", "presetTag": "[ 预设 ]", "presetSuffix": "：Previous setup，<highlight>可以一键快速应用原有配置。</highlight>", "presetLabel": "整理后会生成", "presetHint": "可以一键快速应用原有配置。", "confirm": "知道了"},
     "precheck": "预检",
     "conflictCheck": "文件冲突",
     "instruction": "提示词",
@@ -1061,7 +1061,7 @@ export const zhCn = {
       "protected": "只读保护"
     },
     "execution": {
-      values: {"remove": "删除", "copy": "复制", "move": "移动", "replace": "替换", "new": "新建入库", "relink": "重建链接", "skip": "跳过", "userSkip": "用户跳过", "update": "更新", "user scope disable": "用户级禁用", "update + user scope disable": "更新并用户级禁用", "directory": "文件夹", "symlink": "软链接", "symlinkTarget": "链接目标", "user": "用户级", "external": "链接源文件"},
+      values: {"remove": "删除", "copy": "复制", "move": "移动", "replace": "替换", "new": "新建入库", "relink": "重建链接", "skip": "跳过", "userSkip": "用户跳过", "update": "更新", "user scope disable": "用户级禁用", "update + user scope disable": "更新并用户级禁用", "directory": "文件夹", "symlink": "软链接", "symlinkTarget": "链接目标", "user": "用户级", "external": "链接源文件", "ageneatLibrary": "Ageneat 资源库"},
       readOnlyHint: "只读资源，禁用可能会影响 Agent 的基础功能，建议去原生应用中按需手动关闭。",
       "fileName": "文件名",
       "from": "来源",

@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { ActionDialog } from '../../components/action-dialog'
 import { Button } from '../../components/button'
 
@@ -15,6 +15,6 @@ export function OrganizeIntroductionDialog({ onClose }: { onClose: () => void })
       </tr>)}</tbody>
     </table>
     <p><strong>{t(`${key}.readOnlyLabel`)}</strong>{t(`${key}.readOnly`)}</p>
-    <div className="organize-introduction__preset"><p>{t(`${key}.presetLabel`)} <strong>{t(`${key}.presetTag`)}</strong>{t(`${key}.presetSuffix`)}</p></div>
+    <div className="organize-introduction__preset"><p>{t(`${key}.presetLabel`)} <strong>{t(`${key}.presetTag`)}</strong><Trans i18nKey={`${key}.presetSuffix`} components={{ highlight: <span className="organize-introduction__highlight" /> }} /></p></div>
   </ActionDialog>
 }

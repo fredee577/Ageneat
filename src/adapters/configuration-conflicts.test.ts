@@ -1,3 +1,4 @@
+import { isReapplyOnly, configurationChanges } from '../application/configuration-changes'
 import { describe, expect, it } from 'vitest'
 import { createProjectPlan as claude } from './claude/project-plan'
 import { createProjectPlan as codex } from './codex/project-plan'
@@ -27,6 +28,26 @@ for (const agent of ['claude', 'codex'] as const) for (const scope of ['user', '
       expect(result.writes.some(write => write.path === instruction)).toBe(false)
       expect(result.resources.map(resource => resource.resourceId)).toEqual(['skill/demo', 'mcp/demo'])
       expect(result.skills[0]).toMatchObject({ path: skill, replace: true })
+    })
+    it('已有 Lock 时仅改 Instruction 也必须进入 Apply，未编辑才是 No changes', () => {
+      const source = fixture()
+      source.input.resources = source.input.resources.filter(ref => ref.resourceId.startsWith('instruction/'))
+      source.resources = source.resources.filter(ref => ref.kind === 'instruction')
+      source.lock = { schemaVersion: '1.0', agentId: agent, projectId: 'id', updatedAt: '', resources: [], outputs: [] }
+      source.input.instruction = { path: instruction, expectedHash: source.files[0].hash, keepExisting: true, removed: false }
+      const make = () => plan(source, {}, scope)
+      expect(make().resources).toEqual([])
+      expect(isReapplyOnly(make())).toBe(false)
+      expect(configurationChanges(make())).toContainEqual({ kind: 'instruction', added: 1, adopted: 0, removed: 0, retained: 0 })
+      source.input.instruction.keepExisting = false
+      expect(isReapplyOnly(make())).toBe(false)
+      source.input.resources = []; source.resources = []
+      expect(isReapplyOnly(make())).toBe(false)
+      source.input.instruction.removed = true
+      expect(isReapplyOnly(make())).toBe(false)
+      source.input.instruction.removed = false
+      source.input.instruction.keepExisting = true
+      expect(isReapplyOnly(make())).toBe(true)
     })
     it('一次性组合支持追加、替换、留空与删除，不持久化 Instruction 引用', () => {
       const source = fixture()

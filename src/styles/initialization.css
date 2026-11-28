@@ -583,9 +583,13 @@
 .organize-introduction__table th { font-weight: 450; }
 .organize-introduction__table thead { background: var(--surface-subtle); }
 .organize-introduction__table thead th { font-size: 13px; font-weight: 600; }
+.organize-introduction__table thead th:first-child { width: 24%; }
+.organize-introduction__table thead th:nth-child(n + 2) { width: 38%; }
 .organize-introduction__table tbody th { white-space: nowrap; }
 .organize-introduction strong { font-weight: 450; }
 .organize-introduction .modal__body > p { margin: 8px 0; }
 .organize-introduction__preset { margin-top: 8px; padding-top: 0; }
 .organize-introduction__preset p { margin: 6px 0; }
 .organize-introduction .modal__footer { margin-top: 24px; }
+
+.organize-introduction__highlight { color: var(--accent); }

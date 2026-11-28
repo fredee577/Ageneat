@@ -1,6 +1,19 @@
 import type { ProjectPlan } from '../contracts/project-write'
 
+function instructionChanged(plan: ProjectPlan): boolean {
+  const path = plan.snapshot.input.instruction?.path
+  if (!path) return false
+  const write = plan.writes.find(write => write.path === path)
+  if (!write) return false
+  const before = plan.snapshot.files.find(file => file.path === path)?.bytes ?? null
+  return before === null || write.bytes === null
+    ? before !== write.bytes
+    : before.length !== write.bytes.length || before.some((byte, index) => byte !== write.bytes![index])
+}
+
 export function configurationChanges(plan: ProjectPlan) {
+  const changedInstruction = instructionChanged(plan)
+
   const previousIds = new Set(plan.snapshot.lock?.resources.map((resource) => resource.resourceId))
   const nextIds = new Set(plan.resources.map((resource) => resource.resourceId))
   const nativeIds = new Set(plan.snapshot.input.existingResources?.map(resource => resource.resourceId))
@@ -11,9 +24,9 @@ export function configurationChanges(plan: ProjectPlan) {
   const adoptedPlugins = pluginDraft?.retainedIdentifiers?.filter(id => !previousPluginKeys.includes(id)).length ?? 0
   return ['instruction', 'skill', 'mcp', 'plugin'].map((kind) => ({
     kind,
-    added: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id) && !nativeIds.has(id)).length,
+    added: kind === 'instruction' && changedInstruction ? plan.snapshot.input.resources.filter(ref => ref.resourceId.startsWith('instruction/')).length : [...nextIds].filter((id) => id.startsWith(`${kind}/`) && !previousIds.has(id) && !nativeIds.has(id)).length,
     adopted: [...nextIds].filter(id => id.startsWith(`${kind}/`) && !previousIds.has(id) && nativeIds.has(id)).length + (kind === 'plugin' ? adoptedPlugins : 0),
-    removed: (plan.snapshot.input.existingResources?.filter(r => r.kind === kind && r.action === 'remove').length ?? 0) + [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length + (kind === 'plugin' ? plan.snapshot.input.pluginRemoval?.identifiers.length ?? 0 : 0),
+    removed: (kind === 'instruction' && changedInstruction && (plan.snapshot.input.instruction?.removed || plan.snapshot.input.instruction?.keepExisting === false) && plan.snapshot.input.instruction.expectedHash !== null ? 1 : 0) + (plan.snapshot.input.existingResources?.filter(r => r.kind === kind && r.action === 'remove').length ?? 0) + [...previousIds].filter((id) => id.startsWith(`${kind}/`) && !nextIds.has(id)).length + (kind === 'plugin' ? plan.snapshot.input.pluginRemoval?.identifiers.length ?? 0 : 0),
     retained: [...nextIds].filter((id) => id.startsWith(`${kind}/`) && previousIds.has(id)).length,
   })).filter((change) => change.added || change.adopted || change.removed || change.retained)
 }
@@ -28,6 +41,7 @@ export function isReapplyOnly(plan: ProjectPlan): boolean {
     const current = plan.snapshot.files.find(file => file.path === skill.path)
     return Boolean(source && current && current.directTarget !== source.path)
   })
-  return !skillModeChanged && !skillTargetChanged && !plan.snapshot.input.existingResources?.some(r => r.action !== 'retain' || plan.resources.some(ref => ref.resourceId === r.resourceId)) && !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.adopted && !change.removed)
+  // Instruction 不持久化资源引用，必须比较计划写入与当前文件。 / Instructions have no persistent references; compare planned bytes with the current file.
+  return !instructionChanged(plan) && !skillModeChanged && !skillTargetChanged && !plan.snapshot.input.existingResources?.some(r => r.action !== 'retain' || plan.resources.some(ref => ref.resourceId === r.resourceId)) && !plan.snapshot.input.pluginState?.changes.length && configurationChanges(plan).every((change) => !change.added && !change.adopted && !change.removed)
 }
 

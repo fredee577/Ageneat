@@ -28,6 +28,7 @@ type ExecutionRowStatus = OrganizeStageStatus | 'skipped' | 'protected'
 export type OrganizeHeaderStatus = 'prechecking' | 'checkingPlan' | 'creatingBackup' | 'resolvingConflicts' | 'organizing' | 'finalCheck' | 'complete' | 'completeWithIssues'
 
 interface ExecutionRow {
+  sourcePath?: string
   cells: string[]
   id: string
   status: ExecutionRowStatus
@@ -369,9 +370,9 @@ function ExecutionResultTable({ kind, rows, userSkips, eligibleUserSkips, userSk
       {row.cells.map((cell, index) => {
         const displayCell = userSkips[row.id] && index === row.cells.length - 1 && kind !== 'skill' ? 'userSkip' : userSkips[row.id] && kind === 'instruction' && index === 2 ? '-' : cell
         // 只翻译枚举列，保留资源名称与文件路径。 / Translate enum columns only, preserving names and paths.
-        const isEnumCell = index === row.cells.length - 1 || (kind === 'skill' && (index === 1 || index === 2 || (index === 3 && displayCell === 'external')))
+        const isEnumCell = index === row.cells.length - 1 || (kind === 'skill' && (index === 1 || index === 2 || (index === 3 && ['external', 'ageneatLibrary'].includes(displayCell))))
         const label = isEnumCell && displayCell !== '-' ? t(`organizeStages.execution.values.${displayCell}`, { defaultValue: displayCell }) : displayCell
-        return <span key={`${row.id}-${index}`} title={label}>{displayCell === '-' ? <EmptyValue /> : label}</span>
+        return <span key={`${row.id}-${index}`} title={kind === 'skill' && index === 3 && row.sourcePath ? row.sourcePath : label}>{displayCell === '-' ? <EmptyValue /> : label}</span>
       })}
       <ExecutionRowStatus status={row.status} />
       <span className="execution-result-user-skip">{eligibleUserSkips.has(row.id) && <Checkbox aria-label={`${t('organizeStages.execution.userSkip')} ${row.cells[0]}`} title={t('organizeStages.execution.userSkipHint')} checked={userSkips[row.id] === true} disabled={userSkipDisabled} onChange={(event) => onUserSkipChange(row.id, event.target.checked)} />}</span>
@@ -460,7 +461,9 @@ export function buildSkillExecutionRows(
     if (candidate.entityScope === 'externalTarget' && sourceAction !== 'skip') {
       targetRows.push({
         id: `${organizeItem('skill', candidate.agentId, candidate.originalPath).itemId}:target`,
-        cells: [candidate.skillName, 'user', 'symlinkTarget', 'external', 'copy'],
+        // Native 已解析真实路径；仅改变来源展示，不参与整理决策。 / Native resolves the path; this label never affects organization.
+        cells: [candidate.skillName, 'user', 'symlinkTarget', candidate.resolvedEntityPath.startsWith('.ageneat/library/') ? 'ageneatLibrary' : 'external', 'copy'],
+        sourcePath: `~/${candidate.resolvedEntityPath}`,
         status: executionStatus(stageStatus, completed, false),
       })
     }

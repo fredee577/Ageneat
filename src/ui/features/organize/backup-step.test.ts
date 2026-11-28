@@ -11,6 +11,18 @@ beforeAll(async () => {
 })
 
 describe('buildSkillExecutionRows', () => {
+  it.each([
+    ['.ageneat/library/skills/demo', 'ageneatLibrary'],
+    ['.ageneat/library-other/skills/demo', 'external'],
+    ['other/ageneat/library/demo', 'external'],
+  ])('只按真实 Library 路径边界标记来源：%s', (path, source) => {
+    const item = candidate({ expectedEntryType: 'symlink', entityScope: 'externalTarget', resolvedEntityPath: path })
+    const rows = buildSkillExecutionRows([item], {}, [], null, 'pending')
+    const target = rows.find(row => row.id.endsWith(':target'))
+    expect(target?.cells.slice(2)).toEqual(['symlinkTarget', source, 'copy'])
+    expect(target?.sourcePath).toBe(`~/${path}`)
+  })
+
   it('将同批迁移本体的未选软链接展示为 relink 和 Done', () => {
     const candidates = [
       candidate({
