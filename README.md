@@ -171,4 +171,6 @@ For code contributions, follow [the development conventions](./AGENTS.md), descr
 
 ## License
 
-A project-level license has not yet been specified. Third-party notices currently include [Inter](./public/fonts/inter/license.txt) and [Provider logos](./asset/provider-logo/LICENSE); these do not license Ageneat itself.
+Ageneat is licensed under the [MIT License](./LICENSE).
+
+Third-party dependencies and assets retain their respective licenses, including [Inter](./public/fonts/inter/license.txt) and [Provider logos](./asset/provider-logo/LICENSE).

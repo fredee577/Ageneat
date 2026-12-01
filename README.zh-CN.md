@@ -171,4 +171,6 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 
 ## 许可证
 
-项目尚未指定根目录许可证。现有第三方声明包括 [Inter](./public/fonts/inter/license.txt) 和 [Provider Logo](./asset/provider-logo/LICENSE)，这些许可证不代表 Ageneat 本身的授权方式。
+Ageneat 采用 [MIT 开源协议](./LICENSE)。
+
+第三方依赖与素材仍遵循各自的许可证，包括 [Inter](./public/fonts/inter/license.txt) 和 [Provider Logo](./asset/provider-logo/LICENSE)。

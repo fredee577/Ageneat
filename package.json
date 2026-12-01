@@ -1,6 +1,7 @@
 {
   "name": "ageneat",
   "private": true,
+  "license": "MIT",
   "version": "0.1.2",
   "type": "module",
   "engines": {

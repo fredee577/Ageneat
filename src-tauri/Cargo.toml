@@ -2,6 +2,7 @@
 name = "ageneat"
 version = "0.1.2"
 description = "Ageneat desktop application"
+license = "MIT"
 authors = ["Ageneat"]
 edition = "2021"
 
