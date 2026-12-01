@@ -174,3 +174,17 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 Ageneat 采用 [MIT 开源协议](./LICENSE)。
 
 第三方依赖与素材仍遵循各自的许可证，包括 [Inter](./public/fonts/inter/license.txt) 和 [Provider Logo](./asset/provider-logo/LICENSE)。
+
+## 截图效果对比
+
+### 无阴影
+
+<p align="center">
+  <img src="./asset/readme/scan-overview-no-shadow.png" alt="扫描结果概览：无窗口阴影" width="960">
+</p>
+
+### 有阴影
+
+<p align="center">
+  <img src="./asset/readme/scan-overview-shadow.png" alt="扫描结果概览：保留窗口阴影" width="960">
+</p>
