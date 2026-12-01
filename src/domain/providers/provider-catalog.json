@@ -11,6 +11,48 @@
       "name": "DeepSeek",
       "websiteUrl": "https://www.deepseek.com",
       "logo": "deepseek.svg"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "websiteUrl": "https://openai.com",
+      "logo": "openai.svg"
+    },
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "websiteUrl": "https://www.anthropic.com",
+      "logo": "anthropic.svg"
+    },
+    {
+      "id": "google",
+      "name": "Google Gemini",
+      "websiteUrl": "https://ai.google.dev",
+      "logo": "google.svg"
+    },
+    {
+      "id": "xai",
+      "name": "xAI",
+      "websiteUrl": "https://x.ai",
+      "logo": "xai.svg"
+    },
+    {
+      "id": "minimax",
+      "name": "MiniMax",
+      "websiteUrl": "https://www.minimax.io",
+      "logo": "minimax.svg"
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen",
+      "websiteUrl": "https://qwen.ai",
+      "logo": "qwen.svg"
+    },
+    {
+      "id": "zhipu",
+      "name": "Zhipu / Z.ai",
+      "websiteUrl": "https://bigmodel.cn",
+      "logo": "zhipu.svg"
     }
   ],
   "services": [
@@ -109,10 +151,197 @@
       },
       "providerId": "deepseek",
       "plan": "payAsYouGo",
-      "region": null,
+      "region": "china",
       "platformUrl": "https://platform.deepseek.com/api_keys",
       "modelsUrl": "https://api.deepseek.com/models",
       "documentationUrl": "https://api-docs.deepseek.com/"
+    },
+    {
+      "id": "openai-payg",
+      "providerId": "openai",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://platform.openai.com/api-keys",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.openai.com/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.openai.com/v1"
+        }
+      },
+      "modelsUrl": "https://api.openai.com/v1/models",
+      "documentationUrl": "https://developers.openai.com/api/docs"
+    },
+    {
+      "id": "anthropic-payg",
+      "providerId": "anthropic",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://platform.claude.com/settings/keys",
+      "endpoints": {
+        "anthropicMessages": {
+          "baseUrl": "https://api.anthropic.com"
+        }
+      },
+      "modelsUrl": "https://api.anthropic.com/v1/models",
+      "documentationUrl": "https://platform.claude.com/docs",
+      "modelListFormat": "anthropic",
+      "modelListHeaders": {
+        "anthropic-version": "2026-10-21"
+      },
+      "modelListAuth": "apiKey"
+    },
+    {
+      "id": "google-payg",
+      "providerId": "google",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://aistudio.google.com/apikey",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai"
+        }
+      },
+      "modelsUrl": "https://generativelanguage.googleapis.com/v1beta/models",
+      "documentationUrl": "https://ai.google.dev/gemini-api/docs",
+      "modelListFormat": "google",
+      "modelListAuth": "googleKey"
+    },
+    {
+      "id": "xai-payg",
+      "providerId": "xai",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://console.x.ai/team/default/api-keys",
+      "endpoints": {
+        "openaiResponses": {
+          "baseUrl": "https://api.x.ai/v1"
+        }
+      },
+      "modelsUrl": "https://api.x.ai/v1/models",
+      "documentationUrl": "https://docs.x.ai/developers",
+      "modelDetailsUrl": "https://api.x.ai/v1/language-models"
+    },
+    {
+      "id": "minimax-payg-china",
+      "providerId": "minimax",
+      "plan": "payAsYouGo",
+      "region": "china",
+      "platformUrl": "https://platform.minimax.cn/console/keys",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.minimax.cn/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.minimax.cn/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.minimax.cn/anthropic"
+        }
+      },
+      "modelsUrl": "https://api.minimax.cn/v1/models",
+      "documentationUrl": "https://platform.minimax.cn/docs/api-reference/models/openai/list-models"
+    },
+    {
+      "id": "minimax-payg-global",
+      "providerId": "minimax",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://platform.minimax.io/console/keys",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.minimax.io/v1"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.minimax.io/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.minimax.io/anthropic"
+        }
+      },
+      "modelsUrl": "https://api.minimax.io/v1/models",
+      "documentationUrl": "https://platform.minimax.io/docs/api-reference/models/openai/list-models"
+    },
+    {
+      "id": "qwen-payg-china",
+      "providerId": "qwen",
+      "plan": "payAsYouGo",
+      "region": "china",
+      "platformUrl": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://dashscope.aliyuncs.com/apps/anthropic"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1"
+        }
+      },
+      "documentationUrl": "https://help.aliyun.com/zh/model-studio/list-models",
+      "modelsUrl": "https://dashscope.aliyuncs.com/api/v1/models",
+      "modelListFormat": "dashscope"
+    },
+    {
+      "id": "qwen-payg-global",
+      "providerId": "qwen",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://dashscope-intl.aliyuncs.com/apps/anthropic"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+        }
+      },
+      "documentationUrl": "https://help.aliyun.com/zh/model-studio/list-models",
+      "modelsUrl": "https://dashscope-intl.aliyuncs.com/api/v1/models",
+      "modelListFormat": "dashscope"
+    },
+    {
+      "id": "zhipu-payg-china",
+      "providerId": "zhipu",
+      "plan": "payAsYouGo",
+      "region": "china",
+      "platformUrl": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://open.bigmodel.cn/api/paas/v4"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://open.bigmodel.cn/api/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://open.bigmodel.cn/api/anthropic"
+        }
+      },
+      "documentationUrl": "https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management"
+    },
+    {
+      "id": "zhipu-payg-global",
+      "providerId": "zhipu",
+      "plan": "payAsYouGo",
+      "region": "global",
+      "platformUrl": "https://z.ai/manage-apikey/apikey-list",
+      "endpoints": {
+        "openaiChat": {
+          "baseUrl": "https://api.z.ai/api/paas/v4"
+        },
+        "openaiResponses": {
+          "baseUrl": "https://api.z.ai/api/v1"
+        },
+        "anthropicMessages": {
+          "baseUrl": "https://api.z.ai/api/anthropic"
+        }
+      },
+      "documentationUrl": "https://docs.z.ai/devpack/notice/api-key-management"
     }
   ]
 }

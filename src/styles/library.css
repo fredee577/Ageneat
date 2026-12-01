@@ -155,10 +155,10 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 .library-detail-readonly { color: var(--foreground-placeholder); font-size: 14px; font-weight: 450; white-space: nowrap; }
 
-.library-skill-info .library-skill-note { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; align-items: center; }
+.library-skill-info .library-skill-note { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: 16px; align-items: start; }
 
 .library-detail-fields,
-.library-detail-fields > div { align-items: center; }
+.library-detail-fields > div { align-items: start; }
 .library-detail-fields dt,
 .library-detail-fields dd { line-height: 1.5; }
 .library-detail-fields > .library-detail-fields__multiline { align-self: start; }

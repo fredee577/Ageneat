@@ -32,6 +32,57 @@
         },
         {
           "url": "https://platform.deepseek.com/api_keys"
+        },
+        {
+          "url": "https://openai.com"
+        },
+        {
+          "url": "https://www.anthropic.com"
+        },
+        {
+          "url": "https://ai.google.dev"
+        },
+        {
+          "url": "https://x.ai"
+        },
+        {
+          "url": "https://platform.openai.com/api-keys"
+        },
+        {
+          "url": "https://platform.claude.com/settings/keys"
+        },
+        {
+          "url": "https://aistudio.google.com/apikey"
+        },
+        {
+          "url": "https://console.x.ai/team/default/api-keys"
+        },
+        {
+          "url": "https://www.minimax.io"
+        },
+        {
+          "url": "https://qwen.ai"
+        },
+        {
+          "url": "https://bigmodel.cn"
+        },
+        {
+          "url": "https://platform.minimax.cn/console/keys"
+        },
+        {
+          "url": "https://platform.minimax.io/console/keys"
+        },
+        {
+          "url": "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key"
+        },
+        {
+          "url": "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key"
+        },
+        {
+          "url": "https://bigmodel.cn/usercenter/proj-mgmt/apikeys"
+        },
+        {
+          "url": "https://z.ai/manage-apikey/apikey-list"
         }
       ]
     }

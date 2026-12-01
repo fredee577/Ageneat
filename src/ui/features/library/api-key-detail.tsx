@@ -14,10 +14,8 @@ import type { ApiModel } from '../../../contracts/api-key-registry'
 import { DottedDivider } from '../../components/dotted-divider'
 
 
-export const providerLogos: Record<string, string> = {
-  kimi: new URL('../../../../asset/provider-logo/kimi.svg', import.meta.url).href,
-  deepseek: new URL('../../../../asset/provider-logo/deepseek.svg', import.meta.url).href,
-}
+import { providerLogos } from '../agents/api-provider-logo'
+export { providerLogos } from '../agents/api-provider-logo'
 
 export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNoteSaved, updateName, onNameSaved }: { fetchModels?: ApiKeyImportServices['fetchModels']; updateName?: ApiKeyImportServices['updateName']; onNameSaved?: (name: string) => void; updateNote?: ApiKeyImportServices['updateNote']; onNoteSaved?: (note: string) => void; entry: ApiKeySummary; readValue?: (recordId: string) => Promise<import('../../../application/ports/native-gateway').GatewayResult<string>> }) {
   const { t } = useTranslation()
@@ -64,7 +62,7 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
       <EditableDetailField label={t('apiKeyImport.note')} editLabel={t('apiKeyImport.editNote')} value={entry.note} update={updateNote ? value => updateNote(entry.recordId, value) : undefined} onSaved={onNoteSaved} />
     </dl>
     <DottedDivider />
-    <section>
+    {service?.modelsUrl && <section>
       <div className="library-api-key-detail__models-heading">
         <h3>{t('apiKeyLibrary.modelList')}</h3>
         <Button className="api-key-fetch-models" variant="secondary" disabled={!readValue || !fetchModels || fetching} onClick={() => void loadModels()}>{fetching ? <span className="modal-api-form__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button>
@@ -73,6 +71,6 @@ export function ApiKeyDetail({ entry, fetchModels, readValue, updateNote, onNote
         {fetchError && <p role="alert" className="modal-api-form__error">{t(`apiKeyImport.errors.${fetchError}`)}</p>}
         {models && (models.length ? <ModelList models={models} serviceId={entry.serviceId} /> : <p>{t('apiKeyImport.noModels')}</p>)}
       </div>
-    </section>
+    </section>}
   </div>
 }

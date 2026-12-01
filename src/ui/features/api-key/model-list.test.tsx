@@ -36,3 +36,12 @@ it('未填写参数和能力不展示', () => {
   expect(html).not.toContain('modelInfo.maxOutputTokens')
   expect(html).not.toContain('modelInfo.features.jsonSchemaOutput')
 })
+
+it('实时模型资料直接展示，输入上限不冒充上下文，缺失资料不产生空详情', () => {
+  const html = renderToStaticMarkup(<ModelList serviceId="google-payg" models={[{ id: 'gemini-current', name: 'Gemini', metadata: { maxInputTokens: 1234, reasoning: true } }]} />)
+  expect(html).toContain('1,234 tokens')
+  expect(html).toContain('modelInfo.maxInputTokens')
+  expect(html).not.toContain('modelInfo.contextWindow')
+  const basic = renderToStaticMarkup(<ModelList serviceId="openai-payg" models={[{ id: 'gpt-current', name: 'gpt-current', metadata: { ownedBy: 'openai' } }]} />)
+  expect(basic).not.toContain('<details')
+})

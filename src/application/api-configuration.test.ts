@@ -45,7 +45,9 @@ describe('API 配置独立服务', () => {
     const protocolRules = rules.protocols as Record<string, { fields: Record<string, string[]> }>
     const roles = Object.keys(protocolRules[integration.supportedProtocols[0]!]!.fields).filter(key => !['secret', 'baseUrl', 'model', 'default', 'catalogPath'].includes(key)).sort()
     for (const service of apiServices) {
-      const request = adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id })
+      if (!Object.hasOwn(integration.services, service.id)) { expect(() => adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id })).toThrow(); continue }
+      const preset = adapter.apiConfiguration.setup!.services[service.id]!
+      const request = adapter.apiConfiguration.resolve({ ...input, agentId: adapter.agentId, serviceId: service.id, ...(preset.defaultModel ? {} : { model: 'fetched-model', roles: Object.fromEntries(Object.keys(preset.roles).map(role => [role, 'fetched-model'])) }) })
       expect(Object.keys(request.roles).sort()).toEqual(roles)
       expect(service.endpoints[request.protocol]?.baseUrl).toMatch(/^https:\/\//)
     }

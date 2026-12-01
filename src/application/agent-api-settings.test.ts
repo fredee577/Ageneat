@@ -78,7 +78,7 @@ it('Codex 预设不包含高速版，勾选清单随槽位写入', async () => {
   const { service, gateway } = fixture()
   const setup = service.setup('codex')!
   expect(setup.supportsModelCatalog).toBe(true)
-  for (const preset of Object.values(setup.services)) {
+  for (const preset of Object.values(setup.services).filter(preset => preset.supportsModelCatalog !== false)) {
     expect(preset.catalogModels).toContain(preset.defaultModel)
     expect(preset.catalogModels?.some(id => id.includes('highspeed'))).toBe(false)
   }
@@ -104,4 +104,16 @@ it('项目级复用写入与确认流程，并把目标项目传给读取和删�
   expect(gateway.changeAgentApiSettings).toHaveBeenCalledWith('claude','r',expect.objectContaining({request:expect.objectContaining({scope:'project',projectPath:'/project'})}),'preview','/project')
   await service.remove('claude', 'r', 'slot', '/project')
   expect(gateway.changeAgentApiSettings).toHaveBeenLastCalledWith('claude','r',{kind:'remove',slotId:'slot'},undefined,'/project')
+})
+
+it('新增服务按真实协议筛选，动态模型不强制套用静态目录', async () => {
+  const { service, gateway } = fixture()
+  for (const [providerId, agent] of [['openai', 'codex'], ['xai', 'codex'], ['anthropic', 'claude']]) {
+    const entry = { ...key, providerId, serviceId: `${providerId}-payg` }
+    expect(service.eligible(agent, entry)).toBe(true)
+    expect(service.eligible(agent === 'codex' ? 'claude' : 'codex', entry)).toBe(false)
+  }
+  expect(service.eligible('codex', { ...key, providerId: 'google', serviceId: 'google-payg' })).toBe(false)
+  await service.apply('codex', 'r', { agentId: 'codex', scope: 'user', resourceId: 'apiKey/demo', serviceId: 'openai-payg', model: 'gpt-current' })
+  expect(gateway.prepareAgentApiSettings).toHaveBeenCalledWith('codex', 'r', expect.objectContaining({ request: expect.objectContaining({ model: 'gpt-current', protocol: 'openaiResponses' }) }), undefined)
 })

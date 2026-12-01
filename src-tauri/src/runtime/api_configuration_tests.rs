@@ -27,12 +27,7 @@ impl Fixture {
         let entry = super::super::api_key_registry::create_manual_api_key_at_home(
             &self.0,
             &CreateManualApiKeyRequest {
-                provider_id: if service.starts_with("deepseek") {
-                    "deepseek"
-                } else {
-                    "kimi"
-                }
-                .into(),
+                provider_id: super::super::api_provider::service(service).unwrap().provider_id,
                 service_id: service.into(),
                 value: "fixture-secret-not-real".into(),
                 ..Default::default()
@@ -391,4 +386,28 @@ fn model_catalog_rejects_symlinks_without_writing_native_config() {
     assert!(prepare(&f.0, &request).is_err());
     assert!(!f.0.join(".codex/config.toml").exists());
     assert_eq!(fs::read_to_string(outside).unwrap(), "keep");
+}
+
+#[test]
+fn fetched_provider_models_write_without_fabricated_catalog() {
+    let catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/provider-catalog.json")).unwrap();
+    for service in catalog["services"].as_array().unwrap().iter().filter(|s| !["kimi", "deepseek"].contains(&s["providerId"].as_str().unwrap())) {
+      for (agent, protocol) in [("codex", "openaiResponses"), ("claude", "anthropicMessages")] {
+        let Some(endpoint) = service["endpoints"][protocol]["baseUrl"].as_str() else { continue; };
+        let f = Fixture::new();
+        let mut request = f.request(agent, service["id"].as_str().unwrap());
+        request.model = "fetched-or-entered-model".into();
+        let preview = prepare(&f.0, &request).unwrap();
+        apply(&f.0, &preview).unwrap();
+        let path = if agent == "codex" { ".codex/config.toml" } else { ".claude/settings.json" };
+        let text = read(&f.0.join(path)).unwrap().unwrap();
+        assert!(text.contains(endpoint));
+        assert!(!text.contains("model_catalog_json"));
+        assert!(text.contains("fixture-secret-not-real"));
+        assert!(!prepare(&f.0, &request).unwrap().changed);
+    }
+    }
+    let f = Fixture::new();
+    assert!(prepare(&f.0, &f.request("codex", "google-payg")).is_err());
+    assert!(prepare(&f.0, &f.request("claude", "openai-payg")).is_err());
 }

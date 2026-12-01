@@ -13,7 +13,7 @@ export interface ApiIntegration {
   // 仅指项目独立 API Key；false 表示继承用户配置。 / Project API key only; false inherits user configuration.
   project: { supportsAuthOverride: boolean }
   supportedProtocols: string[]
-  services: Record<string, { defaultModel: string; catalogModels?: string[]; roles: Record<string, string> }>
+  services: Record<string, { defaultModel: string; supportsModelCatalog?: boolean; catalogModels?: string[]; roles: Record<string, string> }>
 }
 
 // 只选择双方原生支持的协议，不进行格式转换。 / Select shared native protocols without conversion.
@@ -40,9 +40,10 @@ export function createApiConfigurationAdapter(agentId: string, integration: ApiI
     if (Object.keys(roles).some(role => !(role in preset.roles))) throw new Error('invalidRequest')
     const model = input.model ?? preset.defaultModel
     if ([model, ...Object.values(roles)].some(value => !value.trim() || value.length > 256 || /[\u0000-\u001f\u007f]/u.test(value))) throw new Error('invalidRequest')
-    const catalogModels = integration.supportsModelCatalog ? [...new Set(input.catalogModels ?? preset.catalogModels ?? [model])] : undefined
+    const useCatalog = integration.supportsModelCatalog && preset.supportsModelCatalog !== false
+    const catalogModels = useCatalog ? [...new Set(input.catalogModels ?? preset.catalogModels ?? [model])] : undefined
     if (catalogModels && (!catalogModels.includes(model) || catalogModels.some(id => !preset.catalogModels?.includes(id)))) throw new Error('invalidRequest')
-    if (!integration.supportsModelCatalog && input.catalogModels?.length) throw new Error('invalidRequest')
+    if (!useCatalog && input.catalogModels?.length) throw new Error('invalidRequest')
     const restrictions = [model, ...Object.values(roles), ...(catalogModels ?? [])].map(id => modelProtocolOverride(findModel(service.providerId, id), service.id))
     return { ...input, protocol: selectApiProtocol(integration.supportedProtocols, service.endpoints, restrictions), model, roles, ...(catalogModels ? { catalogModels } : {}) }
   } }

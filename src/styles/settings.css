@@ -41,3 +41,5 @@
 .settings-management-scope th { font-weight: inherit; }
 .settings-management-scope th, .settings-management-scope td { padding: 3px 24px 3px 0; }
 .settings-management-scope th:last-child, .settings-management-scope td:last-child { padding-right: 0; }
+
+.settings-row__multiline-hint { white-space: pre-line; }

@@ -49,6 +49,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
   const generation = useRef(0)
   const selected = keys.find(key => `apiKey/${key.recordId}` === selectedId)
   const service = selected && findApiService(selected.serviceId)
+  const supportsModelCatalog = Boolean(setup.supportsModelCatalog && selected && setup.services[selected.serviceId]?.supportsModelCatalog !== false)
   const provider = service && apiProviders.find(p => p.id === service.providerId)
   useEffect(() => () => { generation.current++ }, [])
   const close = () => { if (!busy) onClose() }
@@ -66,7 +67,14 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
       if (result.ok) {
         const fetched = [...new Map(result.value.map(m => [m.id, m])).values()]
         setModels(fetched)
-        if (setup.supportsModelCatalog) {
+        if (!supportsModelCatalog) {
+          // 未声明默认模型时由用户选择，避免误选多模态专用模型。 / Require selection when no default is declared; do not guess a model's purpose.
+          setModel(value => fetched.some(item => item.id === value) ? value : setup.supportsDefaultModel === false ? fetched[0]?.id ?? '' : '')
+          setRoles(currentRoles => Object.fromEntries(Object.entries(currentRoles).map(([role, value]) => [role,
+            fetched.some(item => item.id === value) ? value : fetched.find(item => item.metadata?.line === role)?.id ?? fetched[0]?.id ?? '',
+          ])))
+        }
+        if (supportsModelCatalog) {
           const allowed = services.catalogOptions(agentId, selected).filter(option => fetched.some(item => item.id === option.id)).map(option => option.id)
           const nextModel = allowed.includes(model) ? model : allowed[0] ?? ''
           setModel(nextModel)
@@ -77,17 +85,18 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
     finally { if (current === generation.current) setFetching(false) }
   }
   const apply = async () => {
-    if (!selected || busy || (setup.supportsModelCatalog && fetching)) return
+    if (!selected || busy || (supportsModelCatalog && fetching)) return
     setBusy(true); setError('')
     try {
-      const result = await services.apply(agentId, settings.revision, { agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: selectedId, serviceId: selected.serviceId, model, roles, ...(setup.supportsModelCatalog ? { catalogModels } : {}) }, slot?.id, names, confirmation.confirm)
+      const result = await services.apply(agentId, settings.revision, { agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: selectedId, serviceId: selected.serviceId, model: setup.supportsDefaultModel === false ? roles.sonnet || Object.values(roles)[0] : model, roles, ...(supportsModelCatalog ? { catalogModels } : {}) }, slot?.id, names, confirmation.confirm)
       if (result.ok) { if (result.value) onSaved(result.value) }
       else { setError(t('agentApi.applyFailed')); await onReload() }
     } catch { setError(t('agentApi.applyFailed')) }
     finally { setBusy(false) }
   }
   const modelSelect = (label: string, value: string, onChange: (v: string) => void) => {
-    const options = (models ?? []).filter(m => !setup.supportsModelCatalog || setup.services[selected!.serviceId].catalogModels?.includes(m.id)).map(m => ({ value: m.id, label: m.id }))
+    if (service && !service.modelsUrl) return <Input density="compact" aria-label={label} value={value} maxLength={256} placeholder="Model ID" disabled={busy} onChange={event => onChange(event.target.value)} />
+    const options = (models ?? []).filter(m => !supportsModelCatalog || setup.services[selected!.serviceId].catalogModels?.includes(m.id)).map(m => ({ value: m.id, label: m.id }))
     if (!options.some(m => m.value === value) && value) options.unshift({ value, label: value })
     return <div><Select label={label} value={value} onChange={onChange} options={options} disabled={busy || fetching || models === null} />{models && value && !models.some(m => m.id === value) && <small className="modal-agent-api-config__hint">{t('agentApi.modelMissing')}</small>}</div>
   }
@@ -110,10 +119,10 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
             <DottedDivider />
             <dl className="modal-agent-api-config__facts"><dt>{t('agentApi.name')}</dt><dd>{selected.displayName}</dd><dt>Note</dt><dd>{selected.note}</dd><dt>API key</dt><dd><ApiKeyValue key={selected.recordId} maskedValue={selected.maskedValue} value={null} loadValue={async () => { const result = await apiKeyImport?.readValue?.(selected.recordId); if (!result?.ok) throw new Error('unavailable'); return result.value }} /></dd></dl>
             <DottedDivider />
-            <div className="modal-agent-api-config__models-heading"><span>{t('agentApi.models')}</span><Button type="button" variant="secondary" className="api-key-fetch-models" disabled={busy || fetching} onClick={() => void fetchModels()}><span className="api-key-fetch-models__icon" aria-hidden="true" />{t(fetching ? 'agentApi.fetching' : 'agentApi.fetch')}</Button></div>
+            <div className="modal-agent-api-config__models-heading"><span>{t('agentApi.models')}</span>{service.modelsUrl && <Button type="button" variant="secondary" className="api-key-fetch-models" disabled={busy || fetching} onClick={() => void fetchModels()}><span className="api-key-fetch-models__icon" aria-hidden="true" />{t(fetching ? 'agentApi.fetching' : 'agentApi.fetch')}</Button>}</div>
             {fetchError && <p className="modal-api-form__error" role="status">{fetchError}</p>}
-            {setup.supportsDefaultModel !== false && <div className="modal-agent-api-config__default"><label>{t('agentApi.defaultModel')}</label>{modelSelect(t('agentApi.defaultModel'), model, value => { setModel(value); if (setup.supportsModelCatalog) setCatalogModels(current => [...new Set([...current, value])]) })}</div>}
-            {setup.supportsModelCatalog && <div className="modal-agent-api-config__switchable"><label>{t('agentApi.switchable')}</label><div>{services.catalogOptions(agentId, selected).map(option => {
+            {setup.supportsDefaultModel !== false && <div className="modal-agent-api-config__default"><label>{t('agentApi.defaultModel')}</label>{modelSelect(t('agentApi.defaultModel'), model, value => { setModel(value); if (supportsModelCatalog) setCatalogModels(current => [...new Set([...current, value])]) })}</div>}
+            {supportsModelCatalog && <div className="modal-agent-api-config__switchable"><label>{t('agentApi.switchable')}</label><div>{services.catalogOptions(agentId, selected).map(option => {
               const unavailable = models === null || !models.some(item => item.id === option.id)
               return <div className="modal-agent-api-config__catalog-row" key={option.id}><label><Checkbox aria-label={option.id} checked={catalogModels.includes(option.id)} disabled={busy || fetching || unavailable || option.id === model} onChange={event => setCatalogModels(current => event.target.checked ? [...current, option.id] : current.filter(id => id !== option.id))} /><span>{option.id}</span></label><span className="modal-agent-api-config__efforts">{option.effortLevels.join('  ') || <EmptyValue />}</span></div>
             })}</div></div>}
@@ -121,7 +130,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
           </> : <p className="modal-agent-api-config__empty">{t('agentApi.choose')}</p>}
           {error && <p className="modal-api-form__error" role="alert">{error}</p>}
           </div></div>
-          <footer><Button type="submit" disabled={busy || !selected || !model || (setup.supportsModelCatalog && fetching) || Object.values(roles).some(v => !v)}>{t(busy ? 'agentApi.applying' : 'agentApi.apply')}</Button></footer>
+          <footer><Button type="submit" disabled={busy || !selected || (setup.supportsDefaultModel !== false && !model) || fetching || Object.values(roles).some(v => !v)}>{t(busy ? 'agentApi.applying' : 'agentApi.apply')}</Button></footer>
         </form>
       </div>
     </ActionDialog>

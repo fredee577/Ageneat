@@ -60,8 +60,8 @@
 .text-display__expand { background: transparent; border: 0; color: var(--foreground-secondary); cursor: pointer; display: block; font: inherit; font-size: 12px; line-height: 1.45; margin: 7px auto 0; padding: 0; text-decoration: underline; text-underline-offset: 2px; }
 .text-display__expand:hover { color: var(--accent-dark); }
 
-.toggle-switch { background: var(--border); border: 0; border-radius: 999px; cursor: pointer; display: inline-flex; height: 16px; padding: 2px; transition: background-color 160ms ease; width: 30px; }
-.toggle-switch__thumb { background: var(--background); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 16%); height: 12px; transform: translateX(0); transition: transform 160ms ease; width: 12px; }
+.toggle-switch { flex-shrink: 0; background: var(--border); border: 0; border-radius: 999px; cursor: pointer; display: inline-flex; height: 16px; padding: 2px; transition: background-color 160ms ease; width: 30px; }
+.toggle-switch__thumb { flex-shrink: 0; background: var(--background); border-radius: 50%; box-shadow: 0 1px 2px rgb(0 0 0 / 16%); height: 12px; transform: translateX(0); transition: transform 160ms ease; width: 12px; }
 .toggle-switch.is-checked { background: var(--foreground); }
 .toggle-switch.is-checked .toggle-switch__thumb { transform: translateX(14px); }
 .toggle-switch:disabled { cursor: not-allowed; opacity: 1; }
@@ -199,6 +199,8 @@
 .component-gallery__checkbox-variants label { align-items: center; display: inline-flex; font-size: 12px; gap: 6px; }
 .component-gallery__switch-variants { align-items: center; display: flex; flex-wrap: wrap; gap: 16px; }
 .component-gallery__switch-variants > span { align-items: center; display: inline-flex; font-size: 12px; gap: 7px; }
+.component-gallery__switch-stress { width: 220px; }
+.component-gallery__switch-stress > span { min-width: 0; }
 .component-gallery__text-display-examples { display: grid; gap: 12px; max-width: 720px; width: 100%; }
 .component-gallery__text-display-multiline { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .component-gallery__form-showcase { display: grid; gap: 14px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 720px; width: 100%; }
@@ -599,7 +601,7 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .api-key-dots { display: inline-flex; align-items: center; gap: 4px; margin: 0 3px; overflow: hidden; min-width: 0; }
 .api-key-dots i { background: currentColor; border-radius: 50%; height: 2.5px; width: 2.5px; flex-shrink: 0; }
 .api-key-mask-content > span:not(.api-key-dots) { flex-shrink: 0; }
-.api-key-value:not(.api-key-value--editable) { flex-wrap: wrap; }
+.api-key-value:not(.api-key-value--editable) { flex-wrap: nowrap; align-items: flex-start; }
 .api-key-feedback { flex-basis: 100%; color: var(--foreground-muted); font-size: 10px; }
 
 .api-key-value:not(.api-key-value--editable) > .api-key-toggle, .api-key-value__content > .api-key-toggle { width: 16px; height: 18px; }
@@ -753,14 +755,12 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 
 .api-key-preview__provider { display: flex; align-items: center; gap: 6px; }
 .api-key-preview__provider img { width: 14px; height: 14px; object-fit: contain; }
-.resource-preview-card .api-key-value:not(.api-key-value--editable) { flex-wrap: nowrap; align-items: flex-start; }
-.resource-preview-card .api-key-value__content { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; }
-.resource-preview-card .api-key-value.is-revealed .api-key-value__content { display: block; overflow-wrap: anywhere; }
-.resource-preview-card .api-key-value.is-revealed .api-key-text { display: inline; white-space: normal; overflow: visible; word-break: break-all; }
-.resource-preview-card .api-key-value.is-revealed .api-key-copy { margin-left: 3px; vertical-align: middle; }
-.resource-preview-card .api-key-value > .api-key-toggle { margin-top: 0; }
+.api-key-value__content { display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0; }
+.api-key-value.is-revealed .api-key-value__content { display: block; overflow-wrap: anywhere; }
+.api-key-value.is-revealed .api-key-text { display: inline; white-space: normal; overflow: visible; word-break: break-all; }
+.api-key-value.is-revealed .api-key-copy { margin-left: 3px; vertical-align: middle; }
+.api-key-value > .api-key-toggle { margin-top: 0; }
 
-.api-key-value__content { display: contents; }
 
 .resource-preview-card__library.icon-button { margin-left: auto; }
 
@@ -806,3 +806,5 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 
 .instruction-file-editor__rename .overview-instruction-edit { background: transparent; }
 .instruction-file-editor__rename .overview-instruction-edit:hover:not(:disabled) { background: var(--surface-hover); }
+
+.instruction-file-editor .project-instruction-tree__modules:has(> .instruction-file-editor__drop-end:only-child)::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 8px; width: 1px; background: var(--border); pointer-events: none; }

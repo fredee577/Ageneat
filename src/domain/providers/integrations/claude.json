@@ -1,7 +1,12 @@
 {
   "agentId": "claude",
   "supportsDefaultModel": false,
-  "displayNameRoles": ["opus", "sonnet", "haiku", "fable"],
+  "displayNameRoles": [
+    "opus",
+    "sonnet",
+    "haiku",
+    "fable"
+  ],
   "supportedAuthModes": [
     "officialLogin",
     "apiKey"
@@ -61,6 +66,83 @@
         "haiku": "deepseek-flash",
         "fable": "deepseek-v4-pro",
         "subagent": "deepseek-flash"
+      }
+    },
+    "anthropic-payg": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "minimax-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "minimax-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "qwen-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "qwen-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "zhipu-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
+      }
+    },
+    "zhipu-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {
+        "opus": "",
+        "sonnet": "",
+        "haiku": "",
+        "fable": "",
+        "subagent": ""
       }
     }
   }

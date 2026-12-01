@@ -48,6 +48,46 @@
         "deepseek-flash",
         "deepseek-v4-pro"
       ]
+    },
+    "openai-payg": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "xai-payg": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "minimax-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "minimax-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "qwen-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "qwen-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "zhipu-payg-china": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
+    },
+    "zhipu-payg-global": {
+      "defaultModel": "",
+      "supportsModelCatalog": false,
+      "roles": {}
     }
   },
   "supportsModelCatalog": true

@@ -25,7 +25,7 @@
 | Claude Code | `~/.claude/settings.json` | `<project>/.claude/settings.local.json` |
 | Codex CLI | `~/.codex/config.toml` | 不支持；返回 `unsupported`，不回退为用户级写入 |
 
-Provider 为 DeepSeek、Kimi。Kimi 按量付费与 Coding Plan、国内与海外的 endpoint 分开维护；不混用凭据。配置成功只代表文件写入成功，不代表模型权限、余额或网络调用已经验证。外部环境变量、命令行覆盖和非默认配置目录不在本轮处理范围。
+Provider 现包括 DeepSeek、Kimi，以及按量付费的 OpenAI、Anthropic、Google、xAI、智谱 / Z.ai、MiniMax、Qwen；各 Agent 的协议支持与模型获取范围见 [Provider 规则](provider-model-rules.md)。Kimi 按量付费与 Coding Plan、国内与海外的 endpoint 分开维护；不混用凭据。配置成功只代表文件写入成功，不代表模型权限、余额或网络调用已经验证。外部环境变量、命令行覆盖和非默认配置目录不在本轮处理范围。
 
 Codex 的项目配置不支持覆盖 `model_provider`、`model_providers`，因此不能通过项目配置实现每个项目使用不同 Provider。Claude 项目使用本地设置文件，避免将密钥写入团队共享的 `settings.json`。
 

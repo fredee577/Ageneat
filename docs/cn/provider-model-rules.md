@@ -86,6 +86,32 @@ agent-boundaries.json → 决定配置路径与字段 → Rust 校验并写入
 - `src-tauri/src/runtime/api_configuration.rs`：独立复核规则，执行文件写入与恢复。
 - `src/ui/features/api-key/model-list.tsx`：导入页和 Library 共用的模型详情。
 
-**Fetch models 决定列表有哪些型号，本地模型资料负责补充说明。** 未收录的型号仍显示原始 ID。本地清单不会自动扩充账号的模型列表。
+**Fetch models 决定列表有哪些型号，优先展示接口实际返回的资料。** 未返回的上下文、模态、推理档位不推断；既有 Kimi、DeepSeek 本地资料仍作为补充。列表获取成功不代表模型权限、余额或推理调用已验证。
+
+### 动态模型发现
+
+- `modelsUrl`：完整模型列表地址；缺省时不提供 Fetch，Agent 配置手填 Model ID。
+- `modelListFormat`：默认 OpenAI `data[]`；`anthropic` 使用游标，`google` 使用页令牌，`dashscope` 使用 `output.models` 与页码。
+- `modelListAuth`：默认 Bearer；`apiKey` 对应 `x-api-key`，`googleKey` 对应 `x-goog-api-key`。
+- `modelListHeaders`：编译期固定协议头；不接受用户提供的 URL 或请求头。
+- `modelDetailsUrl`：可选补充资料地址，目前用于 xAI；补充失败不丢弃主列表。
+- `ApiModel.metadata`：归一化的直接返回资料；输入上限与总上下文分开保存。
+- Integration Service 的 `supportsModelCatalog: false`：不生成依赖静态能力资料的 Codex 目录；切换时移除旧目录引用。型号由 Fetch 后选择或手填，不维护历史型号全集。
+
+本次新增仅支持按量付费，国内／国际凭据分开选择：
+
+| Provider | 模型获取 | Claude | Codex |
+| --- | --- | --- | --- |
+| OpenAI | `/v1/models` | — | Responses |
+| Anthropic | `/v1/models`，分页及原生能力 | Messages | — |
+| Google | Gemini Developer API，分页及原生参数 | — | — |
+| xAI | `/v1/models`，补充 `/v1/language-models` | — | Responses |
+| 智谱 / Z.ai | 未确认公开列表契约；手填型号 | Messages | Responses |
+| MiniMax | `/v1/models` | Messages | Responses |
+| Qwen | `/api/v1/models`，仅查询千问文本生成模型 | Messages | Responses |
+
+Google 可保存密钥、获取模型，当前 Agent 协议无交集时不允许 Apply。Qwen 使用官方仍支持的共享域名与原生模型路径组合，不要求工作空间 ID；尚未使用真实密钥验证。既有 Kimi Coding 配置不变。
+
+资料来源（2026-11-29 核对）：[OpenAI](https://developers.openai.com/api/reference/resources/models/methods/list)、[Anthropic](https://platform.claude.com/docs/en/api/models/list)、[Google](https://aistudio.google.com/api-reference/models/list-models)、[xAI](https://docs.x.ai/developers/rest-api-reference/inference/models)、[智谱](https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management)、[Z.ai](https://docs.z.ai/devpack/notice/api-key-management)、[MiniMax](https://platform.minimax.cn/docs/api-reference/models/openai/list-models)、[Qwen](https://help.aliyun.com/zh/model-studio/list-models)。
 
 这些规则文件不保存用户密钥。写入流程与 Lock 记录见 [API Key 写入基础](api-configuration.md)。

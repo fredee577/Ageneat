@@ -31,4 +31,11 @@ export interface ApiKeySummary { recordId: string; displayName: string; provider
 
 export interface ApiKeyCreated { recordId: string; displayName: string; maskedValue: string }
 export interface FetchApiModelsRequest { serviceId: string; value: string }
-export interface ApiModel { id: string; name: string }
+// Fetch 返回的可选事实；缺失不等于不支持。 / Optional fetched facts; absence does not mean unsupported.
+export interface ApiModelMetadata {
+  maxInputTokens?: number; maxOutputTokens?: number; contextWindow?: number;
+  inputModalities?: string[]; outputModalities?: string[]; generationMethods?: string[];
+  reasoning?: boolean; effortLevels?: string[]; defaultEffort?: string; thinkingTypes?: string[];
+  line?: string; lifecycle?: string; shutdownDate?: string; retiresAt?: string; ownedBy?: string; version?: string;
+}
+export interface ApiModel { id: string; name: string; metadata?: ApiModelMetadata }

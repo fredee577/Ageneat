@@ -319,10 +319,8 @@ fn patch(
         )
     }));
     for (key, path) in &rules.fields {
-        patches.push((
-            path.clone(),
-            Some(values.get(key).ok_or_else(fail)?.clone()),
-        ));
+        let value = values.get(key).ok_or_else(fail)?;
+        patches.push((path.clone(), (!value.is_null()).then(|| value.clone())));
     }
     match format {
         "json" => {
@@ -441,7 +439,9 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     {
         return Err(fail());
     }
-    let catalog_models = if ctx.rules.model_catalog.is_some() {
+    // 无静态能力资料的服务使用原生默认目录，不伪造模型参数。 / Use native defaults when verified catalog metadata is unavailable.
+    let use_catalog = ctx.rules.model_catalog.is_some() && integration.services[&request.service_id]["supportsModelCatalog"].as_bool() != Some(false);
+    let catalog_models = if use_catalog {
         let preset: Vec<String> = serde_json::from_value(integration.services[&request.service_id]["catalogModels"].clone()).map_err(|_| fail())?;
         let selected = request.catalog_models.clone().unwrap_or_else(|| preset.clone());
         if request.scope != "user" || selected.is_empty() || selected.len() > preset.len()
@@ -488,14 +488,18 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         return Err(fail());
     }
     values.insert("secret".into(), json!(entry.value));
-    let catalog_change = if let Some(catalog_rules) = &ctx.rules.model_catalog {
+    let catalog_change = if let Some(catalog_rules) = ctx.rules.model_catalog.as_ref().filter(|_| use_catalog) {
         if rules.fields.get("catalogPath") != Some(&catalog_rules.config_field) { return Err(fail()); }
         let path = catalog_path(&request.agent_id, key_id, catalog_rules)?;
         let absolute = guard(&ctx.root, &path)?;
         let after = catalog_contents(catalog_rules, &model_catalog, &entry.provider_id, &catalog_models)?;
         values.insert("catalogPath".into(), json!(absolute.to_string_lossy()));
         Some(Change { path, before: read(&absolute)?, after })
-    } else { None };
+    } else {
+        // 切换到动态型号时移除旧目录引用。 / Remove stale catalog references when switching to dynamic models.
+        if rules.fields.contains_key("catalogPath") { values.insert("catalogPath".into(), Value::Null); }
+        None
+    };
     let before = read(&guard(&ctx.root, &ctx.path)?)?;
     let after = patch(before.as_deref(), &ctx.rules.format, rules, &values)?;
     let identity = if request.scope == "project" {

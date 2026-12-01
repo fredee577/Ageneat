@@ -33,7 +33,10 @@ export function createAgentApiSettings(adapters: AdapterRegistry, gateway: Gatew
       return { ok: true, value: { settings: settings.value, keys: keys.value } }
     },
     eligible(agentId: string, key: ApiKeySummary, projectPath?: string) {
-      try { return Boolean(adapter(agentId)?.resolve({ agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: `apiKey/${key.recordId}`, serviceId: key.serviceId })) } catch { return false }
+      try {
+        const preset = adapter(agentId)?.setup?.services[key.serviceId]
+        if (!preset) return false
+        return Boolean(adapter(agentId)?.resolve({ model: preset.defaultModel || 'availability-check', roles: Object.fromEntries(Object.entries(preset.roles).map(([role, model]) => [role, model || 'availability-check'])), agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: `apiKey/${key.recordId}`, serviceId: key.serviceId })) } catch { return false }
     },
     async apply(agentId: string, revision: string, input: ApiConfigurationInput, slotId?: string, displayNames: Record<string, string> = {}, confirm?: ConfirmAgentApiChange) {
       try {

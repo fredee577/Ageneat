@@ -127,6 +127,7 @@
 .modal-api-form__options button { font: inherit; line-height: var(--line-height-control); border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; color: var(--foreground); background: var(--background); cursor: pointer; }
 .modal-api-form__options button[aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); border-color: var(--primary); }
 .modal-api-form__fields { padding-top: 16px; }
+.modal-api-form__fields > .field-error:empty { height: 0; margin-top: 0; padding: 0; }
 .modal-api-form__names { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
 .modal-api-form label { display: block; font-size: 12px; font-weight: 450; }
 .modal-api-form input.form-input { margin-top: 6px; }
@@ -310,7 +311,10 @@
 
 
 
-.modal-agent-api-change__splitter { cursor: col-resize; touch-action: none; user-select: none; }
+.modal-agent-api-change__splitter { position: relative; cursor: col-resize; touch-action: none; user-select: none; }
+.modal-agent-api-change__splitter::after { content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 4px; height: 28px; border-radius: 999px; background: var(--border); pointer-events: none; }
+.modal-agent-api-change__splitter:hover::after,
+.modal-agent-api-change__splitter:focus-visible::after { background: var(--foreground-placeholder); }
 .modal-agent-api-change__splitter:focus-visible { outline: 1px solid var(--border); outline-offset: -5px; }
 .modal-agent-api-change__column > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .modal-agent-api-change__editor .instruction-editor { min-width: 0; }
