@@ -173,6 +173,118 @@ export const enUs = {
     "notInLibrary": "Not in Library"
 },
   homePage: {
+    "guideAgent": "Agent",
+    "core": {
+      "title": "Core Features",
+      "tagline": "Less global loading, more project-specific setups.",
+      "organize": {
+        "title": "Resource Organization: ",
+        "body": "Scan and organize resources across Agents to reduce global loading."
+      },
+      "visual": {
+        "title": "Visual Configuration: ",
+        "body": "Review and adjust user and project settings via an intuitive UI."
+      },
+      "project": {
+        "title": "Independent Setups: ",
+        "body": "Load only the Skills and resources each project needs."
+      },
+      "library": {
+        "title": "Centralized Library: ",
+        "body": "Manage reusable prompts, Skills, MCP servers, plugins, and API keys in one place."
+      },
+      "preset": {
+        "title": "Preset Application: ",
+        "body": "Save common combinations as Presets and apply them instantly to new projects."
+      },
+      "examples": {
+        "project": "Project {{id}}",
+        "development": "Development",
+        "writing": "Copywriting",
+        "reading": "Reading notes",
+        "api": "API",
+        "prompt": "Prompts module",
+        "skills": "Skills",
+        "plugins": "Plugins",
+        "pluginNames": { "webClipper": "Web clipper", "citations": "Citation manager" },
+        "prompts": {
+          "writing": "Brand writing guidelines",
+          "reading": "Reading notes guidelines"
+        },
+        "skillNames": {
+          "review": "Code review",
+          "tests": "Test writing",
+          "rewrite": "Copy editing"
+        },
+        "preset": "From Preset · {{name}}",
+        "presets": {
+          "development": "Development",
+          "writing": "Brand writing"
+        },
+        "note": "Example configurations; resource names are illustrative."
+      }
+    },
+    "guideScope": {
+      "title": "Config Scopes",
+      "scope": "Scope",
+      "method": "Configuration",
+      "effect": "Applies to",
+      "advice": "Recommendation",
+      "user": {
+        "title": "User",
+        "method": "Agent home directory, e.g.",
+        "effect": "All sessions for that Agent",
+        "advice": "Keep minimal and general"
+      },
+      "project": {
+        "title": "Project",
+        "method": "Project directory, e.g.",
+        "effect": "Sessions started from that project path",
+        "advice": "Configure per project"
+      },
+      "session": {
+        "title": "Session",
+        "method": "Use a prompt or resource path from Library temporarily",
+        "effect": "The current session",
+        "advice": "One-time use"
+      }
+    },
+    "capabilities": {
+      "title": "Project Settings",
+      "prompt": "Prompts",
+      "skill": "Skills",
+      "mcp": "MCP",
+      "plugin": "Plugins",
+      "api": "Project API Key",
+      "supported": "Supported",
+      "unsupported": "Unsupported",
+      "skillModes": "Skill setup: copy / link",
+      "copy": "Copy: ",
+      "copyBody": "Create an independent copy for custom edits.",
+      "link": "Link: ",
+      "linkBody": "Point to the original Skill in Ageneat Library.",
+      "pluginBody": "Plugin configuration only enables or disables installed plugins. It does not install plugins."
+    },
+    "readonlyResources": {
+      "title": "Read-only Resources",
+      "intro": "These resources can be scanned and imported. Ageneat leaves their native configuration unchanged; manage them in the native app.",
+      "kind": "Type",
+      "identifier": "Resource ID",
+      "updated": "Updated: {{date}}",
+      "feedback": "Report missing resources or incorrect classifications."
+    },
+    "records": {
+      "title": "Records & Paths",
+      "intro": "Records list resources confirmed by Ageneat. Agents still load files from their native configuration directories.",
+      "scope": "Scope",
+      "path": "Path",
+      "user": "User · Agent config record",
+      "shared": "User · Shared Skills config record",
+      "project": "Project · Agent config record",
+      "library": "Library directory",
+      "api": "API Key registry",
+      "agentHint": "<code>{{agentId}}</code> identifies the Agent, e.g. <code>claude</code> or <code>codex</code>."
+    },
     "home": "Home",
     "ageneatVersion": "Ageneat version",
     "ageneat": "AGENEAT",
@@ -222,7 +334,7 @@ export const enUs = {
       title: 'Resource Status',
       intro: 'Resource statuses and icons in Overview.',
       existing: 'Predates Ageneat management and matches the Library copy.',
-      modified: 'In Library, but the content differs.',
+      modified: 'The Library copy differs from the current content.',
       notInLibrary: 'Not in Ageneat Library.',
       new: 'Edit only: selected to add on Apply.',
       libraryLink: 'Points to Ageneat Library.',

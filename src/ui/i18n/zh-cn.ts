@@ -192,6 +192,118 @@ export const zhCn = {
     "notInLibrary": "未入库"
   },
   "homePage": {
+    "guideAgent": "Agent",
+    "core": {
+      "title": "Ageneat 核心功能",
+      "tagline": "大幅减少全局加载 · 不同项目不同配置",
+      "organize": {
+        "title": "整理历史资源：",
+        "body": "扫描整理 Agent 积累的资源，减少全局加载。"
+      },
+      "visual": {
+        "title": "可视化操作：",
+        "body": "通过可视化界面，查看并调整用户级、项目级配置。"
+      },
+      "project": {
+        "title": "项目独立配置：",
+        "body": "每个项目仅加载任务所需的技能与资源。"
+      },
+      "library": {
+        "title": "资源集中管理：",
+        "body": "在资源库中管理可复用的提示词、技能、MCP、插件和 API Key。"
+      },
+      "preset": {
+        "title": "预设快速应用：",
+        "body": "将常用组合保存为 Preset，快速应用到新项目。"
+      },
+      "examples": {
+        "project": "项目 {{id}}",
+        "development": "编程开发",
+        "writing": "文案编写",
+        "reading": "阅读笔记",
+        "api": "API",
+        "prompt": "提示词模块",
+        "skills": "技能",
+        "plugins": "插件",
+        "pluginNames": { "webClipper": "网页摘录", "citations": "引用管理" },
+        "prompts": {
+          "writing": "品牌写作规范",
+          "reading": "阅读笔记规范"
+        },
+        "skillNames": {
+          "review": "代码审查",
+          "tests": "测试编写",
+          "rewrite": "文案改写"
+        },
+        "preset": "来自 Preset · {{name}}",
+        "presets": {
+          "development": "开发环境",
+          "writing": "品牌写作"
+        },
+        "note": "配置示例，资源名称仅作示意。"
+      }
+    },
+    "guideScope": {
+      "title": "配置作用域",
+      "scope": "作用域",
+      "method": "配置方式",
+      "effect": "生效范围",
+      "advice": "建议",
+      "user": {
+        "title": "用户级",
+        "method": "Agent 用户目录，如",
+        "effect": "该 Agent 下的所有会话",
+        "advice": "保持精简、通用"
+      },
+      "project": {
+        "title": "项目级",
+        "method": "项目目录，如",
+        "effect": "从该项目路径启动的会话",
+        "advice": "按项目配置"
+      },
+      "session": {
+        "title": "会话级",
+        "method": "从资源库临时调取提示词或资源路径",
+        "effect": "当前单次会话",
+        "advice": "单次使用"
+      }
+    },
+    "capabilities": {
+      "title": "项目配置能力",
+      "prompt": "提示词",
+      "skill": "技能",
+      "mcp": "MCP",
+      "plugin": "插件",
+      "api": "项目独立 API Key",
+      "supported": "支持",
+      "unsupported": "不支持",
+      "skillModes": "技能配置：复制 / 链接",
+      "copy": "复制：",
+      "copyBody": "生成独立副本，适合个性化编辑。",
+      "link": "链接：",
+      "linkBody": "指向 Ageneat 资源库中的技能本体。",
+      "pluginBody": "插件配置仅切换已安装插件的启用 / 禁用状态，不负责安装插件。"
+    },
+    "readonlyResources": {
+      "title": "只读资源",
+      "intro": "以下资源可扫描、入库，但 Ageneat 不改写其原生配置；需在原生应用中管理。",
+      "kind": "类型",
+      "identifier": "资源标识",
+      "updated": "更新时间：{{date}}",
+      "feedback": "欢迎反馈遗漏或误判。"
+    },
+    "records": {
+      "title": "Ageneat 配置记录与资源目录",
+      "intro": "配置记录保存 Ageneat 确认的资源清单；Agent 实际加载的文件仍位于其原生配置目录。",
+      "scope": "范围",
+      "path": "路径",
+      "user": "用户级 · 各 Agent 配置记录",
+      "shared": "用户级 · 共享技能配置记录",
+      "project": "项目级 · 各 Agent 配置记录",
+      "library": "资源库目录",
+      "api": "API Key 配置登记",
+      "agentHint": "<code>{{agentId}}</code> 为 Agent 标识，如 <code>claude</code>、<code>codex</code>。"
+    },
     "home": "首页",
     "ageneatVersion": "Ageneat 版本",
     "ageneat": "AGENEAT",
@@ -241,7 +353,7 @@ export const zhCn = {
       "title": "资源状态",
       "intro": "概览中的资源状态与图标。",
       "existing": "管理前已存在，且与资源库版本一致。",
-      "modified": "已入库，但内容不同。",
+      "modified": "资源库已收录，但与当前内容不同。",
       "notInLibrary": "尚未加入资源库。",
       "new": "仅编辑时显示：应用后新增。",
       "libraryLink": "链接到资源库。",

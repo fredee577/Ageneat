@@ -3,9 +3,7 @@ import star from '../../../../asset/star.svg?raw'
 import { openExternalUrl } from '../../open-external-url'
 import { AppUpdateControl, LatestAppVersion } from '../updates/app-update-ui'
 import { useTranslation } from 'react-i18next'
-import { GuideStyleReference } from './guide-style-reference'
-import { GuideManagementReference } from './guide-management-reference'
-import { DottedDivider } from '../../components/dotted-divider'
+import { GuideContent } from './guide-content'
 import { HomeVersionCard } from './home-version-card'
 import { useRef, useState } from 'react'
 import type { AgentConfig } from '../../../contracts/agent-config'
@@ -23,16 +21,16 @@ const quickAccessIcons = {
 const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 
 const sections = [
-  { id: 'scope', title: 'homePage.scopeDifference' },
-  { id: 'management', title: 'homePage.managedResources' },
-  { id: 'manage-config', title: 'homePage.manageConfig.title' },
+  { id: 'core', title: 'homePage.core.title' },
+  { id: 'scope', title: 'homePage.guideScope.title' },
+  { id: 'capabilities', title: 'homePage.capabilities.title' },
   { id: 'resource-status', title: 'homePage.resourceStatus.title' },
-  { id: 'styles', title: 'homePage.styleReference' },
+  { id: 'records', title: 'homePage.records.title' },
 ]
 
 export function HomePage({ onProjects, onPluginScan, onAddApiKey, agentConfig, onNewProject, onLibrary, onAgents, onImportSkill }: { onProjects: () => void; onPluginScan?: () => void; onAddApiKey?: () => void; onImportSkill?: () => void; agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
   const { t } = useTranslation()
-  const [active, setActive] = useState('scope')
+  const [active, setActive] = useState('core')
   const content = useRef<HTMLDivElement>(null)
   const [starPointer, setStarPointer] = useState<{ x: number; y: number } | null>(null)
   const jump = (id: string) => {
@@ -71,29 +69,7 @@ export function HomePage({ onProjects, onPluginScan, onAddApiKey, agentConfig, o
         const current = sections.filter(section => (root.querySelector(`#guide-${section.id}`)?.getBoundingClientRect().top ?? Infinity) <= top + 90).at(-1)
         if (current) setActive(current.id)
       }}>
-        <section id="guide-scope" className="home-guide__section">
-          <h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.scopeDifference')}</h2>
-          <div className="home-guide__body">
-            <div className="guide-table" tabIndex={0} role="region" aria-label={t('homePage.scopeDifference')}>
-              <table className="guide-scope-table guide-single-table">
-                <thead><tr>
-                  <th scope="col" aria-label={t('homePage.scope')} />
-                  <th scope="col">{t('homePage.scopeTable.location')}</th>
-                  <th scope="col">{t('homePage.appliesTo')}</th>
-                  <th scope="col">{t('homePage.recommendation')}</th>
-                </tr></thead>
-                <tbody>
-                  <tr><th scope="row">{t('homePage.userScope')}</th><td className="guide-muted">{t('homePage.scopeTable.userPath')}</td><td>{t('homePage.scopeTable.userSessions')}</td><td>{t('homePage.scopeTable.userAdvice')}</td></tr>
-                  <tr className="home-guide__table-divider" aria-hidden="true"><td colSpan={4}><DottedDivider /></td></tr>
-                  <tr><th scope="row">{t('homePage.projectScope')}</th><td className="guide-muted">{t('homePage.scopeTable.projectPath')}</td><td>{t('homePage.scopeTable.projectSessions')}</td><td>{t('homePage.scopeTable.projectAdvice')}</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-        <section id="guide-management" className="home-guide__section"><h2><img src={new URL('../../../../asset/blackstar.svg', import.meta.url).href} alt="" />{t('homePage.managedResources')}</h2><div className="home-guide__body"><p className="home-guide__lead">{t('homePage.libraryIsTheCentralPlaceForReusableResources')}</p><h3>{t('homePage.libraryAndProjectConfiguration')}</h3><p>{t('homePage.addingAResourceToLibraryDoesNotAutomatically')}</p><h3>{t('homePage.protectedResources')}</h3><p>{t('homePage.protectedResourcesAreReadOnlyInAgeneatEdit')}</p></div></section>
-        <GuideManagementReference />
-        <GuideStyleReference />
+        <GuideContent />
       </div>
     </section>
   </section>
