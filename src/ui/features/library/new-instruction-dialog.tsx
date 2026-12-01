@@ -1,3 +1,4 @@
+import { notifyFieldError } from '../../components/field-validation'
 import { validateResourceText } from '../../../domain/resource-text'
 import { resourceTextError } from '../../resource-text-error'
 import { EmptyValue } from '../../components/empty-value'
@@ -54,16 +55,11 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
     if (pending.current) return
     const validation = (isMcp ? null : validateResourceText('name', name)) ?? validateResourceText('note', note)
     setTextError(validation ? resourceTextError(validation, t) : null)
-    if (validation && name.trim()) return
+    if (validation && name.trim()) { notifyFieldError(fields.current?.querySelector<HTMLElement>(!isMcp && validateResourceText('name', name) ? '#new-instruction-name' : '#new-instruction-note')); return }
     if (!name.trim()) {
       setMaximized(false); setNameInvalid(true)
       const input = fields.current?.querySelector('input')
-      input?.focus()
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) input?.animate([
-        { boxShadow: '0 0 0 0 transparent' },
-        { boxShadow: '0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent)' },
-        { boxShadow: '0 0 0 0 transparent' },
-      ], { duration: 450, iterations: 2 })
+      notifyFieldError(input)
       return
     }
     if (isMcp && !body.trim()) { setConfigError('libraryPage.mcpInvalidConfig'); return }
@@ -77,9 +73,9 @@ export function NewInstructionDialog({ create, availableTags, onClose, onCreated
   }
   return <><ActionDialog className={`modal-resource-create${maximized ? ' is-editor-maximized' : ''}`} title={<>{t(isMcp ? 'libraryPage.addMcp' : 'libraryPage.newInstruction')}<CloseButton placement="dialog" disabled={busy} label={t('operationError.close')} onClick={close} /></>} busy={busy} onClose={close} closeOnBackdrop footer={null}>
     <dl onChangeCapture={() => setTextError(null)} ref={fields} className="modal-resource-create__fields" hidden={maximized}>
-      <div><dt><label htmlFor="new-instruction-name">{t('libraryDetail.name')}<span className="modal-resource-create__required" aria-hidden="true">*</span></label></dt><dd className={isMcp ? "modal-resource-create__name-transport" : undefined}><Input density="compact" id="new-instruction-name" aria-required="true" aria-invalid={nameInvalid || undefined} value={name} maxLength={isMcp ? 100 : undefined} disabled={busy} onChange={event => { manualName.current = true; setName(event.target.value); if (event.target.value.trim()) setNameInvalid(false); if (configError === 'libraryPage.mcpNameConflict') setConfigError('') }} />{isMcp && <span className="modal-resource-create__transport"><strong>Transport</strong><span className={inspection?.body === body ? undefined : 'is-placeholder'}>{inspection?.body === body ? inspection.transport : <EmptyValue />}</span></span>}</dd></div>
+      <div><dt><label htmlFor="new-instruction-name">{t('libraryDetail.name')}<span className="modal-resource-create__required" aria-hidden="true">*</span></label></dt><dd className={isMcp ? "modal-resource-create__name-transport" : undefined}><Input density="compact" id="new-instruction-name" aria-required="true" aria-invalid={nameInvalid || Boolean(textError && !isMcp && validateResourceText('name', name)) || undefined} value={name} maxLength={isMcp ? 100 : undefined} disabled={busy} onChange={event => { manualName.current = true; setName(event.target.value); if (event.target.value.trim()) setNameInvalid(false); if (configError === 'libraryPage.mcpNameConflict') setConfigError('') }} />{isMcp && <span className="modal-resource-create__transport"><strong>Transport</strong><span className={inspection?.body === body ? undefined : 'is-placeholder'}>{inspection?.body === body ? inspection.transport : <EmptyValue />}</span></span>}</dd></div>
       <div><dt>{t('libraryDetail.tags')}</dt><dd className="library-skill-tags">{tags.map(tag => <Tag key={tag} label={tag} selected variant="outline" disabled={busy} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => setTags(current => current.filter(value => value !== tag))} />)}<TagAddButton label={t('libraryDetail.chooseTags')} disabled={busy} onClick={() => setPicker(true)} /></dd></div>
-      <div><dt><label htmlFor="new-instruction-note">{t('libraryPage.note')}</label></dt><dd><Input density="compact" id="new-instruction-note" placeholder="optional" value={note}  disabled={busy} onChange={event => setNote(event.target.value)} /></dd></div>
+      <div><dt><label htmlFor="new-instruction-note">{t('libraryPage.note')}</label></dt><dd><Input density="compact" id="new-instruction-note" aria-invalid={Boolean(textError && validateResourceText('note', note))} placeholder="optional" value={note}  disabled={busy} onChange={event => setNote(event.target.value)} /></dd></div>
     </dl>
     {textError && <p className="modal-resource-create__error" role="alert">{textError}</p>}
     {configError && <p className="modal-resource-create__error" role="alert">{t(configError)}</p>}

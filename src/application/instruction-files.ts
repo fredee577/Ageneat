@@ -3,6 +3,15 @@ import { validateResourceText } from '../domain/resource-text'
 import type { InstructionType, InstructionTarget } from '../contracts/instruction-type'
 import type { InstructionFileDraft, InstructionBlock, ProjectFile, ConfigurationScope, ProjectSnapshot } from '../contracts/project-write'
 
+// 选目录前的草稿与真实文件合并，保留模块分组和原文。 / Merge pending drafts with actual files, preserving groups and original content.
+export function mergePendingInstructionFiles(sources: readonly ProjectFile[], pending: readonly InstructionFileDraft[]): InstructionFileDraft[] {
+  const loaded = createInstructionFiles(sources)
+  return [...loaded.map(file => {
+    const draft = pending.find(item => item.path === file.path)
+    return draft ? { ...file, removed: draft.removed, blocks: [...file.blocks, ...draft.blocks.filter(block => block.kind === 'resource')] } : file
+  }), ...pending.filter(file => !loaded.some(item => item.path === file.path))]
+}
+
 export function instructionTargetMatches(path: string, target: InstructionTarget): boolean {
   if (!path || path.includes('\\') || /[\x00-\x1f\x7f]/u.test(path) || path.split('/').some(part => !part || part === '.' || part === '..')) return false
   if (target.kind === 'file') return path === target.path

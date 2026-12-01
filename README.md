@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./asset/readme/logo.png" alt="Ageneat Logo" width="96" height="96">
+</p>
+
 <h1 align="center">Ageneat</h1>
 
 <p align="center">Manage resources and configurations for local AI Agents.</p>
@@ -106,7 +110,7 @@ Selected user-level Skills may be moved into Library; selected MCP servers and p
 - Skills support **copy** for independent project edits or **link** to the Library original.
 - Plugin configuration only enables or disables installed plugins. It does not install plugins.
 - Supported API services and models depend on the Agent. A successful configuration write does not verify model access, account balance, or connectivity.
-- Some native resources are protected. See [read-only resources](./docs/cn/readonly-resources.md) for the current list.
+- Some native resources are protected. See [read-only resources](./docs/en/storage-and-safety.md#read-only-protection) for the current scope.
 
 ## Data and file changes
 
@@ -130,17 +134,13 @@ Ageneat stores resources and records locally. Agents continue to load files from
 
 ## Documentation
 
-Detailed documentation is currently in Chinese; the English README covers installation, basic use, and key limits.
+Documentation is available in [English](./docs/en/README.md) and [简体中文](./docs/cn/README.md).
 
-- [Agent configuration and Skill copy/link modes](./docs/cn/agent-configuration.md)
-- [Resource discovery](./docs/cn/resource-discovery.md)
-- [Shared Skills](./docs/cn/shared-skills.md)
-- [Preset scopes](./docs/cn/preset-scope.md)
-- [API configuration](./docs/cn/api-configuration.md)
-- [Read-only resources](./docs/cn/readonly-resources.md)
-- [MCP connectivity and tool discovery](./docs/cn/mcp-connectivity-test.md)
-- [Library archive](./docs/cn/library-archive.md)
-- [Application updates](./docs/cn/app-updates.md)
+- [Documentation index](./docs/en/README.md)
+- [Configuration and Presets](./docs/en/configuration.md)
+- [Agent Adapter development](./docs/en/agent-adapters.md)
+- [API providers, models, and Agent configuration](./docs/en/api-providers-and-models.md)
+- [Build, release, and updates](./docs/en/release.md)
 
 ## Local development
 

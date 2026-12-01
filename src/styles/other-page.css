@@ -172,13 +172,11 @@
 
 .modal-resource-create .instruction-editor footer .button { height: 26px; min-height: 26px; max-height: 26px; padding: 2px 12px; font-size: 12px; }
 .modal-resource-create__fields input::placeholder { color: var(--foreground-placeholder); opacity: 1; }
-.modal-resource-create__fields input[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }
 
 .modal-resource-create__fields dt label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 450; }
 .modal-resource-create__required { color: var(--danger); }
 
 .modal-api-form__required { color: var(--danger); margin-left: 4px; }
-.modal-api-form__fields input[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }
 .modal-api-form__names input::placeholder { color: var(--foreground-placeholder); opacity: 1; }
 
 .modal-library-archive .library-archive-notes { margin: 0; padding-left: 20px; }

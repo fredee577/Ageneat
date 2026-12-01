@@ -121,3 +121,19 @@ it.each([false, true])('独立确认返回 %s，取消不执行 Apply，确认�
   expect(services.applyProject).toHaveBeenCalledTimes(confirmed ? 1 : 0)
   expect(button(render(), 'projectWrite.confirm')).toBeUndefined()
 })
+
+it('空路径允许点击 Create 提示必填，但不准备计划；真实路径仍等待加载完成', () => {
+  hooks.values = []; hooks.cursor = 0
+  const onMissingPath = vi.fn()
+  const services = { prepareProject: vi.fn() } as unknown as ConfigurationWriteServices
+  const render = (path: string) => {
+    hooks.cursor = 0
+    return ProjectWriteControls({ path, onMissingPath, agentId: 'claude', readyToPrepare: false, resources: [], gitIgnoreMode: null, disabled: false, changeConfig: false, services, onBusyChange: vi.fn(), onSaved: vi.fn() })
+  }
+  const create = button(render(''), 'newProject.create')!
+  expect(create.props.disabled).toBe(false)
+  ;(create.props.onClick as () => void)()
+  expect(onMissingPath).toHaveBeenCalledOnce()
+  expect(services.prepareProject).not.toHaveBeenCalled()
+  expect(button(render('/project'), 'newProject.create')!.props.disabled).toBe(true)
+})

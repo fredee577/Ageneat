@@ -1,3 +1,4 @@
+import { useDailyNavigation } from './use-daily-navigation'
 import { ResourcePreviewLibraryContext } from '../../components/resource-preview-card'
 import { PluginScanDialog } from '../plugin-scan/plugin-scan-dialog'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
@@ -42,7 +43,7 @@ export function DailyShell({ agentApiSettings, pluginScan, resourceDelete, setLi
   const [saveBeforeLeaveBusy, setSaveBeforeLeaveBusy] = useState(false)
   const [libraryDirty, setLibraryDirty] = useState(false)
   const [pendingNavigation, setPendingNavigation] = useState<NavigationItem | null>(null)
-  const [activeItem, setActiveItem] = useState<NavigationItem>('home')
+  const [activeItem, setActiveItem] = useDailyNavigation()
 
   const [lastEditedAgent, setLastEditedAgent] = useState<import('../../../domain/agent').ExecutableAgentId | undefined>()
   const [agentEdit, setAgentEdit] = useState<{ agentId: import('../../../domain/agent').ExecutableAgentId; path: string } | null>(null)

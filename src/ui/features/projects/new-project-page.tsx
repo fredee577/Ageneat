@@ -1,5 +1,6 @@
+import { notifyFieldError } from '../../components/field-validation'
 import { InstructionFileEditor } from '../../components/instruction-file-editor'
-import { createInstructionFiles, reconcileInstructionModules } from '../../../application/instruction-files'
+import { createInstructionFiles, mergePendingInstructionFiles, reconcileInstructionModules } from '../../../application/instruction-files'
 import type { InstructionFileDraft } from '../../../contracts/project-write'
 import { formatPath } from '../../format-path'
 import { ConfigurationReferenceDialog } from './configuration-reference-dialog'
@@ -92,6 +93,9 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [agentId, setAgentId] = useState<AgentId | null>(initialProject?.agentId ?? null)
   const [path, setPath] = useState(initialProject?.path ?? '')
+  const [pathRequired, setPathRequired] = useState(false)
+  const pathPickerRef = useRef<HTMLButtonElement>(null)
+  const pendingInstructions = useRef<{ agentId: AgentId | null; files: InstructionFileDraft[]; selectedPath?: string } | null>(null)
   // 初始项目仅提供候选目录；是否为修改配置必须由 project-lock 决定。 / An initial project only provides a candidate directory; the lock decides whether this is a change.
   const [changeConfig, setChangeConfig] = useState(false)
   const [gitIgnoreMode, setGitIgnoreMode] = useState<ProjectGitIgnoreMode | null>(null)
@@ -231,16 +235,32 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
 
   useEffect(() => {
     let active = true
+    if (path) setPathRequired(false)
     setInstructionReady(false); setInstructionSource(null); setInstructionSources([]); setInstructionDrafts([]); setSelectedInstructionPath(undefined); setRemovedIds(new Set())
-    if (!agentId || !path || (!services.loadInstructionFiles && !services.loadInstructionDraft)) return
+    if (!agentId) return
+    if (!path) {
+      const target = services.instructionTypes?.(agentId).find(type => type.id === 'main')?.targets[scope]
+      const mainPath = target?.kind === 'file' ? target.path : services.instructionTarget(agentId)
+      if (mainPath) {
+        const source: ProjectFile = { path: mainPath, bytes: null, hash: null }
+        setInstructionSource(source); setInstructionSources([source]); setInstructionDrafts(createInstructionFiles([source]))
+      }
+      return
+    }
+    if (!services.loadInstructionFiles && !services.loadInstructionDraft) return
+    const pending = pendingInstructions.current?.agentId === agentId ? pendingInstructions.current : null
     const load = services.loadInstructionFiles ? services.loadInstructionFiles(path, agentId) : services.loadInstructionDraft!(path, agentId).then(result => result.ok ? { ok: true as const, value: [result.value] } : result)
     void load.then(result => {
       if (!active) return
       if (!result.ok) { setConfigurationError(result.error); return }
-      setInstructionSource(result.value[0]); setInstructionSources(result.value); setInstructionDrafts(createInstructionFiles(result.value)); setInstructionReady(true)
+      setInstructionSource(result.value[0]); setInstructionSources(result.value)
+      setInstructionDrafts(pending ? mergePendingInstructionFiles(result.value, pending.files) : createInstructionFiles(result.value))
+      if (pending) setSelectedInstructionPath(pending.selectedPath)
+      pendingInstructions.current = null
+      setInstructionReady(true)
     }).catch(() => { if (active) setConfigurationError({ code: 'operationFailed', params: { reason: 'readFailed' } }) })
     return () => { active = false }
-  }, [path, agentId, services])
+  }, [path, agentId, scope, services])
 
   useEffect(() => {
     let active = true
@@ -283,6 +303,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const instructions = selected.filter((resource) => resource.kind === 'instruction')
   const skills = selected.filter((resource) => resource.kind === 'skill')
   const instructionFiles = reconcileInstructionModules(instructionDrafts, instructions.map(resource => resource.id), selectedInstructionPath)
+  if (!path) pendingInstructions.current = { agentId, files: instructionFiles, selectedPath: selectedInstructionPath }
   const activeInstructionIds = new Set(instructionFiles.filter(file => !file.removed).flatMap(file => file.blocks.flatMap(block => block.kind === 'resource' ? [block.resourceId] : [])))
   const toggleRemoved = (id: string) => setRemovedIds(current => {
     const next = new Set(current)
@@ -514,8 +535,8 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
           onSave={() => { setPresetName(''); setPresetNote(''); setPresetError(null); setReturnToSaveDialog(false); setSaveDialogOpen(true) }} />
       </header>
       {scope === 'user' ? <div className="agents-content__identity agent-config__identity">{agentId && <img src={agentIcons[agentId]} alt="" />}<span>{t(`initialization.agents.${agentId}`)}</span></div> : <div className="project-preview__fields">
-        <div className="project-field"><span>{t('newProject.path')}</span><button aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{formatPath(path) || t('newProject.pathPlaceholder')}</button></div>
-        <div className="project-field"><span>{t('newProject.agent')}</span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
+        <div className="project-field"><span>{t('newProject.path')}<span className="modal-api-form__required" aria-hidden="true">*</span></span><button ref={pathPickerRef} aria-invalid={pathRequired && !path} aria-label={t('newProject.path')} className={`project-path-picker${path ? '' : ' is-placeholder'}`} disabled={isChoosingProjectFolder || interactionBusy} onClick={() => void chooseProjectFolder()} type="button">{formatPath(path) || t('newProject.pathPlaceholder')}</button></div>
+        <div className="project-field"><span>{t('newProject.agent')}<span className="modal-api-form__required" aria-hidden="true">*</span></span><AgentPicker disabled={interactionBusy} label={t('newProject.agent')} onChange={(id) => chooseAgent(id as AgentId)} options={availableProjectAgents.map((agent) => ({ id: agent.id, icon: agentIcons[agent.id], label: t(`initialization.agents.${agent.id}`) }))} value={agentId ?? ''} /></div>
       </div>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
         <div className="project-preview__groups-content">
@@ -553,7 +574,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
                 : <HoverInfo content={t('newProject.gitIgnore.excludeUnavailable')}><label className="project-git-ignore__disabled"><Radio disabled name="project-git-ignore" />{t('newProject.gitIgnore.gitInfoExclude')}</label></HoverInfo>}
             </div>}
           </div>}
-          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls existingResources={nativeInput} pluginRemoval={scope === 'project' ? pluginRemoval : undefined} initialSessions={scope === 'project' && !initialProject ? initialSessions : undefined} pluginState={scope === 'user' ? userPluginDraft(userPlugins, pluginStates) : undefined} removedResources={[...removedIds].filter(id => modifiedIds.has(id))} instructionFiles={instructionReady ? instructionFiles : undefined} instruction={instructionSource ? { path: instructionSource.path, expectedHash: instructionSource.hash, keepExisting: true, removed: false } : undefined} skillModes={Object.fromEntries([...activeSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode]), ...adoptedNative.filter(resource => resource.kind === 'skill').map(resource => [resource.resourceId, nativeResourcePresentation(resource, skillModes[resource.resourceId]).mode])])} scope={scope} readyToPrepare={configurationReady && instructionReady && (scope !== 'user' || userPlugins !== null) && existingResources !== null && (scope !== 'project' || existingPlugins !== null)} path={path} agentId={agentId} resources={[...(references.ok ? references.value : []), ...adoptedNative.map(resource => ({ resourceId: resource.resourceId }))]} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} onNoChanges={onCancel} changeConfig={scope === 'user' || changeConfig} /></div>
+          <div className="project-preview__actions"><Button className={!agentId ? 'project-preview__cancel--step' : undefined} variant="secondary" disabled={interactionBusy || Boolean(initialSessionState)} onClick={onCancel}>{t('newProject.cancel')}</Button><ProjectWriteControls onMissingPath={() => { setPathRequired(true); notifyFieldError(pathPickerRef.current) }} existingResources={nativeInput} pluginRemoval={scope === 'project' ? pluginRemoval : undefined} initialSessions={scope === 'project' && !initialProject ? initialSessions : undefined} pluginState={scope === 'user' ? userPluginDraft(userPlugins, pluginStates) : undefined} removedResources={[...removedIds].filter(id => modifiedIds.has(id))} instructionFiles={instructionReady ? instructionFiles : undefined} instruction={instructionSource ? { path: instructionSource.path, expectedHash: instructionSource.hash, keepExisting: true, removed: false } : undefined} skillModes={Object.fromEntries([...activeSelected.filter(resource => resource.kind === 'skill').map(resource => [resource.id, resource.skillMode]), ...adoptedNative.filter(resource => resource.kind === 'skill').map(resource => [resource.resourceId, nativeResourcePresentation(resource, skillModes[resource.resourceId]).mode])])} scope={scope} readyToPrepare={configurationReady && instructionReady && (scope !== 'user' || userPlugins !== null) && existingResources !== null && (scope !== 'project' || existingPlugins !== null)} path={path} agentId={agentId} resources={[...(references.ok ? references.value : []), ...adoptedNative.map(resource => ({ resourceId: resource.resourceId }))]} gitIgnoreMode={gitIgnoreMode} disabled={presetBusy || isChoosingProjectFolder || Boolean(pendingFolder) || Boolean(initialSessionState)} services={services} onBusyChange={setProjectBusy} onSaved={(result) => { void handleProjectSaved(result) }} onNoChanges={onCancel} changeConfig={scope === 'user' || changeConfig} /></div>
         </div>
       </footer>
     </section>

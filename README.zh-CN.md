@@ -1,11 +1,11 @@
+<p align="center">
+  <img src="./asset/readme/logo.png" alt="Ageneat Logo" width="96" height="96">
+</p>
+
 <h1 align="center">Ageneat</h1>
 
-<p align="center">管理本地 AI Agent 的资源与配置。</p>
-<p align="center"><strong>减少全局加载，按项目配置所需资源。</strong></p>
-
-<p align="center">
-  <img src="./asset/readme/hero.png" alt="Ageneat — 按项目配置资源" width="960">
-</p>
+<p align="center">可视化【用户级】【项目级】资源配置、管理工具</p>
+<p align="center">减少全局加载，让每个项目配置独立的能力组合</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-v0.1.2-blue" alt="版本 0.1.2">
@@ -23,48 +23,22 @@
   <a href="https://github.com/fredee577/Ageneat/issues">反馈</a>
 </p>
 
-Ageneat 是一款桌面应用，用于整理不同 Agent 和项目中的提示词、技能、MCP、插件、API Key 和 Preset。精简通用配置，按项目任务选择资源。
+Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配置体验，用户只需记住一下两个层级：
 
-项目仍处于 MVP 开发阶段。当前发布说明以测试版本为主，安装前请查看对应版本的限制。
+<strong>用户级配置</strong>： 全局加载 · 所有会话窗口
 
-## 不同项目，不同配置
+<strong>项目级配置</strong>： 仅在项目路径下启动的任务会加载
 
-<table>
-  <tr>
-    <th>项目 A · 编程开发</th>
-    <th>项目 B · 文案编写</th>
-    <th>项目 C · 阅读笔记</th>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>API</strong><br>Claude API<br><br>
-      <strong>技能</strong><br>代码审查 · 测试编写<br><br>
-      <strong>MCP</strong><br>GitHub<br><br>
-      <strong>Preset</strong><br>开发环境
-    </td>
-    <td valign="top">
-      <strong>API</strong><br>DeepSeek API<br><br>
-      <strong>提示词模块</strong><br>品牌写作规范<br><br>
-      <strong>技能</strong><br>文案改写<br><br>
-      <strong>Preset</strong><br>品牌写作
-    </td>
-    <td valign="top">
-      <strong>API</strong><br>Kimi API<br><br>
-      <strong>提示词模块</strong><br>阅读笔记规范<br><br>
-      <strong>插件</strong><br>网页摘录 · 引用管理
-    </td>
-  </tr>
-</table>
+如何实现？
 
-配置示例，资源名称仅作示意。项目独立 API Key 目前支持 Claude；Codex 继承用户级 API 配置。
+通过初始化扫描整理，对用户级配置，进行精简、关闭，仅保留通用型配置；
 
-## 核心功能
+为每个项目配置仅完成当前任务的必要能力，精简提示词，提升大模型专注度和表现，同时减少token消耗与大模型的过度思考。
 
-- **整理历史资源**：扫描整理 Agent 积累的资源，减少全局加载。
-- **可视化操作**：通过可视化界面，查看并调整用户级、项目级配置。
-- **项目独立配置**：每个项目仅加载任务所需的技能与资源。
-- **资源集中管理**：在资源库中管理可复用的提示词、技能、MCP、插件和 API Key。
-- **预设快速应用**：将常用组合保存为 Preset，快速应用到新项目。
+
+<p align="center">
+  <img src="./asset/readme/hero.png" alt="Ageneat — 按项目配置资源" width="960">
+</p>
 
 ## 界面截图
 
@@ -106,7 +80,7 @@ Ageneat 是一款桌面应用，用于整理不同 Agent 和项目中的提示�
 - 技能支持**复制**或**链接**：复制用于项目独立编辑，链接指向资源库中的技能本体。
 - 插件配置仅切换已安装插件的启用状态，不负责安装插件。
 - API 可用服务与模型取决于 Agent。配置写入成功不代表模型权限、账户余额或连通性已验证。
-- 部分原生资源受保护，当前清单见[只读资源](./docs/cn/readonly-resources.md)。
+- 部分原生资源受保护，保护范围见[只读资源](./docs/cn/storage-and-safety.md#只读保护)。
 
 ## 数据与文件变更
 
@@ -130,17 +104,11 @@ Ageneat 在本地保存资源与记录。Agent 仍从其原生配置目录加载
 
 ## 文档
 
-详细文档目前使用中文；英文 README 覆盖安装、基本使用和主要限制。
-
-- [Agent 配置与技能复制／链接](./docs/cn/agent-configuration.md)
-- [资源发现](./docs/cn/resource-discovery.md)
-- [共享技能](./docs/cn/shared-skills.md)
-- [Preset 作用域](./docs/cn/preset-scope.md)
-- [API 配置](./docs/cn/api-configuration.md)
-- [只读资源](./docs/cn/readonly-resources.md)
-- [MCP 连通性与工具获取](./docs/cn/mcp-connectivity-test.md)
-- [资源归档](./docs/cn/library-archive.md)
-- [软件更新](./docs/cn/app-updates.md)
+- [文档索引](./docs/cn/README.md)
+- [配置编辑与 Preset](./docs/cn/configuration.md)
+- [Agent Adapter 开发指南](./docs/cn/agent-adapters.md)
+- [API 服务、模型与 Agent 配置规则](./docs/cn/api-providers-and-models.md)
+- [构建、发布与更新](./docs/cn/release.md)
 
 ## 本地开发
 

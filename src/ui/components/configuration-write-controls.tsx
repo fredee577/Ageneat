@@ -26,7 +26,8 @@ function preview(bytes: number[] | null) {
   } catch { return `[Binary file: ${bytes.length} bytes]` }
 }
 
-export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions, existingResources, pluginRemoval, pluginState, removedResources, instruction, instructionFiles, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig }: {
+export function ProjectWriteControls({ onMissingPath, reviewPath, beforeApply, initialSessions, existingResources, pluginRemoval, pluginState, removedResources, instruction, instructionFiles, scope = 'project', skillModes, readyToPrepare = true, path, agentId, resources, gitIgnoreMode, disabled, services, onBusyChange, onSaved, onNoChanges, changeConfig }: {
+  onMissingPath?: () => void
   reviewPath?: string
   beforeApply?: (plan: ProjectPlan) => Promise<boolean>
   existingResources?: import('../../contracts/project-existing').ExistingResourceDraft[]
@@ -59,6 +60,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
   }, [path, services])
   useEffect(() => { onBusyChange(loading || Boolean(plan) || noChanges) }, [loading, plan, noChanges, onBusyChange])
   const prepare = async () => {
+    if (!path) { onMissingPath?.(); return }
     if (!agentId || loading || !readyToPrepare) return
     setLoading(true); setError(null)
     try {
@@ -125,7 +127,7 @@ export function ProjectWriteControls({ reviewPath, beforeApply, initialSessions,
       footer={<Button onClick={() => setError(null)}>{t(error.params.reason === 'homeFolder' ? 'projectWrite.folderErrorConfirm' : 'operationError.close')}</Button>}><p>{errorMessage}</p>{scope === 'user' && error.params.path && <code>{formatPath(String(error.params.path ?? ''))}</code>}</ActionDialog>, document.body)}
     {noChanges && createPortal(<ActionDialog title={t(`${labels}.noChangesTitle`)} onClose={() => setNoChanges(false)}
       footer={<Button onClick={() => { setNoChanges(false); onNoChanges?.() }}>{t('projectWrite.folderErrorConfirm')}</Button>}><p>{t(`${labels}.noChanges`)}</p></ActionDialog>, document.body)}
-    <Button disabled={disabled || loading || !path || !agentId || !readyToPrepare} onClick={() => void prepare()}><img src={star} alt="" />{t(loading ? 'projectWrite.working' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
+    <Button disabled={disabled || loading || !agentId || (!path ? !onMissingPath : !readyToPrepare)} onClick={() => void prepare()}><img src={star} alt="" />{t(loading ? 'projectWrite.working' : changeConfig ? 'projectWrite.apply' : 'newProject.create')}</Button>
     {plan && !awaitingConfirmation && createPortal(<PresetDialog title={t(conflicts.length ? 'projectWrite.conflictTitle' : creating ? 'projectWrite.createReview' : `${labels}.review`)} busy={loading} onClose={() => { setPlan(null); setConflictDecisions({}) }}
       footer={conflicts.length ? <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); setConflictDecisions({}) }}>{t('newProject.cancel')}</Button><Button disabled={loading || conflicts.some((conflict) => !conflictDecisions[conflict.id])} onClick={() => void resolveConflicts()}>{t('projectWrite.conflictConfirm')}</Button></> : <><Button variant="secondary" disabled={loading} onClick={() => { setPlan(null); }}>{t('newProject.cancel')}</Button><Button disabled={loading} onClick={() => void execute()}>{t(loading ? 'projectWrite.working' : creating ? 'projectWrite.createConfirm' : 'projectWrite.confirm')}</Button></>}>
       {!conflicts.length && <p className="project-write-path">{formatPath(reviewPath ?? plan?.snapshot.input.path ?? path)}</p>}

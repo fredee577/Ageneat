@@ -1,3 +1,4 @@
+import { notifyFieldError } from '../../components/field-validation'
 import { validateResourceText } from '../../../domain/resource-text'
 import { resourceTextError } from '../../resource-text-error'
 import { ModelList } from './model-list'
@@ -91,17 +92,12 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
     if (saveLock.current) return
     const validation = validateResourceText('name', name) ?? validateResourceText('note', note)
     setTextError(validation ? resourceTextError(validation, t) : null)
-    if (validation && name.trim()) return
+    if (validation && name.trim()) { notifyFieldError(event.currentTarget.querySelector<HTMLElement>(validateResourceText('name', name) ? '#api-key-name' : '#api-key-note')); return }
     const errors = { name: !name.trim(), value: !value.trim() }
     setRequiredErrors(errors)
     if (errors.name || errors.value) {
       const input = event.currentTarget.querySelector<HTMLInputElement>(errors.name ? '#api-key-name' : '#api-key-secret')
-      input?.focus()
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) input?.animate([
-        { boxShadow: '0 0 0 0 transparent' },
-        { boxShadow: '0 0 0 3px color-mix(in srgb, var(--danger) 30%, transparent)' },
-        { boxShadow: '0 0 0 0 transparent' },
-      ], { duration: 450, iterations: 2 })
+      notifyFieldError(input)
       return
     }
     saveLock.current = true; setSaving(true); lastSaveError.current = null
@@ -134,7 +130,7 @@ export function ApiKeyDialog({ services, onClose, onSaved }: { services: ApiKeyI
           </div>
           <DottedDivider />
           <div className="modal-api-form__fields">
-            <div className="modal-api-form__names" onChangeCapture={() => setTextError(null)}><label><span>{t('apiKeyImport.name')}<span className="modal-api-form__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || undefined} density="compact" value={name}  onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input density="compact" placeholder="optional" value={note}  onChange={event => setNote(event.target.value)} /></label></div>
+            <div className="modal-api-form__names" onChangeCapture={() => setTextError(null)}><label><span>{t('apiKeyImport.name')}<span className="modal-api-form__required" aria-hidden="true">*</span></span><Input id="api-key-name" aria-required="true" aria-invalid={requiredErrors.name || Boolean(textError && validateResourceText('name', name)) || undefined} density="compact" value={name}  onChange={event => { setName(event.target.value); setNameEdited(true); if (event.target.value.trim()) setRequiredErrors(current => ({ ...current, name: false })) }} /></label><label>{t('apiKeyImport.note')}<Input id="api-key-note" aria-invalid={Boolean(textError && validateResourceText('note', note))} density="compact" placeholder="optional" value={note}  onChange={event => setNote(event.target.value)} /></label></div>
             <label htmlFor="api-key-secret">API key<span className="modal-api-form__required" aria-hidden="true">*</span></label>
             <div className="modal-api-form__secret-row"><div className="modal-api-form__secret"><ApiKeyValue key={service.id} value={value} inputProps={{ density: 'compact', id: 'api-key-secret', maxLength: 8192, placeholder: t('apiKeyImport.keyPlaceholder'), 'aria-describedby': duplicateErrorId, 'aria-required': true, 'aria-invalid': requiredErrors.value || duplicateKey === value }} onValueChange={next => { invalidate(); setValue(next); lastSaveError.current = null; if (next.trim()) setRequiredErrors(current => ({ ...current, value: false })) }} /></div>{service.modelsUrl && <Button className="api-key-fetch-models" variant="secondary" disabled={!value.trim() || fetching || saving} onClick={() => void fetchModels()}>{fetching ? <span className="modal-api-form__spinner" aria-hidden="true" /> : <span className="api-key-fetch-models__icon" aria-hidden="true" />}{t(fetching ? 'apiKeyImport.fetching' : 'apiKeyImport.fetchModels')}</Button>}</div>
             <FieldError id={duplicateErrorId} message={duplicateKey === value ? t('apiKeyImport.duplicateKey') : undefined} />

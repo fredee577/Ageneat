@@ -330,3 +330,5 @@
 .overview-instruction-edit.icon-button { margin-left: 10px; }
 
 .configuration-reference-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+
+.project-path-picker[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }

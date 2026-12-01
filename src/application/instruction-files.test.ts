@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createInstructionFiles, reconcileInstructionModules, moveInstructionBlock, nextInstructionPath, planInstructionFiles } from './instruction-files'
+import { createInstructionFiles, mergePendingInstructionFiles, reconcileInstructionModules, moveInstructionBlock, nextInstructionPath, planInstructionFiles } from './instruction-files'
 import { instructionTypes } from '../adapters/claude/instruction-types'
 import { configurationChanges, isReapplyOnly } from './configuration-changes'
 import type { ProjectSnapshot, ProjectPlan, InstructionFileDraft } from '../contracts/project-write'
@@ -53,4 +53,16 @@ it('改名保留原文来源和删除基准，拒绝重名与无效文件名', a
   expect(renamed.value.files[1]).toMatchObject({ path: rule.path, removed: true, expectedHash: source.hash })
   for (const name of ['../outside.md', 'CON.md', 'file?.md', '.hidden.md', 'name..md']) expect(renameInstructionFile(files, rule.path, name).ok).toBe(false)
   expect(renameInstructionFile([...files, { ...rule, path: '.claude/rules/team.md' }], rule.path, 'TEAM.md').ok).toBe(false)
+})
+
+it('选择目录后保留预先添加的模块、文件分组，并保留磁盘原文', () => {
+  const main = { ...source, bytes: null, hash: null }
+  let pending = reconcileInstructionModules(createInstructionFiles([main]), ['instruction/a'])
+  expect(pending[0].blocks).toEqual([{ kind: 'resource', resourceId: 'instruction/a' }])
+  pending = reconcileInstructionModules([...pending, rule], ['instruction/a', 'instruction/b'], rule.path)
+  const merged = mergePendingInstructionFiles([source], pending)
+  expect(merged[0].expectedHash).toBe('original')
+  expect(merged[0].blocks).toEqual([{ kind: 'existing', path: source.path, expectedHash: 'original' }, { kind: 'resource', resourceId: 'instruction/a' }])
+  expect(merged[1].blocks).toEqual([{ kind: 'resource', resourceId: 'instruction/b' }])
+  expect(mergePendingInstructionFiles([source, { path: rule.path, bytes: bytes('Rule'), hash: 'rule' }], pending)[1].blocks).toHaveLength(2)
 })
