@@ -45,3 +45,13 @@ it('实时模型资料直接展示，输入上限不冒充上下文，缺失资�
   const basic = renderToStaticMarkup(<ModelList serviceId="openai-payg" models={[{ id: 'gpt-current', name: 'gpt-current', metadata: { ownedBy: 'openai' } }]} />)
   expect(basic).not.toContain('<details')
 })
+
+it('部分实时字段不再遮蔽同型号的内置资料', () => {
+  const html = renderToStaticMarkup(<ModelList serviceId="deepseek-payg" models={[{ id: 'deepseek-flash', name: '', metadata: { inputModalities: ['text'], contextWindow: 12345 } }]} />)
+  expect(html).toContain('12,345 tokens')
+  expect(html).not.toContain('1,048,576 tokens')
+  expect(html).toContain('393,216 tokens')
+  expect(html).toContain('modelInfo.features.toolCalling')
+  expect(html).toContain('modelInfo.output')
+  expect(html).not.toContain('modelInfo.modalities.image')
+})

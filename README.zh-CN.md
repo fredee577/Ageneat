@@ -42,10 +42,38 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
 
 ## 界面截图
 
-后续补充项目配置、资源库和 Agent 配置截图。
+<table>
+  <tr>
+    <td width="50%" align="center">项目配置截图<br><br>待补充</td>
+    <td width="50%" align="center">Agent 配置截图<br><br>待补充</td>
+  </tr>
+  <tr>
+    <td align="center"><strong>项目配置</strong><br>按项目选择提示词、Skill、MCP 和 Plugin。</td>
+    <td align="center"><strong>Agent 配置</strong><br>查看和调整 Agent 的用户级配置。</td>
+  </tr>
+</table>
 
-<!-- 截图统一放入 asset/readme/，文件就绪后再添加图片引用，避免断图。 -->
-<!-- 预留：asset/readme/project-settings.png、asset/readme/library.png、asset/readme/agent-settings.png。 -->
+<table>
+  <tr>
+    <td width="50%" align="center">资源库截图<br><br>待补充</td>
+    <td width="50%" align="center">提示词编辑截图<br><br>待补充</td>
+  </tr>
+  <tr>
+    <td align="center"><strong>资源库</strong><br>集中管理可复用资源。</td>
+    <td align="center"><strong>提示词编辑</strong><br>编辑提示词模块，查看预计 Token 用量。</td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td width="50%" align="center">导入 Skill截图<br><br>待补充</td>
+    <td width="50%" align="center">API key截图<br><br>待补充</td>
+  </tr>
+  <tr>
+    <td align="center"><strong>导入 Skill</strong><br>导入 Skill 并收录到资源库。</td>
+    <td align="center"><strong>API key</strong><br>管理模型服务凭证与可用模型。</td>
+  </tr>
+</table>
 
 ## 安装
 
@@ -147,9 +175,11 @@ Ageneat 采用 [MIT 开源协议](./LICENSE)。
 
 ### 无阴影
 
-<p align="center">
-  <img src="./asset/readme/scan-overview-no-shadow.png" alt="扫描结果概览：无窗口阴影" width="960">
-</p>
+<table>
+  <tr>
+    <td><img src="./asset/readme/scan-overview-no-shadow.png" alt="扫描结果概览：无窗口阴影，浅灰色边框" width="960"></td>
+  </tr>
+</table>
 
 ### 有阴影
 
