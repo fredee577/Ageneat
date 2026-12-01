@@ -32,27 +32,26 @@ Library Instruction 不再保存或读取 `scope` 分类，用户级和项目级
 
 ```text
 ~/.ageneat/agents/<agentId>/agent-lock.json
-~/.ageneat/agents/<agentId>/operation.json   # 仅在写入尚未完成时存在
+~/.ageneat/tmp/agents/<agentId>/operation.json   # 仅在写入尚未完成时存在
 ```
 
 `agent-lock.json` 保存 `schemaVersion`、`agentId`、`updatedAt`、`resources`、`outputs`，资源引用及输出结构与 project-lock 相同；Instruction 不记录模块引用或输出归属。输出 `path` 相对 Home；不包含 `projectId`、Git 忽略字段或继承结果。共用执行器内部的项目形状 DTO 不改变持久化格式。
 
-打开 Agent 概览时，缺失 Lock 自动创建空 Lock，不扫描或登记原生资源；已有有效 Lock 保留，损坏或读取失败沿用错误 Modal，不覆盖。Instruction 独立扫描真实文件，无文件时隐藏栏目；其他类别仍按 Lock 展示。
+打开 Agent 概览时，缺失 Lock 自动创建空 Lock，不扫描或登记原生资源；已有有效 Lock 保留，损坏或读取失败沿用错误 Modal，不覆盖。Instruction 独立扫描真实文件，无文件时隐藏栏目；Skill、MCP 的发现与展示见 [资源发现](resource-discovery.md)。
 
-文件执行并校验后最后提交 Lock；失败资源不能登记为成功。中断复用现有恢复交互，向前完成写入。错误使用现有 Modal，不增加页面错误区域。
+文件执行并校验后最后提交 Lock；失败资源不能登记为成功。中断恢复行为见 [共享配置的恢复说明](shared-skills.md#未完成操作恢复)。错误使用现有 Modal，不增加页面错误区域。
 
 用户级编辑不显示项目路径选择、Git 忽略及 API 分类，不启动项目初始会话。项目级入口和 Lock 路径保持不变；冲突规则与用户级共用。
 
-
 ## 同名内容冲突与 Modified
 
-- Skill、MCP 和 Plugin 的未托管同名配置冲突仍为 Keep existing、Replace，没有默认选择。Instruction 使用下述草稿组合，不再弹出写入冲突选择。
+- Skill、MCP 的未托管同名配置冲突提供 Keep existing、Replace，没有默认选择。Plugin 按原生标识处理配置开关，不比较内容版本。Instruction 使用下述草稿组合，不再弹出写入冲突选择。
 - Instruction 再次打开时只读取整个当前文件为原本内容，不恢复历史模板，也不根据旧模块 ID 自动去重。
 - Skill、MCP 选择 Keep existing：保留本地内容，将 Library 引用及本次预期内容基准登记到 Lock，并显示 Modified。只有 Lock 需要更新时不改写实体。
 - Skill 按目录整体哈希比较；MCP 按名称对应条目的完整字段比较，忽略对象键顺序，保留数组顺序。同文件其他 MCP 和无关字段不影响该 MCP 状态；实体或条目缺失不标记 Modified。
 - 已有 Modified 的实体和引用默认保留。配置页点击减号后条目置灰划线，可点灰色加号恢复（hover 变绿）；确认时通过 `removedResources` 明确删除。Rust 验证原 Lock 归属、最新快照及删除范围，其他 MCP 条目继续受保护。
-- 概览和编辑页加载时重新只读计算 Modified，页面内复用结果；没有轮询或文件监听。
-- Library 后续更新不改变 Lock 基准；恢复入口、版本更新提示与应用更新本轮不提供。
+- 编辑页加载时执行完整检查；Overview 的 Modified 检测受设置控制，见 [自动管理](project-auto-manage.md)。
+- Library 后续更新不改变 Lock 基准。
 
 ### 输出基准字段
 
@@ -64,8 +63,6 @@ Library Instruction 不再保存或读取 `scope` 分类，用户级和项目级
 
 Skill 执行项的 `keepExisting: true` 仅登记引用和基准，不复制、不删除；不能与 `replace: true` 并用。MCP 通过原生文件写入项携带 `entries`，内容未变化时执行器跳过实体写入。Rust 独立验证快照、路径、符号链接、预期来源，以及已修改条目与基准未被覆盖；继续使用现有错误反馈。
 
-旧 Lock 不做迁移。使用新条目级判断前，应重新生成相关 `project-lock.json` / `agent-lock.json`；Library 无需清空。不要删除原生资源配置。
-
 ### 新增 Adapter 接入
 
 1. `configurationResourcePaths(snapshot, scope, resourceId)` 提供原生目标；`configurationModifiedResources(snapshot, scope)` 通过共用比较函数返回 Modified 资源 ID。原生格式由 Adapter 解码，UI 和 application 不判断 Agent 名称。
@@ -75,7 +72,7 @@ Skill 执行项的 `keepExisting: true` 仅登记引用和基准，不复制、�
 
 ### Skill 哈希口径
 
-Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用 `runtime/skill_checksum.rs` 的统一记录规则：相对路径排序、文件内容哈希、可执行标记及目录记录。完整复制后应相同；目标仍独立计算并校验，不能直接沿用 Library 元数据值。
+Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用 `runtime/skill_checksum.rs` 的统一记录规则：相对路径排序、文件内容哈希及目录记录。完整复制后应相同；目标仍独立计算并校验，不能直接沿用 Library 元数据值。
 
 仅 Library 根目录的 `resource-meta.json` 排除；嵌套同名文件参与计算，目标新增同名文件也会触发 Modified。原有路径与软链接校验不变。旧 Library 元数据不会自动迁移；需重新入库生成新哈希，不增加旧格式兼容。
 
@@ -95,26 +92,21 @@ Skill 入库的 `spec.resourceTotalChecksum`、写入预检及 Lock 输出使用
 
 资源快照、写入计划、agent-lock / project-lock 和中断执行日志不记录执行权限；Modified、清理及一致性检查不比较执行权限。Skill 校验和仅纳入路径、内容及目录结构，不再纳入执行权限位。配置文本按普通文件默认权限写入；Skill 底层复制与备份恢复继续保留原文件权限，不新增权限管理状态。Agent CLI 的程序路径和启动校验不属于资源权限字段，保持原有行为。
 
-该变更不提供旧数据迁移。开发验证前需清理并重新生成受影响的 Skill Library 校验数据、Lock 和未完成操作记录；不要使用旧操作记录续写。清理应通过已有重置/恢复流程确认处理，不自动删除用户原生资源。
-
 ## MCP 与 Plugin 内容跟踪边界
 
 Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均不保存 `hash` / `expectedHash`；MCP 仅保留配置条目基线用于 Modified 判断，其他字段或文件格式变化不影响条目状态。Adapter 在写入计划中声明 `trackHash: false`，Rust 根据随应用发布的 `pluginConfigPath` / `pluginConfigKey` 及 `mcpConfigPaths` / `mcpConfigKey` 校验，不允许 Instruction 或 Skill 借此关闭内容跟踪。初始化登记与后续配置应用采用相同规则。
 
 快照和中断日志仍使用临时文件哈希防止覆盖并发修改。无哈希的 MCP / Plugin 记录不代表拥有整个共享配置文件，清理项目 Lock 时保留该文件；不因 Plugin 登记而删除其中其他配置。已有旧 Lock 不自动迁移，需在开发重置后重新生成。
 
-
 ## Skill 写入方式
 
-用户级与项目级共用逐项 Symlink 选择，默认 Copy；仅保存时执行，Preset 本轮不保存写入方式。
+用户级与项目级共用逐项 Copy / Symlink 选择，新选资源默认使用设置中的写入方式。Preset 的保存规则见 [Preset 适用范围](preset-scope.md)。
 
 - Copy：独立复制，沿用内容哈希及 Modified 保护。
 - Symlink：创建指向 Library Skill 的目录链接，Library 更新自动体现；通过链接修改也会改变本体。仅比较链接目标，Library 内容更新不标记 Modified。
 - Edit 从 Lock 回显方式；Keep existing 保留当前实体及方式，已有 Modified 继续保护。切换复用 Skill 暂存与中断恢复；删除链接只删除链接节点。
 - Lock 的 Skill 输出增加 `mode: "copy" | "symlink"`。Copy 保留 `hash`；Symlink 保存 Home 相对 `target`，不保存内容哈希。输出 `path` 仍按原 Scope 解释。
 - 请求的 `skillModes` 按资源 ID 指定方式。新链接目标由 Rust 从 Library 定位，拒绝越界与符号链接路径；父目录继续拒绝链接。链接失效沿用现有错误反馈，不自动修复。
-- 仅扩展 Skill 配置，不新增共享技能页面、导入入口或旧数据迁移。
-
 
 ## Overview 的 Instruction 展示
 
@@ -123,7 +115,6 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 - 用户级读取 `instructionFiles`、`instructionRoots`；项目级读取 `projectInstructionFiles`、`projectInstructionRoots`，均定义于 `src/adapters/agent-boundaries.json`。
 - 仅扫描入口文件及规则目录下的 Markdown 文件，不遍历整个项目，不展开文件中的外部引用。Rust 保留路径、符号链接、读取体积与遍历数量限制。
 - 文件不存在则不展示；无可展示文件时隐藏 Instruction 栏目。空白内容显示 `empty`，其余按 UTF-8 字节数除以 4 向上取整估计 Token。
-- 文件名旁展示禁用的编辑图标，暂不跳转；悬停文件名可查看完整路径。读取失败进入现有错误状态，不伪装为文件不存在。
 - Library Preset 仍展示模板引用，不采用原生文件扫描。
 
 ## 项目路径失效提示与过滤
@@ -132,24 +123,15 @@ Plugin 不参与 Modified 判定。MCP 与 Plugin 的共享配置文件记录均
 
 `Hide missing projects` 默认启用，隐藏缺失和无效路径项目；关闭后显示具体原因。该开关沿用项目过滤设置持久化，刷新时重新检查路径，目录恢复后可再次显示。不会删除或修改 Agent 的历史会话。
 
-
 ## Instruction 一次性配置
 
-用户级与项目级共用主文件树：父项为 Adapter 解析的目标文件，子项为整份原本内容及本次多选的 Library 模板。规则目录不参与主文件组合。
-
-- 原本内容默认保留；新增模板按选择顺序拼接正文。保留原本内容即追加，移除原本内容即替换。
-- 删除父项表示确认后删除文件；仅删除全部子项且保留父项表示确认后写入空文件。
-- 父项删除时子项不可操作，恢复父项保留此前子项选择。删除/恢复只修改本次草稿，取消不落盘。
-- `instruction.expectedHash` 固定打开配置时的文件基准；确认前重新读取、执行前再次比较快照。外部修改阻止覆盖，需要重新进入配置读取。
-- Instruction 不进入 Lock 的 `resources` 或 `outputs`，不再随配置清理而删除，也不自动加入托管文件的 Git 忽略清单。执行日志仍记录本次文件写入，保留路径、符号链接、哈希和中断恢复校验。
-- `ReversibleRemove` 为通用展示组件，样式在 `components.css`，Gallery 提供实际交互；业务状态与文件执行由调用方及应用流程负责。
+文件类型、模块草稿与写入边界见 [Instruction 类型](instruction-types.md)。
 
 ### Codex 压缩历史
 
 项目发现同时读取默认 `.codex/sessions/YYYY/MM/DD/` 下的 `.jsonl` 和 `.jsonl.zst`，沿用主会话身份检查、归档排除及项目筛选。按会话 ID 去重，两种格式并存时优先未压缩文件。Rust 使用内置 Zstandard 解码器，不依赖终端命令，不生成解压文件。
 
 扫描压缩文件仅解码开头 64 KiB，截断到完整记录；不为读取末尾解压全部内容，截断时使用文件保留的修改时间排序。损坏或无法读取的文件标记扫描不完整，不阻断其他文件。详情读取限制解压后内容为 64 MiB，解码窗口上限 128 MiB，继续执行原生路径及内容哈希校验。
-
 
 ## Agent 快捷设置
 
@@ -160,13 +142,13 @@ Agents 中间详情栏在公共备份入口下展示 Adapter 提供的快捷设�
 
 展示反映用户配置文件；外部终端环境、项目配置和组织策略可能覆盖它。页面聚焦时重新读取，修改立即保存，读取或保存失败保留原状态并显示错误。
 
-Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写文件、字段路径和枚举值。Rust 在全局写锁内独立检查声明、当前哈希、待恢复操作及符号链接边界，只合并被允许的字段，复用现有配置原子写入和备份验证。最近一次写入前的原始字节保存在 `~/.ageneat/backups/agent-settings/`；不修改 Lock 和无关配置。
+Adapter 解释字段并生成有限变更；`agent-boundaries.json` 声明可写文件、字段路径和枚举值。Rust 在全局写锁内独立检查声明、当前哈希、待恢复操作及符号链接边界，只合并被允许的字段，复用现有配置原子写入和备份验证。写入前的原始字节暂存于 `~/.ageneat/tmp/agent-settings/`，成功后清理；不修改 Lock 和无关配置。
 
 ## Overview 原生 Instruction 编辑
 
 用户级与项目级 Overview 的 Instruction 可在弹窗中直接编辑，复用 Library 的 `InstructionEditor`。顶部展示目标文件及可定位的完整路径；关闭、Escape 或点击遮罩时，未修改直接退出，存在修改则提示继续编辑、放弃或保存。保存失败保留草稿，保存成功更新当前资源统计。Library 切换资源与离开页面同样支持保存后继续。
 
-`application/native-instruction` 负责调用有限读写接口，UI 不拼装 Agent 原生路径。Rust 根据现有 Instruction 边界重新核实目标，拒绝非 Instruction 文件及符号链接；在全局写锁内校验读取时的哈希、文本大小与待恢复操作。写入前复用已验证备份与原子替换，备份位于 `~/.ageneat/backups/instruction-edit/`。此操作只修改目标文件，不新增 Library 条目或 Lock 引用。
+`application/native-instruction` 负责调用有限读写接口，UI 不拼装 Agent 原生路径。Rust 根据现有 Instruction 边界重新核实目标，拒绝非 Instruction 文件及符号链接；在全局写锁内校验读取时的哈希、文本大小与待恢复操作。写入前复用已验证备份与原子替换，中转副本位于 `~/.ageneat/tmp/instruction-edit/`，成功后清理。此操作只修改目标文件，不新增 Library 条目或 Lock 引用。
 
 ## Agent 路径与解析规则维护
 

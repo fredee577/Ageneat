@@ -26,6 +26,4 @@ Settings 的 Auto relink Skills 默认关闭，独立于 Auto import、Auto mana
 
 沿用自动维护轮次：首次进入对应范围执行，切换回来不重复，刷新后开启新轮次。Edit 保持独立校准。
 
-回归覆盖三个范围、独立开关、内容不同跳过、已直接指向 Library 跳过、多级链接改为直连、外部父链接拒绝、已有 Lock 更新、来源不变、哈希缓存和中断恢复。
-
 链接关系以共用检查的直接目标为准：Agent → Shared → Library 会改为 Agent → Library。来源读取和内容一致性校验仍基于最终目录，原来的只读、写入限制和执行前复核不变。

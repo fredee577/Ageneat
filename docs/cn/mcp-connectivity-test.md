@@ -9,7 +9,7 @@ Probe 独立测试 MCP 连接，本身不修改文件。Library MCP 详情页复
 - `src-tauri/src/commands/mcp_probe.rs`：三个有限命令入口。
 - `src-tauri/src/runtime/mcp_probe.rs`：独立校验配置，执行进程、HTTP、MCP 消息和分页读取，管理临时会话。
 
-本次沿用已有 Tokio、reqwest、serde_json，实现仅限测试所需的 MCP 协议子集；不引入完整通用 MCP 客户端。尝试查询 Rust SDK 时依赖仓库 TLS 连接失败，未添加无法验证的 SDK 版本。后续可在同一接口内替换协议实现。
+使用 Tokio、reqwest、serde_json，实现仅限连接测试与清单读取所需的 MCP 协议子集。
 
 ## 调用方式
 

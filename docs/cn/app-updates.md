@@ -1,6 +1,6 @@
 # 软件更新
 
-## 本轮范围
+## 更新范围
 
 GitHub 私有 Release 单源。支持 macOS Apple Silicon、macOS Intel、Windows x64 NSIS。
 下载并验签成功后自动安装、重启。新版本启动后显示更新日志，关闭后不再显示。
@@ -61,13 +61,13 @@ GitHub Actions Secrets：
 - `APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID`：Apple 公证凭证。
 
 没有 Apple 证书时使用临时签名，仅用于内部测试，不代表已完成正式分发要求。
-Windows 本轮未接入代码签名服务，测试安装包可能出现系统安全提示。
+Windows 未接入代码签名服务，测试安装包可能出现系统安全提示。
 
 ## 发布顺序
 
 1. 同步 `package.json`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json` 的版本号及锁文件。
 2. 准备 `docs/releases/版本号.md`，更新说明英文在前、中文在后。提交后推送 `v版本号` 标签，或手动运行工作流。
-3. 工作流构建三种架构并检查签名，全部成功才创建或更新草稿 Release。
+3. 工作流先执行 CI 验证，通过后构建三种架构并检查签名，全部成功才创建或更新草稿 Release。
 4. 先上传更新包，再生成并上传 `latest.json`。不覆盖已经正式发布的 Release。
 5. 在草稿 Release 中核对更新说明和产物，完成测试后手动发布。
 6. 如果修改 Release 正文，需要同步修改 `latest.json` 的 `notes`；客户端展示的是清单中的说明。
@@ -78,6 +78,6 @@ Windows 本轮未接入代码签名服务，测试安装包可能出现系统安
 分别验证 macOS 两种架构与 Windows；构建通过不等于平台验收通过。
 检查 Token 缺失、无权限、无 Release、附件缺失、下载失败、验签失败、安装失败和更新后重启。
 确认 Library、Agent 配置和 Lock 不被修改，日志只在实际升级成功后显示。
-本轮不包含 R2、增量更新、自动回滚或数据迁移框架。
+不包含 R2、增量更新、自动回滚或数据迁移框架。
 
 发布汇总失败时，可手动运行工作流并填写 `artifactsRunId`，复用同版本已成功构建的产物，只重试上传和清单生成。

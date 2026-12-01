@@ -1,6 +1,6 @@
 # 资源自动管理
 
-Settings → Ageneat management → 自动管理，默认关闭，与 Auto-import resources 独立。
+Settings → 自动处理 → 自动管理，默认关闭，与 Auto-import resources 独立。
 
 ## 支持范围
 
@@ -15,9 +15,9 @@ Settings → Ageneat management → 自动管理，默认关闭，与 Auto-impor
 ## 执行时机与范围
 
 - 加载或刷新项目列表只读取已有管理状态，不触发自动入库或自动纳管。
-- 每轮项目列表加载后，首次打开项目 Overview 执行一次 Auto import → Auto manage。切换项目再返回不重复执行；入库中间进度仅刷新展示，不启动第二轮纳管。
+- 每轮项目列表加载后，首次打开项目 Overview 执行一次 Auto import → 按需调整链接 → Auto manage。切换项目再返回不重复执行；入库中间进度仅刷新展示，不启动第二轮纳管。
 - 重新加载／刷新列表时重置执行记录；纳管完成后的状态回读不重置。失败结果也保留到下轮，避免反复执行；用户可刷新列表重试。
-- 两个开关同时开启时，Overview 通过 `project-resource-maintenance` 执行：每个项目先等待整轮 Auto import 完成，再执行 Auto manage，最后刷新状态。单项入库失败不阻断其余条目；纳管选择 Library 中身份匹配的资源，包含本地内容不同的 Modified 项。中间进度、某一项成功都不代表整轮完成。
+- 两个开关同时开启时，Overview 通过 `project-resource-maintenance` 执行：每个项目先等待整轮 Auto import 完成，按开关调整链接，再执行 Auto manage，最后刷新状态。单项入库失败不阻断其余条目；纳管选择 Library 中身份匹配的资源，包含本地内容不同的 Modified 项。中间进度、某一项成功都不代表整轮完成。
 - 列表刷新前作废入库缓存，避免沿用上轮结果；等待期间发生刷新时，等待新轮次及旧轮次尚未结束的写入，不提前纳管。只开启 Auto import 时保留原有发现入口；只开启 Auto manage 时不启动入库。
 - Agent／Shared 首次打开资源页时，等待对应范围整轮入库后纳管并回读；同轮切换不重复执行。Agent 刷新按钮或重新进入页面重置轮次。卡片预读不触发纳管。
 - 共享目录的 Skill 只写 share-lock，不额外创建 Agent 归属；Agent 指向共享目录的链接不属于 Library 目标链接，自动纳管跳过。
@@ -43,7 +43,7 @@ Overview 按 Lock 基线显示已纳管资源的 Modified 状态；新纳管的�
 
 仅写 Ageneat 元数据：项目 lock、必要的项目身份登记，以及已有 lock 的备份。原生 Skill、MCP、Instruction、Plugin、软链接和 `.gitignore` 都不修改。
 
-已有 lock 写入前备份至 `~/.ageneat/backups/project-auto-manage/<操作 ID>/project-lock.json`，回读确认备份字节。写入使用原子替换；新 lock 使用禁止覆盖的创建方式，再核对实际落盘结果。
+已有 lock 写入前备份至 `~/.ageneat/tmp/project-auto-manage/<操作 ID>/project-lock.json`，回读确认中转副本字节，写入成功后清理。写入使用原子替换；新 lock 使用禁止覆盖的创建方式，再核对实际落盘结果。
 
 TS Adapter 负责识别原生资源；application 负责筛选、设置开关和请求合并。Rust 命令持有全局写锁，独立校验路径、资源权限、原生哈希、Library 内容、软链接目标、既有 lock 与未完成操作；提交前重新读取，拒绝过期数据。存在待恢复操作时不自动纳管，避免覆盖恢复状态。
 
@@ -60,15 +60,15 @@ Auto import 与 Auto manage 在 Project、Agent 用户级、Shared 三种范围�
 - Skill 按资源 ID 或已记录的原生路径提前排除，在读取 `SKILL.md`、解析链接目标、计算内容哈希之前跳过。自动纳管检查也不加载这些 Skill 的 Library 内容或目录指标。
 - MCP 必须读取并解析共享配置文件，Adapter 按资源 ID、原生条目路径或已记录名称排除已有条目，再处理同文件中的新增条目；不跳过整个配置文件。
 - 项目 Plugin 继续按完整原生标识判断归属，已纳管项不参与 Library 匹配。用户级 Plugin 不纳管。
-- 自动纳管使用专用的未纳管资源检查入口，常规 Overview／手动配置的完整读取不变；本轮没有增加或修改 Modified 检测开关。
+- 自动纳管使用专用的未纳管资源检查入口，常规 Overview／手动配置的完整读取不变。
 - Auto import 返回 lock 供 Adapter 筛选 MCP，实际入库前重新读取 lock，防止扫描之后已纳管的候选被再次入库。已纳管资源在 Library 中丢失时，不再自动补回。
 - Rust 提交前仍重新检查未纳管候选的原生内容、Library、链接与完整 lock；已纳管资源的内容不属于本次写入校验范围，已有基线保留。
 
-开关、执行轮次和整轮 Auto import → Auto manage 的顺序保持不变。排除只减少自动维护的开销，Overview 自身的 Modified 检测仍可能读取已纳管资源。
+开关、执行轮次和整轮 Auto import → 按需调整链接 → Auto manage 的顺序保持不变。排除只减少自动维护的开销，Overview 自身的 Modified 检测仍可能读取已纳管资源。
 
 ## Overview 差异显示开关
 
-Settings → Ageneat management → **Show modified status in Overview**，默认关闭，持久化字段为 `showModifiedStatusInOverview`。
+Settings → 自动处理 → **Show modified status in Overview**，默认关闭，持久化字段为 `showModifiedStatusInOverview`。
 
 - 关闭：Project／Agent Overview 按 lock 展示资源，不执行该页面的 lock 基线内容比较；Project 也不扫描未纳管资源与 Library 的差异。Project Plugin 展示不附带读取 Skill 内容。
 - 开启：恢复上述比较及 Modified 状态。Project 沿用同轮检测缓存，切换开关后重新建立缓存。

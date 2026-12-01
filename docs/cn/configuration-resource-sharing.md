@@ -29,7 +29,7 @@ Instruction 不登记为 Lock 资源引用。MCP 配置路径和格式由 Adapte
 ## 触发边界
 
 - Project 保持现有自动发现开关与刷新入口。
-- Project、Agent、Shared Overview 的自动发现与入库统一受 Settings 自动入库开关控制；Agent 收录用户级 Skill / MCP，Shared 仅收录共享目录的 Skill。开关关闭后不做 Overview 未入库状态判断或自动入库，Edit 仍可主动发现。
+- Project、Agent、Shared Overview 的发现独立于自动处理开关；按开关执行入库、链接调整及纳管。流程与状态见 [资源发现](resource-discovery.md)。
 - Shared 每次进入 Agents 页面轻量检测数量；New 提示受自动入库开关控制。开启时后台入库成功会更新 New，打开共享区加载 Overview，进入 Edit 重新校对。
 - 轻量检测不做内容哈希比较。Shared New 是入口提醒，与单项 Not in Library 状态独立。
 - Shared 未纳管差异资源默认保留、不加入 Lock；在选择器中显式选择 Library 后，按共用替换流程提交。
@@ -47,16 +47,7 @@ Instruction 不登记为 Lock 资源引用。MCP 配置路径和格式由 Adapte
 
 Apply 确认中存在移除时，检索 Adapter 用户级原生 Skill 目录的同名链接，只匹配指向待移除共享条目的链接。独立弹窗确认后，将批准清单传入同一执行流程；取消不执行，执行前再次校验，恢复不得扩大已批准范围。
 
-自动入库只发布 Library 副本，不修改原生配置、原链接或 Lock；未增加自动纳管或 Library 全局删除。
-
-## 回归检查
-
-- 同一 Skill 在 Project / Agent / Shared 的状态、纳管、写入方式和链接提示一致。
-- Claude / Codex 用户和项目 MCP 使用各自路径，移除保留无关配置。
-- 用户级原生入库只在 Apply 执行；外部 Skill 链接的目标不被修改。
-- MCP 与 Plugin 同文件变更同时校验，拒绝附带修改无关字段。
-- 过期来源、越作用域路径、读取失败不能作为成功或空列表处理。
-- Shared 轻量检测、独立删除确认、备份与恢复继续由原回归测试覆盖。
+自动入库只发布 Library 副本，不修改原生配置、原链接或 Lock。
 
 ## Edit 展示顺序
 

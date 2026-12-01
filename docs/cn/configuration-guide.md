@@ -1,6 +1,6 @@
 # 配置与策略入口
 
-本文按当前实现整理。中文文档放在 `docs/cn`，后续英文版使用 `docs/en` 下的同名文件；本轮仅维护中文版，不迁移其他已有文档。
+本文说明配置入口与资源策略。
 
 ## 配置文件
 
@@ -38,7 +38,7 @@
 | --- | --- |
 | Mode 未选类别 | 不整理来源；符合条件的 Skill、MCP、Plugin 最后走 `libraryOnly`，Instruction 不入库。 |
 | `userSkip`：保留来源 | 已选类别中的单项选择：Instruction 跳过整项；Skill 改为复制；MCP、Plugin 保留来源配置后仍可入库。冲突关联项、软链接不提供相应跳过选项。 |
-| Protected：策略禁止 | `access:readOnly`，允许扫描与入库时走 `libraryOnly`；不修改原生来源、不进入 Lock。被选中的只读项在计划页展示为 Read only / 只读。 |
+| Protected：策略禁止 | `access:readOnly`，允许扫描与入库时走 `libraryOnly`；不修改原生来源、不进入 Lock。被选中的只读项在计划页展示只读保护状态。 |
 | `libraryOnly`：仅入库 | 不修改来源、不创建备份；同名不同内容静默跳过，失败静默且不标记成功。执行时重新检查 Library。 |
 
 备份不因 `userSkip` 缩减或清除。初始化入库冲突的 `replace / new / remove` 与Skill、MCP、Plugin 配置应用的 `Keep existing / Replace` 属于不同流程。
@@ -89,10 +89,9 @@ Instruction 显示 `EST. TOKENS`：以初始化扫描为基线，在整理完成
 
 ## API Key 边界
 
-API Key 不参与初始化扫描、整理、入库状态比对或未选中资源的静默入库。唯一录入入口为 Library 手工添加；应用到 Agent 用户级或项目级配置尚未实现。
+API Key 不参与初始化扫描、整理、入库状态比对或未选中资源的静默入库。通过 Add API key 手工录入，应用范围见 [API 配置](api-configuration.md)。
 
 Adapter 仍可为 MCP、Plugin 读取共享配置，备份与恢复仍覆盖这些文件，但不会提取或单独收集其中的 API Key。改写其他资源时保留既有凭据字段，不清理 Agent 原生凭据、历史备份或已有 Registry 数据；初始化中断重置也保留手工凭据库。
-
 
 ## Library 资源发现
 
@@ -151,19 +150,11 @@ Plugin 显示实际 Agent 安装路径、名称、描述、标签及文件树，
 
 名称、描述和标签来自 Library，标签保存不修改 Agent。Rust 按 Adapter 声明的插件目录边界校验真实路径，并限制遍历深度与数量；树内软链接仅列出，不递归。路径按钮定位实际安装目录。
 
-
 Library Instruction 详情右上角支持删除模板：按钮和确认弹窗沿用 Project Overview 的删除样式。未保存编辑先确认放弃；删除前读取模板和引用它的 Preset 基准，并在弹窗逐行列出 Preset 名称。确认后由 Rust 校验 Library 路径、资源身份、符号链接、模板和 Preset 内容哈希及引用集合；文件发生变化则停止操作。删除同时清理 Preset 引用并重新编号剩余 Instruction 顺序，保留 Preset 本身（包括空 Preset），不修改已写入的用户级或项目级提示词。多文件处理使用持久日志，中断后在下次读取 Library 或操作 Preset 时核验并继续完成；遇到外部修改会停止恢复，避免覆盖。
 
 ## Settings 页面
 
-Settings 使用固定左栏锚点导航，右侧单页依次展示通用和配置导入设置。修改后即时保存到 `~/.ageneat/setting.json`，语言沿用顶层 `locale`，其他选项保存到 `preferences` 字段，保留其他配置；保存失败时保留原值并提示重试。
-
-- Agent 卡片的本机启动检测使用 `cliOnly: true`，仅执行 Adapter 声明的 CLI 版本探测，跳过 Desktop 查找和包内 CLI 搜索；不保存安装状态。初始化的完整 Finding 流程保持不变。
-- `cliVersionFrequency`：`daily`（默认）、`weekly`、`never`。进入日常模式、应用恢复前台或打开 Agent 详情时按周期检查，关闭应用期间不运行后台任务。检查结果和时间缓存在当前应用 WebView 本地存储，界面不展示检查时间；失败也计入周期，可用 Latest CLI Version 左侧刷新按钮随时重试。
-- `terminalId`：第一版仅支持 `system`，页面展示系统终端，不提供尚未实现的启动器选项。
-- `skillWriteMode`：`copy`（默认）或 `symlink`。用于用户级、项目级配置中新选择的 Skill；已存在的写入模式和单项选择优先，不重写现有文件。
-
-语言支持 `en-US` 与 `zh-CN`，保存成功后即时切换，启动时恢复。第一版中文覆盖 Settings 与主导航，其余未翻译文案回退英文。语言选项复用通用 Select 组件。
+设置分为通用、界面和自动处理，修改后即时保存。字段及默认值以 [preferences.ts](../../src/contracts/preferences.ts) 为准；自动处理规则见 [资源发现](resource-discovery.md)、[链接调整](auto-relink.md) 和 [自动管理](project-auto-manage.md)。
 
 ### Library 置顶
 
@@ -181,7 +172,7 @@ Choose Resource（项目级和用户级）共用上述置顶设置及排序规�
 
 ### Plugin 可用性验证（独立动作）
 
-`application/plugin-validation.ts` 的 `validatePluginAvailability` 按 Adapter 分派，返回 `PluginValidationResult`。当前仅支持用户级，验证本身不扫描、不写入、不含哈希，也未接入 Library、Preset 或 Overview 的业务阻断。
+`application/plugin-validation.ts` 的 `validatePluginAvailability` 按 Adapter 分派，返回 `PluginValidationResult`。当前仅支持用户级；验证本身不写入、不含哈希，由调用方提供读取快照。
 
 调用方批量提供受限读取取得的 `NativeScanResult`、实际配置根目录，以及本次确实检查过的绝对路径 `inspectedPaths`；目录路径代表该目录递归检查范围。路径必须与快照 `sourcePath` 使用相同表示。可传 `identifiers` 指定目标，否则验证安装登记或配置发现的条目。未检查的文件不能作为不存在处理，跳过路径、断链、读取失败均返回明确原因。调用方不得将缓存快照当成最新验证结果。
 
@@ -196,7 +187,6 @@ Choose Resource（项目级和用户级）共用上述置顶设置及排序规�
 
 两个 Adapter 均不将版本字符串用于可用性判定，安装登记与 Manifest 的版本差异不阻断验证；版本仅作元数据。多个不同实体无法唯一定位时仍报告歧义。
 
-
 ### 用户级 Plugin 概览
 
 - Plugin 列表只读取 Adapter 对应的原生用户配置，不从 Library 或 Lock 回填条目；空列表保留栏目。
@@ -204,7 +194,6 @@ Choose Resource（项目级和用户级）共用上述置顶设置及排序规�
 - 进入页面、切换 Agent、窗口重新获得焦点时重新读取，不额外显示刷新按钮。完整刷新和开关期间保留列表；读取失败保留展示但暂停操作，过期请求不能覆盖新结果。不进行定时扫描。
 - 开关仅修改已存在条目的启用字段。点击时沿用最近的完整可用性验证，仅检查配置是否变化；保存后仅读取配置确认写入并原位更新状态及所有条目的文件基准，不重复扫描安装实体。操作期间拦截并发切换、保留开关外观，目标开关显示系统 progress 光标。安装实体的外部变动由下一次完整刷新发现。原生层独立限制路径、校验完整配置仅发生目标字段变更、保留备份并原子写入。开关不得补建条目、修改 MCP 或更新 Lock。
 - 安装卸载或 Library 入库规则不变，不提供旧 Lock 兼容。
-
 
 ### Claude 用户级未配置插件提示
 
@@ -217,7 +206,6 @@ Overview 完整刷新时，Claude Adapter 同时验证原生配置与用户级�
 - `Add`：确认后重新读取并验证，仅给仍缺失且安装验证通过的条目补入 `false`。外部已配置的值原样保留。执行层校验用户路径、配置基准和仅新增禁用值的语义，备份后原子保存；文件原本不存在时可创建。随后重新验证并原位更新 Overview。
 
 `PluginValidationResult` 仍是只读验证，不通过验证函数隐式写入。补齐属于用户明确确认后的独立写入动作。
-
 
 ### 用户级 Plugin 批量编辑
 
@@ -235,11 +223,7 @@ New Project 点击 Create 后先生成计划并展示确认弹窗，确认前不
 
 ### 只读资源边界
 
-内置 Codex 只读资源：MCP `node_repl`；Plugin `computer-use@openai-bundled`、`unified-computer-use@openai-bundled`、`codex-app-tools@openai-bundled`、`browser@openai-bundled`。它们可扫描、可入库，Library 显示 Protected，禁止编辑；不进入 Choose Resource、用户级或项目级 Overview/Edit、Preset 分配及 Lock。初始化保留原生配置、实体与启用状态。
-
-Library 读取时按原始 Agent、类型和完整标识计算权限，不信任调用方传入的权限标记。Rust 独立拦截受保护资源的开关和写入；共享配置文件仅允许其他条目变化，不能通过删除整个文件移除保护条目。现有 PluginValidationResult 规则不变。不迁移旧入库数据或旧 Lock，请重新初始化生成。
-
-仅入库准备通过 `purpose: libraryOnly` 与原生整理区分：Codex 可从现有配置读取宿主或插件来源的 MCP（包括 `node_repl`），但不生成原生写入；普通整理仍只接收用户 MCP。入库继续校验最新来源快照与有效连接配置，不凭名称补建原生条目。
+见 [只读资源范围](readonly-resources.md)。
 
 ## 项目 Existing Plugin
 
@@ -268,14 +252,7 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 
 ### 项目 Overview 自动收录
 
-- Settings → Project 的自动收录开关默认开启，仅影响 Overview 中未收录 Skill/MCP 的发现与入库；Edit 的完整校对和原有 Modified 判断保持不变。
-- 开启后，按 Agent 与项目路径记录本轮发现。首次打开项目执行一次，同轮切换不重复；刷新项目列表后，当前项目重新发现，其他项目下次打开时发现；重启应用后重新开始。
-- 发现仅列出 Skill 和解析 MCP 配置，按资源 ID 查询 Library，不比较已有资源内容。成功发现的已有资源不显示新增状态；未收录资源显示 `Not in Library` → `Importing…` → `Added to Library`，成功标签保留到下次打开或刷新。
-- Skill 软链接只复制目标内容入库，不改原链接或源目录。自动入库不创建或修改 Lock，不修改项目原生配置或启用状态。复制时仍执行路径、内部链接及内容一致性安全校验，不与 Library 版本校对。
-- 普通缺失目录、配置文件、空 MCP 集合按零资源处理，不报错。目录被文件占用、读取失败、配置格式错误分别报错；单项异常不阻断其他条目。无 SKILL.md 的目录不识别为 Skill。
-- 失败显示 `Import failed`，Hover 展示原因，不提供 Retry，也不立即重试；下一轮发现重新检查。禁止覆盖已占用目标；正在导入的同一资源跨项目去重。关闭开关后不启动新任务，已开始的单次写入安全完成。
-- Protected 资源不进入此 Overview 自动收录流程；既有扫描与整理的保护策略不变。
-- 执行层通过独立的轻量读取和单资源入库命令提供能力，Adapter 解析原生条目，application 管理发现轮次、去重和状态，React 仅订阅并展示结果。
+发现、状态与缓存规则见 [资源发现](resource-discovery.md)，跨作用域规则见 [配置资源共用边界](configuration-resource-sharing.md)。
 
 ### 项目 Skill 路径
 
@@ -308,7 +285,6 @@ Library 读取时按原始 Agent、类型和完整标识计算权限，不信任
 - 资源 ID、显示名称、目录名、Lock 引用和 Tags 维持原有规则；Skill 总大小与附加文件数量保留缓存统计，不因描述读取遍历整个资源包。
 - 创建 Skill 副本时以副本正文生成描述及统计。元数据中的描述仅作为入库快照，读取展示不会回写文件。
 - 当前解析支持单行描述；多行 YAML 标记不直接作为描述显示，本轮不扩展完整 YAML 解析。
-
 
 ### 操作临时文件
 

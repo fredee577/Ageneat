@@ -2,7 +2,7 @@
 
 文件职责与关系速查：[Provider、模型与 Agent 规则](provider-model-rules.md)。
 
-本轮提供独立的配置预览、写入与中断恢复服务，暂不接入 Edit 或资源选择器。以最新稳定版 CLI 的默认配置目录为准，不检测或切换官方订阅登录，不修改登录凭据、系统环境变量和 Shell 配置。
+提供配置预览、写入与中断恢复服务。使用 Adapter 声明的默认配置目录，不修改登录凭据、系统环境变量和 Shell 配置。
 
 ## 支持范围
 
@@ -67,7 +67,7 @@ if (prepared.ok) {
 4. 密钥仅由 Rust 从已有 Registry 读取。配置文件与恢复日志使用 `0600`；路径限制与符号链接校验不会因前端校验而省略。
 5. 写入前保存临时事务日志，依次更新原生文件和 lock。失败时尝试回滚；进程中断后可调用 `recover(target)`。如果发现额外外部改动，保留日志并拒绝覆盖。成功后删除日志，当前没有“撤销上次成功配置”的入口。
 
-恢复日志位于 `~/.ageneat/api-config-operations/<target-hash>/pending.json`，含恢复需要的旧配置和新配置，属于私密数据，不应上传或展示。未完成事务会阻止该目标再次执行 API 配置。已有资源写入事务未完成时，也不执行 API 写入。
+恢复日志位于 `~/.ageneat/tmp/api-config-operations/<target-hash>/pending.json`，含恢复需要的旧配置和新配置，属于私密数据，不应上传或展示。未完成事务会阻止该目标再次执行 API 配置。已有资源写入事务未完成时，也不执行 API 写入。
 
 ## Lock 记录
 
@@ -103,21 +103,9 @@ Rust 从随程序打包的 Integrations 和 Service 独立重新选择并核对�
 
 移除 Service 的 `capabilities` 及服务级能力展示。模型资料改为独立维护，不增加网络探测或自动维护。
 
-旧 API 配置绑定缺少新增的 `protocol` 字段，不做兼容迁移。若测试环境已有此类绑定，应清除旧 API 绑定后重新配置；不要因此删除原生配置中的其他内容。
-
 ## 模型资料与分类
 
-- `src/domain/providers/model-category-rules.json`：分类允许的输入、输出、能力和参数名称。目前仅实现 Language；Image、Video、TTS、STT、Audio、Embedding 为空对象预留，不参与界面功能。
-- `src/domain/providers/model-catalog.json`：按 Provider、模型 ID 维护已确认的资料、来源和核实日期。分类定义允许填写的范围；模型只填写范围内已确认支持的项。新增范围外的值，先更新分类规则。
-- 能力、输入输出数组仅记录确认支持的值；省略值不显示，不解释为“不支持”，也不作为阻止写入的依据。参数未填写同样不展示。
-- 现阶段不记录 `protocolCapabilities`，不维护 `jsonOutput`、`jsonSchemaOutput`。Capabilities 只展示模型能力，不混入接口协议。
-- `protocolOverrides[serviceId].supportedProtocols` 为可选的服务级例外名单；省略继承 Service，填写则限定可用协议，不能新增 Service 未提供的入口。目前没有未经证实的模型例外。
-- 实际协议按 Integration 优先级，取 Service、主模型和所有角色模型例外的交集。TS 与 Rust 独立执行相同判断，无交集拒绝写入；不进行格式转换。
-- API 导入与 Library 共用模型详情。只增强 Fetch models 返回的模型，已知型号可展开，未收录型号仍展示原始 ID；本地清单不会冒充账号可用模型列表。
-- 本地参数仅用于资料展示，不自动写入 Agent 上下文配置。模型清单不保存 API Key，不影响已有 Registry 格式。
-
-新增已确认能力时补充模型记录及来源即可；新增能力字段或正式启用其他分类时，同步类型、展示文案和一致性测试。实测可用但官方文档未列出的协议，不因文档遗漏而禁止。
-
+模型资料、动态获取及协议选择统一见 [Provider、模型与 Agent 规则](provider-model-rules.md)。
 
 ## 用户级 Overview 快捷配置
 

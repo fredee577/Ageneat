@@ -14,7 +14,7 @@ Project、Agent 用户级和 Shared 共用独立的 resource-discovery 应用服
 
 ## 状态与流程
 
-发现 → 按开关执行 Auto import → 按开关执行 Auto manage → 按开关检测 Modified → 展示。
+发现 → 按开关执行 Auto import → 按开关调整链接 → 按开关执行 Auto manage → 按开关检测 Modified → 展示。
 
 未纳管资源显示管理红点。身份匹配 Library 时显示 In library，否则显示 Not in library；In library 不代表内容一致，不替代编辑器中的 existing 判断。
 
@@ -25,7 +25,6 @@ Project、Agent 用户级和 Shared 共用独立的 resource-discovery 应用服
 按范围、Agent、项目路径缓存本轮目录发现，并合并并发请求。刷新列表、手动刷新和现有应用内保存的失效入口清理缓存；切换回来复用目录结果。外部新增文件在下一次刷新后出现。
 
 Shared 的 Overview 与编辑读取分别提供接口。进入编辑仍读取完整快照，退出编辑重新使用轻量展示结果。Modified 开关只控制 Overview；编辑器保留原有完整检查。
-
 
 ## Overview 展示统计
 

@@ -82,9 +82,9 @@ Instruction、Skill、MCP、Plugin、API 配置分别填写：
 
 ## 日常化方向与当前边界
 
-取消独立 Quick Scan，不再推进 Find → Scan → Organize 向导。Home 的未实现 Quick Scan 快捷入口已移除；Library 自身的维护占位不代表 Agent Quick Scan。
+不提供独立 Quick Scan。Home 的未实现 Quick Scan 快捷入口已移除；Library 自身的维护占位不代表 Agent Quick Scan。
 
-后续分开接入：启动时轻量安装检测；刷新资源时检查该范围异常；执行写入时检查冲突与备份；成功修复后重新读取状态。Overview 红点由真实异常决定，扫描本身不直接抹掉红点。
+启动检测、资源刷新与写入校验按各自入口执行。Overview 红点由真实异常决定，扫描本身不直接抹掉红点。
 
 日常发现的目标条件是：**有效安装证据 AND 默认配置目录存在**。该条件是 Ageneat 的产品规则，不是 Agent 官方安装要求。刚安装但尚未生成默认配置目录时不加入有效集合，也不自动创建目录。
 

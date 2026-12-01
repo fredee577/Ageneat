@@ -1,6 +1,6 @@
 # Initialize Step-1 发现规则
 
-本轮仅支持默认配置目录。CLI/Desktop 安装情况独立于配置目录，用户只可修正安装状态。
+仅支持默认配置目录。CLI/Desktop 安装情况独立于配置目录，用户只可修正安装状态。
 
 ## 维护位置
 
@@ -11,34 +11,9 @@
 
 默认命令失败会继续检查备用本体；备用 CLI 版本验证失败会排除该候选，Desktop 版本读取失败仍可保留已确认的安装状态。配置目录读取错误和设置保存错误通过现有 Modal 反馈。
 
-## 本机结果
+## 检测结果
 
 Finding 全部完成后自动将 `agentInstallations` 合并保存到 `~/.ageneat/setting.json`，保留其他设置和未参与本次发现的 Agent。点击 START SCAN 时再次保存用户修正。
-
-```json
-{
-  "agentInstallations": {
-    "codex": {
-      "configRoot": "/Users/example/.codex",
-      "editions": {
-        "cli": {
-          "installed": true,
-          "version": "0.158.0-alpha.2.1",
-          "manualAdjust": false,
-          "executablePath": "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
-          "launch": {
-            "command": "codex",
-            "status": "commandNotFound",
-            "commandPath": null,
-            "checkedAt": "2026-10-02T08:00:00Z"
-          }
-        },
-        "desktop": { "installed": false, "version": null, "manualAdjust": true }
-      }
-    }
-  }
-}
-```
 
 - `configRoot` 未找到时为 `null`；界面仍展示 Adapter 的目标目录。
 - `manualAdjust` 表示该 edition 安装状态是否经用户修正：自动发现为 `false`，实际更改选项后为 `true`。
