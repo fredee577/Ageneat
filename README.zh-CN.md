@@ -1,7 +1,6 @@
 <p align="center">
   <img src="./asset/readme/logo.png" alt="Ageneat Logo" width="96" height="96">
 </p>
-
 <h1 align="center">Ageneat</h1>
 <br>
 <p align="center">
@@ -49,7 +48,7 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
     <p>为每个项目配置仅完成当前任务的必要能力，精简提示词，提升大模型专注度和表现，同时减少token消耗与大模型的过度思考。</p>
   </dd>
 </dl>
-
+<br><br><br>
 
 
 

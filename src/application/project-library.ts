@@ -1,4 +1,5 @@
 import { instructionTargetMatches } from './instruction-files'
+import { compareResourceNames } from './resource-name-order'
 import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
 import type { ProjectWriteServices } from './project-write'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
@@ -58,9 +59,10 @@ export async function loadProjectLibrary(
 
 export function filterLibraryResources(resources: readonly LibraryResource[], kind: string, query: string, tag: string): LibraryResource[] {
   const search = query.trim().toLocaleLowerCase()
-  return resources.filter((resource) => !resource.archivedAt && resource.kind === kind
+  const filtered = resources.filter((resource) => !resource.archivedAt && resource.kind === kind
     && (!tag || resource.tags.includes(tag))
     && (!search || [resource.name, resource.description, ...resource.tags].some((value) => value.toLocaleLowerCase().includes(search))))
+  return kind === 'instruction' ? filtered.sort(compareResourceNames) : filtered
 }
 
 export function projectTokenEstimate(resources: readonly LibraryResource[]): number {

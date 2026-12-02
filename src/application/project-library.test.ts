@@ -2,11 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { createAdapterRegistry } from '../app/adapter-registry'
 import type { LibraryResource } from '../contracts/library'
 import { filterLibraryResources, loadProjectLibrary, projectTokenEstimate } from './project-library'
+import { filterLibraryBrowser, orderPinnedResources } from './library-browser'
 
 const instruction: LibraryResource = { id: 'instruction/review', kind: 'instruction', name: 'Review', description: 'Code quality', path: '~/.ageneat/library/instructions/review.md', tags: ['engineering'], estimatedTokens: 20 }
 const plugin = (agent: string): LibraryResource => ({ ...instruction, id: `plugin/${agent}/review`, kind: 'plugin', estimatedTokens: 999 })
 
 describe('project Library', () => {
+  it('uses Library name order for Instruction pickers without changing configured order', () => {
+    const resources = ['Zebra', 'module 10', '调研', 'Alpha', 'module 2', '设计'].map((name, index) => ({ ...instruction, id: `instruction/${index}`, name }))
+    const original = [...resources]
+    const pins = ['instruction/0']
+    const visible = filterLibraryResources(resources, 'instruction', '', '')
+    expect(visible.map(item => item.name)).toEqual(['调研', '设计', 'Alpha', 'module 2', 'module 10', 'Zebra'])
+    expect(orderPinnedResources(visible, pins).map(item => item.id)).toEqual(filterLibraryBrowser(resources, 'instruction', '', '', pins).map(item => item.id))
+    expect(filterLibraryResources(resources, 'instruction', 'module', 'engineering').map(item => item.name)).toEqual(['module 2', 'module 10'])
+    expect(resources).toEqual(original)
+  })
   it('loads Library once and applies Adapter compatibility without scanning', async () => {
     const read = vi.fn().mockResolvedValue({ ok: true, value: { resources: [instruction, plugin('claude'), plugin('codex')], unavailableCount: 2 } })
     const result = await loadProjectLibrary('claude', createAdapterRegistry(), read)
