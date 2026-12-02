@@ -102,3 +102,16 @@ it('归档列表按资源类型分组，同类按归档时间倒序，排除未�
   expect(result.map(item => item.id)).toEqual(['preset/demo', 'instruction/demo', 'skill/later', 'skill/demo', 'plugin/demo', 'mcp/demo', 'apiKey/demo'])
   expect(items[0].kind).toBe('apiKey')
 })
+
+it('Library 置顶优先，同组按显示名称自然排序，不使用文件顺序且不修改输入', () => {
+  const items = [
+    { id: 'instruction/a', name: 'Module 10' },
+    { id: 'instruction/b', name: 'module 2' },
+    { id: 'instruction/c', name: 'Zebra' },
+    { id: 'instruction/d', name: 'Alpha' },
+  ].map(item => ({ ...item, kind: 'instruction', tags: [], description: '' }))
+  const original = structuredClone(items)
+  expect(filterLibraryBrowser(items, 'instruction', '', '').map(item => item.name)).toEqual(['Alpha', 'module 2', 'Module 10', 'Zebra'])
+  expect(filterLibraryBrowser(items, 'instruction', '', '', ['instruction/c', 'instruction/d']).map(item => item.name)).toEqual(['Alpha', 'Zebra', 'module 2', 'Module 10'])
+  expect(items).toEqual(original)
+})

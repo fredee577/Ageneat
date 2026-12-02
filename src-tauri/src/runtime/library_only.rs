@@ -77,7 +77,7 @@ pub(crate) fn import_at_home(home: &Path, request: &LibraryOnlyRequest) -> Resul
                 &candidate.resource_id,
                 &relative,
                 |staging| {
-                    resource::write_plugin_resource(staging, &candidate.resource_id, &candidate)
+                    super::plugin_import::store(staging, &candidate).map(|_| ())
                 },
             )
         }

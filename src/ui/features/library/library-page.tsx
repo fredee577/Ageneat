@@ -34,6 +34,7 @@ export interface LibrarySelection { category: string; resourceId: string | null;
 export interface LibraryPageProps { dismissedUnavailableKey?: string; onDismissUnavailable?: (key: string) => void; selection?: LibrarySelection; onSelectionChange?: (selection: LibrarySelection) => void; onNewPreset?: () => void; onEditPreset?: (id: string) => void; resourceDelete?: import('../../../application/library-resource-delete').ResourceDeleteServices; setArchive?: (id: string, archived: boolean) => Promise<GatewayResult<import('../../../contracts/library-archive').LibraryArchive>>; updatePresetDetails?: (resource: LibraryBrowserItem, field: 'name' | 'note', value: string) => Promise<GatewayResult<import('../../../contracts/library').LibraryResource>>; removeEntry?: (resource: LibraryBrowserItem) => Promise<GatewayResult<void>>; updateApiKeyName?: (recordId: string, name: string) => Promise<GatewayResult<string>>; updateApiKeyNote?: (recordId: string, note: string) => Promise<GatewayResult<string>>; fetchApiModels?: import('../../../application/api-key-import').ApiKeyImportServices['fetchModels']; readApiKeyValue?: (recordId: string) => Promise<GatewayResult<string>>; onPluginScan?: () => void; onAddApiKey?: () => void; onImportSkill?: () => void; copyResource?: (resource: LibraryBrowserItem, name: string) => Promise<GatewayResult<import('../../../contracts/resource-copy').ResourceCopyResult>>; pinSettings: import('../../../application/library-browser').LibraryPinSettings; readPluginFiles: (id: string, path: string) => Promise<GatewayResult<import('../../../contracts/plugin-files').PluginFiles | null>>; mcpServices: import('../../../application/library-instruction').InstructionServices; instructionServices: import('../../../application/library-instruction').InstructionServices; onDirtyChange: (dirty: boolean) => void; load: () => Promise<GatewayResult<LibraryBrowserData>>; readLibraryTree: ReadLibraryTree; saveLibraryNote?: (resource: LibraryBrowserItem, note: string) => Promise<GatewayResult<string>>; saveLibraryTags: (resource: LibraryBrowserItem, tags: string[]) => Promise<GatewayResult<string[]>>; agentConfig: AgentConfig; onRevealLibraryPath: (path: string) => Promise<GatewayResult<void>> }
 const copyPlusIcon = new URL('../../../../asset/copy-plus.svg', import.meta.url).href
 const archiveIcon = new URL('../../../../asset/archive.svg', import.meta.url).href
+const refreshIcon = new URL('../../../../asset/rotate-cw.svg', import.meta.url).href
 const unarchiveIcon = new URL('../../../../asset/square-arrow-right-exit.svg', import.meta.url).href
 const trashIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const newMcpIcon = new URL('../../../../asset/cable.svg', import.meta.url).href
@@ -67,6 +68,7 @@ export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable
   const [pinReady, setPinReady] = useState(false)
   const [pinBusy, setPinBusy] = useState(false)
   const [editorRevision, setEditorRevision] = useState(0)
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [dirty, setDirty] = useState(false)
   const editorSave = useContext(EditorSaveContext)
   const [saveBeforeLeaveBusy, setSaveBeforeLeaveBusy] = useState(false)
@@ -105,16 +107,17 @@ export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError(null)
     void Promise.all([load(), pinSettings.load()]).then(([result, pinResult]) => {
       if (!active) return
       if (pinResult.ok) { setPins(pinResult.value.pinnedResourceIds); setSkipArchiveConfirmation(pinResult.value.skipArchiveConfirmation ?? false); setPinReady(true) }
       else setError(pinResult.error)
-      if (result.ok) setData(result.value)
+      if (result.ok) { setData(result.value); setEditorRevision(value => value + 1) }
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [load, pinSettings])
+  }, [load, pinSettings, refreshVersion])
   const archivedItems = archivedLibraryItems(data.items)
   const items = archiveActive ? archivedItems : filterLibraryBrowser(data.items, category, tag, query, pins)
   const selected = items.find(item => item.id === selectedId) ?? items[0]
@@ -239,7 +242,7 @@ export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable
   return <section className="library-layout" aria-label={t('libraryPage.title')}>
     <aside className="library-sidebar">
       <section className="library-panel library-categories">
-        <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />{t('libraryPage.title')}</h1>
+        <h1><img src={new URL('../../../../asset/playing-cards-fan.svg', import.meta.url).href} alt="" />{t('libraryPage.title')}<button aria-label={t('projects.refresh')} title={t('projects.refresh')} className="projects-header-icon-button projects-refresh library-refresh" disabled={loading || deleteBusy || archiveBusy || pinBusy || saveBeforeLeaveBusy} onClick={() => guard(() => { setSelectedId(selected?.id ?? null); setLoading(true); setRefreshVersion(value => value + 1) })} type="button"><span aria-hidden="true" style={{ maskImage: `url("${refreshIcon}")`, WebkitMaskImage: `url("${refreshIcon}")` }} /></button></h1>
         <ListContainer className="library-category-list" label={t('libraryPage.categories')} activeId={archiveActive ? null : category} onSelect={id => guard(() => changeCategory(id))} items={categories.map(id => ({ id, label: id === 'apiKey' ? t('libraryPage.apiKey') : t(`newProject.categories.${id}`), trailing: <span className="library-category-count">{loading ? <EmptyValue /> : data.items.filter(resource => resource.kind === id && !resource.archivedAt).length}</span> }))} />
       </section>
       <section className="library-panel library-actions">
@@ -269,7 +272,7 @@ export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable
     </section>
     <section data-scrollbar-disabled={selected?.kind === 'instruction' || selected?.kind === 'mcp' ? 'true' : undefined} className={`library-panel library-detail${(selected?.kind === 'instruction' || selected?.kind === 'mcp') ? ' library-detail--instruction' : ''}`} aria-label={t('libraryPage.resourceDetails')}>
       {selected && <PanelHeader leading={<ResourceTypeBadge kind={selected.kind} />} title={<>{selected.name}{selected.access === 'readOnly' && <span className="library-detail-readonly"> ({t('libraryPage.readOnly')})</span>}</>} actions={<>{selected.kind === 'preset' && selected.access !== 'readOnly' && <Button aria-label={t('presetEditor.edit')} disabled={!onEditPreset} onClick={() => guard(() => onEditPreset?.(selected.id))}>{t('projects.edit')}</Button>}<HoverInfo content={t(selected.archivedAt ? 'libraryPage.unarchive' : 'libraryPage.archive')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={selected.archivedAt ? unarchiveIcon : archiveIcon} label={t(selected.archivedAt ? 'libraryPage.unarchive' : 'libraryPage.archive')} disabled={!setArchive || archiveBusy} onClick={() => guard(() => selected.archivedAt ? void changeArchive(selected, false) : requestArchive(selected))} /></HoverInfo>{<>{selected.access !== 'readOnly' && (selected.kind === 'skill' || selected.kind === 'mcp') && <HoverInfo content={t('libraryPage.createCopy')}><IconButton className="icon-button--borderless library-copy-button" iconSrc={copyPlusIcon} label={t('libraryPage.createCopy')} disabled={!copyResource || !selected.path} onClick={() => guard(() => setCopyTarget(selected))} /></HoverInfo>}<Button aria-label={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} title={t(selected.kind === 'instruction' ? 'libraryPage.deleteInstruction' : 'libraryPage.deleteResource')} className="projects-overview-clear" variant="text" disabled={deleteBusy || ((selected.kind === 'skill' || selected.kind === 'mcp' || selected.kind === 'plugin') ? !resourceDelete : selected.kind === 'instruction' ? !instructionServices.remove || !instructionServices.prepareRemove || !selected.path : !removeEntry || !['preset', 'apiKey'].includes(selected.kind))} onClick={() => guard(() => void prepareDelete(selected))}><span aria-hidden="true" style={trashMask} /></Button></>}</>} />}
-      {selected?.kind === 'apiKey' && selected.apiKey && <ApiKeyDetail key={selected.id} entry={selected.apiKey} fetchModels={fetchApiModels} readValue={readApiKeyValue} updateName={updateApiKeyName} onNameSaved={displayName => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, name: displayName, apiKey: { ...item.apiKey, displayName } } : item) }))} updateNote={updateApiKeyNote} onNoteSaved={note => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, apiKey: { ...item.apiKey, note } } : item) }))} />}
+      {selected?.kind === 'apiKey' && selected.apiKey && <ApiKeyDetail key={`${selected.id}:${editorRevision}`} entry={selected.apiKey} fetchModels={fetchApiModels} readValue={readApiKeyValue} updateName={updateApiKeyName} onNameSaved={displayName => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, name: displayName, apiKey: { ...item.apiKey, displayName } } : item) }))} updateNote={updateApiKeyNote} onNoteSaved={note => setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id && item.apiKey ? { ...item, apiKey: { ...item.apiKey, note } } : item) }))} />}
       {selected?.kind === 'preset' && <>
         <div className="library-preset-detail">
           <dl className="library-detail-fields library-preset-detail__fields">
@@ -288,7 +291,7 @@ export function LibraryPage({ dismissedUnavailableKey = '', onDismissUnavailable
         const result = await saveLibraryNote(selected, note)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, note: result.value } : item) }))
         return result
-      } : undefined} onResourceRead={updateResource} usage={data.usage} agentConfig={agentConfig} readPluginFiles={readPluginFiles} key={selected.id} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
+      } : undefined} onResourceRead={updateResource} usage={data.usage} agentConfig={agentConfig} readPluginFiles={readPluginFiles} key={`${selected.id}:${editorRevision}`} resource={selected} availableTags={[...new Set(data.items.flatMap(item => item.tags))].sort()} onSaveTags={async nextTags => {
         const result = await saveLibraryTags(selected, nextTags)
         if (result.ok) setData(current => ({ ...current, items: current.items.map(item => item.id === selected.id ? { ...item, tags: result.value } : item) }))
         return result

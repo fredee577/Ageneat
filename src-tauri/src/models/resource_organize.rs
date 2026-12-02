@@ -26,6 +26,9 @@ pub struct NativeMcpOrganizeCandidate {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativePluginOrganizeCandidate {
+    // 新资源标签，更新时保留已有值。 / Initial tags; preserve existing values on update.
+    #[serde(default)]
+    pub tags: Vec<String>,
     #[serde(default)]
     pub user_skip: bool,
     pub source: Option<SourceSnapshot>,

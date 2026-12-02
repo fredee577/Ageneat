@@ -159,7 +159,13 @@ Deduplicate by full resource ID and recheck Library and native identity before i
 | Import failed | Keep selected; allow retry |
 | Unavailable | No valid installation confirmed; may be selected for removal, but not proof of uninstall |
 
-Read-only items can be scanned and imported, but tags cannot be edited. A tag-save failure is not an import failure.
+Initialization and scanning share the Plugin import module. Import writes only to Library; it does not change native enablement.
+After import, initialization separately disables user-level entries according to the plan. Scanning and import-only calls do not change enablement.
+New resources receive an Adapter ID tag, merged and deduplicated with selected tags in one save.
+Updates preserve existing tags, notes, and creation time. Removed source tags are not restored automatically.
+Scanning still skips existing and archived resources; initialization updates definitions as planned. The shared module distinguishes added, updated, unchanged, and failed results.
+Read-only items can be scanned and imported with source tags, but user tag editing remains disabled.
+Plugin auto-import is not enabled yet. It can later reuse the import-only API without invoking organization or enablement changes.
 One Agent or item failure does not block others.
 If tasks or pending results remain when closing, confirm, stop subsequent items, and wait for the current call to finish safely.
 

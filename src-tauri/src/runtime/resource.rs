@@ -375,7 +375,7 @@ pub(crate) fn organize_resources_at_home(
                     true,
                     false,
                 );
-                write_plugin_resource(&library_root, &resource_id, candidate)?;
+                super::plugin_import::store(&library_root, candidate)?;
                 inventory.record_written(&resource_id, plugin_library_path(&resource_id));
             }
             if needs_register || needs_update || candidate.user_enabled {
@@ -641,38 +641,6 @@ pub(crate) fn write_mcp_resource(
     replace_file_atomically(
         &path.join("catalog.json"),
         b"{\n  \"tools\": [],\n  \"prompts\": [],\n  \"resources\": []\n}\n",
-    )?;
-    replace_file_atomically(
-        &path.join("resource-meta.json"),
-        &serde_json::to_vec_pretty(&metadata).map_err(|_| AppError::operation_failed())?,
-    )
-}
-
-pub(crate) fn write_plugin_resource(
-    library_root: &Path,
-    resource_id: &str,
-    candidate: &PreparedPluginCandidate,
-) -> Result<(), AppError> {
-    let path = library_root.join(plugin_library_path(resource_id));
-    fs::create_dir_all(&path)
-        .map_err(|error| AppError::filesystem(FilesystemOperation::Write, &path, &error))?;
-    let manifest = &candidate.candidate.manifest;
-    let catalog = &candidate.candidate.catalog;
-    let manifest_status = if manifest.is_some() {
-        "present"
-    } else {
-        "missing"
-    };
-    let description = manifest
-        .as_ref()
-        .and_then(|value| value.get("description"))
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("");
-    let metadata = serde_json::json!({ "schemaVersion": DATA_SCHEMA_VERSION, "resourceId": resource_id, "type": "plugin", "name": candidate.candidate.name, "description": description, "importOrigin": "native", "source": { "observedPath": candidate.candidate.original_path, "discoveredBy": candidate.candidate.agent_id }, "createdAt": Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true), "spec": { "definitionChecksum": candidate.checksum, "identifier": candidate.candidate.identifier, "manifestStatus": manifest_status, "plugin": manifest } });
-    // 元数据最后发布，未完成的新资源不参与发现。 / Publish metadata last so incomplete new resources stay undiscoverable.
-    replace_file_atomically(
-        &path.join("catalog.json"),
-        &serde_json::to_vec_pretty(&catalog).map_err(|_| AppError::operation_failed())?,
     )?;
     replace_file_atomically(
         &path.join("resource-meta.json"),

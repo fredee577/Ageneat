@@ -810,3 +810,12 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 .instruction-file-editor .project-instruction-tree__modules:has(> .instruction-file-editor__drop-end:only-child)::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 8px; width: 1px; background: var(--border); pointer-events: none; }
 
 .form-control[aria-invalid="true"] { border-color: var(--danger); --focus-ring: color-mix(in srgb, var(--danger) 30%, transparent); }
+
+.library-detail-fields .editable-detail-field__content { align-items: flex-start; line-height: 24px; }
+.library-detail-fields .editable-detail-field__content > .overview-icon { margin-top: 3px; }
+.library-detail-fields .editable-detail-field__form { top: 0; transform: none; }
+.library-detail-fields .library-skill-tags { min-height: 24px; align-items: center; }
+.library-detail-fields .api-key-value__content { min-height: 24px; }
+.library-detail-fields .api-key-value > .api-key-toggle { height: 24px; }
+.library-detail-fields .external-domain-link { align-items: flex-start; line-height: inherit; }
+.library-detail-fields .external-domain-link > img { margin-top: 6px; }

@@ -13,7 +13,7 @@
 .library-sidebar { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .library-panel { border: 1px solid var(--border); border-radius: 13px; min-width: 0; min-height: 0; }
 .library-categories { flex-shrink: 0; }
-.library-categories h1 { line-height: 24px; display: flex; align-items: center; gap: 4px; font-size: 18px; margin: 0; padding: 9px 18px; border-bottom: 1px solid var(--border); }
+.library-categories h1 { line-height: 24px; display: flex; align-items: center; gap: 4px; font-size: 18px; margin: 0; padding: 9px 9px 9px 18px; border-bottom: 1px solid var(--border); }
 
 .library-category-count { margin-left: auto; }
 .library-actions { display: flex; flex: 1; flex-direction: column; gap: 10px; padding: 12px 16px; overflow-y: auto; }
@@ -51,7 +51,7 @@
 .library-skill-path { overflow-wrap: anywhere; color: var(--foreground-secondary); margin: 0 0 28px; }
 .library-skill-info dl { font-size: 12px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px 16px; margin: 0 0 32px; }
 .library-skill-info dt { font-weight: 450; }
-.library-skill-info dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; line-height: 1.5; }
+.library-skill-info dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .library-skill-usage-divider { margin: 30px 0; }
 .library-skill-usage .resource-usage { margin-bottom: 0; }
 .library-skill-tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -160,7 +160,7 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 .library-detail-fields,
 .library-detail-fields > div { align-items: start; }
 .library-detail-fields dt,
-.library-detail-fields dd { line-height: 1.5; }
+.library-detail-fields dd { line-height: 24px; min-height: 24px; }
 .library-detail-fields > .library-detail-fields__multiline { align-self: start; }
 
 .library-mcp-components { display: flex; align-items: center; gap: 16px; min-height: 28px; margin-bottom: 20px; font-size: 12px; }
@@ -193,3 +193,5 @@ button.library-skill-path:hover { color: var(--foreground); text-decoration: und
 
 .library-api-key-detail__models-heading { display: flex; align-items: center; gap: 16px; }
 .library-api-key-detail__models-heading h3 { margin: 0; }
+
+.library-categories h1 .library-refresh { margin-left: auto; flex-shrink: 0; }

@@ -88,18 +88,9 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
           const candidate = await resolve(source.report, source.resource)
           if (candidate.libraryResourceId !== row.id || candidate.identifier !== row.identifier) throw Error('Source changed')
           if (cancelled) break
-          const imported = await gateway.importLibraryOnly({ kind: 'plugin', candidate })
+          const imported = await gateway.importLibraryOnly({ kind: 'plugin', candidate: { ...candidate, tags: row.tags } })
           if (!imported.ok) { update({ ...row, status: 'failed', error: imported.error }); continue }
-          let error: AppError | undefined
-          if (row.tags.length && !row.readOnly) {
-            try {
-              const latest = await gateway.readLibrary!()
-              const resource = latest.ok && latest.value.resources.find(resource => resource.id === row.id)
-              if (resource) { const saved = await gateway.saveLibraryTags!({ resourceId: row.id, path: resource.path, expectedTags: [], tags: row.tags }); if (!saved.ok) error = saved.error }
-              else error = failed()
-            } catch { error = failed() }
-          }
-          update({ ...row, status: 'imported', selected: false, error })
+          update({ ...row, tags: [...new Set([row.agentId, ...row.tags].map(tag => tag.trim()).filter(Boolean))].sort(), status: 'imported', selected: false, error: undefined })
         } catch { update({ ...row, status: 'failed', error: failed() }) }
       }
     },

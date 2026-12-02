@@ -20,6 +20,8 @@ export interface NativeMcpOrganizeCandidate extends McpSource {
 }
 
 export interface NativePluginOrganizeCandidate extends PluginSource {
+  /** 仅用于新资源入库；更新保留已有标签。 / Used on creation only; updates preserve existing tags. */
+  tags?: string[]
   userSkip?: boolean
   source: SourceSnapshot
   settings: SourceSnapshot

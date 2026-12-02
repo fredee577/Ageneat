@@ -176,7 +176,7 @@ export const enUs = {
     "guideAgent": "Agent",
     "core": {
       "title": "Core Features",
-      "tagline": "Less global loading, more project-specific setups.",
+      "tagline": "Less global loading, easy project-specific setups.",
       "organize": {
         "title": "Resource Organization: ",
         "body": "Scan and organize resources across Agents to reduce global loading."
@@ -220,8 +220,7 @@ export const enUs = {
         "presets": {
           "development": "Development",
           "writing": "Brand writing"
-        },
-        "note": "Example configurations; resource names are illustrative."
+        }
       }
     },
     "guideScope": {

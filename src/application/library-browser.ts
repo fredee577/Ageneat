@@ -33,8 +33,10 @@ export async function loadLibraryBrowser(readLibrary: () => Promise<GatewayResul
 
 export function filterLibraryBrowser(items: readonly LibraryBrowserItem[], kind: string, tag: string, query: string, pinnedResourceIds: readonly string[] = []): LibraryBrowserItem[] {
   const search = query.trim().toLocaleLowerCase()
+  // 同组按显示名称自然排序，置顶优先；不受文件名或界面语言影响。 / Sort each pin group by display name naturally, independent of file names and UI language.
+  const names = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
   return orderPinnedResources(items.filter(item => !item.archivedAt && item.kind === kind && (!tag || item.tags.includes(tag))
-    && (!search || [item.name, item.description, item.note ?? '', ...item.tags].some(value => value.toLocaleLowerCase().includes(search)))), pinnedResourceIds)
+    && (!search || [item.name, item.description, item.note ?? '', ...item.tags].some(value => value.toLocaleLowerCase().includes(search)))).sort((a, b) => names.compare(a.name, b.name) || a.id.localeCompare(b.id)), pinnedResourceIds)
 }
 
 // 展示复用本次目录，仅解析已有引用，不扫描或写入配置。 / Resolve existing references from this load without scanning or writing configuration.

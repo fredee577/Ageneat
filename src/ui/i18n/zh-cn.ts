@@ -239,8 +239,7 @@ export const zhCn = {
         "presets": {
           "development": "开发环境",
           "writing": "品牌写作"
-        },
-        "note": "配置示例，资源名称仅作示意。"
+        }
       }
     },
     "guideScope": {

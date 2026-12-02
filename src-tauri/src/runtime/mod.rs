@@ -53,6 +53,7 @@ pub(crate) mod window_settings;
 pub(crate) mod organize_error;
 
 pub(crate) mod library_only;
+pub(crate) mod plugin_import;
 
 pub(crate) mod library_tree;
 

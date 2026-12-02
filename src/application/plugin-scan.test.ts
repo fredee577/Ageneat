@@ -56,17 +56,19 @@ it('单项失败保留选择，后续继续入库；重试成功后取消勾选'
   expect(updates.at(-1)?.status).toBe('imported')
   expect(updates.at(-1)?.selected).toBe(false)
 })
-it('入库前刷新来源和 Library，外部新增归档不覆盖；标签失败不误报入库失败', async () => {
+it('入库前刷新来源和 Library，外部新增归档不覆盖；标签随资源一次入库', async () => {
   const f = fixture(), result = await f.service.scan(['claude'])
   if (!result.ok) throw Error('scan failed')
   const [first, second] = result.value.rows
   f.resources.push({ id: first.id, archivedAt: 'now', tags: [] } as unknown as LibraryResource)
-  f.saveLibraryTags.mockRejectedValueOnce(Error('tag failure'))
   const updates: typeof result.value.rows = []
   const before = f.readSourceSnapshots.mock.calls.length
   await f.service.importSelected([first, { ...second, tags: ['test'] }], row => updates.push(row))
   expect(updates.map(row => row.status)).toEqual(['archived', 'imported'])
-  expect(updates[1].error).toBeDefined()
+  expect(updates[1].error).toBeUndefined()
+  expect(updates[1].tags).toEqual(['claude', 'test'])
+  expect(f.importLibraryOnly).toHaveBeenCalledWith(expect.objectContaining({ candidate: expect.objectContaining({ tags: ['test'] }) }))
+  expect(f.saveLibraryTags).not.toHaveBeenCalled()
   expect(f.importLibraryOnly).toHaveBeenCalledTimes(1)
   expect(f.readSourceSnapshots).toHaveBeenCalledTimes(before + 1)
 })

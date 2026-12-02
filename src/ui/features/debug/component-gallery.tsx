@@ -211,10 +211,12 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
 
       <GallerySection title="表单与选择">
         <ComponentRow name="EditableDetailField" description="Preset、API Key 与描述共用：单行输入、绿色确认、红色取消、空值与只读。">
-          <dl className="library-api-key-detail__fields library-instruction-description">
+          <dl className="library-detail-fields library-api-key-detail__fields library-instruction-description">
             <EditableDetailField label="Description" editLabel="编辑描述" value={descriptionDemo} update={async value => ({ ok: true, value: value.trim() })} onSaved={setDescriptionDemo} />
             <EditableDetailField label="Note" editLabel="编辑备注" value={emptyNoteDemo} update={async value => ({ ok: true, value: value.trim() })} onSaved={setEmptyNoteDemo} />
             <EditableDetailField label="重名示例" editLabel="编辑名称" value="Existing name" required update={async () => ({ ok: false, error: { code: 'preconditionFailed', params: { reason: 'duplicateName' } } })} />
+            <EditableDetailField label="多行备注" editLabel="编辑多行备注" value={'第一行与左侧标签对齐。\n第二行用于检查换行。\n编辑按钮与输入框保持首行位置。'} update={async value => ({ ok: true, value })} />
+            <div><dt>Tags</dt><dd><div className="library-skill-tags"><Tag label="设计" selected variant="outline" /><Tag label="Research" selected variant="outline" /><TagAddButton label="添加标签" onClick={() => {}} /></div></dd></div>
             <EditableDetailField label="只读描述" editLabel="编辑描述" value="受保护资源的描述" />
           </dl>
         </ComponentRow>

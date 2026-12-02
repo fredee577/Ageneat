@@ -3,7 +3,10 @@
 </p>
 
 <h1 align="center">Ageneat</h1>
-
+<br>
+<p align="center">
+  <img src="./asset/readme/0.PNG" alt="Ageneat — 按项目配置资源" width="960">
+</p>
 <p align="center">可视化【用户级】【项目级】资源配置、管理工具</p>
 <p align="center">减少全局加载，让每个项目配置独立的能力组合</p>
 
@@ -22,58 +25,162 @@
   <a href="#文档">文档</a> ·
   <a href="https://github.com/fredee577/Ageneat/issues">反馈</a>
 </p>
-
-Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配置体验，用户只需记住一下两个层级：
-
-<strong>用户级配置</strong>： 全局加载 · 所有会话窗口
-
-<strong>项目级配置</strong>： 仅在项目路径下启动的任务会加载
-
-如何实现？
-
-通过初始化扫描整理，对用户级配置，进行精简、关闭，仅保留通用型配置；
-
-为每个项目配置仅完成当前任务的必要能力，精简提示词，提升大模型专注度和表现，同时减少token消耗与大模型的过度思考。
-
+<br><br>
 
 <p align="center">
   <img src="./asset/readme/hero.png" alt="Ageneat — 按项目配置资源" width="960">
 </p>
 
+
+Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配置体验，用户只需记住以下两个层级：
+
+<dl>
+  <dd>
+    <p><strong>用户级配置</strong>： 全局加载 · 所有会话窗口</p>
+    <p><strong>项目级配置</strong>： 仅在项目路径下启动的任务会加载</p>
+  </dd>
+</dl>
+
+如何实现？
+
+<dl>
+  <dd>
+    <p>通过初始化扫描整理，对用户级配置，进行精简、关闭，仅保留通用型配置；</p>
+    <p>为每个项目配置仅完成当前任务的必要能力，精简提示词，提升大模型专注度和表现，同时减少token消耗与大模型的过度思考。</p>
+  </dd>
+</dl>
+
+
+
+
 ## 界面截图
+### 1-首次初始化整理↓↓↓
 
-<table>
+<table border="1" cellspacing="0" cellpadding="8">
   <tr>
-    <td width="50%" align="center">项目配置截图<br><br>待补充</td>
-    <td width="50%" align="center">Agent 配置截图<br><br>待补充</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/1.png"><img src="./asset/readme/1.png" alt="截图 1" width="480"></a><br>
+      <strong>新建项目</strong><br>选择 Agent，为项目配置所需资源。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/2.png"><img src="./asset/readme/2.png" alt="截图 2" width="480"></a><br>
+      <strong>Agent 配置</strong><br>查看和调整 Agent 的用户级配置。
+    </td>
   </tr>
   <tr>
-    <td align="center"><strong>项目配置</strong><br>按项目选择提示词、Skill、MCP 和 Plugin。</td>
-    <td align="center"><strong>Agent 配置</strong><br>查看和调整 Agent 的用户级配置。</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/3.png"><img src="./asset/readme/3.png" alt="截图 3" width="480"></a><br>
+      截图 3 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/4.png"><img src="./asset/readme/4.png" alt="截图 4" width="480"></a><br>
+      截图 4 的说明文字
+    </td>
   </tr>
 </table>
+<br><br><br>
 
-<table>
+### 2-Agent配置界面↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
   <tr>
-    <td width="50%" align="center">资源库截图<br><br>待补充</td>
-    <td width="50%" align="center">提示词编辑截图<br><br>待补充</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/5.PNG"><img src="./asset/readme/5.PNG" alt="截图 5" width="480"></a><br>
+      <strong>首页与指南</strong><br>快速进入常用功能，了解配置与资源规则。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/6.PNG"><img src="./asset/readme/6.PNG" alt="截图 6" width="480"></a><br>
+      <strong>扫描插件</strong><br>扫描 Agent 已安装的插件，按需收录。
+    </td>
   </tr>
   <tr>
-    <td align="center"><strong>资源库</strong><br>集中管理可复用资源。</td>
-    <td align="center"><strong>提示词编辑</strong><br>编辑提示词模块，查看预计 Token 用量。</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/7.PNG"><img src="./asset/readme/7.PNG" alt="截图 7" width="480"></a><br>
+      截图 7 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/8.png"><img src="./asset/readme/8.png" alt="截图 8" width="480"></a><br>
+      截图 8 的说明文字
+    </td>
+  </tr>
+</table><br><br><br>
+
+### 3-项目级配置↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/9.png"><img src="./asset/readme/9.png" alt="截图 9" width="480"></a><br>
+      <strong>导入 Skill</strong><br>从本地文件或 GitHub 导入 Skill。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/10.png"><img src="./asset/readme/10.png" alt="截图 10" width="480"></a><br>
+      <strong>API key</strong><br>添加模型服务凭证，获取可用模型。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/11.PNG"><img src="./asset/readme/11.PNG" alt="截图 11" width="480"></a><br>
+      截图 11 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/12.PNG"><img src="./asset/readme/12.PNG" alt="截图 12" width="480"></a><br>
+      截图 12 的说明文字
+    </td>
+  </tr>
+</table><br><br><br>
+
+### 4-资源库管理界面↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/13.PNG"><img src="./asset/readme/13.PNG" alt="截图 13" width="480"></a><br>
+      <strong>导入 Skill</strong><br>从本地文件或 GitHub 导入 Skill。
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/14.PNG"><img src="./asset/readme/14.PNG" alt="截图 14" width="480"></a><br>
+      <strong>API key</strong><br>添加模型服务凭证，获取可用模型。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/15.PNG"><img src="./asset/readme/15.PNG" alt="截图 15" width="480"></a><br>
+      截图 15 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/16.PNG"><img src="./asset/readme/16.PNG" alt="截图 16" width="480"></a><br>
+      截图 16 的说明文字
+    </td>
   </tr>
 </table>
+<br><br><br>
 
-<table>
+### 5-后续资源导入↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
   <tr>
-    <td width="50%" align="center">导入 Skill截图<br><br>待补充</td>
-    <td width="50%" align="center">API key截图<br><br>待补充</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/17.png"><img src="./asset/readme/17.png" alt="截图 17" width="480"></a><br>
+      截图 17 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/18.PNG"><img src="./asset/readme/18.PNG" alt="截图 18" width="480"></a><br>
+      截图 18 的说明文字
+    </td>
   </tr>
   <tr>
-    <td align="center"><strong>导入 Skill</strong><br>导入 Skill 并收录到资源库。</td>
-    <td align="center"><strong>API key</strong><br>管理模型服务凭证与可用模型。</td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/19.png"><img src="./asset/readme/19.png" alt="截图 19" width="480"></a><br>
+      截图 19 的说明文字
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/20.png"><img src="./asset/readme/20.png" alt="截图 20" width="480"></a><br>
+      截图 20 的说明文字
+    </td>
   </tr>
 </table>
+<br><br><br>
 
 ## 安装
 
@@ -170,19 +277,3 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 Ageneat 采用 [MIT 开源协议](./LICENSE)。
 
 第三方依赖与素材仍遵循各自的许可证，包括 [Inter](./public/fonts/inter/license.txt) 和 [Provider Logo](./asset/provider-logo/LICENSE)。
-
-## 截图效果对比
-
-### 无阴影
-
-<table>
-  <tr>
-    <td><img src="./asset/readme/scan-overview-no-shadow.png" alt="扫描结果概览：无窗口阴影，浅灰色边框" width="960"></td>
-  </tr>
-</table>
-
-### 有阴影
-
-<p align="center">
-  <img src="./asset/readme/scan-overview-shadow.png" alt="扫描结果概览：保留窗口阴影" width="960">
-</p>
