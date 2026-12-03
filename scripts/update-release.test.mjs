@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createManifest } from './update-release.mjs'
 const records = ['darwin-aarch64', 'darwin-x86_64', 'windows-x86_64'].map((platform, i) => ({ platform, filename: `${i}.zip`, signature: 'signature', version: '0.2.0' }))
 const assets = records.map((r, i) => ({ name: r.filename, id: i + 1 }))
-test('private assets use authenticated API URLs', () => {
+test('公开更新清单使用同仓库附件 API 地址', () => {
   const manifest = createManifest('0.2.0', 'notes', records, assets, 'fredee577/Ageneat')
   assert.equal(manifest.platforms['windows-x86_64'].url, 'https://api.github.com/repos/fredee577/Ageneat/releases/assets/3')
 })

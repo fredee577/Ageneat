@@ -4,7 +4,7 @@ English | [简体中文](../cn/release.md)
 
 ## Update scope
 
-Use private GitHub Releases as the single source. Support macOS Apple Silicon, macOS Intel, and Windows x64 NSIS.
+Use public GitHub Releases as the single source. No user token is required. Support macOS Apple Silicon, macOS Intel, and Windows x64 NSIS.
 After download and signature verification, install and restart automatically. Show release notes on the new version's first start; dismissing them prevents repeat display.
 Updating locks the UI and shows progress, fallback download links, and release notes.
 Users can exit during download, but not after installation starts. Cancellation or failure unlocks the UI.
@@ -19,28 +19,20 @@ Development mode can check versions but cannot install updates or replace the de
 | `src/application/updates/app-updater.ts` | State, order, duplicate prevention, and failure recovery through testable interfaces |
 | `src/app/app-updater.ts` | Tauri wiring and delayed startup checks |
 | `src/ui/features/updates/app-update-ui.tsx` | Version card, update overlay, and notes using Modal and Button |
-| `src-tauri/src/commands/app_update.rs` | Private Release lookup, authentication, download, signature verification, install, logging, and restart |
+| `src-tauri/src/commands/app_update.rs` | Public Release lookup, download, signature verification, install, logging, and restart |
 | `src-tauri/tauri.conf.json` | Verification public key, update artifacts, and Windows install mode |
 | `.github/workflows/release.yml` | Cross-platform builds, signing, and draft Release assembly |
 | `scripts/update-release.mjs` | Collect update packages and generate the manifest from GitHub asset IDs |
 
-## Downloads and credentials
+## Public updates
 
 Rust's `REPOSITORY` constant defines the repository, currently `fredee577/Ageneat`.
-Query the latest published stable Release, then its `latest.json`. Exclude drafts and prereleases.
-Use GitHub API asset URLs, not private-repository browser download URLs.
-Accept only assets from the same repository and Release. Do not forward credentials to other servers.
-Never return credentials to React, log them, or bundle them.
-
-Credential priority:
-
-1. Process environment variable `AGENEAT_UPDATE_TOKEN`.
-2. Plaintext file `~/.ageneat/secrets/update-token` for the current user.
-
-For testing, use a fine-grained PAT limited to Contents read access on this repository.
-On macOS, use file mode `600` and parent mode `700`. On Windows, use a private current-user directory with restricted file access.
-Desktop launch may not inherit terminal variables; prefer the local credential file for installed-build tests.
-Do not commit credentials or put tokens in URLs.
+Check the latest stable Release at startup or manually. Installation requires user confirmation.
+The repository and Release must be public. Exclude drafts and prereleases.
+Read the Release's `latest.json`. Accept only assets from the same repository and Release, and verify signatures after download.
+Checks and downloads never read local tokens or send authorization headers.
+Network failures or GitHub's anonymous API rate limits may prevent checks; retry later.
+Making the repository public does not change older clients' mandatory authentication. Install a version supporting public updates manually first.
 
 ## Release notes
 
@@ -78,7 +70,7 @@ Windows code signing is not integrated; test installers may trigger OS warnings.
 
 Upgrade between two actual installed versions; development mode cannot substitute.
 Verify both macOS architectures and Windows. Build success does not prove platform acceptance.
-Check missing/unauthorized tokens, missing Releases/assets, download failure, signature failure, installation failure, and restart.
+Check updates without tokens, private repositories, missing Releases/assets, download failure, signature failure, installation failure, and restart.
 Confirm Library, Agent configuration, and Locks remain unchanged. Show notes only after a successful upgrade.
 R2, delta updates, automatic rollback, and a data migration framework are outside scope.
 

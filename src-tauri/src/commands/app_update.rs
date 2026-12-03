@@ -69,29 +69,11 @@ struct Asset {
     name: String,
 }
 
-fn private_token() -> Result<String, String> {
-    // 凭证仅在后端读取，不随应用发布。 / Credentials stay in the backend and outside the bundle.
-    if let Ok(value) = std::env::var("AGENEAT_UPDATE_TOKEN") {
-        if !value.trim().is_empty() {
-            return Ok(value.trim().to_owned());
-        }
-    }
-    let home = crate::platform::current_user_home().map_err(|_| "credentialReadFailed")?;
-    let path = home.join(".ageneat/secrets/update-token");
-    for item in [
-        home.join(".ageneat"),
-        home.join(".ageneat/secrets"),
-        path.clone(),
-    ] {
-        if fs::symlink_metadata(&item).is_ok_and(|m| m.file_type().is_symlink()) {
-            return Err("credentialReadFailed".into());
-        }
-    }
-    let value = fs::read_to_string(path).map_err(|_| "authentication")?;
-    if value.trim().is_empty() {
-        return Err("authentication".into());
-    }
-    Ok(value.trim().into())
+fn release_request(client: &reqwest::Client) -> reqwest::RequestBuilder {
+    // 公开更新不读取或发送用户凭证。 / Public updates never read or send user credentials.
+    client.get(format!("https://api.github.com/repos/{REPOSITORY}/releases/latest"))
+        .header("User-Agent", "Ageneat-Updater")
+        .timeout(Duration::from_secs(30))
 }
 
 fn asset_url(id: u64) -> String {
@@ -128,14 +110,7 @@ pub async fn check_app_update(
 ) -> Result<UpdateCheck, String> {
     let mut pending = state.0.try_lock().map_err(|_| "busy")?;
     *pending = None;
-    let token = private_token()?;
-    let response = reqwest::Client::new()
-        .get(format!(
-            "https://api.github.com/repos/{REPOSITORY}/releases/latest"
-        ))
-        .header("User-Agent", "Ageneat-Updater")
-        .bearer_auth(&token)
-        .timeout(Duration::from_secs(30))
+    let response = release_request(&reqwest::Client::new())
         .send()
         .await
         .map_err(|_| "connection")?;
@@ -165,8 +140,6 @@ pub async fn check_app_update(
             .parse()
             .map_err(|_| "manifest")?])
         .map_err(|_| "manifest")?
-        .header("Authorization", format!("Bearer {token}"))
-        .map_err(|_| "authentication")?
         .header("Accept", "application/octet-stream")
         .map_err(|_| "manifest")?
         .timeout(Duration::from_secs(30))
@@ -175,7 +148,7 @@ pub async fn check_app_update(
     let Some(mut update) = updater.check().await.map_err(|_| "checkFailed")? else {
         return Ok(UpdateCheck { latest_version, latest_notes, update: None });
     };
-    // 防止清单把带凭证的下载请求导向任意地址。 / Never send credentials to an arbitrary manifest URL.
+    // 仅允许当前 Release 的附件，拒绝清单中的任意下载地址。 / Accept only assets belonging to the current Release.
     if !is_asset_url(update.download_url.as_str())
         || !release
             .assets
@@ -196,13 +169,7 @@ pub async fn install_app_update(
     state: State<'_, UpdateState>,
 ) -> Result<(), String> {
     let pending = state.0.try_lock().map_err(|_| "busy")?;
-    let mut update = pending.as_ref().ok_or("checkRequired")?.clone();
-    update.headers.insert(
-        "Authorization",
-        format!("Bearer {}", private_token()?)
-            .parse()
-            .map_err(|_| "authentication")?,
-    );
+    let update = pending.as_ref().ok_or("checkRequired")?.clone();
     if cfg!(debug_assertions) {
         return Err("developmentBuild".into());
     }
@@ -305,6 +272,13 @@ pub fn dismiss_completed_app_update(app: AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn public_release_check_does_not_require_authorization() {
+        let request = release_request(&reqwest::Client::new()).build().unwrap();
+        assert_eq!(request.url().as_str(), "https://api.github.com/repos/fredee577/Ageneat/releases/latest");
+        assert!(!request.headers().contains_key(reqwest::header::AUTHORIZATION));
+        assert_eq!(request.headers()[reqwest::header::USER_AGENT], "Ageneat-Updater");
+    }
+    #[test]
     fn cancel_and_install_are_mutually_exclusive() {
         let phase = std::sync::atomic::AtomicU8::new(1);
         assert!(cancel_download(&phase));
@@ -326,7 +300,7 @@ mod tests {
         assert!(completed_receipt(b"invalid", "0.2.0").is_err());
     }
     #[test]
-    fn only_exact_repository_asset_urls_receive_credentials() {
+    fn only_exact_repository_asset_urls_are_allowed() {
         assert!(is_asset_url(&asset_url(123)));
         for url in [
             "https://evil.test/123",

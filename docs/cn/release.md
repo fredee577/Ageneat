@@ -4,7 +4,7 @@
 
 ## 更新范围
 
-GitHub 私有 Release 单源。支持 macOS Apple Silicon、macOS Intel、Windows x64 NSIS。
+GitHub 公开 Release 单源，无需用户配置 Token。支持 macOS Apple Silicon、macOS Intel、Windows x64 NSIS。
 下载并验签成功后自动安装、重启。新版本启动后显示更新日志，关闭后不再显示。
 点击更新后锁定界面，展示进度、备用下载链接和更新日志。
 下载期间可退出更新；安装开始后不可取消。取消或失败后解除锁定。
@@ -19,28 +19,20 @@ GitHub 私有 Release 单源。支持 macOS Apple Silicon、macOS Intel、Window
 | `src/application/updates/app-updater.ts` | 状态、执行顺序、防重复、失败恢复；依赖接口，可独立测试 |
 | `src/app/app-updater.ts` | 组装 Tauri 接口，启动后延迟检查 |
 | `src/ui/features/updates/app-update-ui.tsx` | 版本卡片控件、安装遮罩、更新日志；复用 Modal 和 Button |
-| `src-tauri/src/commands/app_update.rs` | 私有 Release 查询、鉴权、下载、验签、安装、日志记录和重启 |
+| `src-tauri/src/commands/app_update.rs` | 公开 Release 查询、下载、验签、安装、日志记录和重启 |
 | `src-tauri/tauri.conf.json` | 验签公钥、更新产物和 Windows 安装模式 |
 | `.github/workflows/release.yml` | 双平台构建、签名，组装草稿 Release |
 | `scripts/update-release.mjs` | 收集更新包，用 GitHub 附件 ID 生成清单 |
 
-## 下载与凭证
+## 公开更新
 
 仓库统一维护在 Rust 的 `REPOSITORY` 常量中，当前为 `fredee577/Ageneat`。
-先查询最新正式 Release，再读取其中的 `latest.json`。草稿和预发布不作为更新。
-清单中的下载链接使用 GitHub API 附件地址，不使用私有仓库的浏览器下载地址。
-后端仅接受同一仓库、同一 Release 中的附件地址，避免凭证发送到其他服务器。
-凭证不返回 React，不写入日志，不打包。
-
-凭证读取优先级：
-
-1. 进程环境变量 `AGENEAT_UPDATE_TOKEN`。
-2. 当前用户 `~/.ageneat/secrets/update-token` 纯文本文件。
-
-测试 Token 推荐使用 fine-grained PAT，仅授权此仓库的 Contents 读取权限。
-macOS 文件权限应为 `600`，父目录为 `700`；Windows 使用当前用户私有目录并限制文件访问权限。
-桌面启动不一定继承终端环境变量，安装版测试推荐使用本地凭证文件。
-不要提交凭证，不要把 Token 放入 URL。
+启动后自动检查最新正式 Release，也可手动检查；安装由用户确认。
+仓库与 Release 必须公开，草稿和预发布不作为更新。
+读取 Release 中的 `latest.json`，仅接受同仓库、同 Release 的附件地址，下载后必须通过签名校验。
+检查和下载均不读取本地 Token，也不发送鉴权信息。
+网络不可达或 GitHub 匿名 API 限流时，检查可能失败，可稍后重试。
+旧版客户端的强制鉴权逻辑不会随仓库公开改变，需手动安装支持公开更新的版本。
 
 ## 更新日志
 
@@ -78,7 +70,7 @@ Windows 未接入代码签名服务，测试安装包可能出现系统安全提
 
 必须使用两个不同版本的真实安装包完成升级。不能用开发模式代替。
 分别验证 macOS 两种架构与 Windows；构建通过不等于平台验收通过。
-检查 Token 缺失、无权限、无 Release、附件缺失、下载失败、验签失败、安装失败和更新后重启。
+检查无 Token 更新、仓库未公开、无 Release、附件缺失、下载失败、验签失败、安装失败和更新后重启。
 确认 Library、Agent 配置和 Lock 不被修改，日志只在实际升级成功后显示。
 不包含 R2、增量更新、自动回滚或数据迁移框架。
 
