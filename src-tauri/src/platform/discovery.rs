@@ -7,6 +7,10 @@ use std::{
 
 // 检测命令无 shell 拼接，限制耗时与输出。 / No shell interpolation; bound probe duration and output.
 pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
+    output_with_timeout(program, args, Duration::from_secs(3))
+}
+
+pub(crate) fn output_with_timeout(program: &Path, args: &[&str], timeout: Duration) -> Option<String> {
     let mut command = Command::new(program);
     super::configure_background_process(&mut command);
     let mut child = command.args(args)
@@ -26,7 +30,7 @@ pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
     let success = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status.success(),
-            Ok(None) if start.elapsed() < Duration::from_secs(3) => {
+            Ok(None) if start.elapsed() < timeout => {
                 std::thread::sleep(Duration::from_millis(20))
             }
             _ => {
@@ -231,6 +235,11 @@ mod tests {
             output(Path::new("/usr/bin/printf"), &["1.2.3"]),
             Some("1.2.3".into())
         );
+    }
+    #[test]
+    fn custom_probe_timeout_remains_bounded() {
+        assert_eq!(output_with_timeout(Path::new("/bin/sleep"), &["1"], Duration::from_millis(50)), None);
+        assert_eq!(output_with_timeout(Path::new("/usr/bin/printf"), &["ready"], Duration::from_secs(15)), Some("ready".into()));
     }
     #[test]
     fn expands_only_declared_installation_directory() {

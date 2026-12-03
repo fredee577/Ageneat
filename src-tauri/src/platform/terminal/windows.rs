@@ -4,11 +4,12 @@ use crate::{errors::AppError, runtime::session::TerminalCommand};
 pub(super) fn profile_environment() -> Result<HashMap<String, String>, AppError> {
     // 保留 profile 环境，但不让 PowerShell 重新序列化 CLI 参数。 / Keep profile variables without letting PowerShell reserialize CLI arguments.
     let script = "[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding; $e = @{}; Get-ChildItem Env: | ForEach-Object { $e[$_.Name] = $_.Value }; Write-Output ('AGENEAT_ENV:' + (ConvertTo-Json -InputObject $e -Compress))";
-    let output = crate::platform::discovery::output(Path::new("powershell.exe"), &["-NonInteractive", "-Command", script])
-        .ok_or_else(AppError::operation_failed)?;
+    // Profile 冷启动比普通探测慢，独立限时且不扩大扫描等待。 / Allow cold profile startup without extending discovery timeouts.
+    let output = crate::platform::discovery::output_with_timeout(Path::new("powershell.exe"), &["-NonInteractive", "-Command", script], std::time::Duration::from_secs(15))
+        .ok_or_else(|| AppError::operation_failed().with_diagnostic(|| "PowerShell environment probe failed or timed out".into()))?;
     let json = output.lines().rev().find_map(|line| line.strip_prefix("AGENEAT_ENV:"))
-        .ok_or_else(AppError::operation_failed)?;
-    serde_json::from_str(json).map_err(|_| AppError::operation_failed())
+        .ok_or_else(|| AppError::operation_failed().with_diagnostic(|| "PowerShell environment marker missing".into()))?;
+    serde_json::from_str(json).map_err(|_| AppError::operation_failed().with_diagnostic(|| "PowerShell environment JSON invalid".into()))
 }
 
 pub(super) fn command(request: &TerminalCommand, environment: &HashMap<String, String>) -> Result<Command, AppError> {
