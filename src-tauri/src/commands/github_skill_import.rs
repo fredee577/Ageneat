@@ -166,9 +166,8 @@ pub async fn prepare_github_skills(session: String, url: String, progress: tauri
         crate::runtime::with_write_lock(|| {
             let mut rows = skill_import::prepare_with_rejections(&home, &session, &[target.display().to_string()], &rejected)?;
             for row in &mut rows {
-                let relative = row.source.strip_prefix(&target.display().to_string()).unwrap_or("").trim_start_matches('/');
-                let relative = if from_zip { relative.split_once('/').map(|(_,r)|r).unwrap_or("") } else { relative };
-                super::super::runtime::import_source::set(&session,&row.id,crate::runtime::import_source::ResourceSource { method:Some("github".into()), repository:Some(crate::runtime::import_source::RepositorySource { path:relative.into(), ..source.clone() }),..Default::default() });
+                let relative = repository_relative_path(&target, &row.source, from_zip);
+                super::super::runtime::import_source::set(&session,&row.id,crate::runtime::import_source::ResourceSource { method:Some("github".into()), repository:Some(crate::runtime::import_source::RepositorySource { path:relative.clone(), ..source.clone() }),..Default::default() });
                 row.source = format!("https://github.com/{repo} / {relative}");
             }
             Ok(rows)
@@ -176,8 +175,22 @@ pub async fn prepare_github_skills(session: String, url: String, progress: tauri
     }).await.map_err(|_| fail("operationFailed"));
     let _ = fs::remove_dir_all(cleanup); outcome?
 }
+// 来源记录按路径组件处理；ZIP 去掉仓库顶层目录。 / Use path components for provenance; remove the ZIP repository wrapper.
+fn repository_relative_path(root: &Path, source: &str, from_zip: bool) -> String {
+    let relative = crate::platform::relative_path(root, Path::new(source)).unwrap_or_default();
+    if from_zip { relative.split_once('/').map(|(_, path)| path.to_owned()).unwrap_or_default() } else { relative }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn repository_paths_preserve_nested_skills() {
+        let root = std::env::temp_dir().join("repository");
+        for (suffix, zip, expected) in [("skills/demo", false, "skills/demo"), ("repo-main/skills/demo", true, "skills/demo"), ("repo-main", true, "")] {
+            assert_eq!(super::repository_relative_path(&root, &root.join(suffix).to_string_lossy(), zip), expected);
+        }
+        assert_eq!(super::repository_relative_path(&root, &root.with_file_name("repository-other").join("demo").to_string_lossy(), false), "");
+    }
     use super::*;
     #[test]
     #[ignore = "联网下载到隔离临时目录 / Live download in an isolated temporary directory"]

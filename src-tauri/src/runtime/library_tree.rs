@@ -105,10 +105,15 @@ pub(crate) fn native_plugin_tree(
     agent_id: &str,
     path: &str,
 ) -> Result<PluginFiles, AppError> {
-    let relative = Path::new(path)
-        .strip_prefix(home)
-        .map_err(|_| AppError::path_out_of_bounds())?
-        .to_str()
+    // 先统一 Windows 路径表示，边界校验仍独立执行。 / Normalize Windows spelling before independent boundary checks.
+    #[cfg(windows)]
+    let relative_path = crate::platform::relative_path(home, Path::new(path))
+        .ok_or_else(AppError::path_out_of_bounds)?;
+    #[cfg(windows)]
+    let relative = relative_path.as_str();
+    #[cfg(not(windows))]
+    let relative = Path::new(path).strip_prefix(home)
+        .map_err(|_| AppError::path_out_of_bounds())?.to_str()
         .ok_or_else(AppError::path_out_of_bounds)?;
     let scope = super::path_guard::boundary(agent_id)?;
     if !scope
@@ -194,6 +199,14 @@ mod tests {
         fs::write(root.join("skills/SKILL.md"), "demo").unwrap();
         let tree = native_plugin_tree(&home, "claude", root.to_str().unwrap()).unwrap();
         assert_eq!(tree.nodes[0].name, "skills");
+        #[cfg(windows)]
+        {
+            let canonical = fs::canonicalize(&root).unwrap();
+            assert!(native_plugin_tree(&home, "claude", canonical.to_str().unwrap()).is_ok());
+            assert!(native_plugin_tree(&home, "claude", &root.to_string_lossy().replace('\\', "/")).is_ok());
+            assert!(native_plugin_tree(&home, "claude", home.join(".claude/plugins/cache/../outside").to_str().unwrap()).is_err());
+            assert!(native_plugin_tree(&home, "claude", home.join(".claude/plugins/cache-other/demo").to_str().unwrap()).is_err());
+        }
         assert!(native_plugin_tree(&home, "claude", home.to_str().unwrap()).is_err());
         assert!(native_plugin_tree(&home, "codex", root.to_str().unwrap()).is_err());
         assert!(

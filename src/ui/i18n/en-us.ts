@@ -174,55 +174,6 @@ export const enUs = {
 },
   homePage: {
     "guideAgent": "Agent",
-    "core": {
-      "title": "Core Features",
-      "tagline": "Less global loading, easy project-specific setups.",
-      "organize": {
-        "title": "Resource Organization: ",
-        "body": "Scan and organize resources across Agents to reduce global loading."
-      },
-      "visual": {
-        "title": "Visual Configuration: ",
-        "body": "Review and adjust user and project settings via an intuitive UI."
-      },
-      "project": {
-        "title": "Independent Setups: ",
-        "body": "Load only the Skills and resources each project needs."
-      },
-      "library": {
-        "title": "Centralized Library: ",
-        "body": "Manage reusable prompts, Skills, MCP servers, plugins, and API keys in one place."
-      },
-      "preset": {
-        "title": "Preset Application: ",
-        "body": "Save common combinations as Presets and apply them instantly to new projects."
-      },
-      "examples": {
-        "project": "Project {{id}}",
-        "development": "Development",
-        "writing": "Copywriting",
-        "reading": "Reading notes",
-        "api": "API",
-        "prompt": "Prompts module",
-        "skills": "Skills",
-        "plugins": "Plugins",
-        "pluginNames": { "webClipper": "Web clipper", "citations": "Citation manager" },
-        "prompts": {
-          "writing": "Brand writing guidelines",
-          "reading": "Reading notes guidelines"
-        },
-        "skillNames": {
-          "review": "Code review",
-          "tests": "Test writing",
-          "rewrite": "Copy editing"
-        },
-        "preset": "From Preset · {{name}}",
-        "presets": {
-          "development": "Development",
-          "writing": "Brand writing"
-        }
-      }
-    },
     "guideScope": {
       "title": "Config Scopes",
       "scope": "Scope",
@@ -273,7 +224,7 @@ export const enUs = {
       "feedback": "Report missing resources or incorrect classifications."
     },
     "records": {
-      "title": "Records & Paths",
+      "title": "Ageneat Configuration Record Files",
       "intro": "Records list resources confirmed by Ageneat. Agents still load files from their native configuration directories.",
       "scope": "Scope",
       "path": "Path",

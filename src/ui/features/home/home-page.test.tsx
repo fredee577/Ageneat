@@ -28,16 +28,11 @@ it.each(['en-US', 'zh-CN'])('首页指南使用 %s 翻译', async language => {
   const messages = language === 'zh-CN' ? zhCn : enUs
   expect(html).toContain(messages.homePage.guideScope.session.method)
   expect(html).toContain(messages.homePage.guideScope.project.effect)
-  for (const id of ['core', 'scope', 'capabilities', 'resource-status', 'records']) {
+  for (const id of ['scope', 'capabilities', 'resource-status', 'records']) {
     expect(html).toContain(`id="guide-${id}"`)
   }
-  expect(html).toContain(messages.homePage.core.title)
-  expect(html).toContain(messages.homePage.core.tagline)
-  expect(html.match(/class="guide-project-example"/g)).toHaveLength(3)
-  expect(html).toContain(messages.homePage.core.examples.development)
-  expect(html).toContain(messages.homePage.core.examples.writing)
-  expect(html).toContain(messages.homePage.core.examples.reading)
-  expect(html.indexOf(messages.homePage.core.preset.body)).toBeLessThan(html.indexOf('class="guide-project-examples"'))
+  expect(html).not.toContain('id="guide-core"')
+  expect(html).not.toContain('guide-project-example')
   expect(html).toContain(messages.homePage.readonlyResources.title)
   expect(html).toContain('<code>~/.ageneat/agents/&lt;agentId&gt;/agent-lock.json</code>')
   expect(html).toContain('<code>&lt;project&gt;/.ageneat/&lt;agentId&gt;/project-lock.json</code>')

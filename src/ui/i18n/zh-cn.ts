@@ -193,55 +193,6 @@ export const zhCn = {
   },
   "homePage": {
     "guideAgent": "Agent",
-    "core": {
-      "title": "Ageneat 核心功能",
-      "tagline": "大幅减少全局加载 · 不同项目不同配置",
-      "organize": {
-        "title": "整理历史资源：",
-        "body": "扫描整理 Agent 积累的资源，减少全局加载。"
-      },
-      "visual": {
-        "title": "可视化操作：",
-        "body": "通过可视化界面，查看并调整用户级、项目级配置。"
-      },
-      "project": {
-        "title": "项目独立配置：",
-        "body": "每个项目仅加载任务所需的技能与资源。"
-      },
-      "library": {
-        "title": "资源集中管理：",
-        "body": "在资源库中管理可复用的提示词、技能、MCP、插件和 API Key。"
-      },
-      "preset": {
-        "title": "预设快速应用：",
-        "body": "将常用组合保存为 Preset，快速应用到新项目。"
-      },
-      "examples": {
-        "project": "项目 {{id}}",
-        "development": "编程开发",
-        "writing": "文案编写",
-        "reading": "阅读笔记",
-        "api": "API",
-        "prompt": "提示词模块",
-        "skills": "技能",
-        "plugins": "插件",
-        "pluginNames": { "webClipper": "网页摘录", "citations": "引用管理" },
-        "prompts": {
-          "writing": "品牌写作规范",
-          "reading": "阅读笔记规范"
-        },
-        "skillNames": {
-          "review": "代码审查",
-          "tests": "测试编写",
-          "rewrite": "文案改写"
-        },
-        "preset": "来自 Preset · {{name}}",
-        "presets": {
-          "development": "开发环境",
-          "writing": "品牌写作"
-        }
-      }
-    },
     "guideScope": {
       "title": "配置作用域",
       "scope": "作用域",
@@ -292,7 +243,7 @@ export const zhCn = {
       "feedback": "欢迎反馈遗漏或误判。"
     },
     "records": {
-      "title": "Ageneat 配置记录与资源目录",
+      "title": "Ageneat 配置记录文件",
       "intro": "配置记录保存 Ageneat 确认的资源清单；Agent 实际加载的文件仍位于其原生配置目录。",
       "scope": "范围",
       "path": "路径",

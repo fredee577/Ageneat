@@ -21,7 +21,6 @@ const quickAccessIcons = {
 const mask = (src: string) => ({ maskImage: `url(${JSON.stringify(src)})`, WebkitMaskImage: `url(${JSON.stringify(src)})` })
 
 const sections = [
-  { id: 'core', title: 'homePage.core.title' },
   { id: 'scope', title: 'homePage.guideScope.title' },
   { id: 'capabilities', title: 'homePage.capabilities.title' },
   { id: 'resource-status', title: 'homePage.resourceStatus.title' },
@@ -30,7 +29,7 @@ const sections = [
 
 export function HomePage({ onProjects, onPluginScan, onAddApiKey, agentConfig, onNewProject, onLibrary, onAgents, onImportSkill }: { onProjects: () => void; onPluginScan?: () => void; onAddApiKey?: () => void; onImportSkill?: () => void; agentConfig: AgentConfig; onNewProject: () => void; onLibrary: () => void; onAgents: () => void }) {
   const { t } = useTranslation()
-  const [active, setActive] = useState('core')
+  const [active, setActive] = useState('scope')
   const content = useRef<HTMLDivElement>(null)
   const [starPointer, setStarPointer] = useState<{ x: number; y: number } | null>(null)
   const jump = (id: string) => {

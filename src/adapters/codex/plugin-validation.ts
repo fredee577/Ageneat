@@ -32,7 +32,7 @@ export function validatePluginAvailability(input: PluginValidationInput): Plugin
     const packages = new Map<string, typeof candidates>()
     for (const file of candidates) {
       const resolved = normalizePluginPath(file.resolvedPath)
-      const suffix = `/${manifestSuffixes.find(path => file.sourcePath.endsWith(`/${path}`)) ?? pluginManifestPaths[0]}`
+      const suffix = `/${manifestSuffixes.find(path => normalizePluginPath(file.sourcePath).endsWith(`/${path}`)) ?? pluginManifestPaths[0]}`
       if (!resolved.endsWith(suffix)) return { passed: false, reason: 'invalidInstallPath', path: base }
       const actual = resolved.slice(0, -suffix.length)
       if (!atOrBelow(actual, base) || actual.split('/').includes('..')) return { passed: false, reason: 'invalidInstallPath', path: actual }

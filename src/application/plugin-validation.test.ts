@@ -127,6 +127,18 @@ function installedCodex(): PluginValidationInput {
   return input
 }
 const runCodex = (input: PluginValidationInput) => validatePluginAvailability('codex', input, adapters)
+it.each(['plugin.json', '.codex-plugin/plugin.json'])('Windows 扩展路径和反斜杠识别 Codex manifest：%s', manifest => {
+  const input = installedCodex()
+  const win = (path: string) => path.replace('/home/demo', 'C:/Users/demo').replaceAll('/', '\\')
+  input.configRoot = win(input.configRoot)
+  input.inspectedPaths = input.inspectedPaths.map(win)
+  input.scan.files = input.scan.files.slice(0, 1).map(item => ({ ...item, sourcePath: win(item.sourcePath), resolvedPath: win(item.resolvedPath) }))
+  const path = win(`/home/demo/.codex/plugins/cache/market/demo/1/${manifest}`)
+  input.scan.files.push({ ...file(path, '{"name":"demo"}'), resolvedPath: `\\\\?\\${path}` })
+  expect(runCodex(input).plugins[0].passed).toBe(true)
+  input.scan.files[1].resolvedPath = `\\\\?\\${path.replace('cache\\', 'cache-other\\')}`
+  expect(runCodex(input).plugins[0].installationCheck.reason).toBe('invalidInstallPath')
+})
 it('Codex 实体完整时通过，latest 同实体软链接不造成多版本误判', () => {
   const input = installedCodex()
   const aliases = input.scan.files.slice(1).map(f => ({ ...f, sourcePath: f.sourcePath.replace('/demo/1/', '/demo/latest/') }))

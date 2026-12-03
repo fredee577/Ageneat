@@ -1,6 +1,7 @@
 import type { PluginValidationInput, PluginValidationItem, PluginValidationReason, PluginValidationResult } from '../contracts/plugin-validation'
+import { projectPathKey } from '../domain/project-path'
 
-export const normalizePluginPath = (path: string) => path.replace(/\\/gu, '/').replace(/\/$/u, '')
+export const normalizePluginPath = (path: string) => projectPathKey(path).replace(/\/$/u, '')
 export const atOrBelow = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
 export function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
