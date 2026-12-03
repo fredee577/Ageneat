@@ -182,7 +182,7 @@ export function initializationOrganizeOptions(input: {
         ]
         ;(result.value.outcomes ??= []).push(...omitted.map((item) => ({ ...item, status: 'skipped' as const })))
         for (const candidate of completedSkills?.candidates ?? []) {
-          if (!candidate.removeSource || !deferred.has(candidate.agentId)) continue
+          if (!skillExecution?.deferredSettingsItemIds?.includes(organizeItem('skill', candidate.agentId, candidate.originalPath).itemId)) continue
           const settingsCompleted = result.value.outcomes?.some((outcome) => outcome.agentId === candidate.agentId && outcome.status === 'done' && (outcome.kind === 'mcp' || outcome.kind === 'plugin'))
           if (!settingsCompleted) addIssue(result.value, { code: 'operationFailed', params: { effect: 'partial', reason: 'deferredSettingsFailed' } }, 'execute', 'writeSettings', organizeItem('skill', candidate.agentId, candidate.originalPath))
         }

@@ -274,21 +274,49 @@ pub(crate) fn read_skill_frontmatter(path: &Path) -> Option<(String, String)> {
     }
 }
 
-// 展示字段独立读取，缺失描述不沿用旧缓存。 / Read display fields independently; missing descriptions never reuse stale cache.
+// 描述支持 YAML 块文本并去除首尾空白；不把后续字段或正文纳入描述。 / Read YAML block descriptions, trimmed, without consuming later fields or body.
 pub(crate) fn skill_frontmatter_fields(contents: &str) -> (Option<String>, Option<String>) {
-    let mut lines = contents.lines();
-    if lines.next() != Some("---") { return (None, None); }
+    let lines: Vec<_> = contents.lines().collect();
+    if lines.first() != Some(&"---") { return (None, None); }
+    let Some(end) = lines.iter().skip(1).position(|line| *line == "---").map(|i| i + 1) else { return (None, None); };
     let mut name = None;
     let mut description = None;
-    for line in lines {
-        if line == "---" { break; }
-        if let Some(value) = line.strip_prefix("name:") { name = Some(trim_frontmatter_value(value)); }
-        if let Some(value) = line.strip_prefix("description:") {
-            let value = trim_frontmatter_value(value);
-            if !matches!(value.as_str(), "|" | ">" | "|-" | ">-" | "|+" | ">+") { description = Some(value); }
+    for (index, line) in lines[..end].iter().enumerate().skip(1) {
+        if name.is_none() {
+            if let Some(value) = line.strip_prefix("name:") { name = Some(trim_frontmatter_value(value)); }
+        }
+        if description.is_none() {
+            if let Some(value) = line.strip_prefix("description:") {
+                let marker = value.split_whitespace().next().unwrap_or_default();
+                description = if matches!(marker, "|" | ">" | "|-" | ">-" | "|+" | ">+") {
+                    Some(skill_block_description(&lines[index + 1..end], marker.starts_with('>')))
+                } else { Some(trim_frontmatter_value(value)) };
+            }
         }
     }
-    (name, description)
+    (name, description.filter(|value| !value.is_empty()))
+}
+
+fn skill_block_description(lines: &[&str], folded: bool) -> String {
+    let mut indent = None;
+    let mut block = Vec::new();
+    for line in lines {
+        if line.trim().is_empty() { block.push(""); continue; }
+        let spaces = line.len() - line.trim_start_matches(' ').len();
+        let base = *indent.get_or_insert(spaces);
+        if base == 0 || spaces < base { break; }
+        block.push(&line[base..]);
+    }
+    let mut value = String::new();
+    for (index, line) in block.iter().enumerate() {
+        value.push_str(line);
+        if let Some(next) = block.get(index + 1) {
+            if !folded || line.starts_with(' ') || next.starts_with(' ') { value.push('\n'); }
+            else if !line.is_empty() && !next.is_empty() { value.push(' '); }
+            else if next.is_empty() { value.push('\n'); }
+        }
+    }
+    value.trim().to_owned()
 }
 
 pub(crate) fn trim_frontmatter_value(value: &str) -> String {

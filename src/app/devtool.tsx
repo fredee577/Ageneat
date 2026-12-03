@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { NativeGateway } from '../application/ports/native-gateway'
 
 export interface DevtoolProps {
@@ -12,11 +12,23 @@ export interface DevtoolProps {
   onReturnToInitialization: () => void
 }
 
-// 独立构建开关；关闭时不加载工具模块，不影响业务诊断和窗口保存。 / Independent build switch; disabling skips tools without affecting diagnostics or window persistence.
-export const devtoolEnabled = import.meta.env.DEV && import.meta.env.VITE_DEVTOOL !== 'false'
+// 正式构建不包含工具面板；环境开关仅控制开发时的初始可见性。 / Exclude tools from production; the environment flag controls initial development visibility only.
+export const devtoolEnabled = import.meta.env.DEV
 const Panel = devtoolEnabled ? lazy(() => import('./devtool-panel')) : null
 
 export function Devtool(props: DevtoolProps) {
-  if (!Panel) return null
+  const [visible, setVisible] = useState(import.meta.env.VITE_DEVTOOL !== 'false')
+  useEffect(() => {
+    if (!devtoolEnabled) return
+    const toggle = (event: KeyboardEvent) => {
+      if (!event.metaKey || !event.shiftKey || event.ctrlKey || event.altKey || event.code !== 'KeyT' || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) setVisible(current => !current)
+    }
+    window.addEventListener('keydown', toggle, true)
+    return () => window.removeEventListener('keydown', toggle, true)
+  }, [])
+  if (!Panel || !visible) return null
   return <Suspense fallback={null}><Panel {...props} /></Suspense>
 }

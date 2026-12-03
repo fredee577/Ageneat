@@ -24,6 +24,6 @@ describe('共享 Skill 展示解析', () => {
     expect(skillDescription(null)).toBeNull()
     expect(skillDescription('---\nname: demo\ndescription: ignored')).toBeNull()
     expect(skillDescription('---\ndescription: first\ndescription: second\n---')).toBe('first')
-    expect(skillDescription('---\ndescription: |\n  multiline\n---')).toBe('|')
+    expect(skillDescription('---\ndescription: |\n  multiline\n---')).toBe('multiline')
   })
 })

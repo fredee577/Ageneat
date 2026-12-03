@@ -107,6 +107,7 @@ export async function organizeBatchSkills(
     if (value.blocked) { value.outcomes!.push(...items.map((item) => ({ ...item, status: 'skipped' as const }))); continue }
     const own = { candidates, conflicts: prepared.conflicts.filter((conflict) => candidates.includes(conflict.candidate) || candidates.some((candidate) => candidate.originalPath === conflict.candidate.originalPath && candidate.agentId === conflict.candidate.agentId)) }
     const writes: import('../contracts/source-snapshot').NativeFileWrite[] = []
+    const deferredItemIds: string[] = []
     let failed = false
     for (const report of reports.filter((report) => candidates.some((candidate) => candidate.agentId === report.agentId))) {
       const adapter = adapterRegistry.get(report.agentId)
@@ -118,6 +119,10 @@ export async function organizeBatchSkills(
         if (!snapshots.ok) throw snapshots.error
         const nextWrites = refs.length ? adapter.createSkillOrganizeNativeWrites?.(report, own, snapshots.value) ?? [] : []
         if (!deferNativeSettingsFor.has(report.agentId)) writes.push(...nextWrites)
+        else if (nextWrites.length) for (const candidate of candidates.filter(item => item.agentId === report.agentId)) {
+          const individual = { candidates: [candidate], conflicts: [] }
+          if (adapter.createSkillOrganizeNativeWrites?.(report, individual, snapshots.value).length) deferredItemIds.push(organizeItem('skill', candidate.agentId, candidate.originalPath).itemId)
+        }
       } catch (reason) {
         const error = operationError(reason)
         for (const item of items.filter((item) => item.agentId === report.agentId)) addIssue(value, error, 'execute', 'prepareSettings', item)
@@ -128,6 +133,7 @@ export async function organizeBatchSkills(
     if (failed) continue
     const result = await guardedCall(() => nativeGateway.organizeSkills!({ backupId: backup.backupId, candidates, decisions: decisions.filter((decision) => candidates.some((candidate) => candidate.originalPath === decision.originalPath)), nativeWrites: writes }))
     if (result.ok) {
+      ;(value.deferredSettingsItemIds ??= []).push(...deferredItemIds)
       ;(value.settingsWrites ??= []).push(...writes)
       value.skills.push(...result.value.skills); mergeReport(value, result.value)
       value.outcomes!.push(...items.map((item) => ({ ...item, status: 'done' as const })))

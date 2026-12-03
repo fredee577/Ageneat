@@ -26,7 +26,8 @@ export function addIssue(report: OrganizeReport, error: AppError, phase: Organiz
   }
   ;(report.issues ??= []).push(issue)
   if (item) (report.outcomes ??= []).push({ ...item, status: 'failed' })
-  if (error.params.blocked === true || (executing && effect === 'unknown')) report.blocked = true
+  // 单项结果不确定不扩散到独立分组；公共存储故障仍阻止写入。 / Isolate uncertain item outcomes; shared storage failures still stop writes.
+  if (error.params.blocked === true) report.blocked = true
   return issue
 }
 

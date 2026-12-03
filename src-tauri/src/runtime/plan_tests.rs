@@ -516,7 +516,7 @@ fn skill_preflight_keeps_valid_candidates_and_precise_failures() {
     fs::create_dir_all(root.join("bad")).unwrap();
     fs::write(
         root.join("good/SKILL.md"),
-        "---\nname: good\ndescription: valid\n---\n",
+        "---\nname: good\ndescription: >\n  valid\n  multiline description\nmetadata:\n  tool: example\n---\n",
     )
     .unwrap();
     fs::write(root.join("bad/SKILL.md"), "missing metadata").unwrap();
@@ -538,6 +538,7 @@ fn skill_preflight_keeps_valid_candidates_and_precise_failures() {
     .unwrap();
     assert_eq!(result.candidates.len(), 1);
     assert_eq!(result.candidates[0].skill_name, "good");
+    assert_eq!(result.candidates[0].description, "valid multiline description");
     assert_eq!(result.failures.len(), 1);
     assert_eq!(
         result.failures[0].candidate.original_path,

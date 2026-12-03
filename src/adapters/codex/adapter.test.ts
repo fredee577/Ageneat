@@ -168,6 +168,13 @@ it.each(['plugin.json', '.codex-plugin/plugin.json'])('验证、发现和入库�
   const prepared: NativePrepareResourceOrganizeResult = { ...resolved, mcps: [], conflicts: [], plugins: resolved.plugins.map(candidate => ({ ...candidate, checksum: 'plugin', libraryAction: 'register', libraryStatus: 'new', resourceId: candidate.libraryResourceId, userEnabled: true })) }
   const request = adapter.createResourceOrganizeRequest(report, ['plugin'], 'backup', prepared, [])
   expect(request.nativeWrites[0].content).toContain('enabled = false')
+  const disabledContent = configText.replace('true', 'false')
+  const disabled = { ...prepared, plugins: prepared.plugins.map(plugin => ({ ...plugin, nativeEnabled: false, userEnabled: false, settings: { ...plugin.settings, content: disabledContent } })) }
+  const registration = adapter.createResourceOrganizeRequest(report, ['plugin'], 'backup', disabled, [])
+  expect(registration.nativeWrites).toHaveLength(1)
+  expect(registration.nativeWrites[0].content).toBe(disabledContent)
+  const unchanged = { ...disabled, plugins: disabled.plugins.map(plugin => ({ ...plugin, libraryAction: 'upToDate' as const })) }
+  expect(adapter.createResourceOrganizeRequest(report, ['plugin'], 'backup', unchanged, []).nativeWrites).toEqual([])
 })
 
 it('同一实体的两种 Manifest 和版本别名只发现一个插件，异名及越界仍拒绝', () => {

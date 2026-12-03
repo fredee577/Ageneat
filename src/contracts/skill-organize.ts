@@ -78,5 +78,7 @@ export interface OrganizedSkill {
 export interface NativeOrganizeSkillsResult extends OrganizeReport {
   /** application 记录已成功提交的配置写入，供后续快照衔接。 / Application records committed settings writes for subsequent snapshots. */
   settingsWrites?: NativeFileWrite[]
+  /** 仅记录实际需要延后清理配置的项目。 / Track only items requiring deferred settings cleanup. */
+  deferredSettingsItemIds?: string[]
   skills: OrganizedSkill[]
 }

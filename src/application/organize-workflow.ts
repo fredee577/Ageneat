@@ -119,9 +119,9 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     publish()
   }
   const failure = (error: AppError, phase: OrganizeIssue['phase'], operation: string) => {
-    const report: OrganizeReport = { blocked: true }
+    const report: OrganizeReport = { blocked: phase === 'backup' || phase === 'completion' || error.params.blocked === true }
     addIssue(report, error, phase, operation, undefined, phase === 'execute')
-    collect(report); setError(error)
+    collect(report); if (report.blocked) setError(error)
   }
   const finish = () => {
     finished = true
@@ -133,7 +133,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     ]
     const known = new Set(outcomes.map((item) => item.itemId))
     outcomes = [...outcomes, ...planned.filter((item) => !known.has(item.itemId)).map((item) => ({ ...item, status: 'skipped' as const }))]
-    blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
     stageStatuses = Object.fromEntries(Object.entries(stageStatuses).map(([key, value]) => [key, value === 'pending' || value === 'running' ? 'skipped' : value])) as typeof stageStatuses
     issuesVisible = issues.length > 0
     publish()
@@ -190,7 +189,8 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
       if (result.ok) { save(result.value); collect(result.value) }
       else failure(result.error, 'execute', keys.join(','))
       setStageStatuses((current) => ({ ...current, ...Object.fromEntries(keys.map((key) => {
-        if (!blocked) return [key, 'done']
+        const hasIssue = !result.ok || result.value.issues?.some(issue => !issue.kind || issue.kind === key)
+        if (result.ok && !hasIssue && !result.value.blocked) return [key, 'done']
         const items = result.ok ? result.value.outcomes?.filter((item) => item.kind === key) ?? [] : []
         return [key, items.length && items.every((item) => item.status === 'done') ? 'done'
           : items.length && items.every((item) => item.status === 'skipped') ? 'skipped' : 'failed']
@@ -213,7 +213,6 @@ export function createOrganizeWorkflow(options: OrganizeWorkflowOptions) {
     if (executing && options.onLibraryOnly) {
       try { await options.onLibraryOnly() } catch { /* 静默入库不阻塞完成。 / Silent import never blocks completion. */ }
     }
-    blocked ||= issues.some((issue) => issue.effect !== 'unchanged')
     if (!blocked) {
       const selected = applyUserSkips(preparedInstructions, preparedSkills, preparedResources, userSkips)
       const completion = onOrganizationComplete ? await guardedCall(() => onOrganizationComplete({

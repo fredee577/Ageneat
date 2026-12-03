@@ -60,20 +60,27 @@ describe('独立整理流程', () => {
     expect(workflow.getSnapshot().completed).toBe(true)
   })
 
-  it('预检或备份失败不执行写入；执行中失败不执行后续资源', async () => {
-    for (const point of ['onPrepareSkills', 'onCreateBackup', 'onOrganizeSkills'] as const) {
-      const calls: string[] = []
-      const dependencies = options(calls)
-      dependencies[point] = async () => ({ ok: false, error })
-      const workflow = createOrganizeWorkflow(dependencies)
-      await workflow.prepareOrganize()
-      if (point !== 'onPrepareSkills') await workflow.startOrganize()
-      expect(workflow.getSnapshot().error).toEqual(error)
-      expect(workflow.getSnapshot().completed).toBe(false)
-      expect(calls).not.toContain('resource')
-      expect(calls).not.toContain('complete')
-      if (point !== 'onOrganizeSkills') expect(calls).not.toContain('instruction')
-    }
+  it.each(['onPrepareSkills', 'onOrganizeSkills'] as const)('%s 单阶段失败继续独立阶段并汇总', async point => {
+    const calls: string[] = []
+    const dependencies = options(calls)
+    dependencies[point] = async () => ({ ok: false, error })
+    const workflow = createOrganizeWorkflow(dependencies)
+    await workflow.prepareOrganize()
+    await workflow.startOrganize()
+    expect(calls).toContain('resource')
+    expect(calls).toContain('complete')
+    expect(workflow.getSnapshot()).toMatchObject({ completed: true, blocked: false, issuesVisible: true, issues: [expect.objectContaining({ error })] })
+  })
+
+  it('备份失败不执行未经保护的写入', async () => {
+    const calls: string[] = []
+    const dependencies = options(calls)
+    dependencies.onCreateBackup = async () => ({ ok: false, error })
+    const workflow = createOrganizeWorkflow(dependencies)
+    await workflow.prepareOrganize(); await workflow.startOrganize()
+    expect(workflow.getSnapshot()).toMatchObject({ completed: false, blocked: true, error })
+    expect(calls).not.toContain('instruction')
+    expect(calls).not.toContain('resource')
   })
 
   it('完成阶段持久化失败不显示整理完成', async () => {
@@ -120,22 +127,22 @@ describe('整理错误延后反馈', () => {
     const workflow = createOrganizeWorkflow(dependencies)
     await workflow.prepareOrganize(); await workflow.startOrganize()
     expect(calls).toContain('resource')
-    expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: true, blocked: false, issuesVisible: true, stageStatuses: { skill: 'done' } })
+    expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: true, blocked: false, issuesVisible: true, stageStatuses: { skill: 'failed' } })
     workflow.dismissError()
     await workflow.startOrganize()
     expect(workflow.getSnapshot()).toMatchObject({ issuesVisible: false, issues: [issue] })
     expect(calls.filter((call) => call === 'resource')).toHaveLength(1)
   })
 
-  it('部分执行仍处理独立后续阶段，但不落盘为完成', async () => {
+  it('部分执行保留失败提示，并继续后续阶段和结果汇总', async () => {
     const calls: string[] = []
     const dependencies = options(calls)
     dependencies.onOrganizeSkills = async () => ({ ok: true, value: { skills: [], issues: [{ ...issue, effect: 'partial' }] } })
     const workflow = createOrganizeWorkflow(dependencies)
     await workflow.prepareOrganize(); await workflow.startOrganize()
     expect(calls).toContain('resource')
-    expect(calls).not.toContain('complete')
-    expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: false, blocked: true, issuesVisible: true })
+    expect(calls).toContain('complete')
+    expect(workflow.getSnapshot()).toMatchObject({ finished: true, completed: true, blocked: false, issuesVisible: true, issues: [expect.objectContaining({ effect: 'partial' })] })
   })
 
   it('全部预检失败也结束并反馈，不创建空备份或停留在等待', async () => {

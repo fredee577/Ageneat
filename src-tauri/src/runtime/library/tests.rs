@@ -237,7 +237,7 @@ fn skill_display_reads_native_description_and_text_metrics_without_rewriting_met
         ("---\nname: native-name\ndescription: Updated description\n---\nBody", "Updated description", "native-name\nUpdated description"),
         ("---\nname: native-name\n---\nBody", "", "native-name"),
         ("# No frontmatter", "", "demo"),
-        ("---\nname: native-name\ndescription: |\n  multiline\n---\n", "", "native-name"),
+        ("---\nname: native-name\ndescription: |\n  multiline\n---\n", "multiline", "native-name\nmultiline"),
     ] {
         fixture.write("skills/demo/SKILL.md", text);
         let resource = read_resource(&fixture.0, "skill/demo", &json!({"type":"skill","path":"skills/demo"}), &mut (MAX_TEXT_FILE_BYTES * 2)).unwrap();

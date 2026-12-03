@@ -143,7 +143,7 @@ describe('预检与备份展示', () => {
   it('阻断预检显示失败和错误数字，不显示备份转圈', async () => {
     const workflow = workflows.createOrganizeWorkflow({
       onCreateBackup: vi.fn(),
-      onPrepareInstructions: async () => ({ ok: false, error: { code: 'operationFailed', params: {} } }),
+      onPrepareInstructions: async () => ({ ok: false, error: { code: 'operationFailed', params: { blocked: true } } }),
     })
     await workflow.prepareOrganize()
     const html = render(workflow)

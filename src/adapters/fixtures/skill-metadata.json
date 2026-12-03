@@ -1,7 +1,72 @@
 [
-  { "label": "普通描述", "content": "---\nname: demo\ndescription: Review code\n---\n# Body", "description": "Review code" },
-  { "label": "双引号及中文", "content": "---\nname: demo\ndescription: \"检查代码\"\n---\n", "description": "检查代码" },
-  { "label": "单引号和 CRLF", "content": "---\r\nname: demo\r\ndescription: 'Review code'\r\n---\r\n", "description": "Review code" },
-  { "label": "缺少描述", "content": "---\nname: demo\n---\n# Body", "description": null },
-  { "label": "正文不是元信息", "content": "# Body\ndescription: ignored", "description": null }
+  {
+    "label": "普通描述",
+    "content": "---\nname: demo\ndescription: Review code\n---\n# Body",
+    "description": "Review code"
+  },
+  {
+    "label": "双引号及中文",
+    "content": "---\nname: demo\ndescription: \"检查代码\"\n---\n",
+    "description": "检查代码"
+  },
+  {
+    "label": "单引号和 CRLF",
+    "content": "---\r\nname: demo\r\ndescription: 'Review code'\r\n---\r\n",
+    "description": "Review code"
+  },
+  {
+    "label": "缺少描述",
+    "content": "---\nname: demo\n---\n# Body",
+    "description": null
+  },
+  {
+    "label": "正文不是元信息",
+    "content": "# Body\ndescription: ignored",
+    "description": null
+  },
+  {
+    "label": "多行描述 >",
+    "content": "---\nname: demo\ndescription: >\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行 第二行"
+  },
+  {
+    "label": "多行描述 >-",
+    "content": "---\nname: demo\ndescription: >-\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行 第二行"
+  },
+  {
+    "label": "多行描述 >+",
+    "content": "---\nname: demo\ndescription: >+\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行 第二行"
+  },
+  {
+    "label": "多行描述 |",
+    "content": "---\nname: demo\ndescription: |\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行\n第二行"
+  },
+  {
+    "label": "多行描述 |-",
+    "content": "---\nname: demo\ndescription: |-\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行\n第二行"
+  },
+  {
+    "label": "多行描述 |+",
+    "content": "---\nname: demo\ndescription: |+\n  第一行\n  第二行\nmetadata:\n  requires: example\n---\n正文",
+    "description": "第一行\n第二行"
+  },
+  {
+    "label": "折叠段落和额外缩进",
+    "content": "---\nname: demo\ndescription: > # folded\n  first\n  second\n\n  paragraph\n    indented\n  end\n---",
+    "description": "first second\nparagraph\n  indented\nend"
+  },
+  {
+    "label": "空块描述",
+    "content": "---\nname: demo\ndescription: |\nmetadata:\n  name: other\n---",
+    "description": null
+  },
+  {
+    "label": "未闭合元信息",
+    "content": "---\nname: demo\ndescription: >\n  incomplete",
+    "description": null
+  }
 ]

@@ -28,11 +28,11 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## devtool
 
-开发构建默认启用，生产构建始终关闭。设置 `VITE_DEVTOOL=false` 后重启可关闭。
+开发构建默认启用，生产构建始终关闭。设置 `VITE_DEVTOOL=false` 后重启默认隐藏。开发模式下按 `Command + Shift + T` 切换显示与隐藏。
 入口为 [devtool.tsx](../../src/app/devtool.tsx)，面板按需加载。
 
 - 通过显式回调调用现有业务服务，不复制流程。
-- 关闭后不加载工具面板、Gallery 或相关监听。
+- 首次显示时加载面板与 Gallery；隐藏时卸载面板，保留开发模式快捷键监听。
 - 窗口尺寸持久化、正常恢复和错误诊断独立运行。
 - API Key 清理需确认，仅删除 Registry，不改原生配置。发布构建在原生侧拒绝该命令。
 - 移除 devtool 时保留业务回调所依赖的正常流程；Gallery 可独立保留。

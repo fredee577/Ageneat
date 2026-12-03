@@ -10,7 +10,7 @@
 <p align="center">减少全局加载，让每个项目配置独立的能力组合</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.2-blue" alt="版本 0.1.2">
+  <img src="https://img.shields.io/badge/version-v0.2.0-blue" alt="版本 0.2.0">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="平台：macOS 和 Windows">
   <img src="https://img.shields.io/badge/built_with-Tauri_2-orange" alt="基于 Tauri 2">
   <img src="https://img.shields.io/badge/status-MVP-yellow" alt="阶段：MVP">
@@ -27,7 +27,7 @@
 <br><br>
 
 <p align="center">
-  <img src="./asset/readme/hero.webp" alt="Ageneat — 按项目配置资源" width="960">
+  <img src="./asset/readme/hero-3d-v4.webp" alt="Ageneat — 按项目配置资源" width="960">
 </p>
 
 
@@ -49,12 +49,12 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
   </dd>
 </dl><br>
 
-其实我开始制作这个项目很大的一个原因 不只是要整理资源。
+我制作这个项目很大的一个原因， 不只是要整理资源。
 随着大模型的超快速发展， 很多几个月前的工作流，都已经已经显得过于臃肿过时。
 
-很多skill包即便没有，大模型本身就已经完成得很出色。
+很多skill、插件包即便不适用，大模型本身就已经完成得很出色。
 
-未来的skill 不是能力说明书， 而是你的私人工作流流程和要点 ， 并且会随着模型能力的提升，需要不停进行优化调整。
+未来的skill也是需要调整的，他不是完整的能力说明书，而是定制的工作流程和要点 ，需要会随着模型能力的提升，不停进行优化调整。
 <br><br>
 <strong>Ageneat</strong> 帮你快速完成agent 瘦身， 助你完成各类资源的迭代优化，做好资源版本管理，让你的agent在一个干净少干扰的提示词环境下对应对完成各种工作。
 

@@ -25,6 +25,13 @@ A successful read does not authorize a write. Rust validates requests independen
 - Atomic file writes and directory swaps stage near the target so projects on other disks can be replaced safely. Clean up after completion.
 - Development builds do not migrate old journals. Finish old-version operations before upgrading. Completed backups left by old versions are not automatically scanned and deleted.
 
+## Organization failure isolation
+
+- Continue independent resources after an item fails or partially completes. List failed and skipped items at the end.
+- Keep operations sharing configuration, an entity, or a destination in one group. Do not continue that group's configuration writes after failure.
+- Report deferred Skill cleanup failures only when settings actually require cleanup.
+- Stop on backup failure, shared storage failure, or failure to save completion. Never bypass validation to continue writing.
+
 ## Lock and content baselines
 
 - `resources` stores references; `outputs` stores ownership and required baselines.

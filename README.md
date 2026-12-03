@@ -1,19 +1,17 @@
 <p align="center">
   <img src="./asset/readme/logo.webp" alt="Ageneat Logo" width="96" height="96">
 </p>
-
 <h1 align="center">Ageneat</h1>
-
-<p align="center">Manage resources and configurations for local AI Agents.</p>
-<p align="center"><strong>Less global loading, more project-specific setups.</strong></p>
-
+<br>
 <p align="center">
-  <img src="./asset/readme/hero.webp" alt="Ageneat — resources configured for each project" width="960">
+  <img src="./asset/readme/0.webp" alt="Ageneat — Project-specific resource configuration" width="960">
 </p>
+<p align="center">A visual tool for managing and configuring user-level and project-level resources.</p>
+<p align="center">Reduce global loading. Give every project its own independent capability set.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.2-blue" alt="Version 0.1.2">
-  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="Platforms: macOS and Windows">
+  <img src="https://img.shields.io/badge/version-v0.2.0-blue" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="Platform: macOS and Windows">
   <img src="https://img.shields.io/badge/built_with-Tauri_2-orange" alt="Built with Tauri 2">
   <img src="https://img.shields.io/badge/status-MVP-yellow" alt="Status: MVP">
 </p>
@@ -21,65 +19,196 @@
 <p align="center"><strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a></p>
 <p align="center">
   <a href="https://github.com/fredee577/Ageneat/releases">Download</a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="#quick-start">Quick Start</a> ·
   <a href="#supported-agents">Supported Agents</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="https://github.com/fredee577/Ageneat/issues">Feedback</a>
 </p>
+<br><br>
 
-Ageneat is a desktop app for organizing prompts, Skills, MCP servers, plugins, API keys, and Presets across Agents and projects. Keep shared configuration minimal and choose resources for each project’s tasks.
+<p align="center">
+  <img src="./asset/readme/hero-3d-v4.webp" alt="Ageneat — Project-specific resource configuration" width="960">
+</p>
 
-The project is in MVP development. Current release notes describe test builds; review each release’s limits before installing.
+Ageneat is a desktop app for simple, visual configuration at two levels:
 
-## Different projects, different setups
+<dl>
+  <dd>
+    <p><strong>User-level:</strong> Loaded globally · Applies to all sessions.</p>
+    <p><strong>Project-level:</strong> Loaded only for tasks launched within the project path.</p>
+  </dd>
+</dl><br>
 
-<table>
-  <tr>
-    <th>Project A · Development</th>
-    <th>Project B · Copywriting</th>
-    <th>Project C · Reading notes</th>
-  </tr>
-  <tr>
-    <td valign="top">
-      <strong>API</strong><br>Claude API<br><br>
-      <strong>Skills</strong><br>Code review · Test writing<br><br>
-      <strong>MCP</strong><br>GitHub<br><br>
-      <strong>Preset</strong><br>Development
-    </td>
-    <td valign="top">
-      <strong>API</strong><br>DeepSeek API<br><br>
-      <strong>Prompts module</strong><br>Brand writing guidelines<br><br>
-      <strong>Skill</strong><br>Copy editing<br><br>
-      <strong>Preset</strong><br>Brand writing
-    </td>
-    <td valign="top">
-      <strong>API</strong><br>Kimi API<br><br>
-      <strong>Prompts module</strong><br>Reading notes guidelines<br><br>
-      <strong>Plugins</strong><br>Web clipper · Citation manager
-    </td>
-  </tr>
-</table>
+**How it works:**
 
-Example configurations; resource names are illustrative. Project-specific API keys currently support Claude. Codex inherits user-level API settings.
+<dl>
+  <dd>
+    <p>Initial scanning and organization help you simplify user-level configuration and keep only broadly useful settings.</p>
+    <p>Give each project only the capabilities its tasks need. Leaner prompts can improve model focus and reduce token use and unnecessary reasoning.</p>
+  </dd>
+</dl><br>
 
-## Core features
+I built Ageneat to help keep Agent setups lean as models improve. Workflows from just a few months ago can already feel bloated or outdated.
 
-- **Resource Organization:** Scan and organize resources across Agents to reduce global loading.
-- **Visual Configuration:** Review and adjust user and project settings via an intuitive UI.
-- **Independent Setups:** Load only the Skills and resources each project needs.
-- **Centralized Library:** Manage reusable prompts, Skills, MCP servers, plugins, and API keys in one place.
-- **Preset Application:** Save common combinations as Presets and apply them instantly to new projects.
+Models can now handle many tasks without extra Skills or plugins. Skills should evolve with them: focus on custom workflows and essential guidance, and refine that guidance as models improve.
+
+**Ageneat** helps you streamline Agent setups, refine resources, and manage versions, so Agents can work with clear, focused instructions.
+
+<br><br>
 
 ## Screenshots
 
-Project Settings, Library, and Agent Settings screenshots will be added here.
+### 1 - Initial Setup & Organization↓↓↓
 
-<!-- 截图统一放入 asset/readme/，文件就绪后再添加图片引用，避免断图。 -->
-<!-- 预留：asset/readme/project-settings.webp、asset/readme/library.webp、asset/readme/agent-settings.webp。 -->
+| Resource | Original location changes | Saved to Library |
+| --- | --- | --- |
+| Instructions | Clear original file contents | Save as reusable instruction modules |
+| Skills | Move or copy Skill files; remove or rebuild symbolic links | Store complete Skill files |
+| MCP | Disable at user scope | Save complete MCP configuration |
+| Plugins | Disable at user scope | Save plugin information only; no installation or uninstallation |
+
+Streamlines user-level configurations and centralizes resources into the Ageneat Library.
+
+The organization process automatically generates presets:<br>
+· [ Previous setup · Claude ]<br>
+· [ Previous setup · Codex ]<br>
+Use these Presets to quickly reapply your previous configuration, or apply it to an existing project to retain its familiar setup.
+
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/1.webp"><img src="./asset/readme/1.webp" alt="Screenshot 1" width="480"></a><br>
+      <strong># Initial Scan</strong><br>Scans local agent root directories. Click to view scan details.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/2.webp"><img src="./asset/readme/2.webp" alt="Screenshot 2" width="480"></a><br>
+      <strong># Organize Preview</strong><br>Preview the plan before proceeding. <br>Current configurations are automatically saved for quick recovery.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/3.webp"><img src="./asset/readme/3.webp" alt="Screenshot 3" width="480"></a><br>
+      <strong># New Prompts</strong><br>Create general-purpose instructions and customize them. You can skip this step.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/4.webp"><img src="./asset/readme/4.webp" alt="Screenshot 4" width="480"></a><br>
+      <strong># Start Ageneat</strong><br>Summary of the initial organization results.
+    </td>
+  </tr>
+</table>
+<br><br><br>
+
+### 2 - Agent Configuration Interface↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/5.webp"><img src="./asset/readme/5.webp" alt="Screenshot 5" width="480"></a><br>
+      <strong># Agent Management</strong><br>Overview of user-level agent configurations.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/6.webp"><img src="./asset/readme/6.webp" alt="Screenshot 6" width="480"></a><br>
+      <strong># Edit Agent Config</strong><br>Edit user-level agent configurations.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/7.webp"><img src="./asset/readme/7.webp" alt="Screenshot 7" width="480"></a><br>
+      <strong># API Key Config</strong><br>Select an API key from the Library and apply it to an agent in one click. No complex parameter selection required.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/8.webp"><img src="./asset/readme/8.webp" alt="Screenshot 8" width="480"></a><br>
+      <strong># Shared Skills Directory</strong><br>Directories read by multiple agents simultaneously. Placing skills here is not recommended as it causes unnecessary loading.
+    </td>
+  </tr>
+</table>
+<br><br><br>
+
+### 3 - Project-Level Configuration↓↓↓
+
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/9.webp"><img src="./asset/readme/9.webp" alt="Screenshot 9" width="480"></a><br>
+      <strong># Project List</strong><br>Browse projects, review their resources, and resume previous sessions.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/10.webp"><img src="./asset/readme/10.webp" alt="Screenshot 10" width="480"></a><br>
+      <strong># Edit Project Configuration</strong><br>Choose Library resources and arrange instruction modules for the project.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/11.webp"><img src="./asset/readme/11.webp" alt="Screenshot 11" width="480"></a><br>
+      <strong># Resource Preview - Preset</strong><br>Hover over the title to quickly preview core resource information to determine project suitability.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/12.webp"><img src="./asset/readme/12.webp" alt="Screenshot 12" width="480"></a><br>
+      <strong># Resource Preview - Skill</strong><br>Hover to quickly preview the skill's core description document. Supports Markdown preview.
+    </td>
+  </tr>
+</table><br><br><br>
+
+### 4 - Library Management Interface↓↓↓
+Understand what each resource contains and how it is used.<br>
+Visualize content composition and promptly remove outdated, inefficient, or bloated resources.<br>
+· **Archive** to temporarily hide infrequently used resources.<br>
+· Click any path to quickly locate the original file.
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/13.webp"><img src="./asset/readme/13.webp" alt="Screenshot 13" width="480"></a><br>
+      <strong># Prompt Management</strong><br>Quickly categorize via notes and tags. Edit and modify directly in the Library.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/14.webp"><img src="./asset/readme/14.webp" alt="Screenshot 14" width="480"></a><br>
+      <strong># Skill Management</strong><br>View skill size and internal file structure.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/15.webp"><img src="./asset/readme/15.webp" alt="Screenshot 15" width="480"></a><br>
+      <strong># MCP Tool List</strong><br>This example MCP exposes 138 tools, with an estimated total of nearly 80,000 tokens for their definitions.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/16.webp"><img src="./asset/readme/16.webp" alt="Screenshot 16" width="480"></a><br>
+      <strong># Model Capabilities</strong><br>Fetch models to view available input/output types and context limits.
+    </td>
+  </tr>
+</table>
+*Available model details vary by provider.*
+<br><br><br>
+
+### 5 - Create & Import Resources↓↓↓
+**Create:** Presets | Prompt Modules | MCPs<br>
+**Import:** Skills | Plugin Info | API Keys
+<table border="1" cellspacing="0" cellpadding="8">
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/17.webp"><img src="./asset/readme/17.webp" alt="Screenshot 17" width="480"></a><br>
+      <strong># Import Skills</strong><br>Batch import via local selection, drag-and-drop, GitHub download, or npx download.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/18.webp"><img src="./asset/readme/18.webp" alt="Screenshot 18" width="480"></a><br>
+      <strong># Create a Preset</strong><br>Combine instruction modules, Skills, plugins, and MCPs into a reusable setup.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/19.webp"><img src="./asset/readme/19.webp" alt="Screenshot 19" width="480"></a><br>
+      <strong># Plugin Scan</strong><br>Scan and identify new, uninstalled, or erroneous plugin information.
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="./asset/readme/20.webp"><img src="./asset/readme/20.webp" alt="Screenshot 20" width="480"></a><br>
+      <strong># Import API Keys</strong><br>Import an API key once and apply it to various agents as needed. No manual matching required.
+    </td>
+  </tr>
+</table>
+<br><br><br>
 
 ## Installation
 
-Find available installers and release notes in [Releases](https://github.com/fredee577/Ageneat/releases).
+Check [Releases](https://github.com/fredee577/Ageneat/releases) for available installers and release notes.
 
 | Platform | Architecture | Installer |
 | --- | --- | --- |
@@ -87,64 +216,75 @@ Find available installers and release notes in [Releases](https://github.com/fre
 | macOS | Intel | `.dmg` |
 | Windows | x64 | NSIS `.exe` |
 
-- **macOS:** Open the matching `.dmg` and copy Ageneat to Applications.
-- **Windows:** Run the installer. Current Windows builds have no OS code-signing certificate and may show a security warning.
-- If a matching installer is unavailable, [run from source](#local-development).
+- **macOS**: Open the corresponding `.dmg` and drag Ageneat to "Applications".
+- **Windows**: Run the installer. Current Windows builds are not code-signed, which may trigger security warnings.
+- If an installer is unavailable, you can [run from source](#local-development).
 
-## Quick start
+## Quick Start
 
-1. Select an Agent and scan its existing resources.
-2. Review the results and choose which resources to organize. Initial organization backs up the user-level files it will change.
-3. Select a project, choose the resources its tasks need, and apply the configuration.
-4. Save a common combination as a Preset to reuse in new projects.
+1. Select an Agent and scan existing resources.
+2. Review results and select resources to organize. The first run will back up user-level files scheduled for modification.
+3. Select a project and configure the required resources, then apply.
+4. Save common combinations as Presets for reuse in new projects.
 
-Selected user-level Skills may be moved into Library; selected MCP servers and plugins may be disabled globally. Review the changes before starting organization.
+Selected user-level skills may be moved to the Library, and MCPs/plugins may be globally disabled. Please review the scope of changes before organizing.
 
 ## Supported Agents
 
-| Agent | Prompts | Skills | MCP | Plugins | Project-specific API key |
+### Currently Supported Agents
+
+- **Claude Code**: CLI
+- **Codex**: CLI, Desktop App
+
+### Feature Support
+
+| Agent | Prompts | Skills | MCP | Plugins | Project-specific API Key |
 | --- | --- | --- | --- | --- | --- |
 | Claude | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Codex | ✓ | ✓ | ✓ | ✓ | ✕ |
 
-- Skills support **copy** for independent project edits or **link** to the Library original.
-- Plugin configuration only enables or disables installed plugins. It does not install plugins.
-- Supported API services and models depend on the Agent. A successful configuration write does not verify model access, account balance, or connectivity.
-- Some native resources are protected. See [read-only resources](./docs/en/storage-and-safety.md#read-only-protection) for the current scope.
+- Skills support **Copy** or **Link**: Copy is for independent project editing; Link points to the original skill in the Library.
+- Plugin configuration only toggles the enabled state of installed plugins; it does not handle installation.
+- Available APIs and models depend on the Agent. Successful configuration does not guarantee model permissions, account balance, or connectivity.
+- Some native resources are protected. See [Read-only Protection](./docs/en/storage-and-safety.md#read-only-protection) for details.
 
-## Data and file changes
+### API Key Providers
 
-Ageneat stores resources and records locally. Agents continue to load files from their native configuration directories.
+Currently supports **Kimi, DeepSeek, OpenAI, Anthropic, Google Gemini, xAI, MiniMax, Qwen, Zhipu / Z.ai**.
 
-| Data | Location |
+Only **direct connection mode** is supported: using official API keys to connect to official endpoints. Aggregator platforms or third-party proxies are not supported. Applicable providers and models depend on the Agent's interface compatibility.
+
+## Data & File Changes
+
+Ageneat stores resources and records locally. Agents still load files from their native configuration directories.
+
+| Data | Path |
 | --- | --- |
 | Library | `~/.ageneat/library/` |
-| User-level Agent records | `~/.ageneat/agents/<agentId>/agent-lock.json` |
-| Shared Skills record | `~/.ageneat/agents/sharedskill/shared-skills-lock.json` |
-| Project-level Agent records | `<project>/.ageneat/<agentId>/project-lock.json` |
-| API key registry | `~/.ageneat/secrets/api-registry.json` |
-| Initial organization backups | `~/.ageneat/backups/` |
+| User-level Agent Records | `~/.ageneat/agents/<agentId>/agent-lock.json` |
+| Shared Skills Record | `~/.ageneat/agents/sharedskill/shared-skills-lock.json` |
+| Project-level Agent Records | `<project>/.ageneat/<agentId>/project-lock.json` |
+| API Key Registry | `~/.ageneat/secrets/api-registry.json` |
+| Initial Organization Backups | `~/.ageneat/backups/` |
 
-`<agentId>` identifies an Agent, such as `claude` or `codex`.
+`<agentId>` is the Agent identifier, such as `claude` or `codex`.
 
-- **File changes:** Organization and configuration can move Skills, write prompts and MCP settings, and change plugin enablement. Copy and link modes have different effects on later Skill edits.
-- **API keys:** The registry stores keys in plaintext. Applying a key also writes it to the Agent’s native configuration. UI masking does not encrypt stored files. Keep the registry, native configuration, and recovery files out of public reports and version control.
-- **Recovery:** Initial organization retains backups. Other operations use recovery records within their own scope; these do not provide a general undo history. Successful API configuration has no “undo last change” action.
-- **Network access:** Features such as update checks, model-list requests, MCP tests, and online imports can contact external services. Credentials are used by the corresponding service operations.
+- **File Changes**: Organizing and configuring may move skills, write prompts and MCP configs, and toggle plugin states. The impact of subsequent skill edits depends on whether it is a copy or a link.
+- **API Keys**: The registry file is stored in plain text; applying a key also writes it to the Agent's native config. UI masking does not equal file encryption. The registry, native configs, and backup files should not be uploaded to public feedback or version control.
+- **Recovery Scope**: The first-time organization keeps a backup. Other operations use their respective scope's recovery records; there is no universal undo history. There is no "undo last config" option after an API is successfully configured.
+- **Network Access**: Features like update checks, model list fetching, MCP testing, and online import may access external services. These operations use the credentials of the respective service.
 
 ## Documentation
 
-Documentation is available in [English](./docs/en/README.md) and [简体中文](./docs/cn/README.md).
+- [Documentation Index](./docs/en/README.md)
+- [Configuration & Presets](./docs/en/configuration.md)
+- [Agent Adapter Development Guide](./docs/en/agent-adapters.md)
+- [API Providers, Models & Agent Rules](./docs/en/api-providers-and-models.md)
+- [Build, Release & Update](./docs/en/release.md)
 
-- [Documentation index](./docs/en/README.md)
-- [Configuration and Presets](./docs/en/configuration.md)
-- [Agent Adapter development](./docs/en/agent-adapters.md)
-- [API providers, models, and Agent configuration](./docs/en/api-providers-and-models.md)
-- [Build, release, and updates](./docs/en/release.md)
+## Local Development
 
-## Local development
-
-Requirements: Node.js `>=20.19.0` on the 20.x line, or `>=22.12.0`; Rust; and the native build dependencies required by Tauri 2 for your platform.
+Requirements: Node.js `>=20.19.0` (20.x) or `>=22.12.0`; Rust; and Tauri 2 native build dependencies for your platform.
 
 ```bash
 git clone https://github.com/fredee577/Ageneat.git
@@ -153,7 +293,7 @@ npm ci
 npm run tauri dev
 ```
 
-Validation:
+Validation commands:
 
 ```bash
 npm test
@@ -161,16 +301,16 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 ```
 
-Create a desktop bundle with `npm run tauri build`. Release targets and signing configuration are maintained in [the release workflow](./.github/workflows/release.yml); building from source does not imply a signed release installer.
+Run `npm run tauri build` to generate desktop installers. See the [Release Workflow](./.github/workflows/release.yml) for targets and signing configs. Local builds do not represent officially signed installers.
 
-## Feedback and contributions
+## Feedback & Contributing
 
-Report bugs, request features, or flag resource-detection errors through [GitHub Issues](https://github.com/fredee577/Ageneat/issues). Include the app version, OS, Agent, and reproduction steps. Remove API keys and sensitive configuration before sharing files or logs.
+Report bugs, suggest features, or provide feedback on resource recognition via [GitHub Issues](https://github.com/fredee577/Ageneat/issues). Please include the app version, OS, Agent, and reproduction steps. Remove sensitive info like API keys before sharing logs or files.
 
-For code contributions, follow [the development conventions](./AGENTS.md), describe the change, and include validation results.
+For code contributions, please follow the [Development Guidelines](./AGENTS.md) and include validation results.
 
 ## License
 
 Ageneat is licensed under the [MIT License](./LICENSE).
 
-Third-party dependencies and assets retain their respective licenses, including [Inter](./public/fonts/inter/license.txt) and [Provider logos](./asset/provider-logo/LICENSE).
+Third-party dependencies and assets retain their respective licenses, including [Inter](./public/fonts/inter/license.txt) and [Provider Logos](./asset/provider-logo/LICENSE).

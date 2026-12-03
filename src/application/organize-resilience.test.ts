@@ -59,12 +59,12 @@ describe('整理局部失败隔离', () => {
     expect(readSourceSnapshots).toHaveBeenCalledTimes(1)
   })
 
-  it('Skill 同实体软链接共同执行，独立项失败后继续下一组', async () => {
+  it.each(['unchanged', 'partial', 'unknown'])('Skill %s 失败不影响独立实体，同实体仍成组执行', async effect => {
     const candidates = [skill('bad'), skill('good'), skill('alias', { resolvedEntityPath: '.claude/skills/good', expectedEntryType: 'symlink', sourceMode: 'copy', entityScope: 'scannedTarget' })]
     const calls: string[][] = []
     const gateway = { readSourceSnapshots: vi.fn(), organizeSkills: async (request: { candidates: PreparedSkillCandidate[] }) => {
       calls.push(request.candidates.map((item) => item.skillName))
-      return request.candidates[0].skillName === 'bad' ? { ok: false, error: { ...failure, params: { ...failure.params, sourcePath: '.claude/skills/bad' } } } : ok({ skills: request.candidates.map((item) => ({ ...item, libraryPath: `skills/${item.skillName}` })) })
+      return request.candidates[0].skillName === 'bad' ? { ok: false, error: { ...failure, params: { ...failure.params, effect, sourcePath: '.claude/skills/bad' } } } : ok({ skills: request.candidates.map((item) => ({ ...item, libraryPath: `skills/${item.skillName}` })) })
     } } as unknown as NativeGateway
     const result = await organizeBatchSkills([report], backup, { candidates, conflicts: [] }, [], adapters, gateway)
     expect(calls).toEqual([['bad'], ['good', 'alias']])
@@ -98,13 +98,13 @@ describe('整理局部失败隔离', () => {
 })
 
 describe('延后配置写入边界', () => {
-  async function fixtureOptions(skillFails: boolean, resourceFails: boolean) {
+  async function fixtureOptions(skillFails: boolean, resourceFails: boolean, hasSkillConfig = true) {
     const { initializationOrganizeOptions } = await import('./initialization-workflow')
     const own = { agentId: 'codex', rootAvailable: true, skippedPaths: [], resources: [
       { kind: 'skill', id: 'skill/review', name: 'review', sourcePath: '/home/.codex/skills/review', resolvedPath: '/home/.codex/skills/review', description: '', extraFileBytes: 0, extraFileCount: 0, fullLoadBytes: 0, fullLoadTokens: 0, preloadBytes: 0, preloadTokens: 0 },
       { kind: 'mcp', id: 'mcp/demo', name: 'demo', origin: 'user', sourcePath: '/home/.codex/config.toml', resolvedPath: '/home/.codex/config.toml', description: '', transport: 'stdio' },
     ] } as ScanReport
-    const content = '[[skills.config]]\npath = "/home/.codex/skills/review/SKILL.md"\nenabled = true\n[mcp_servers.demo]\ncommand = "demo"\n'
+    const content = (hasSkillConfig ? '[[skills.config]]\npath = "/home/.codex/skills/review/SKILL.md"\nenabled = true\n' : '') + '[mcp_servers.demo]\ncommand = "demo"\n'
     const organizeResources = vi.fn(async () => resourceFails ? { ok: false as const, error: { code: 'filePermissionDenied' as const, params: { effect: 'unchanged', sourcePath: '.codex/config.toml', itemName: 'demo' } } } : ok({ mcps: [], plugins: [] }))
     const gateway = {
       initializeAgeneatData: async () => ok(undefined), setInitializationStatus: async () => ok({ status: 'organize' }),
@@ -128,6 +128,12 @@ describe('延后配置写入边界', () => {
     const request = (organizeResources.mock.calls as unknown as [{ nativeWrites: { content: string }[] }][])[0][0]
     expect(request.nativeWrites[0].content).toContain('[[skills.config]]')
     expect(request.nativeWrites[0].content).not.toContain('[mcp_servers.demo]')
+  })
+
+  it('没有原生 Skill 配置时，插件失败不误报 Skill 清理失败', async () => {
+    const { result } = await fixtureOptions(false, true, false)
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.value.issues?.some(issue => issue.kind === 'skill')).toBe(false)
   })
 
   it('Skill 已迁移但延后配置提交失败时，标记 Skill 部分失败', async () => {

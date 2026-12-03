@@ -1,6 +1,6 @@
 [package]
 name = "ageneat"
-version = "0.1.2"
+version = "0.2.0"
 description = "Ageneat desktop application"
 license = "MIT"
 authors = ["Ageneat"]

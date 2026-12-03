@@ -397,7 +397,9 @@ function createCodexResourceWrites(prepared: NativePrepareResourceOrganizeResult
   for (const plugin of prepared.plugins) {
     if (!plugin.userSkip && (plugin.userEnabled || plugin.libraryAction === 'register')) content = setTomlTableBoolean(content, 'plugins', plugin.identifier, 'enabled', false)
   }
-  return content === source.content ? [] : [{ agentId: source.agentId, originalPath: source.path, expectedChecksum: source.checksum, content }]
+  // 首次入库仍提交原值，满足执行端配置快照校验。 / Submit unchanged settings on registration for native snapshot validation.
+  const requiresWrite = prepared.mcps.some(candidate => !candidate.userSkip) || prepared.plugins.some(plugin => !plugin.userSkip && (plugin.userEnabled || plugin.libraryAction === 'register'))
+  return !requiresWrite && content === source.content ? [] : [{ agentId: source.agentId, originalPath: source.path, expectedChecksum: source.checksum, content }]
 }
 
 function setTomlTableBoolean(content: string, root: string, name: string, key: string, value: boolean): string {

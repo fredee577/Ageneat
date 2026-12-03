@@ -28,11 +28,11 @@ Do not record one-off test counts or timings in these docs.
 
 ## devtool
 
-Enabled by default in development and always disabled in production. Set `VITE_DEVTOOL=false` and restart to disable it.
+Enabled by default in development and always disabled in production. Set `VITE_DEVTOOL=false` and restart to hide it initially. In development, press `Command + Shift + T` to toggle visibility.
 Entry: [devtool.tsx](../../src/app/devtool.tsx). The panel loads on demand.
 
 - Call existing services through explicit callbacks; do not duplicate workflows.
-- When disabled, do not load the panel, Gallery, or their listeners.
+- Load the panel and Gallery on first display. Hiding unmounts the panel while keeping the development shortcut listener.
 - Window persistence, normal recovery, and error diagnostics remain independent.
 - API Key cleanup requires confirmation and deletes only Registry, not native configuration. Production rejects the native command.
 - When removing devtool, keep normal workflows used by its callbacks. Gallery can remain independently.
