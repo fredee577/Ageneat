@@ -108,6 +108,10 @@ pub(crate) fn native_plugin_tree(
     // 先统一 Windows 路径表示，边界校验仍独立执行。 / Normalize Windows spelling before independent boundary checks.
     #[cfg(windows)]
     let relative_path = crate::platform::relative_path(home, Path::new(path))
+        // 系统规范化可能展开用户目录别名；仅规范化基目录，不跟随待校验路径。 / Expand home aliases only, never resolve the unvalidated input path.
+        .or_else(|| fs::canonicalize(home).ok().and_then(|canonical_home| {
+            crate::platform::relative_path(&canonical_home, Path::new(path))
+        }))
         .ok_or_else(AppError::path_out_of_bounds)?;
     #[cfg(windows)]
     let relative = relative_path.as_str();
@@ -202,7 +206,12 @@ mod tests {
         #[cfg(windows)]
         {
             let canonical = fs::canonicalize(&root).unwrap();
-            assert!(native_plugin_tree(&home, "claude", canonical.to_str().unwrap()).is_ok());
+            let result = native_plugin_tree(&home, "claude", canonical.to_str().unwrap());
+            assert!(result.is_ok(), "canonical plugin path rejected: {:?}", result.err());
+            let alias = home.with_extension("alias");
+            std::os::windows::fs::symlink_dir(&home, &alias).unwrap();
+            assert!(native_plugin_tree(&alias, "claude", canonical.to_str().unwrap()).is_ok());
+            fs::remove_dir(&alias).unwrap();
             assert!(native_plugin_tree(&home, "claude", &root.to_string_lossy().replace('\\', "/")).is_ok());
             assert!(native_plugin_tree(&home, "claude", home.join(".claude/plugins/cache/../outside").to_str().unwrap()).is_err());
             assert!(native_plugin_tree(&home, "claude", home.join(".claude/plugins/cache-other/demo").to_str().unwrap()).is_err());
