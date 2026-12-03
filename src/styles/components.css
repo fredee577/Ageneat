@@ -527,7 +527,7 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 
 .modal-native-instruction .modal { width: min(680px, 90vw); max-width: none; height: min(820px, 90vh); max-height: 90vh; padding: 14px; border-radius: 18px; display: flex; flex-direction: column; }
 .modal-native-instruction .modal__title { margin: 0; }
-.modal-native-instruction .modal__body { margin: 0; padding: 0 0 0 var(--modal-body-indent); flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.modal-native-instruction .modal__body { margin: 0; padding: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .modal-native-instruction .instruction-editor { border-radius: 12px; }
 .modal-native-instruction__header { display: flex; align-items: center; gap: 20px; min-width: 0; font-size: 16px; padding: 0 0 0 8px; }
 .modal-native-instruction__path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--foreground-placeholder); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
@@ -819,3 +819,17 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 .library-detail-fields .api-key-value > .api-key-toggle { height: 24px; }
 .library-detail-fields .external-domain-link { align-items: flex-start; line-height: inherit; }
 .library-detail-fields .external-domain-link > img { margin-top: 6px; }
+
+.modal-native-instruction .modal--standard .modal__body { padding-left: 0; }
+.modal-native-instruction__header { min-height: 32px; }
+.modal-native-instruction__name { flex: 0 1 auto; min-width: 0; max-width: 55%; margin: 0; font: inherit; }
+.modal-native-instruction__name:has(form) { flex: 0 0 260px; }
+.modal-native-instruction__name dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modal-native-instruction__name dd { margin: 0; font: inherit; }
+.modal-native-instruction__name .editable-detail-field__content { min-height: 32px; }
+.modal-native-instruction__name .editable-detail-field__content > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-native-instruction__name .editable-detail-field__content.is-editing { display: none; }
+.modal-native-instruction__name .editable-detail-field__form { display: flex; gap: 4px; margin: 0; position: relative; inset: auto; transform: none; height: 32px; width: 100%; }
+.modal-native-instruction__name .editable-detail-field__form .form-input { box-sizing: border-box; height: 30px; font: inherit; line-height: 22px; padding: 3px 8px; }
+.modal-native-instruction__name .overview-instruction-edit { background: transparent; }
+.modal-native-instruction__name .overview-instruction-edit:hover:not(:disabled) { background: var(--surface-hover); }

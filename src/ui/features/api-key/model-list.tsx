@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiModel } from '../../../contracts/api-key-registry'
 import { findApiService } from '../../../domain/providers/catalog'
@@ -5,13 +6,14 @@ import { resolveModelInfo } from '../../../application/model-info'
 
 export function ModelList({ models, serviceId }: { models: ApiModel[]; serviceId: string }) {
   const { t } = useTranslation()
+  const [expandedModel, setExpandedModel] = useState<string | null>(null)
   const service = findApiService(serviceId)
   // 按型号自然顺序展示，不修改接口结果；不代表发布日期。 / Natural model order, not release chronology; preserve the response.
   const sortedModels = [...models].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
   return <ul className="api-model-list">{sortedModels.map(model => {
     const { metadata, capabilities, category } = resolveModelInfo(service?.providerId, model.id, model.metadata)
-    if (category || capabilities.length || (metadata.inputModalities?.length || metadata.outputModalities?.length || metadata.contextWindow || metadata.maxInputTokens || metadata.maxOutputTokens || metadata.reasoning || metadata.effortLevels?.length || metadata.thinkingTypes?.length || metadata.shutdownDate)) return <li key={model.id}><details>
-      <summary><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right api-model-list__chevron" />{model.id}</summary>
+    if (category || capabilities.length || (metadata.inputModalities?.length || metadata.outputModalities?.length || metadata.contextWindow || metadata.maxInputTokens || metadata.maxOutputTokens || metadata.reasoning || metadata.effortLevels?.length || metadata.thinkingTypes?.length || metadata.shutdownDate)) return <li key={model.id}><details open={expandedModel === `${serviceId}:${model.id}`}>
+      <summary onClick={event => { event.preventDefault(); const key = `${serviceId}:${model.id}`; setExpandedModel(current => current === key ? null : key) }}><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right api-model-list__chevron" />{model.id}</summary>
       <dl className="api-model-list__details">
         {category && <><dt>{t('modelInfo.category')}</dt><dd>{category}</dd></>}
         {(['inputModalities', 'outputModalities'] as const).map((key, index) => metadata[key]?.length ? <div className="api-model-list__parameter" key={key}><dt>{t(index ? 'modelInfo.output' : 'modelInfo.input')}</dt><dd>{metadata[key]!.map(value => t(`modelInfo.modalities.${value}`, { defaultValue: value })).join(' · ')}</dd></div> : null)}

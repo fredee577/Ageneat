@@ -36,13 +36,13 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
     {discovered(kind).map((row, index) => <div className="project-preview-resource projects-overview-resource" key={`${row.resourceId}:${index}`}><span className="project-preview-resource__name"><OverviewResourcePreview item={{ name: row.name, kind: row.kind, path: row.path, source: { path: row.path, resourceId: row.resourceId, native: true }, status: { path: row.path } }} /><ResourceLinkIndicator target={row.directTarget} />{showLockIndicators && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={false} />}</span>{row.status === 'failed' ? <ImportFailure reason={row.error ?? 'writeFailed'} /> : row.status && <ResourceStatusLabel className={`project-import-status is-${row.status}`} label={row.status === 'added' ? t('projects.addedToLibrary') : row.status === 'importing' ? t('projects.importing') : t('newProject.notInLibrary')} />}</div>)}
   </>
   return <div className="projects-overview-resources">
-    {editing && <NativeInstructionDialog target={editing.target} onClose={() => setEditing(null)} onSaved={body => {
-      const resource = { ...editing.resource, body, estimatedTokens: body.trim() ? estimateTokensFromBytes(new TextEncoder().encode(body).length) : 0, instructionFile: { empty: !body.trim() } }
+    {editing && <NativeInstructionDialog target={editing.target} onClose={() => setEditing(null)} onSaved={(body, filePath) => {
+      const resource = { ...editing.resource, ...(filePath ? { path: filePath, name: filePath.split(/[\\/]/).at(-1)! } : {}), body, estimatedTokens: body.trim() ? estimateTokensFromBytes(new TextEncoder().encode(body).length) : 0, instructionFile: { empty: !body.trim() } }
       setUpdated(current => ({ ...current, [resource.id]: resource })); onInstructionSaved?.(resource)
     }} />}
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={formatPath(issue.path)} reason={issue.reason} />)}
     {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
-      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
+      {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource: updated[resource.id] ?? resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: (updated[resource.id] ?? resource).path! } }) : undefined} />)}
     </ResourcePreviewSection>}
     {(!hideEmpty || skills.length > 0 || modifiedResources.some(resource => resource.kind === 'skill') || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <SkillMetricsHeader overview />}

@@ -245,3 +245,93 @@ mod editor_tests {
         fs::remove_dir_all(home).unwrap();
     }
 }
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct InstructionRename {
+    #[serde(flatten)]
+    pub target: InstructionTarget,
+    pub name: String,
+    pub expected_checksum: String,
+}
+
+pub(crate) fn rename_document(home: &Path, request: &InstructionRename) -> Result<String, AppError> {
+    let target = &request.target;
+    let (root, relative) = editor_target(home, target)?;
+    let config = boundary(&target.agent_id)?;
+    let (fixed, directories) = if target.scope == "user" {
+        (&config.instruction_files, &config.instruction_roots)
+    } else { (&config.project_instruction_files, &config.project_instruction_roots) };
+    if fixed.contains(&relative) || !directories.iter().any(|directory| relative.starts_with(&format!("{directory}/"))) {
+        return Err(AppError::invalid_request());
+    }
+    let name = &request.name;
+    let stem = name.strip_suffix(".md").ok_or_else(AppError::invalid_request)?;
+    super::resource_text::validate("name", stem)?;
+    let reserved = stem.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    if stem.is_empty() || stem.starts_with('.') || stem.ends_with(['.', ' ']) || name.trim() != name
+        || name.chars().any(|ch| ch.is_control() || "<>:\"/\\|?*".contains(ch))
+        || ["con", "prn", "aux", "nul"].contains(&reserved.as_str())
+        || (reserved.len() == 4 && (reserved.starts_with("com") || reserved.starts_with("lpt")) && matches!(reserved.as_bytes()[3], b'1'..=b'9')) {
+        return Err(AppError::invalid_request().with_reason("invalidFileName"));
+    }
+    let pending = if target.scope == "user" { super::project::pending_agent(home, &target.agent_id)? } else { super::project::pending(home, &target.path)? };
+    if pending.is_some() { return Err(AppError::precondition_failed()); }
+    let source = super::project::guard(&root, &relative)?;
+    let before = super::project::read_file(&root, &relative)?;
+    if before.hash.as_deref() != Some(request.expected_checksum.as_str()) { return Err(AppError::precondition_failed()); }
+    if source.file_name().and_then(|value| value.to_str()) == Some(name) { return Ok(target.file_path.clone()); }
+    let parent = source.parent().ok_or_else(AppError::invalid_request)?;
+    for entry in fs::read_dir(parent).map_err(|_| AppError::operation_failed())? {
+        if entry.map_err(|_| AppError::operation_failed())?.file_name().to_string_lossy().to_lowercase() == name.to_lowercase() {
+            return Err(AppError::invalid_request().with_reason("duplicateName"));
+        }
+    }
+    let destination = parent.join(name);
+    let next = crate::platform::relative_path(&root, &destination).ok_or_else(AppError::invalid_request)?;
+    super::project::guard(&root, &next)?;
+    // 先创建不覆盖目标的同文件链接，再移除旧名；正文与权限保持不变。 / Link without overwriting, then remove the old name; preserve content and permissions.
+    fs::hard_link(&source, &destination).map_err(|_| AppError::operation_failed())?;
+    let finish = (|| {
+        if super::project::read_file(&root, &relative)?.hash != before.hash || super::project::read_file(&root, &next)?.hash != before.hash { return Err(AppError::precondition_failed()); }
+        fs::remove_file(super::project::guard(&root, &relative)?).map_err(|_| AppError::operation_failed())
+    })();
+    if let Err(error) = finish { let _ = fs::remove_file(&destination); return Err(error); }
+    Ok(destination.to_string_lossy().into_owned())
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+    #[test]
+    fn renames_only_custom_files_without_overwriting_or_changing_content() {
+        let home = std::env::temp_dir().join(format!("instruction-rename-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".claude/rules")).unwrap();
+        let home = fs::canonicalize(home).unwrap();
+        for scope in ["user", "project"] {
+            let root = if scope == "user" { home.clone() } else { home.join("project") };
+            fs::create_dir_all(root.join(".claude/rules")).unwrap();
+            let source = root.join(".claude/rules/rules.md");
+            fs::write(&source, "original").unwrap();
+            let mut request = InstructionRename { target: InstructionTarget { agent_id: "claude".into(), scope: scope.into(), path: root.to_string_lossy().into_owned(), file_path: source.to_string_lossy().into_owned() }, name: "team.md".into(), expected_checksum: super::super::filesystem::sha256(b"original") };
+            fs::write(root.join(".claude/rules/team.md"), "occupied").unwrap();
+            assert!(rename_document(&home, &request).is_err());
+            fs::remove_file(root.join(".claude/rules/team.md")).unwrap();
+            for name in ["../escape.md", "CON.md", ".hidden.md", "invalid?.md"] { request.name = name.into(); assert!(rename_document(&home, &request).is_err()); }
+            request.name = "team.md".into();
+            request.expected_checksum = "stale".into(); assert!(rename_document(&home, &request).is_err());
+            request.expected_checksum = super::super::filesystem::sha256(b"original");
+            let next = rename_document(&home, &request).unwrap();
+            assert!(!source.exists()); assert_eq!(fs::read_to_string(&next).unwrap(), "original");
+            let fixed = root.join(if scope == "user" { ".claude/CLAUDE.md" } else { "CLAUDE.md" });
+            fs::write(&fixed, "original").unwrap(); request.target.file_path = fixed.to_string_lossy().into_owned();
+            assert!(rename_document(&home, &request).is_err());
+            #[cfg(unix)] {
+                std::os::unix::fs::symlink(&next, &source).unwrap();
+                request.target.file_path = source.to_string_lossy().into_owned(); request.name = "linked.md".into();
+                assert!(rename_document(&home, &request).is_err());
+            }
+        }
+        fs::remove_dir_all(home).unwrap();
+    }
+}

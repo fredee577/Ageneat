@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./asset/readme/logo.png" alt="Ageneat Logo" width="96" height="96">
+  <img src="./asset/readme/logo.webp" alt="Ageneat Logo" width="96" height="96">
 </p>
 
 <h1 align="center">Ageneat</h1>
@@ -8,7 +8,7 @@
 <p align="center"><strong>Less global loading, more project-specific setups.</strong></p>
 
 <p align="center">
-  <img src="./asset/readme/hero.png" alt="Ageneat — resources configured for each project" width="960">
+  <img src="./asset/readme/hero.webp" alt="Ageneat — resources configured for each project" width="960">
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ Example configurations; resource names are illustrative. Project-specific API ke
 Project Settings, Library, and Agent Settings screenshots will be added here.
 
 <!-- 截图统一放入 asset/readme/，文件就绪后再添加图片引用，避免断图。 -->
-<!-- 预留：asset/readme/project-settings.png、asset/readme/library.png、asset/readme/agent-settings.png。 -->
+<!-- 预留：asset/readme/project-settings.webp、asset/readme/library.webp、asset/readme/agent-settings.webp。 -->
 
 ## Installation
 

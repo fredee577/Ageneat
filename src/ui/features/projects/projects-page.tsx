@@ -265,7 +265,7 @@ export function ProjectsPage({ apiSettings, apiKeyImport, autoImportEnabled = fa
         </div>}
       </section>
     </div>
-    {clearDialog && <ActionDialog className="modal-delete modal-project-delete" title={<>{t('projects.clearWarning')}</>} busy={clearBusy} onClose={() => setClearDialog(null)} footer={<><Button disabled={clearBusy} onClick={() => setClearDialog(null)} variant="secondary">{t('projects.clearCancel')}</Button><Button variant="danger" disabled={clearBusy} onClick={() => void clearProject(clearDialog.recordsOnly ? 'recordsOnly' : 'deleteAll')}>{t('projects.clearDelete')}</Button></>}><p>{t('projects.clearIrreversible')}</p>
+    {clearDialog && <ActionDialog className="modal-delete modal-project-delete" title={<>{t('projects.clearWarning')}</>} busy={clearBusy} onClose={() => setClearDialog(null)} footer={<><Button disabled={clearBusy} onClick={() => setClearDialog(null)} variant="secondary">{t('projects.clearCancel')}</Button><Button variant="danger" disabled={clearBusy} onClick={() => void clearProject(clearDialog.recordsOnly ? 'recordsOnly' : 'deleteAll')}>{t('projects.clearDelete')}</Button></>}>
       <div className="projects-clear-dialog__options">
         <label><Radio name="project-clear-mode" checked={clearDialog.recordsOnly} disabled={clearBusy} onChange={() => setClearDialog(current => current ? { ...current, recordsOnly: true } : current)} /><span>{t('projects.clearRecordsOnly')}<br /><span>{t('projects.clearRecordsHint')}</span></span></label>
         <label><Radio name="project-clear-mode" checked={!clearDialog.recordsOnly} disabled={clearBusy} onChange={() => setClearDialog(current => current ? { ...current, recordsOnly: false } : current)} /><span>{t('projects.clearResourcesHint')}</span></label>

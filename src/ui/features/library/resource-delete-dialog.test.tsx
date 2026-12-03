@@ -61,7 +61,7 @@ it.each([
 ] as [ResourceDeletePreview['items'], boolean, boolean][])('说明仅展示清单包含的引用类型 %j', async(items,preset,copyOrLink)=>{
   const f=await fixture([{scope:'library',item:'files',path:'/library/demo'},...items])
   const tree=f.render()
-  for (const [number,visible] of [[1,true],[2,preset],[3,copyOrLink],[4,true]] as const) {
+  for (const [number,visible] of [[1,true],[2,preset],[3,copyOrLink],[4,false]] as const) {
     expect(Boolean(find(tree,e=>e.type==='li' && e.props.children===`libraryPage.deleteSkillNote${number}`))).toBe(visible)
   }
 })

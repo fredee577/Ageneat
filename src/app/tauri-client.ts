@@ -339,6 +339,9 @@ export class TauriNativeGateway implements NativeGateway {
   async readNativePluginTree(agentId: import('../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginFiles>> {
     try { return { ok: true, value: await invoke('read_native_plugin_tree', { agentId, path }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async renameNativeInstruction(request: import('../contracts/instruction-overview').NativeInstructionRename): Promise<GatewayResult<string>> {
+    try { return { ok: true, value: await invoke('rename_native_instruction', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readNativeInstruction(request: import('../contracts/instruction-overview').NativeInstructionTarget): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_native_instruction', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }

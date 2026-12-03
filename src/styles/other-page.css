@@ -260,6 +260,7 @@
 
 .api-model-list summary { display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; color: var(--foreground-secondary); }
 .api-model-list summary::-webkit-details-marker { display: none; }
+.api-model-list details[open] > summary { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
 .api-model-list__chevron { flex: 0 0 12px; width: 12px; height: 12px; }
 .api-model-list details[open] .api-model-list__chevron { transform: rotate(90deg); }
 .api-model-list__details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 12px 32px; font-size: 11px; }

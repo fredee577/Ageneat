@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="./asset/readme/logo.png" alt="Ageneat Logo" width="96" height="96">
+  <img src="./asset/readme/logo.webp" alt="Ageneat Logo" width="96" height="96">
 </p>
 <h1 align="center">Ageneat</h1>
 <br>
 <p align="center">
-  <img src="./asset/readme/0.PNG" alt="Ageneat — 按项目配置资源" width="960">
+  <img src="./asset/readme/0.webp" alt="Ageneat — 按项目配置资源" width="960">
 </p>
 <p align="center">可视化【用户级】【项目级】资源配置、管理工具</p>
 <p align="center">减少全局加载，让每个项目配置独立的能力组合</p>
@@ -27,7 +27,7 @@
 <br><br>
 
 <p align="center">
-  <img src="./asset/readme/hero.png" alt="Ageneat — 按项目配置资源" width="960">
+  <img src="./asset/readme/hero.webp" alt="Ageneat — 按项目配置资源" width="960">
 </p>
 
 
@@ -38,7 +38,7 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
     <p><strong>用户级配置</strong>： 全局加载 · 所有会话窗口</p>
     <p><strong>项目级配置</strong>： 仅在项目路径下启动的任务会加载</p>
   </dd>
-</dl>
+</dl><br>
 
 如何实现？
 
@@ -47,33 +47,58 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
     <p>通过初始化扫描整理，对用户级配置，进行精简、关闭，仅保留通用型配置；</p>
     <p>为每个项目配置仅完成当前任务的必要能力，精简提示词，提升大模型专注度和表现，同时减少token消耗与大模型的过度思考。</p>
   </dd>
-</dl>
-<br><br><br>
+</dl><br>
+
+其实我开始制作这个项目很大的一个原因 不只是要整理资源。
+随着大模型的超快速发展， 很多几个月前的工作流，都已经已经显得过于臃肿过时。
+
+很多skill包即便没有，大模型本身就已经完成得很出色。
+
+未来的skill 不是能力说明书， 而是你的私人工作流流程和要点 ， 并且会随着模型能力的提升，需要不停进行优化调整。
+<br><br>
+<strong>Ageneat</strong> 帮你快速完成agent 瘦身， 助你完成各类资源的迭代优化，做好资源版本管理，让你的agent在一个干净少干扰的提示词环境下对应对完成各种工作。
+
+<br><br>
 
 
 
 ## 界面截图
 ### 1-首次初始化整理↓↓↓
 
+| 资源 | 原位置处理 | 入库方式 |
+| --- | --- | --- |
+| 提示词 | 清空原内容 | 保存为可复用提示词模块 |
+| Skill | 物理删除 | 备份到 Ageneat 资源库 |
+| MCP | 用户级禁用 | 收录基础信息到资源库 |
+| Plugin | 用户级禁用 | 收录基础信息到资源库，不管理安装与卸载 |
+
+精简用户级配置，资源统一收录到 Ageneat 资源库。
+
+
+整理过程会自动生成：<br>
+· [ Previous setup · Claude ]<br>
+· [ Previous setup · Codex ]<br>
+如果需要你可以随时通过对应preset一键找回原本配置，或者把原本配置还原到某个正在进行中的项目里，从而保证老项目的稳定运行
+
 <table border="1" cellspacing="0" cellpadding="8">
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/1.png"><img src="./asset/readme/1.png" alt="截图 1" width="480"></a><br>
-      <strong>新建项目</strong><br>选择 Agent，为项目配置所需资源。
+      <a href="./asset/readme/1.webp"><img src="./asset/readme/1.webp" alt="截图 1" width="480"></a><br>
+      <strong># 初始化扫描</strong><br>扫描本地agent根目录资源，点击可以查看扫描结果详情
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/2.png"><img src="./asset/readme/2.png" alt="截图 2" width="480"></a><br>
-      <strong>Agent 配置</strong><br>查看和调整 Agent 的用户级配置。
+      <a href="./asset/readme/2.webp"><img src="./asset/readme/2.webp" alt="截图 2" width="480"></a><br>
+      <strong># 初始化整理</strong><br>整理计划预览，确认后开始。 <br>会自动保存你当前配置，可快速找回应用
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/3.png"><img src="./asset/readme/3.png" alt="截图 3" width="480"></a><br>
-      截图 3 的说明文字
+      <a href="./asset/readme/3.webp"><img src="./asset/readme/3.webp" alt="截图 3" width="480"></a><br>
+      <strong># 新的提示词</strong><br>可快速搭建通用版提示词，支持自定义修改<br>可跳过
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/4.png"><img src="./asset/readme/4.png" alt="截图 4" width="480"></a><br>
-      截图 4 的说明文字
+      <a href="./asset/readme/4.webp"><img src="./asset/readme/4.webp" alt="截图 4" width="480"></a><br>
+      <strong># 开始Agenaet</strong><br>初始化整理结果汇总
     </td>
   </tr>
 </table>
@@ -84,98 +109,104 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
 <table border="1" cellspacing="0" cellpadding="8">
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/5.PNG"><img src="./asset/readme/5.PNG" alt="截图 5" width="480"></a><br>
-      <strong>首页与指南</strong><br>快速进入常用功能，了解配置与资源规则。
+      <a href="./asset/readme/5.webp"><img src="./asset/readme/5.webp" alt="截图 5" width="480"></a><br>
+      <strong># Agent管理</strong><br>agent 用户级配置概览界面
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/6.PNG"><img src="./asset/readme/6.PNG" alt="截图 6" width="480"></a><br>
-      <strong>扫描插件</strong><br>扫描 Agent 已安装的插件，按需收录。
+      <a href="./asset/readme/6.webp"><img src="./asset/readme/6.webp" alt="截图 6" width="480"></a><br>
+      <strong># Agent配置编辑</strong><br>Agent 用户级配置编辑界面
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/7.PNG"><img src="./asset/readme/7.PNG" alt="截图 7" width="480"></a><br>
-      截图 7 的说明文字
+      <a href="./asset/readme/7.webp"><img src="./asset/readme/7.webp" alt="截图 7" width="480"></a><br>
+      <strong># APIkey配置</strong><br>选择资源库中的APIkey，一键适配到agent，不需要复杂的参数选择
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/8.png"><img src="./asset/readme/8.png" alt="截图 8" width="480"></a><br>
-      截图 8 的说明文字
+      <a href="./asset/readme/8.webp"><img src="./asset/readme/8.webp" alt="截图 8" width="480"></a><br>
+      <strong># 共享技能目录管理</strong><br>通用目录会同时被多个Agent读取，不建议在这里放skill，会增加很多不必要的加载
     </td>
   </tr>
-</table><br><br><br>
+</table>
+<br><br><br>
 
 ### 3-项目级配置↓↓↓
 
 <table border="1" cellspacing="0" cellpadding="8">
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/9.png"><img src="./asset/readme/9.png" alt="截图 9" width="480"></a><br>
-      <strong>导入 Skill</strong><br>从本地文件或 GitHub 导入 Skill。
+      <a href="./asset/readme/9.webp"><img src="./asset/readme/9.webp" alt="截图 9" width="480"></a><br>
+      <strong># 项目清单</strong><br>从本地文件或 GitHub 导入 Skill。
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/10.png"><img src="./asset/readme/10.png" alt="截图 10" width="480"></a><br>
-      <strong>API key</strong><br>添加模型服务凭证，获取可用模型。
+      <a href="./asset/readme/10.webp"><img src="./asset/readme/10.webp" alt="截图 10" width="480"></a><br>
+      <strong># API key</strong><br>添加模型服务凭证，获取可用模型。
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/11.PNG"><img src="./asset/readme/11.PNG" alt="截图 11" width="480"></a><br>
-      截图 11 的说明文字
+      <a href="./asset/readme/11.webp"><img src="./asset/readme/11.webp" alt="截图 11" width="480"></a><br>
+      <strong># 资源预览卡片-预设</strong><br>鼠标悬浮标题，可快速预览资源核心信息，帮助你判断是否合适于项目
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/12.PNG"><img src="./asset/readme/12.PNG" alt="截图 12" width="480"></a><br>
-      截图 12 的说明文字
+      <a href="./asset/readme/12.webp"><img src="./asset/readme/12.webp" alt="截图 12" width="480"></a><br>
+      <strong># 资源预览卡片- skill</strong><br>悬浮卡片，快速预览skill的核心描述文档，支持md预览
     </td>
   </tr>
 </table><br><br><br>
 
 ### 4-资源库管理界面↓↓↓
-
+不只是管理资源，更帮你了解资源<br>
+直观看到内容构成，及时剔除过时且低效臃肿的资源<br>
+· 通过归档可以，临时隐藏不常用的资源<br>
+· 所有路径点击都可以快速定位到原文件位置
 <table border="1" cellspacing="0" cellpadding="8">
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/13.PNG"><img src="./asset/readme/13.PNG" alt="截图 13" width="480"></a><br>
-      <strong>导入 Skill</strong><br>从本地文件或 GitHub 导入 Skill。
+      <a href="./asset/readme/13.webp"><img src="./asset/readme/13.webp" alt="截图 13" width="480"></a><br>
+      <strong># 提示词管理</strong><br>通过备注、tag快速分类，可以在资源库中实时编辑修改
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/14.PNG"><img src="./asset/readme/14.PNG" alt="截图 14" width="480"></a><br>
-      <strong>API key</strong><br>添加模型服务凭证，获取可用模型。
+      <a href="./asset/readme/14.webp"><img src="./asset/readme/14.webp" alt="截图 14" width="480"></a><br>
+      <strong># skill管理</strong><br>查看skill大小，内部文件结构
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/15.PNG"><img src="./asset/readme/15.PNG" alt="截图 15" width="480"></a><br>
-      截图 15 的说明文字
+      <a href="./asset/readme/15.webp"><img src="./asset/readme/15.webp" alt="截图 15" width="480"></a><br>
+      <strong># 挖掘MCP工具清单</strong><br>这个MCP内部包含了138个tool，全部加载需要进8万token，
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/16.PNG"><img src="./asset/readme/16.PNG" alt="截图 16" width="480"></a><br>
-      截图 16 的说明文字
+      <a href="./asset/readme/16.webp"><img src="./asset/readme/16.webp" alt="截图 16" width="480"></a><br>
+      <strong># 模型能力清单</strong><br>fetch model后可以查看模型基础信息，了解输入、输出类型和上下文参数
     </td>
   </tr>
 </table>
+*模型信息还在努力完善中
 <br><br><br>
 
-### 5-后续资源导入↓↓↓
-
+### 5-资源新建&导入↓↓↓
+支持新建：preset ｜ 提示词模块 ｜ MCP<br>
+支持导入：skill ｜ plugin信息录入 ｜ APIkey
 <table border="1" cellspacing="0" cellpadding="8">
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/17.png"><img src="./asset/readme/17.png" alt="截图 17" width="480"></a><br>
-      截图 17 的说明文字
+      <a href="./asset/readme/17.webp"><img src="./asset/readme/17.webp" alt="截图 17" width="480"></a><br>
+      <strong># skill 导入</strong><br>支持本地选择、拖拽、github下载、npx下载 ，多种方式批量导入
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/18.PNG"><img src="./asset/readme/18.PNG" alt="截图 18" width="480"></a><br>
-      截图 18 的说明文字
+      <a href="./asset/readme/18.webp"><img src="./asset/readme/18.webp" alt="截图 18" width="480"></a><br>
+      <strong># 截图 18 标题</strong><br>截图 18 的说明文字
     </td>
   </tr>
   <tr>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/19.png"><img src="./asset/readme/19.png" alt="截图 19" width="480"></a><br>
-      截图 19 的说明文字
+      <a href="./asset/readme/19.webp"><img src="./asset/readme/19.webp" alt="截图 19" width="480"></a><br>
+      <strong># 插件扫描</strong><br>扫描识别新增、卸载、错误的plugin信息
     </td>
     <td width="50%" align="center" valign="top">
-      <a href="./asset/readme/20.png"><img src="./asset/readme/20.png" alt="截图 20" width="480"></a><br>
-      截图 20 的说明文字
+      <a href="./asset/readme/20.webp"><img src="./asset/readme/20.webp" alt="截图 20" width="480"></a><br>
+      <strong># APIkey导入</strong><br>只需一次导入APIkey ，需要时智能化配置到各agent，需不要手动适配
     </td>
   </tr>
 </table>
@@ -206,6 +237,13 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
 
 ## 支持范围
 
+### 目前支持的Agent
+
+- **Claude Code**：CLI
+- **Codex**：CLI、Desktop App（桌面应用）
+
+### 能力支持
+
 | Agent | 提示词 | 技能 | MCP | 插件 | 项目独立 API Key |
 | --- | --- | --- | --- | --- | --- |
 | Claude | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -215,6 +253,12 @@ Ageneat 是一款桌面应用，为用户提供极致简单、直观、便捷配
 - 插件配置仅切换已安装插件的启用状态，不负责安装插件。
 - API 可用服务与模型取决于 Agent。配置写入成功不代表模型权限、账户余额或连通性已验证。
 - 部分原生资源受保护，保护范围见[只读资源](./docs/cn/storage-and-safety.md#只读保护)。
+
+### API Key Provider
+
+目前支持 **Kimi、DeepSeek、OpenAI、Anthropic、Google Gemini、xAI、MiniMax、Qwen、智谱 / Z.ai**。
+
+仅支持**直连模式**：使用 Provider 官方 API Key 连接官方接口，不支持聚合平台或第三方中转。可应用的 Provider 与模型取决于 Agent 的接口兼容性。
 
 ## 数据与文件变更
 

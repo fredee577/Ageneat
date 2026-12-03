@@ -5,3 +5,5 @@ export interface InstructionOverviewFile { path: string; name: string; empty: bo
 
 export interface NativeInstructionTarget extends InstructionOverviewRequest { filePath: string }
 export interface NativeInstructionSave extends NativeInstructionTarget { body: string; expectedChecksum: string }
+
+export interface NativeInstructionRename extends NativeInstructionTarget { name: string; expectedChecksum: string }

@@ -107,11 +107,11 @@ export function InstructionDetail({ resource, usage, agentConfig, services, avai
       <h3 className="library-detail-label library-mcp-configuration-title">{t('libraryDetail.mcpConfiguration')}</h3></>}
     </div></div>
     {document ? <><InstructionEditor showCopy={resource.kind === 'instruction'} maximized={maximized} onToggleMaximize={() => setMaximized(value => !value)} body={body} onChange={setBody} onSave={() => void save()} busy={busy || toolsBusy} dirty={dirty} readOnly={readOnly} language={resource.kind === 'mcp' ? 'json' : 'markdown'} /></> : <p role="status">{failed ? <button onClick={() => { setError(null); setAttempt(value => value + 1) }}>{t('libraryDetail.retry')}</button> : t('libraryDetail.loading')}</p>}
-    {toolsOpen && document?.toolsCatalog && <ActionDialog closeOnBackdrop initialFocus="container" className="modal-library-mcp-tools" title={<>tools × {document.toolsCatalog.tools.length}<CloseButton placement="dialog" label={t('skillImport.close')} onClick={() => setToolsOpen(false)} /></>} onClose={() => setToolsOpen(false)} footer={null}>
+    {toolsOpen && document?.toolsCatalog && <ActionDialog closeOnBackdrop initialFocus="container" className="modal-library-mcp-tools" title={<>MCP tool<CloseButton placement="dialog" label={t('skillImport.close')} onClick={() => setToolsOpen(false)} /></>} onClose={() => setToolsOpen(false)} footer={null}>
       <div className="library-mcp-tools-viewport"><div className="library-mcp-tools-list" data-custom-scrollbar>{document.toolsCatalog.tools.map((tool, index) => <details key={`${tool.name}:${index}`}>
         <summary><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right library-mcp-tool-chevron" /><span className="library-mcp-tool-name">{tool.name}</span><span className="library-mcp-tool-size">≈ {estimateTokensFromBytes(tool.sizeBytes).toLocaleString()} tokens</span></summary>
         <p>{tool.description || <EmptyValue />}</p>
-      </details>)}</div></div><div className="library-mcp-tools-total"><span>All</span><span className="library-mcp-tool-size">≈ {document.toolsCatalog.tools.reduce((total, tool) => total + estimateTokensFromBytes(tool.sizeBytes), 0).toLocaleString()} tokens</span></div>
+      </details>)}</div></div><div className="library-mcp-tools-total"><span className="library-mcp-tool-size">total　 ≈ {document.toolsCatalog.tools.reduce((total, tool) => total + estimateTokensFromBytes(tool.sizeBytes), 0).toLocaleString()} tokens</span></div>
     </ActionDialog>}
     {picker && <TagPicker selectedTags={document?.tags ?? []} availableTags={availableTags} onApply={tags => void save(tags)} onClose={() => setPicker(false)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

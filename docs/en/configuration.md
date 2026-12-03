@@ -186,7 +186,9 @@ Updating a Library module does not automatically rewrite applied Instructions.
 ### Instruction editing
 
 - User and project Overview can edit Instructions in a Modal using Library's `InstructionEditor`.
-- Show the target file and its full, revealable path at the top.
+- Show the target file and its full, revealable path at the top. Remove the Modal body’s left indent.
+- Rename custom-named directory files inline when supported by the Adapter. Omit `.md` while editing; append it on confirmation. Main filenames stay fixed.
+- Renaming takes effect immediately and preserves unsaved text. Later saves use the new path. The backend checks the original hash and rejects duplicate names, out-of-scope paths, and symlinks.
 - Close, Escape, or backdrop click exits immediately if unchanged. Otherwise offer continue editing, discard, or save.
 - Keep the draft after a failed save. Refresh resource statistics after success.
 - Switching Library resources or leaving the page also supports saving before continuing.

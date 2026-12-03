@@ -465,7 +465,7 @@ export const enUs = {
     pathErrors: { missing: 'Project folder not found. It may have been deleted, moved, or renamed.', invalid: 'This path is not a valid project folder. Root directories such as / cannot be used as projects.', unreadable: 'Could not access the project folder. Check permissions or drive availability, then refresh.' },
     loading: 'Loading…', empty: 'No projects', unknownPath: 'Unknown path', sessionCount: '{{count}} sessions', all: 'all', refresh: 'Refresh projects', createdAt: 'Created at:', createdBy: 'From:', latestSessionUpdate: 'Latest session update', fastPreset: 'Fast Preset', choosePreset: 'Choose preset', newCustomConfig: 'New Custom', notManagedYet: 'Not managed by Ageneat yet', newSession: 'New',
     incomplete: 'Some project records could not be read.', failed: 'Could not load projects.', revealFailed: 'Could not open the project folder.', ruleFilters: 'Project list filters', filterSaveFailed: 'Could not save project list filters.',
-    clearConfiguration: 'Clear project configuration', clearRecordsOnly: 'Only remove Ageneat records', clearRecordsHint: 'Keep all written resources.', clearResourcesHint: 'Remove Ageneat records and all written resources.', clearWarning: 'Warning', clearDescription: 'Remove all Ageneat-managed files from this project.', clearIrreversible: 'This action cannot be undone.', clearCancel: 'Cancel', clearDelete: 'Delete', keepAndDelete: 'Keep & Delete', deleteAll: 'Delete All', modifiedFiles: 'Modified files', modifiedFilesHint: 'These files have been modified and can be kept:', clearFailed: 'Failed to delete', clearFailedHint: 'Check file access, remove it manually.', clearGenericFailed: 'Could not delete the project configuration. Check file access, then try again.', clearInspectFailed: 'Could not inspect the project configuration.', cleared: 'Project configuration cleared.',
+    clearConfiguration: 'Clear project configuration', clearRecordsOnly: 'Only remove Ageneat records', clearRecordsHint: 'Keep all written resources.', clearResourcesHint: 'Remove Ageneat records and all written resources.', clearWarning: 'Warning', clearDescription: 'Remove all Ageneat-managed files from this project.',  clearCancel: 'Cancel', clearDelete: 'Delete', keepAndDelete: 'Keep & Delete', deleteAll: 'Delete All', modifiedFiles: 'Modified files', modifiedFilesHint: 'These files have been modified and can be kept:', clearFailed: 'Failed to delete', clearFailedHint: 'Check file access, remove it manually.', clearGenericFailed: 'Could not delete the project configuration. Check file access, then try again.', clearInspectFailed: 'Could not inspect the project configuration.', cleared: 'Project configuration cleared.',
     currentStatus: 'Current status', management: 'Management', configurationPath: 'Configuration path', reason: 'Reason', importing: 'Importing…', addedToLibrary: 'Added to Library', importFailed: 'Import failed', editResource: 'Edit {{name}}', modified: 'Modified', emptyInstruction: 'empty',
   },
   projectFilters: { codexDesktopScratch: 'Hide Codex daily conversations' },
@@ -647,7 +647,7 @@ export const enUs = {
     clearProjectAgeneatCancel: 'Cancel',
     clearProjectAgeneatClose: 'Close',
     clearProjectAgeneatConfirm: 'Clear all',
-    clearProjectAgeneatDescription: 'Delete the .ageneat folder from every registered project. This is irreversible and removes project-level Ageneat state only.',
+    clearProjectAgeneatDescription: 'Delete the .ageneat folder from every registered project. This removes project-level Ageneat state only.',
     clearProjectAgeneatSuccess: 'Cleared {{count}} project folder(s).',
     clearProjectAgeneatFailed: 'Could not clear {{count}} project folder(s).',
     clearProjectAgeneatRunning: 'Clearing…',
@@ -1220,7 +1220,7 @@ export const enUs = {
     deleteSkillNote1: 'Delete from the Library.',
     deleteSkillNote2: 'Remove “{{name}}” from presets. Keep the presets.',
     deleteSkillNote3: 'Remove copies and links.',
-    deleteSkillNote4: 'This action can’t be undone.',
+
     deleteSkillItems: 'Items to remove:',
     deleteSkillColumn: { scope: 'Scope', item: 'Item', path: 'Path' },
     deleteSkillScope: { library: 'Library', preset: 'Preset', project: 'Project', user: 'Agent', shared: 'Shared' },
@@ -1275,12 +1275,12 @@ export const enUs = {
     presetDeletionNote: 'Only the preset will be deleted. Its resources and previously applied configurations will not be affected.',
     apiKeyDeleteRecord: 'Only this Library record will be deleted.',
     apiKeyDeletionNote: 'Configured API keys won’t be affected.',
-    apiKeyDeleteIrreversible: 'This can’t be undone.',
+
     usedByPresets: '“{{name}}” is used by these presets ({{count}}):',
     deleteFromLibrary: 'Delete “{{name}}” from Library?',
     referencesRemoved: 'Its references will also be removed from these presets.',
     writtenFilesUnaffected: 'Previously written instruction files will not be affected.',
-    irreversible: 'This action cannot be undone.',
+
   },
   skillModeHint: {
     copy: 'Copy', symlink: 'Link', bestFor: 'Best for', skillEdits: 'Skill edits', libraryUpdates: 'Library updates', diskUsage: 'Disk usage',

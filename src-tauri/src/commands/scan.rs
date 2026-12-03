@@ -211,3 +211,8 @@ pub async fn save_library_mcp_tools(request: crate::runtime::library_mcp::SaveTo
 pub async fn read_auto_import_ignored_resources() -> Result<Vec<String>, crate::errors::AppError> {
     tauri::async_runtime::spawn_blocking(|| crate::runtime::auto_import_ignore::read(&crate::platform::current_user_home()?)).await.map_err(|_| crate::errors::AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn rename_native_instruction(request: crate::runtime::instruction_overview::InstructionRename) -> Result<String, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::rename_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
