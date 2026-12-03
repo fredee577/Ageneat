@@ -10,7 +10,7 @@
 <p align="center">Reduce global loading. Give every project its own independent capability set.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.0-blue" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/version-v0.2.1-blue" alt="Version 0.2.1">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="Platform: macOS and Windows">
   <img src="https://img.shields.io/badge/built_with-Tauri_2-orange" alt="Built with Tauri 2">
   <img src="https://img.shields.io/badge/status-MVP-yellow" alt="Status: MVP">

@@ -10,7 +10,7 @@
 <p align="center">减少全局加载，让每个项目配置独立的能力组合</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.2.0-blue" alt="版本 0.2.0">
+  <img src="https://img.shields.io/badge/version-v0.2.1-blue" alt="版本 0.2.1">
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey" alt="平台：macOS 和 Windows">
   <img src="https://img.shields.io/badge/built_with-Tauri_2-orange" alt="基于 Tauri 2">
   <img src="https://img.shields.io/badge/status-MVP-yellow" alt="阶段：MVP">
