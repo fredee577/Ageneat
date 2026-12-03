@@ -40,4 +40,7 @@ jobs:
           New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Force | Out-Null
           New-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -Name AllowDevelopmentWithoutDevLicense -Value 1 -PropertyType DWord -Force | Out-Null
       - name: Test shared behavior / 测试共用行为
+        # Windows 进程测试限制并发，避免 PowerShell 冷启动争用。 / Limit Windows process tests to avoid competing PowerShell cold starts.
+        env:
+          RUST_TEST_THREADS: ${{ runner.os == 'Windows' && '2' || '8' }}
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
