@@ -246,7 +246,7 @@ export const enUs = {
       "feedback": "Report missing resources or incorrect classifications."
     },
     "records": {
-      "title": "Ageneat Configuration Record Files",
+      "title": "Configuration Records",
       "intro": "Records list resources confirmed by Ageneat. Agents still load files from their native configuration directories.",
       "scope": "Scope",
       "path": "Path",

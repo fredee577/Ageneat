@@ -265,7 +265,7 @@ export const zhCn = {
       "feedback": "欢迎反馈遗漏或误判。"
     },
     "records": {
-      "title": "Ageneat 配置记录文件",
+      "title": "配置记录",
       "intro": "配置记录保存 Ageneat 确认的资源清单；Agent 实际加载的文件仍位于其原生配置目录。",
       "scope": "范围",
       "path": "路径",
