@@ -5,7 +5,7 @@ import { PluginPackage, PluginPackageList, PluginChildrenContext } from './plugi
 const hooks = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, contexts: new Map<unknown, unknown>(), toast: vi.fn() }))
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
-  useContext: (context: unknown) => hooks.contexts.get(context) ?? { agentId: 'piAgent', scope: 'user' },
+  useContext: (context: unknown) => hooks.contexts.get(context) ?? { agentId: 'pi', scope: 'user' },
   useState: (initial: unknown) => {
     const index = hooks.cursor++
     if (!(index in hooks.values)) hooks.values[index] = initial
@@ -53,7 +53,7 @@ it('包总开关走统一写入并等待刷新完成后解锁', async () => {
   PluginPackage({ plugin, busy: false, onBusyChange: value => order.push(value ? 'lock' : 'unlock'), onChange: async () => { order.push('refresh') }, children: (_expand, _enabled, action) => { toggle = action; return null } })
   toggle!(false)
   for (let i = 0; i < 8; i++) await Promise.resolve()
-  expect(setEnabled).toHaveBeenCalledWith({ agentId: 'piAgent' }, plugin, false)
+  expect(setEnabled).toHaveBeenCalledWith({ agentId: 'pi' }, plugin, false)
   expect(order).toEqual(['lock', 'write', 'refresh', 'unlock'])
   expect(hooks.toast).toHaveBeenCalledTimes(1)
 })

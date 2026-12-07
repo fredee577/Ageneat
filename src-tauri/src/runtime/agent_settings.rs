@@ -68,8 +68,8 @@ mod tests {
         fs::create_dir_all(home.join(".pi/agent")).unwrap();
         fs::write(home.join(".pi/agent/settings.json"), br#"{"packages":["npm:demo"],"defaultProjectTrust":"never"}"#).unwrap();
         for mode in ["always", "ask"] {
-            let before = read(&home, "piAgent").unwrap();
-            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"piAgent","expectedHash":before.hash,"changes":[{"path":["defaultProjectTrust"],"value":mode}]})).unwrap();
+            let before = read(&home, "pi").unwrap();
+            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"pi","expectedHash":before.hash,"changes":[{"path":["defaultProjectTrust"],"value":mode}]})).unwrap();
             let result = write(&home, &req).unwrap();
             let value = project::entry_document(&result.path, result.bytes.as_deref()).unwrap();
             assert_eq!(value["defaultProjectTrust"], mode);
@@ -77,8 +77,8 @@ mod tests {
             assert!(write(&home, &req).is_err());
         }
         for change in [json!({"path":["defaultProjectTrust"],"value":true}), json!({"path":["packages"],"value":null})] {
-            let before = read(&home, "piAgent").unwrap();
-            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"piAgent","expectedHash":before.hash,"changes":[change]})).unwrap();
+            let before = read(&home, "pi").unwrap();
+            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"pi","expectedHash":before.hash,"changes":[change]})).unwrap();
             assert!(write(&home, &req).is_err());
         }
         assert!(!home.join(".pi/agent/trust.json").exists());

@@ -5,7 +5,7 @@ import { findModel } from '../../domain/providers/models'
 import { resolveModelInfo } from '../../domain/providers/model-info'
 import type { ApiConfigurationAdapter, InlineModelConfiguration } from '../../contracts/api-configuration'
 
-const base = createApiConfigurationAdapter('piAgent', defaults)
+const base = createApiConfigurationAdapter('pi', defaults)
 const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const validLimit = (value: number) => Number.isSafeInteger(value) && value > 0 && value <= 100_000_000
 

@@ -21,7 +21,7 @@ describe('最新版本检查', () => {
   it('没有版本来源的 Agent 不发起网络请求', async () => {
     const read = vi.fn()
     const checker = createLatestVersionChecker({ get: () => undefined, has: () => false }, read)
-    await expect(checker('piAgent')).resolves.toEqual({ status: 'unsupported' })
+    await expect(checker('pi')).resolves.toEqual({ status: 'unsupported' })
     expect(read).not.toHaveBeenCalled()
   })
 })

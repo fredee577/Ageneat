@@ -24,7 +24,8 @@ export function createDailyAgentDiscovery(gateway: Pick<NativeGateway, 'discover
       })
       const result = await gateway.discoverAgents({ agents: targets })
       if (!result.ok) return result
-      const next: AgentInstallations = { ...previous }
+      // 发现缓存仅保留当前支持的标识，失效条目不能阻断整批保存。 / Obsolete discovery entries must not block saving supported agents.
+      const next: AgentInstallations = Object.fromEntries(executableAgentIds.flatMap(id => targets.some(target => target.agentId === id) && previous[id] ? [[id, previous[id]]] : []))
       for (const id of executableAgentIds) {
         const found = result.value.agents.find(agent => agent.agentId === id)
         if (!found) continue

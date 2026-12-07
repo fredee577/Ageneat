@@ -233,6 +233,8 @@ export const enUs = {
       "copyBody": "Create an independent copy for custom edits.",
       "link": "Link: ",
       "linkBody": "Point to the original Skill in Ageneat Library.",
+      "piPlugins": "Pi packages and standalone extensions are both managed as Plugins.",
+      "userApiOnly": "Codex and Pi support API key configuration at the user level only, not per project.",
       "pluginBody": "Plugin configuration only enables or disables installed plugins. It does not install plugins."
     },
     "readonlyResources": {
@@ -740,7 +742,7 @@ export const enUs = {
     agents: {
       claude: 'claude',
       codex: 'codex',
-      piAgent: 'Pi agent',
+      pi: 'Pi agent',
       hermesAgent: 'hermes agent',
     },
   },
@@ -826,7 +828,7 @@ export const enUs = {
     collapse: 'Collapse backup details',
     expand: 'Expand backup details',
     columns: { agent: 'AGENT', path: 'BACKUP PATH', status: 'STATUS' },
-    agents: { claude: 'CLAUDE', codex: 'CODEX', piAgent: 'PI', hermesAgent: 'HERMES', agentsSharedSkills: '/.agents' },
+    agents: { claude: 'CLAUDE', codex: 'CODEX', pi: 'PI', hermesAgent: 'HERMES', agentsSharedSkills: '/.agents' },
     status: { pending: 'Waiting', running: 'Backing up', done: 'Done', failed: 'Failed' },
   },
   organizeStages: {
@@ -1022,7 +1024,7 @@ export const enUs = {
     defaultAgent: 'Default agent',
     claudeCode: 'Claude Code',
     codex: 'Codex',
-    piAgent: 'Pi Agent',
+    pi: 'Pi Agent',
     scope: 'Scope',
     project: 'Project',
     user: 'User',

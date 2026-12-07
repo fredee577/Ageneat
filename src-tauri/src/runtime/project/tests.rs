@@ -3537,9 +3537,9 @@ fn pi_instruction_apply_keeps_scopes_and_auth_is_outside_boundary() {
         fs::create_dir_all(f.home.join(".pi/agent")).unwrap();
         fs::write(f.home.join(".pi/agent/auth.json"), "untouched").unwrap();
         let path = if scope == WriteScope::User { ".pi/agent/AGENTS.md" } else { "AGENTS.md" };
-        let mut plan = if scope == WriteScope::User { user_plan(&f, "piAgent", path) } else {
+        let mut plan = if scope == WriteScope::User { user_plan(&f, "pi", path) } else {
             let mut input = f.input();
-            input.agent_id = "piAgent".into();
+            input.agent_id = "pi".into();
             let mut plan = f.plan();
             plan.snapshot = snapshot(&f.home, &input).unwrap();
             plan.writes[0].path = path.into();
@@ -3563,7 +3563,7 @@ fn pi_instruction_apply_keeps_scopes_and_auth_is_outside_boundary() {
 fn pi_package_and_extension_clear_preserves_unmanaged_entries() {
     let f = Fixture::new();
     let path = ".pi/settings.json";
-    let mut input = f.input(); input.agent_id = "piAgent".into();
+    let mut input = f.input(); input.agent_id = "pi".into();
     let bytes = br#"{"packages":["npm:demo","npm:keep"],"extensions":["~/.pi/agent/learning/hello.ts","builtin:mcp"],"theme":"keep"}"#.to_vec();
     let plan = ProjectPlan {
         snapshot: snapshot(&f.home, &input).unwrap(),
@@ -3571,10 +3571,31 @@ fn pi_package_and_extension_clear_preserves_unmanaged_entries() {
         skills: vec![], resources: input.resources.clone(), conflicts: vec![], retained_paths: vec![],
     };
     apply(&f.home, &plan).unwrap();
-    let request = ProjectClearRequest { path: input.path, agent_id: "piAgent".into() };
+    let request = ProjectClearRequest { path: input.path, agent_id: "pi".into() };
     let check = inspect_clear(&f.home, &request).unwrap();
     let after = br#"{"packages":["npm:keep"],"extensions":["builtin:mcp"],"theme":"keep"}"#.to_vec();
     let clear_plan = ProjectClearPlan { lock_hash: check.lock_hash, writes: vec![ProjectClearWrite { path: path.into(), expected_hash: sha256(&bytes), bytes: after.clone() }] };
     assert!(clear_with_plan(&f.home, &request, ProjectClearMode::DeleteAll, Some(&clear_plan)).unwrap().failed_paths.is_empty());
     assert_eq!(fs::read(f.root.join(path)).unwrap(), after);
+}
+
+#[test]
+fn pi_project_inspection_accepts_library_plugins_without_project_configuration() {
+    let f = Fixture::new();
+    let library = f.home.join(".ageneat/library/plugins/pi/demo");
+    fs::create_dir_all(&library).unwrap();
+    fs::write(library.join("resource-meta.json"), serde_json::to_vec(&serde_json::json!({
+        "resourceId":"plugin/pi/demo", "type":"plugin", "name":"Demo",
+        "spec":{"identifier":"npm:demo","plugin":{"version":"1"}}
+    })).unwrap()).unwrap();
+    assert_eq!(boundary("pi").unwrap().directory, "pi");
+    assert_eq!(lock_path("pi").unwrap(), ".ageneat/pi/project-lock.json");
+    assert!(!f.root.join(".pi").exists());
+    assert!(existing::inspect(&f.home, &f.root.to_string_lossy(), "pi").is_ok());
+    let mut input = f.input();
+    input.agent_id = "pi".into();
+    input.resources = vec![PresetResourceReference { resource_id: "plugin/pi/demo".into(), order: None, version: None }];
+    assert!(snapshot(&f.home, &input).is_ok());
+    input.agent_id = "claude".into();
+    assert!(snapshot(&f.home, &input).is_err());
 }

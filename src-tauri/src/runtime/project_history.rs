@@ -265,13 +265,13 @@ mod tests {
         );
         fs::write(home.join(&relative), content).unwrap();
         fs::write(home.join(&relative).with_file_name("not-a-session.jsonl"), content).unwrap();
-        let request = HistoryRequest { agent_id: "piAgent".into(), root: ".pi/agent/sessions".into() };
+        let request = HistoryRequest { agent_id: "pi".into(), root: ".pi/agent/sessions".into() };
         let result = read_at_home(&home, &request).unwrap();
         assert!(!result.incomplete);
         assert_eq!(result.files.len(), 1);
         assert_eq!(result.files[0].directory, directory);
         assert_eq!(result.files[0].name, name);
-        let reference = super::super::session::SessionReference { agent_id: "piAgent".into(), path: relative };
+        let reference = super::super::session::SessionReference { agent_id: "pi".into(), path: relative };
         let session = super::super::session::read_at_home(&home, &reference).unwrap();
         assert_eq!(session.content, content);
         fs::remove_dir_all(home).unwrap();

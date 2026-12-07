@@ -11,7 +11,7 @@ function object(value: unknown): Record<string, unknown> {
 function document(source: SourceSnapshot): Record<string, unknown> { return object(JSON.parse(source.content ?? 'null')) }
 const slug = (value: string) => value.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().replace(/^-+|-+$/g, '')
 
-export const pluginLibraryResourceId = (name: string, identifier: string) => `plugin/piAgent/${slug(identifier)}`
+export const pluginLibraryResourceId = (name: string, identifier: string) => `plugin/pi/${slug(identifier)}`
 
 export function resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[] {
   const references = [
@@ -23,7 +23,7 @@ export function resourceSourceReferences(request: ResourcePreparationIntent): So
 
 export function resolveResourceSources(request: ResourcePreparationIntent, snapshots: readonly SourceSnapshot[]): NativePrepareResourceOrganizeRequest {
   const source = (path: string) => {
-    const snapshot = snapshots.find((item) => item.agentId === 'piAgent' && item.path === path)
+    const snapshot = snapshots.find((item) => item.agentId === 'pi' && item.path === path)
     if (!snapshot) throw Object.assign(new Error('missing source snapshot'), { code: 'preconditionFailed', params: { reason: 'missing source snapshot' } })
     return snapshot
   }

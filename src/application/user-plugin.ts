@@ -22,6 +22,7 @@ export interface UserPluginGateway {
 }
 export interface UserPluginUpdate { identifier: string; enabled: boolean; hash: string }
 export interface UserPluginServices {
+  subscribePluginAutoImport?(listener: (state: import('./user-plugin-auto-import').PluginAutoImportState) => void): () => void
   addMissingUserPlugins?(identifiers: string[]): Promise<GatewayResult<UserPluginOverview>>
   dismissMissingUserPlugins?(identifiers: string[], forever: boolean): Promise<GatewayResult<void>>
   loadUserPlugins(): Promise<GatewayResult<UserPluginOverview>>
@@ -31,7 +32,7 @@ const failure = (code: 'unsupported' | 'operationFailed' | 'preconditionFailed')
 
 // 会话内跳过跨页面保留，永久选择由本机设置保存。 / Session skips survive navigation; permanent dismissal uses native settings.
 const skippedPrompts = new WeakMap<UserPluginGateway, Map<AgentId, Set<string>>>()
-export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegistry, gateway: UserPluginGateway, policies: ResourcePolicies = emptyResourcePolicies): UserPluginServices {
+export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegistry, gateway: UserPluginGateway, policies: ResourcePolicies = emptyResourcePolicies, onDiscovery?: (report: import('../contracts/scan-result').ScanReport, overview: UserPluginOverview) => void): UserPluginServices {
   const adapter = adapters.get(agentId)
   let skippedByAgent = skippedPrompts.get(gateway)
   if (!skippedByAgent) { skippedByAgent = new Map(); skippedPrompts.set(gateway, skippedByAgent) }
@@ -68,11 +69,15 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       const latest = await gateway.readUserPluginConfiguration(agentId)
       if (!latest.ok) return latest
       if (latest.value.file.hash !== file.hash) return failure('preconditionFailed')
-      return { ok: true, value: { file, overview: { ...validation, missingPlugins: adapter.missingUserPlugins?.(validation).filter(plugin => !isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies)) ?? [], plugins: plugins.map(plugin => {
+      const overview: UserPluginOverview = { ...validation, missingPlugins: adapter.missingUserPlugins?.(validation).filter(plugin => !isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies)) ?? [], plugins: plugins.map(plugin => {
         const result = validation.plugins.find(item => item.identifier === plugin.identifier)
         if (!result) throw new Error('Missing validation result')
         return { ...plugin, validation: result }
-      }) } } }
+      }) }
+      if (onDiscovery) {
+        try { onDiscovery(adapter.interpretUserScan('plugin', scan), overview) } catch { /* 自动发现不影响原有展示。 / Discovery cannot break the overview. */ }
+      }
+      return { ok: true, value: { file, overview } }
     } catch { return failure('operationFailed') }
   }
   const loadUserPlugins = async (): Promise<GatewayResult<UserPluginOverview>> => {

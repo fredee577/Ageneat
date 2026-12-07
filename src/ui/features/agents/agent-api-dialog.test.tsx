@@ -13,7 +13,7 @@ function render(mode: 'official' | 'custom', serviceId = 'deepseek-payg') {
   vi.stubGlobal('document', { body: {} })
   const adapter = new PiAdapter()
   const services = {setup:()=>adapter.apiConfiguration.setup, eligible:()=>true, loadPins:vi.fn(), apply:vi.fn()} as unknown as AgentApiSettingsServices
-  const html = renderToStaticMarkup(<AgentApiDialog agentId="piAgent" agent={{name:'Pi',logo:''}} services={services} settings={{slots:[],activeId:null,revision:'r',archivedIds:[]}} keys={[{recordId:'demo',serviceId,providerId:'deepseek',displayName:'Demo',maskedValue:'•••',note:'',usages:[]}]} slot={{id:'slot',displayNames:{},request:{agentId:'piAgent',scope:'user',resourceId:'apiKey/demo',serviceId,model:'deepseek-flash',roles:{},protocol:'openaiChat',adaptationMode:mode}}} onClose={()=>{}} onSaved={()=>{}} onReload={async()=>{}} />)
+  const html = renderToStaticMarkup(<AgentApiDialog agentId="pi" agent={{name:'Pi',logo:''}} services={services} settings={{slots:[],activeId:null,revision:'r',archivedIds:[]}} keys={[{recordId:'demo',serviceId,providerId:'deepseek',displayName:'Demo',maskedValue:'•••',note:'',usages:[]}]} slot={{id:'slot',displayNames:{},request:{agentId:'pi',scope:'user',resourceId:'apiKey/demo',serviceId,model:'deepseek-flash',roles:{},protocol:'openaiChat',adaptationMode:mode}}} onClose={()=>{}} onSaved={()=>{}} onReload={async()=>{}} />)
   return {html,services}
 }
 it('官方模式展示单选和说明，不渲染自定义槽位或发起请求', () => {

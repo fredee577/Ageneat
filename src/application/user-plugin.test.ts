@@ -118,7 +118,7 @@ it('Pi 用户级展示禁用 Package 与启用 Extension，并只读取清单', 
     readUserPluginConfiguration: vi.fn(async () => ({ ok: true as const, value: snapshot })),
     scanUserResources: vi.fn(async () => ({ ok: true as const, value: { files, rootAvailable: true, skippedPaths: [] } })),
   }
-  const services = createUserPluginServices('piAgent', createAdapterRegistry(), gateway)
+  const services = createUserPluginServices('pi', createAdapterRegistry(), gateway)
   const result = await services.loadUserPlugins()
   expect(result).toMatchObject({ ok: true, value: { incomplete: false, plugins: [
     { name: 'demo', enabled: false, validation: { passed: true, configuration: { status: 'disabled' } } },
@@ -129,4 +129,39 @@ it('Pi 用户级展示禁用 Package 与启用 Extension，并只读取清单', 
   expect(await services.loadUserPlugins()).toMatchObject({ ok: true, value: { plugins: [{ validation: { passed: false, installationCheck: { reason: 'identityMismatch' } } }, {}] } })
   files.splice(1, 1)
   expect(await services.loadUserPlugins()).toMatchObject({ ok: true, value: { plugins: [{ validation: { passed: false, installationCheck: { reason: 'missingFiles' } } }, {}] } })
+})
+
+it.each(['claude', 'codex'] as const)('%s: 自动入库复用 Overview 快照，不增加扫描；后台发现失败不影响展示', async agent => {
+  const { gateway, files } = fixture(agent)
+  files.push(scanned(`/home/demo/.${agent}/plugins/cache/market/demo/1/skills/example/SKILL.md`, '# Example'))
+  const adapters = createAdapterRegistry()
+  const discovered = vi.fn()
+  const services = createUserPluginServices(agent, adapters, gateway, undefined, discovered)
+  expect((await services.loadUserPlugins()).ok).toBe(true)
+  expect(discovered).toHaveBeenCalledTimes(1)
+  const [report, overview] = discovered.mock.calls[0]
+  const intent = adapters.get(agent)!.createResourceOrganizePreparationRequest(report, ['plugin'], 'libraryOnly')
+  expect(intent.plugins.some(item => item.identifier === overview.plugins[0].identifier)).toBe(true)
+  const calls = vi.mocked(gateway.scanUserResources).mock.calls.length
+  vi.mocked(gateway.scanUserResources).mockClear()
+  discovered.mockImplementation(() => { throw Error('background failed') })
+  expect((await services.loadUserPlugins()).ok).toBe(true)
+  expect(gateway.scanUserResources).toHaveBeenCalledTimes(calls)
+})
+
+it('Pi: 包和独立扩展复用同一配置快照，发现身份与 Overview 一致', async () => {
+  const home = '/Users/test'
+  const content = JSON.stringify({ packages: ['npm:demo'], extensions: ['learning/hello.ts'] })
+  const files = [scanned(`${home}/.pi/agent/settings.json`, content), scanned(`${home}/.pi/agent/npm/node_modules/demo/package.json`, '{"name":"demo"}'), scanned(`${home}/.pi/agent/learning/hello.ts`, 'export default () => {}')]
+  const gateway: UserPluginGateway = {
+    readUserPluginConfiguration: async () => ({ ok: true, value: { home, configRoot: `${home}/.pi/agent`, file: { path: '.pi/agent/settings.json', hash: 'first', bytes: encode(content) } } }),
+    scanUserResources: vi.fn(async () => ({ ok: true as const, value: { rootAvailable: true, files, skippedPaths: [] } })),
+  }
+  const adapters = createAdapterRegistry(), discovered = vi.fn()
+  const services = createUserPluginServices('pi', adapters, gateway, undefined, discovered)
+  expect((await services.loadUserPlugins()).ok).toBe(true)
+  const [report, overview] = discovered.mock.calls[0]
+  const intent = adapters.get('pi')!.createResourceOrganizePreparationRequest(report, ['plugin'], 'libraryOnly')
+  expect(intent.plugins.map(item => item.identifier).sort()).toEqual(overview.plugins.map((item: { identifier: string }) => item.identifier).sort())
+  expect(intent.plugins).toHaveLength(2)
 })

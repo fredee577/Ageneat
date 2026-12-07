@@ -23,7 +23,7 @@ export function GuideContent() {
       ])} />
     </GuideSection>
     <GuideSection id="capabilities" title={t('homePage.capabilities.title')}>
-      <GuideTable className="guide-capability-table" headers={[t('homePage.guideAgent'), ...capabilities.map(key => t(`homePage.capabilities.${key}`))]} rows={['Claude', 'Codex'].map(agent => [agent, ...capabilities.map(key => <span aria-label={t(agent === 'Codex' && key === 'api' ? 'homePage.capabilities.unsupported' : 'homePage.capabilities.supported')}>{agent === 'Codex' && key === 'api' ? '✕' : '✓'}</span>)])} />
+      <GuideTable className="guide-capability-table" headers={[t('homePage.guideAgent'), ...capabilities.map(key => t(`homePage.capabilities.${key}`))]} rows={[{ name: 'Claude', projectApi: true }, { name: 'Codex', projectApi: false }, { name: 'Pi', projectApi: false }].map(agent => [agent.name, ...capabilities.map(key => <span className={`guide-capability-mark${!agent.projectApi && key === 'api' ? ' is-unsupported' : ''}`} aria-label={t(!agent.projectApi && key === 'api' ? 'homePage.capabilities.unsupported' : 'homePage.capabilities.supported')}>{!agent.projectApi && key === 'api' ? '✕' : '✓'}</span>)])} />
       <ul>
         <li>{t('homePage.capabilities.skillModes')}
           <ul>
@@ -32,6 +32,8 @@ export function GuideContent() {
           </ul>
         </li>
         <li>{t('homePage.capabilities.pluginBody')}</li>
+        <li>{t('homePage.capabilities.piPlugins')}</li>
+        <li>{t('homePage.capabilities.userApiOnly')}</li>
       </ul>
     </GuideSection>
     <GuideManagementReference />

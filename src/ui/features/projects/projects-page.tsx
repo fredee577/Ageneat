@@ -25,7 +25,7 @@ const allIcon = new URL('../../../../asset/agentlogo/all.svg', import.meta.url).
 const agentIcons: Record<string, string> = {
   claude: new URL('../../../../asset/agentlogo/claude.svg', import.meta.url).href,
   codex: new URL('../../../../asset/agentlogo/openai.svg', import.meta.url).href,
-  piAgent: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
+  pi: new URL('../../../../asset/agentlogo/pi.svg', import.meta.url).href,
   hermesAgent: new URL('../../../../asset/agentlogo/hermes.svg', import.meta.url).href,
 }
 const collapseIcon = new URL('../../../../asset/chevron-down.svg', import.meta.url).href
@@ -110,14 +110,14 @@ export function ProjectsPage({ apiSettings, apiKeyImport, autoImportEnabled = fa
     if (cachedResult) {
       applyResult(cachedResult)
       setLoading(false)
-    } else refresh()
+    } else refresh(false, false)
   }, [applyResult, cachedResult, filterSettingsReady, refresh, uiStateReady])
   const filterStateKey = JSON.stringify(Object.entries(filterStates).sort(([left], [right]) => left.localeCompare(right)))
   const appliedFilterStateKey = useRef(filterStateKey)
   useEffect(() => {
     if (!loaded.current || appliedFilterStateKey.current === filterStateKey) return
     appliedFilterStateKey.current = filterStateKey
-    refresh()
+    refresh(false, false)
   }, [filterStateKey, refresh])
   useEffect(() => {
     if (!filterMenuOpen) return

@@ -121,12 +121,12 @@ it('新增服务按真实协议筛选，动态模型不强制套用静态目录'
 
 it('官方模式只在应用时获取目录，使用校验快照，不读取密钥', async () => {
   const { gateway, service } = fixture()
-  expect(service.setup('piAgent')?.services['deepseek-payg'].officialCatalog).toBe(true)
-  expect(service.setup('piAgent')?.services['qwen-payg-china'].officialCatalog).toBe(false)
+  expect(service.setup('pi')?.services['deepseek-payg'].officialCatalog).toBe(true)
+  expect(service.setup('pi')?.services['qwen-payg-china'].officialCatalog).toBe(false)
   expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
   const status = vi.fn()
-  expect(await service.apply('piAgent','r',{agentId:'piAgent',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,status)).toMatchObject({ok:true})
-  expect(gateway.prepareAgentApiSettings).toHaveBeenCalledWith('piAgent','r',expect.objectContaining({request:expect.objectContaining({nativeCatalogHash:'a'.repeat(64),model:'deepseek-v4-pro',protocol:'openaiChat'})}),undefined)
+  expect(await service.apply('pi','r',{agentId:'pi',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,status)).toMatchObject({ok:true})
+  expect(gateway.prepareAgentApiSettings).toHaveBeenCalledWith('pi','r',expect.objectContaining({request:expect.objectContaining({nativeCatalogHash:'a'.repeat(64),model:'deepseek-v4-pro',protocol:'openaiChat'})}),undefined)
   expect(status).toHaveBeenCalledWith(expect.objectContaining({source:'official'}))
   expect(gateway.readApiKeyValue).not.toHaveBeenCalled()
 })
@@ -134,27 +134,27 @@ it('目录失败无缓存时用 Models.dev 补全，资料不足不写入', asyn
   const { gateway, service } = fixture()
   gateway.fetchNativeModelCatalog.mockResolvedValue({ok:true,value:{source:'missing',modelIds:[],failure:'timeout'}})
   const status=vi.fn()
-  const input={agentId:'piAgent',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official' as const}
-  expect(await service.apply('piAgent','r',input,undefined,{},undefined,status)).toMatchObject({ok:true})
+  const input={agentId:'pi',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official' as const}
+  expect(await service.apply('pi','r',input,undefined,{},undefined,status)).toMatchObject({ok:true})
   expect(status).toHaveBeenCalledWith(expect.objectContaining({failure:'timeout'}))
   expect(gateway.prepareAgentApiSettings.mock.calls[0][2].request.inlineModels[0]).toMatchObject({contextWindow:1048576})
   gateway.prepareAgentApiSettings.mockClear()
-  expect(await service.apply('piAgent','r',{...input,model:'unknown',catalogModels:['unknown']})).toMatchObject({ok:false})
+  expect(await service.apply('pi','r',{...input,model:'unknown',catalogModels:['unknown']})).toMatchObject({ok:false})
   expect(gateway.prepareAgentApiSettings).not.toHaveBeenCalled()
 })
 it('自定义不获取目录，不支持的服务拒绝官方模式', async () => {
   const {gateway,service}=fixture()
-  const input={agentId:'piAgent',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg'}
-  await service.apply('piAgent','r',{...input,adaptationMode:'custom'})
+  const input={agentId:'pi',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg'}
+  await service.apply('pi','r',{...input,adaptationMode:'custom'})
   expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
-  expect(await service.apply('piAgent','r',{...input,serviceId:'qwen-payg-china',adaptationMode:'official'})).toMatchObject({ok:false})
+  expect(await service.apply('pi','r',{...input,serviceId:'qwen-payg-china',adaptationMode:'official'})).toMatchObject({ok:false})
   expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
 })
 
 it('官方下载前先提供只读预览，下载后重新准备最终写入', async () => {
   const { gateway, service } = fixture()
   const initial = vi.fn(() => { expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled() })
-  await service.apply('piAgent','r',{agentId:'piAgent',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,undefined,initial)
+  await service.apply('pi','r',{agentId:'pi',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,undefined,initial)
   expect(initial).toHaveBeenCalledOnce()
   expect(gateway.prepareAgentApiSettings.mock.calls[0][2]).toEqual({kind:'catalogPreview',resourceId:'apiKey/demo',serviceId:'deepseek-payg'})
   expect(gateway.prepareAgentApiSettings.mock.calls[1][2]).toMatchObject({kind:'apply',request:{nativeCatalogHash:'a'.repeat(64)}})

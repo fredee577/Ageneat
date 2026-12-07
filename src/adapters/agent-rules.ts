@@ -2,7 +2,7 @@ import boundaries from './agent-boundaries.json'
 
 // 目录事实唯一来自边界声明；读取范围与默认写入目标保持独立。 / Paths come from boundary declarations; read scope and default write targets stay separate.
 export const claudeRules = boundaries.claude
-export const piRules = boundaries.piAgent
+export const piRules = boundaries.pi
 export const codexRules = boundaries.codex
 export const sharedSkillRules = boundaries.agentsSharedSkills
 

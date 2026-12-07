@@ -14,7 +14,7 @@ function setup() {
   return { service, gateway }
 }
 describe('项目自动入库', () => {
-  it('默认关闭；开启后同轮只发现一次，重开清除成功标签，刷新重新发现', async () => {
+  it('默认关闭；开启后同轮只发现一次，重开恢复成功状态，刷新重新发现', async () => {
     const { service, gateway } = setup()
     service.open('/p', 'claude', () => {})
     await flush(); expect(gateway.scan).not.toHaveBeenCalled()
@@ -25,7 +25,7 @@ describe('项目自动入库', () => {
     close()
     let view: AutoImportView | undefined
     service.open('/p', 'claude', value => { view = value }); await flush()
-    expect(view?.rows[0].status).toBeUndefined(); expect(gateway.scan).toHaveBeenCalledTimes(1)
+    expect(view?.rows[0].status).toBe('added'); expect(gateway.scan).toHaveBeenCalledTimes(1)
     service.invalidate(); service.open('/p', 'claude', () => {}); await flush()
     expect(gateway.scan).toHaveBeenCalledTimes(2)
   })
@@ -127,4 +127,36 @@ it('忽略精确资源 ID，不触发入库；清除记录并刷新后恢复', a
   service.invalidate()
   await service.run('/p', 'claude')
   expect(gateway.importResource).toHaveBeenCalledOnce()
+})
+
+
+it.each(['project', 'user'] as const)('%s 导入离开后继续整批，重返恢复进度且不会重复扫描写入', async scope => {
+  const { gateway } = setup()
+  const service = createProjectAutoImport(createAdapterRegistry(), gateway, emptyResourcePolicies, undefined, scope)
+  vi.mocked(gateway.scan).mockResolvedValue({ ok: true, value: { skills: ['first', 'second'].map(name => ({ name, path: `.claude/skills/${name}` })), files: [], issues: [] } })
+  let finish!: (result: { ok: true; value: boolean }) => void
+  vi.mocked(gateway.importResource).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const path = scope === 'project' ? '/project' : ''
+  const oldListener = vi.fn()
+  service.setEnabled(true)
+  const leave = service.open(path, 'claude', oldListener)
+  await flush()
+  const beforeLeave = oldListener.mock.calls.at(-1)![0] as AutoImportView
+  expect(beforeLeave.rows.map(row => row.status)).toEqual(['importing', 'notInLibrary'])
+  leave()
+  const oldCalls = oldListener.mock.calls.length
+  let restored!: AutoImportView
+  const leaveAgain = service.open(path, 'claude', value => { restored = value })
+  expect(restored.rows[0].status).toBe('importing')
+  leaveAgain()
+  finish({ ok: true, value: true })
+  await flush()
+  expect(gateway.importResource).toHaveBeenCalledTimes(2)
+  expect(oldListener).toHaveBeenCalledTimes(oldCalls)
+  expect(beforeLeave.rows[0].status).toBe('importing')
+  service.open(path, 'claude', value => { restored = value })
+  await service.run(path, 'claude')
+  expect(restored.rows.map(row => row.status)).toEqual(['added', 'added'])
+  expect(gateway.scan).toHaveBeenCalledTimes(1)
+  expect(gateway.importResource).toHaveBeenCalledTimes(2)
 })

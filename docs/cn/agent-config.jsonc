@@ -7,7 +7,7 @@
   // 必填，目前只接受 1；不增加旧数据迁移。
   "schemaVersion": 1,
   // Agent ID 与 src/domain/agent.ts 一致。允许仅列出需要配置的 Agent。
-  // 当前可用键：claude、codex、piAgent、hermesAgent；不包含共享 Skill 来源。
+  // 当前可用键：claude、codex、pi、hermesAgent；不包含共享 Skill 来源。
   "agents": {
     "codex": {
       // 已声明的 Agent 必须提供 info；它不自动替换现有页面名称和 Logo。

@@ -539,7 +539,7 @@ function skillSourceName(agentId: AgentId): string {
   if (agentId === 'agentsSharedSkills') return '/.agents'
   if (agentId === 'claude') return 'claude'
   if (agentId === 'codex') return 'codex'
-  if (agentId === 'piAgent') return 'pi'
+  if (agentId === 'pi') return 'pi'
   return 'hermes'
 }
 

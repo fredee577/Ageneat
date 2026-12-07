@@ -32,6 +32,9 @@ See [Read-only protection](storage-and-safety.md#read-only-protection) for user-
 
 ## Auto-import to Library
 
+- The application owns import tasks and progress. Navigating between Agent and Project pages only unsubscribes the view; it does not cancel or reset imports. Returning to Overview restores the running or completed snapshot without duplicate imports.
+- Manual refresh and relevant configuration changes may still invalidate caches. Disabling auto-import stops subsequent entries while already-started writes finish. Tasks are not guaranteed to continue after the application exits.
+
 - Match Library identity. In library does not imply identical contents.
 - Leave native configuration, links, enablement, and Lock unchanged.
 - Do not overwrite same-name resources. Keep failure reasons and check again next cycle.
@@ -39,6 +42,13 @@ See [Read-only protection](storage-and-safety.md#read-only-protection) for user-
 - Treat normally absent directories or empty configuration as zero resources. Read and parse failures are not empty data.
 - Deduplicate the same resource across projects. One failure does not block other items.
 - Check deletion ignore preferences before import; Rust validates them again. See [Auto-import exclusions](library.md#auto-import-exclusions) for manual import rules.
+
+### Agent user-scope plugins
+
+- Reuse configuration and lightweight installation information already read by Overview without another full Plugin scan. Only configured plugins are eligible, including disabled entries.
+- Use Adapter Library identities to exclude existing, archived, ignored and read-only entries. Deep-read only New sources through the manual import resolver and Rust safety checks.
+- Application-owned queues continue across navigation and restore progress on return. Per-item failures do not block the batch. Unchanged failures retry after explicit refresh, not navigation.
+- Do not change native configuration, enablement or installation directories, or upgrade existing versions. Project plugins and manual scan/import retain their existing behavior.
 
 ## Auto-link to Library
 

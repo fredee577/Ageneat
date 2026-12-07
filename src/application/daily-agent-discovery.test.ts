@@ -84,3 +84,16 @@ it('项目读取范围随有效安装变化，移除一个 Agent 不影响另一
   expect((await make({}).load()).projects).toEqual([])
   expect(read).not.toHaveBeenCalled()
 })
+
+it('过期发现标识不提交，Pi 新标识正常保存并进入有效范围', async () => {
+  const stale = { ...previous, retiredAgent: { configRoot: '/home/.pi/agent', editions: { cli: installed } } } as AgentInstallations
+  const pi: AgentInstallation = { agentId: 'pi', configRoot: '/home/.pi/agent', targetRoot: '/home/.pi/agent', editions: { cli: installed } }
+  const { service, gateway } = setup([codex, pi], stale)
+  gateway.saveAgentInstallations.mockImplementation(async value => {
+    if ('retiredAgent' in value) throw Error('invalidRequest')
+    return { ok: true, value: undefined }
+  })
+  const result = await service.refresh()
+  expect(result.ok && activeAgentIds(result.value)).toEqual(['codex', 'pi'])
+  expect(gateway.saveAgentInstallations.mock.calls[0][0]).not.toHaveProperty('retiredAgent')
+})

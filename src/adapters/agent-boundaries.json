@@ -649,9 +649,9 @@
       ".codex/config.toml"
     ]
   },
-  "piAgent": {
+  "pi": {
     "nativeAgent": true,
-    "directory": "pi-agent",
+    "directory": "pi",
     "label": "Pi",
     "roots": [
       ".pi/agent"

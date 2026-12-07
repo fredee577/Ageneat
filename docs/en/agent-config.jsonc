@@ -7,7 +7,7 @@
   // Required. Only 1 is accepted; no legacy-data migration.
   "schemaVersion": 1,
   // IDs match src/domain/agent.ts. List only Agents that need configuration.
-  // Current keys: claude, codex, piAgent, hermesAgent; excludes the shared Skill source.
+  // Current keys: claude, codex, pi, hermesAgent; excludes the shared Skill source.
   "agents": {
     "codex": {
       // Declared Agents require info. It does not automatically replace page names or logos.

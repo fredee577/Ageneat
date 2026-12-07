@@ -25,16 +25,7 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
   let cancelled = false
   const sources = new Map<string, { report: ScanReport; resource: ScanPlugin }>()
   const supports = (agentId: AgentId) => Boolean(adapters.get(agentId)?.pluginConfigurationPath) && resolveResourcePolicy({ agentId, kind: 'plugin', scope: 'user' }, policies).scan
-  async function resolve(report: ScanReport, resource: ScanPlugin) {
-    const adapter = adapters.get(report.agentId)!
-    const intent = adapter.createResourceOrganizePreparationRequest({ ...report, resources: [resource] }, ['plugin'], 'libraryOnly')
-    if (!intent.plugins.length || !gateway.readSourceSnapshots) throw Error('Missing source')
-    const snapshots = await gateway.readSourceSnapshots(adapter.resourceSourceReferences(intent))
-    if (!snapshots.ok) throw snapshots.error
-    const candidate = adapter.resolveResourceSources(intent, snapshots.value).plugins[0]
-    if (!candidate) throw Error('Missing plugin')
-    return candidate
-  }
+
   return {
     supports,
     cancel() { cancelled = true },
@@ -89,7 +80,7 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
           if (!catalog.ok) { update({ ...row, status: 'failed', error: catalog.error }); continue }
           const existing = catalog.value.resources.find(resource => resource.id === row.id)
           if (existing) { update({ ...row, status: existing.archivedAt ? 'archived' : 'inLibrary', selected: false, tags: existing.tags }); continue }
-          const candidate = await resolve(source.report, source.resource)
+          const candidate = await resolvePluginImportSource(adapters, gateway, source.report, source.resource)
           if (candidate.libraryResourceId !== row.id || candidate.identifier !== row.identifier) throw Error('Source changed')
           if (cancelled) break
           const imported = await gateway.importLibraryOnly({ kind: 'plugin', candidate: { ...candidate, tags: row.tags } })
@@ -99,4 +90,15 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
       }
     },
   }
+}
+
+export async function resolvePluginImportSource(adapters: AdapterRegistry, gateway: NativeGateway, report: ScanReport, resource: ScanPlugin) {
+  const adapter = adapters.get(report.agentId)!
+  const intent = adapter.createResourceOrganizePreparationRequest({ ...report, resources: [resource] }, ['plugin'], 'libraryOnly')
+  if (!intent.plugins.length || !gateway.readSourceSnapshots) throw Error('Missing source')
+  const snapshots = await gateway.readSourceSnapshots(adapter.resourceSourceReferences(intent))
+  if (!snapshots.ok) throw snapshots.error
+  const candidate = adapter.resolveResourceSources(intent, snapshots.value).plugins[0]
+  if (!candidate) throw Error('Missing plugin')
+  return candidate
 }

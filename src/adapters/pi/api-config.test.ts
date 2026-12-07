@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { apiConfiguration } from './api-config'
 
-const input = { agentId: 'piAgent', scope: 'user' as const, resourceId: 'apiKey/test', serviceId: 'kimi-payg-china', model: 'kimi-k3.1-pro', catalogModels: ['kimi-k3.1-pro', 'kimi-k3'] }
+const input = { agentId: 'pi', scope: 'user' as const, resourceId: 'apiKey/test', serviceId: 'kimi-payg-china', model: 'kimi-k3.1-pro', catalogModels: ['kimi-k3.1-pro', 'kimi-k3'] }
 it('API 优先、内置补全，转换为 Pi 原生字段并过滤非原生模态', () => {
   const request = apiConfiguration.resolve({ ...input, modelDetails: [{ id: input.model, name: 'Kimi Pro', metadata: { contextWindow: 262144, maxOutputTokens: 32768, inputModalities: ['text'], effortLevels: ['low', 'high'] } }] })
   expect(request.inlineModels?.[0]).toEqual({ id: input.model, name: 'Kimi Pro', contextWindow: 262144, maxTokens: 32768, input: ['text'], reasoning: true, thinkingLevelMap: { minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: null } })

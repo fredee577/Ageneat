@@ -36,7 +36,7 @@ export class PiAdapter implements AgentAdapter {
   readonly userSettingsPath = userSettingsPath
   readAgentSettings = readAgentSettings
   changeAgentSetting = changeAgentSetting
-  readonly agentId = 'piAgent' as const
+  readonly agentId = 'pi' as const
   readonly supportStatus = 'supported' as const
   readonly apiConfiguration = apiConfiguration
   readonly projectHistoryRequest = projectHistoryRequest
@@ -67,7 +67,7 @@ export class PiAdapter implements AgentAdapter {
   existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [piRules.skillRoot] : [piRules.projectSkillRoot, ...piRules.projectCompatibleSkillRoots], scope === 'user' ? piRules.userMcpPath : piRules.projectMcpPath, 'mcpServers', mcpDocument) }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcpServers', mcpDocument) }
   createProjectClearWrites(check: import('../../contracts/project-write').ProjectClearCheck) { return [...projectClearWrites({ ...check, outputs: check.outputs.filter(output => output.path !== piRules.projectPluginConfigPath) }, piRules, JSON.parse, value => JSON.stringify(value, null, 2) + '\n'), ...check.outputs.flatMap(output => { const file = check.files.find(file => file.path === output.path); return output.path === piRules.projectPluginConfigPath && !output.hash && file?.hash && (output.ownedKeys.length || output.entries?.length) ? [{ path: file.path, expectedHash: file.hash, bytes: removeProjectPlugins(file, [...output.ownedKeys, ...(output.entries ?? []).map(entry => entry.keyPath[1])]).bytes! }] : [] })] }
-  supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean { return resource.kind === 'preset' ? Boolean(resource.preset && presetSupportsAgent(resource.preset, this.agentId)) : resource.kind !== 'plugin' || resource.id.startsWith('plugin/piAgent/') }
+  supportsLibraryResource(resource: import('../../contracts/library').LibraryResource): boolean { return resource.kind === 'preset' ? Boolean(resource.preset && presetSupportsAgent(resource.preset, this.agentId)) : resource.kind !== 'plugin' || resource.id.startsWith('plugin/pi/') }
   createUserScanRequest(kind: ScanResourceKind): NativeScanRequest {
     return { agentId: this.agentId, relativePaths: { instruction: piRules.instructionFiles, skill: [piRules.skillRoot], mcp: [piRules.userMcpPath], plugin: [piRules.pluginConfigPath] }[kind] }
   }

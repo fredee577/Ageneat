@@ -252,6 +252,8 @@ export const zhCn = {
       "copyBody": "生成独立副本，适合个性化编辑。",
       "link": "链接：",
       "linkBody": "指向 Ageneat 资源库中的技能本体。",
+      "piPlugins": "Pi 的 Package 资源包和独立 Extension 拓展均归为 Plugin 资源。",
+      "userApiOnly": "Codex 和 Pi 仅支持用户级 API Key 配置，不支持项目独立配置。",
       "pluginBody": "插件配置仅切换已安装插件的启用 / 禁用状态，不负责安装插件。"
     },
     "readonlyResources": {
@@ -1007,7 +1009,7 @@ export const zhCn = {
     "agents": {
       "claude": "claude",
       "codex": "codex",
-      "piAgent": "Pi agent",
+      "pi": "Pi agent",
       "hermesAgent": "hermes agent"
     }
   },
@@ -1108,7 +1110,7 @@ export const zhCn = {
     "agents": {
       "claude": "CLAUDE",
       "codex": "CODEX",
-      "piAgent": "PI",
+      "pi": "PI",
       "hermesAgent": "HERMES",
       "agentsSharedSkills": "/.agents"
     },
@@ -1351,7 +1353,7 @@ export const zhCn = {
     "defaultAgent": "默认智能体",
     "claudeCode": "Claude Code",
     "codex": "Codex",
-    "piAgent": "Pi智能体",
+    "pi": "Pi智能体",
     "scope": "作用域",
     "project": "项目级",
     "user": "用户级",

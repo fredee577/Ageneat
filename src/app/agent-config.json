@@ -29,7 +29,7 @@
         ]
       }
     },
-    "piAgent": {
+    "pi": {
       "info": {
         "name": "Pi",
         "logo": "/asset/agentlogo/pi.svg",

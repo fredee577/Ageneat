@@ -148,3 +148,6 @@
 .guide-readonly-table :is(th, td):first-child { width: 15%; }
 .guide-readonly-table :is(th, td):nth-child(2) { width: 15%; }
 .guide-record-table :is(th, td):first-child { width: 30%; }
+
+.guide-capability-mark { color: var(--accent); font-size: calc(1em + 4px); }
+.guide-capability-mark.is-unsupported { color: var(--danger); }

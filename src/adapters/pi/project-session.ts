@@ -24,7 +24,7 @@ export function sessionResumeCommand(session: SessionSummary): TerminalCommand {
   if (!session.projectPath || !/^[a-f\d-]{36}$/iu.test(session.id)) throw new Error('Invalid session')
   return { cwd: session.projectPath, executable: 'pi', args: ['--session', session.id] }
 }
-export const projectHistoryRequest = { agentId: 'piAgent' as const, root: piRules.projectHistoryRoot }
+export const projectHistoryRequest = { agentId: 'pi' as const, root: piRules.projectHistoryRoot }
 export function interpretProjectHistory(snapshot: ProjectHistorySnapshot) {
   const groups = new Map<string, DiscoveredProject>()
   let incomplete = snapshot.incomplete
@@ -32,8 +32,8 @@ export function interpretProjectHistory(snapshot: ProjectHistorySnapshot) {
     if (!/_[a-f\d-]{36}\.jsonl$/iu.test(file.name)) continue
     const path = `${piRules.projectHistoryRoot}/${file.directory}/${file.name}`
     try {
-      const session = parseSession({ agentId: 'piAgent', path }, { content: file.content + '\n' + (file.tailContent ?? ''), checksum: '' })
-      const group = groups.get(session.projectPath!) ?? { agentId: 'piAgent', source: piRules.projectHistoryRoot, path: session.projectPath, sessionIds: [], sessionFiles: [], createdBy: 'cli' }
+      const session = parseSession({ agentId: 'pi', path }, { content: file.content + '\n' + (file.tailContent ?? ''), checksum: '' })
+      const group = groups.get(session.projectPath!) ?? { agentId: 'pi', source: piRules.projectHistoryRoot, path: session.projectPath, sessionIds: [], sessionFiles: [], createdBy: 'cli' }
       group.sessionIds.push(session.id); group.sessionFiles!.push({ id: session.id, path, title: session.title })
       const created = session.createdAt ? Date.parse(session.createdAt) : undefined, updated = session.updatedAt ? Date.parse(session.updatedAt) : file.modifiedAt
       if (created !== undefined) group.createdAt = Math.min(group.createdAt ?? created, created)

@@ -127,7 +127,7 @@ mod tests {
     use super::*;
     #[test]
     fn extension_aliases_toggle_together_in_both_scopes() {
-        let rules = super::super::path_guard::boundary("piAgent").unwrap();
+        let rules = super::super::path_guard::boundary("pi").unwrap();
         let home = std::path::Path::new("/Users/test");
         let root = std::path::Path::new("/work/demo");
         for user in [true, false] {
@@ -144,7 +144,7 @@ mod tests {
     }
     #[test]
     fn default_packages_do_not_generate_restore_records() {
-        let rules = super::super::path_guard::boundary("piAgent").unwrap();
+        let rules = super::super::path_guard::boundary("pi").unwrap();
         for entry in [json!("npm:demo"), json!({"source":"npm:demo","custom":"keep"})] {
             let mut value = json!({"packages":[entry]});
             toggle(&mut value, rules, "npm:demo", false, true).unwrap();
@@ -156,7 +156,7 @@ mod tests {
     }
     #[test]
     fn filters_round_trip_preserves_omissions_and_external_fields() {
-        let rules = super::super::path_guard::boundary("piAgent").unwrap();
+        let rules = super::super::path_guard::boundary("pi").unwrap();
         let original = json!({"theme":"keep","packages":[{"source":"npm:demo","skills":[],"extensions":["+one.ts"],"custom":42},"npm:keep"]});
         let mut value = original.clone();
         toggle(&mut value, rules, "npm:demo", false, true).unwrap();
@@ -172,7 +172,7 @@ mod tests {
     }
     #[test]
     fn explicit_extensions_switch_without_relocating_relative_paths() {
-        let rules = super::super::path_guard::boundary("piAgent").unwrap();
+        let rules = super::super::path_guard::boundary("pi").unwrap();
         let mut value = json!({"extensions":["learning/hello.ts","builtin:mcp"],"theme":"keep"});
         toggle(&mut value, rules, "extension:~/.pi/agent/learning/hello.ts", false, true).unwrap();
         assert_eq!(value["extensions"], json!(["-learning/hello.ts","builtin:mcp"]));
@@ -184,7 +184,7 @@ mod tests {
     }
     #[test]
     fn duplicate_sources_and_nonfilterable_entries_are_rejected() {
-        let rules = super::super::path_guard::boundary("piAgent").unwrap();
+        let rules = super::super::path_guard::boundary("pi").unwrap();
         for entry in [json!({"source":"npm:demo","autoload":false}),json!("./demo.ts")] {
             let id = source(&entry).unwrap().to_owned();
             assert!(toggle(&mut json!({"packages":[entry]}), rules, &id, false, true).is_err());

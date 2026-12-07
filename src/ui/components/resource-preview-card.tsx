@@ -88,7 +88,7 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
 function PresetPreview({ item }: { item: ResourcePreviewItem }) {
   const preset = item.preset
   const agent = preset?.agent
-  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', piAgent: 'Pi', hermesAgent: 'Hermes', all: 'All' }
+  const names: Record<string, string> = { claude: 'Claude', codex: 'Codex', pi: 'Pi', hermesAgent: 'Hermes', all: 'All' }
   const groups = [...new Set(preset?.resources.map(resource => resource.kind) ?? [])].sort((a, b) => Number(b === 'instruction') - Number(a === 'instruction'))
   return <div className="resource-preview-card__preset">
     <dl><div><dt>For</dt><dd>{agent ? names[agent] ?? agent : <EmptyValue />}</dd></div><div><dt>Note</dt><dd>{preset?.note || <EmptyValue />}</dd></div></dl>

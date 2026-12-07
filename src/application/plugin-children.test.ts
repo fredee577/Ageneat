@@ -15,7 +15,7 @@ function setup(project = false) {
   const writeProjectPlugin = vi.fn(save)
   const readPluginInventory = vi.fn(async () => ({ ok: true, value: inventory }))
   const gateway = { readUserPluginConfiguration: async () => ({ ok: true, value: { home: '/home', file } }), inspectConfiguration: async () => ({ ok: true, value: [file] }), readPluginInventory, writeUserPlugin, writeProjectPlugin } as unknown as NativeGateway
-  return { file, child, inventory, writeUserPlugin, writeProjectPlugin, readPluginInventory, services: createPluginChildrenServices(adapters, gateway), plugin: projectPlugins([file])[0], scope: { agentId: 'piAgent' as const, ...(project ? { projectPath: '/home/project' } : {}) } }
+  return { file, child, inventory, writeUserPlugin, writeProjectPlugin, readPluginInventory, services: createPluginChildrenServices(adapters, gateway), plugin: projectPlugins([file])[0], scope: { agentId: 'pi' as const, ...(project ? { projectPath: '/home/project' } : {}) } }
 }
 it.each([false, true])('loads lazily and writes child filters in project=%s', async project => {
   const f = setup(project)

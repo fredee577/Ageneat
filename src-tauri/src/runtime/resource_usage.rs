@@ -318,8 +318,8 @@ mod tests {
         let first = read_at_home(&home);
         assert!(!first.incomplete); assert!(first.locks.is_empty());
         assert_eq!(first.plugin_configs.len(), 6);
-        assert!(first.plugin_configs.iter().filter(|config| config.agent_id != "piAgent").all(|config| config.file.as_ref().unwrap().bytes.is_some()));
-        assert!(first.plugin_configs.iter().filter(|config| config.agent_id == "piAgent").all(|config| config.file.as_ref().unwrap().bytes.is_none()));
+        assert!(first.plugin_configs.iter().filter(|config| config.agent_id != "pi").all(|config| config.file.as_ref().unwrap().bytes.is_some()));
+        assert!(first.plugin_configs.iter().filter(|config| config.agent_id == "pi").all(|config| config.file.as_ref().unwrap().bytes.is_none()));
         fs::remove_file(project.join(".claude/settings.json")).unwrap();
         let second = read_at_home(&home);
         assert!(!second.incomplete);

@@ -32,6 +32,7 @@ import { createResourcePreviewReader, createResourcePreviewRevealer, createResou
 import { createProjectAutoImport } from '../application/project-auto-import'
 import { createExistingProjectServices } from '../application/project-existing'
 import { loadResourceUsage } from '../application/resource-usage'
+import { createUserPluginAutoImport } from '../application/user-plugin-auto-import'
 import { createUserPluginServices } from '../application/user-plugin'
 import { createProjectPluginServices } from '../application/project-plugin'
 import { createLaunchCommandChecker } from '../application/check-agent-launch'
@@ -119,7 +120,7 @@ function isTauriWindow(): boolean {
 const agentTranslationKeys = {
   claude: { name: 'initialization.agents.claude', icon: '/asset/agentlogo/claude.svg' },
   codex: { name: 'initialization.agents.codex', icon: '/asset/agentlogo/openai.svg' },
-  piAgent: { name: 'initialization.agents.piAgent', icon: '/asset/agentlogo/pi.svg' },
+  pi: { name: 'initialization.agents.pi', icon: '/asset/agentlogo/pi.svg' },
   hermesAgent: { name: 'initialization.agents.hermesAgent', icon: '/asset/agentlogo/hermes.svg' },
 } as const
 
@@ -293,7 +294,9 @@ export function AppShell() {
     load: () => loadProjectUiState(nativeGateway),
     save: (state: import('../contracts/ui-state').ProjectUiState) => saveProjectUiState(state, nativeGateway),
   }), [nativeGateway])
-  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, preferences?.showModifiedStatusInOverview ?? defaultPreferences.showModifiedStatusInOverview, userResources), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies) : {}), supportsApiConfiguration: (id: import('../domain/agent').AgentId, scope: import('../contracts/project-write').ConfigurationScope) => adapterRegistry.get(id)?.apiConfiguration?.supportedScopes.includes(scope) ?? false, pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies, preferences?.showModifiedStatusInOverview, userResources])
+  const userPluginAutoImport = useMemo(() => createUserPluginAutoImport(adapterRegistry, nativeGateway, resourcePolicies), [adapterRegistry, nativeGateway, resourcePolicies])
+  useEffect(() => { userPluginAutoImport.setEnabled(preferences?.autoImportProjectResources ?? false); return () => userPluginAutoImport.setEnabled(false) }, [userPluginAutoImport, preferences?.autoImportProjectResources])
+  const agentConfiguration = useMemo(() => (agentId: import('../domain/agent').ExecutableAgentId) => ({ ...createAgentConfigurationServices(agentId, adapterRegistry, nativeGateway, preferences?.showModifiedStatusInOverview ?? defaultPreferences.showModifiedStatusInOverview, userResources), ...createExistingProjectServices(adapterRegistry, (_path, id) => nativeGateway.inspectAgentResources(id), resourcePolicies, 'user'), ...(adapterRegistry.get(agentId)?.validatePluginAvailability ? { ...createUserPluginServices(agentId, adapterRegistry, nativeGateway, resourcePolicies, (report, overview) => { void userPluginAutoImport.discover(report, overview) }), subscribePluginAutoImport: (listener: (state: import('../application/user-plugin-auto-import').PluginAutoImportState) => void) => userPluginAutoImport.subscribe(agentId, listener) } : {}), supportsApiConfiguration: (id: import('../domain/agent').AgentId, scope: import('../contracts/project-write').ConfigurationScope) => adapterRegistry.get(id)?.apiConfiguration?.supportedScopes.includes(scope) ?? false, pickerResources: (id: import('../domain/agent').AgentId, resources: readonly import('../contracts/library').LibraryResource[]) => resourcePickerResources(agentConfig, id, resources) }), [adapterRegistry, nativeGateway, resourcePolicies, preferences?.showModifiedStatusInOverview, userResources, userPluginAutoImport])
   const mcpServices = useMemo(() => createMcpLibraryServices(nativeGateway, mcpProbe), [nativeGateway])
   const nativeInstructionServices = useMemo(() => createNativeInstructionServices(nativeGateway, target => revealLocalFile({ boundary: target.scope === 'user' ? 'userScan' : 'projectFolder', path: target.filePath }, nativeGateway), agentId => adapterRegistry.get(agentId)?.instructionTypes ?? []), [nativeGateway, adapterRegistry])
   const instructionServices = useMemo(() => createInstructionServices(nativeGateway), [nativeGateway])
@@ -310,7 +313,7 @@ export function AppShell() {
   const previewLoader = useMemo(() => createResourcePreviewLoader(() => nativeGateway.readLibrary(), previewReader, (id, path) => nativeGateway.readPluginSource(id, path), createPluginPreviewPathResolver(adapterRegistry, nativeGateway)), [nativeGateway, previewReader, adapterRegistry])
   const userAutoImport = useMemo(() => createProjectAutoImport(adapterRegistry, {
     scan: request => userResources.scan(request.path, request.agentId),
-    invalidateDiscovery: userResources.invalidate,
+    invalidateDiscovery: (path, agent) => { userResources.invalidate(path, agent); userPluginAutoImport.reset() },
     silentDiscoveryErrors: true,
     readAutoImportIgnoredResources: () => nativeGateway.readAutoImportIgnoredResources(),
     readLibrary: () => nativeGateway.readLibrary(),
@@ -319,7 +322,7 @@ export function AppShell() {
     if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
     const adapter = adapterRegistry.get(agent)
     return adapter?.userImportPaths && adapter.discoverProjectImports ? { paths: adapter.userImportPaths, discover: scan => adapter.discoverProjectImports!(scan) } : undefined
-  }, 'user'), [adapterRegistry, nativeGateway, resourcePolicies])
+  }, 'user'), [adapterRegistry, nativeGateway, resourcePolicies, userResources, userPluginAutoImport])
   const userAutoManage = useMemo(() => createProjectAutoManage(adapterRegistry, {
     inspectProjectResources: (_path, agent) => nativeGateway.inspectAutoManageResources('', agent, true),
     autoManageProject: request => nativeGateway.autoManageUser(request),

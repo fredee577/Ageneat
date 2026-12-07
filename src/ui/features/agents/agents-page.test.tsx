@@ -30,8 +30,8 @@ it('未安装的旧选择不加载配置服务，列表只显示有效 Agent', (
 })
 
 it('卡片插入支持向前和向后移动，保留暂未检测到的 Agent 顺序', () => {
-  expect(insertAgentCard(['claude','codex','piAgent'], ['claude','codex','piAgent','hidden'], 'claude','codex',true)).toEqual(['codex','claude','piAgent','hidden'])
-  expect(insertAgentCard(['claude','codex','piAgent'], [], 'piAgent','claude',false)).toEqual(['piAgent','claude','codex'])
+  expect(insertAgentCard(['claude','codex','pi'], ['claude','codex','pi','hidden'], 'claude','codex',true)).toEqual(['codex','claude','pi','hidden'])
+  expect(insertAgentCard(['claude','codex','pi'], [], 'pi','claude',false)).toEqual(['pi','claude','codex'])
   expect(insertAgentCard(['claude','codex'], ['claude','codex'], 'claude','unknown',true)).toEqual(['claude','codex'])
 })
 it('恢复保存的紧凑模式与排序，同时保留展开按钮', () => {

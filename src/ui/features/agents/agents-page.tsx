@@ -112,7 +112,6 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
   const [sharedActive, setSharedActive] = useState(false)
   const [maintenanceRound, setMaintenanceRound] = useState(0)
   const importView = useResourceAutoImport(selectedAvailable && !sharedActive ? autoImport : undefined, autoImportEnabled, selected, maintenanceRound)
-  useEffect(() => () => { autoImport?.clearCurrent(); if (maintenance) maintenance.reset(); else autoImport?.invalidate() }, [autoImport, maintenance])
   const [sharedCount, setSharedCount] = useState<number | null>(null)
   const notification = sharedSkills ? sharedSkillNotification(sharedSkills) : undefined
   const [sharedUnread, setSharedUnread] = useState(notification?.unread ?? false)

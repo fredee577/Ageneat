@@ -11,7 +11,7 @@ import type { ProjectFile, ProjectSnapshot } from '../../contracts/project-write
 const file = (path: string, value?: unknown): ProjectFile => ({ path, bytes: value === undefined ? null : typeof value === 'string' ? [...new TextEncoder().encode(value)] : encode(value), hash: value === undefined ? null : 'hash' })
 const adapter = new PiAdapter()
 function snapshot(scope: 'user' | 'project'): ProjectSnapshot {
-  return { input: { path: '/project', agentId: 'piAgent', resources: [] }, projectId: 'id', lock: null, lockHash: null, files: (scope === 'user' ? piRules.userFiles : piRules.projectFiles).map(path => file(path)), resources: [] }
+  return { input: { path: '/project', agentId: 'pi', resources: [] }, projectId: 'id', lock: null, lockHash: null, files: (scope === 'user' ? piRules.userFiles : piRules.projectFiles).map(path => file(path)), resources: [] }
 }
 describe('Pi 配置契约', () => {
   it('主文件与系统文件有固定目标，项目不写 .pi/AGENTS.md', () => {
@@ -66,8 +66,8 @@ describe('Pi 配置契约', () => {
   it('项目包添加保留外部字段和已禁用的包，清理仅删除纳管包', () => {
     const source = snapshot('project'), path = piRules.projectPluginConfigPath
     source.files[source.files.findIndex(item => item.path === path)] = file(path, { theme: 'dark', packages: ['npm:keep', setPackageEnabled('npm:demo', false)] })
-    source.input.resources = [{ resourceId: 'plugin/piAgent/demo' }]
-    source.resources = [{ resourceId: 'plugin/piAgent/demo', kind: 'plugin', files: [file('resource-meta.json', { spec: { identifier: 'npm:demo' } })] }]
+    source.input.resources = [{ resourceId: 'plugin/pi/demo' }]
+    source.resources = [{ resourceId: 'plugin/pi/demo', kind: 'plugin', files: [file('resource-meta.json', { spec: { identifier: 'npm:demo' } })] }]
     const plan = createProjectPlan(source)
     const write = plan.writes.find(write => write.path === path)!
     expect(document({ ...file(path), bytes: write.bytes })).toEqual(document(source.files.find(file => file.path === path)!))
@@ -86,7 +86,7 @@ describe('Pi 配置契约', () => {
   })
   it('已有 override 作为实际主文件，避免写入被遮蔽的 AGENTS.md', async () => {
     const files = [file('AGENTS.override.md', 'override'), file('AGENTS.md', 'unused')]
-    const result = await loadInstructionFiles('/project', 'piAgent', 'project', createAdapterRegistry(), async () => ({ ok: true, value: files }))
+    const result = await loadInstructionFiles('/project', 'pi', 'project', createAdapterRegistry(), async () => ({ ok: true, value: files }))
     expect(result.ok && result.value.map(file => file.path)).toEqual(['AGENTS.override.md'])
     const source = snapshot('project'); source.files.push(...files)
     source.input.instructionFiles = [{ path: 'AGENTS.override.md', expectedHash: 'hash', removed: false, blocks: [{ kind: 'existing', path: 'AGENTS.override.md', expectedHash: 'hash' }] }]
@@ -103,8 +103,8 @@ describe('Pi 路径与独立 Extension', () => {
     expect(document(disabled)).toEqual({ extensions: ['-learning/hello.ts', 'builtin:mcp'], packages: ['./learning/demo'], theme: 'keep' })
     expect(document(adapter.toggleProjectPlugin(disabled, entries[1].identifier, true)).extensions).toEqual(['+learning/hello.ts', 'builtin:mcp'])
     const target = snapshot('project')
-    target.input.resources = [{ resourceId: 'plugin/piAgent/hello' }]
-    target.resources = [{ resourceId: 'plugin/piAgent/hello', kind: 'plugin', files: [file('resource-meta.json', { spec: { identifier: entries[1].identifier } })] }]
+    target.input.resources = [{ resourceId: 'plugin/pi/hello' }]
+    target.resources = [{ resourceId: 'plugin/pi/hello', kind: 'plugin', files: [file('resource-meta.json', { spec: { identifier: entries[1].identifier } })] }]
     const write = createProjectPlan(target).writes.find(write => write.path === piRules.projectPluginConfigPath)!
     expect(document({ ...file(write.path), bytes: write.bytes }).extensions).toEqual(['~/.pi/agent/learning/hello.ts'])
   })
@@ -117,7 +117,7 @@ describe('Pi 路径与独立 Extension', () => {
   })
   it('读取会话标题与项目目录，拒绝与文件名不符的会话', () => {
     const id = 'a1b2c3d4-1234-4567-8901-123456789abc'
-    const reference = { agentId: 'piAgent' as const, path: `.pi/agent/sessions/project/2026-12-05T10-00-00_${id}.jsonl` }
+    const reference = { agentId: 'pi' as const, path: `.pi/agent/sessions/project/2026-12-05T10-00-00_${id}.jsonl` }
     const content = [ { type: 'session', id, cwd: '/project', timestamp: '2026-12-05T10:00:00Z' }, { type: 'message', message: { role: 'user', content: [{ type: 'text', text: 'Hello' }] } }, { type: 'session_info', name: 'Demo' } ].map(value => JSON.stringify(value)).join('\n')
     const session = adapter.parseSession(reference, { content, checksum: 'hash' })
     expect(session.title).toBe('Demo')

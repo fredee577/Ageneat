@@ -26,14 +26,14 @@ const presetSlug: Record<ExecutableAgentId, string> = {
   claude: 'claude',
   codex: 'codex',
   hermesAgent: 'hermes',
-  piAgent: 'pi',
+  pi: 'pi',
 }
 
 const presetAgentName: Record<ExecutableAgentId, string> = {
   claude: 'Claude',
   codex: 'Codex',
   hermesAgent: 'Hermes',
-  piAgent: 'Pi',
+  pi: 'Pi',
 }
 
 export function initialPresetResourceId(agentId: ExecutableAgentId): string {

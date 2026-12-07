@@ -1,3 +1,4 @@
+import type { PluginAutoImportState } from '../../../application/user-plugin-auto-import'
 import { PluginPackage, PluginPackageList } from '../../components/plugin-package'
 import { PluginResourceType } from '../../components/plugin-resource-type'
 import { formatPath } from '../../format-path'
@@ -15,7 +16,7 @@ import { Switch } from '../../components/switch'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 
-export function UserPluginRows({ data, busy, pending, blocked = false, onBusyChange, onChange, onToggle }: { data: Overview; busy: boolean; pending?: string | null; blocked?: boolean; onBusyChange?: (busy: boolean) => void; onChange?: () => Promise<void>; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
+export function UserPluginRows({ data, busy, pending, autoImport = {}, blocked = false, onBusyChange, onChange, onToggle }: { data: Overview; busy: boolean; autoImport?: PluginAutoImportState; pending?: string | null; blocked?: boolean; onBusyChange?: (busy: boolean) => void; onChange?: () => Promise<void>; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
   const { t } = useTranslation()
   return <PluginPackageList>{[...data.plugins].sort((a, b) => Number(Boolean(a.readOnly)) - Number(Boolean(b.readOnly))).map(plugin => {
     const check = plugin.validation
@@ -23,6 +24,7 @@ export function UserPluginRows({ data, busy, pending, blocked = false, onBusyCha
     const reasons = [check.installationCheck.reason, check.configuration.reason].filter(Boolean)
     return <PluginPackage key={plugin.identifier} plugin={plugin} busy={busy} disabled={plugin.readOnly || blocked || !check.passed} onBusyChange={onBusyChange} onChange={onChange}>{(expand, enabled, togglePackage, loading) => <div className={`project-preview-resource projects-overview-resource projects-overview-plugin${plugin.readOnly ? ' is-read-only' : ''}`} key={plugin.identifier} aria-busy={pending === plugin.identifier}>
       <span className="project-preview-resource__name">{expand}<OverviewResourcePreview item={nativePluginPreview(plugin, [])} /><PluginResourceType type={plugin.resourceType} />
+        {autoImport[plugin.identifier] && <ResourceStatusLabel label={t(`projects.${autoImport[plugin.identifier] === 'added' ? 'addedToLibrary' : autoImport[plugin.identifier] === 'failed' ? 'importFailed' : 'importing'}`)} />}
         {plugin.readOnly && <ResourceStatusLabel className="resource-read-only-label" label="Read-only" />}
         {!plugin.readOnly && !check.passed && <span className="user-plugin-reason">{reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ')}</span>}
       </span>
@@ -33,6 +35,8 @@ export function UserPluginRows({ data, busy, pending, blocked = false, onBusyCha
 
 export function UserPluginOverview({ services, onChange }: { services: UserPluginServices; onChange?: (data: Overview) => void }) {
   const { t } = useTranslation()
+  const [autoImport, setAutoImport] = useState<PluginAutoImportState>({})
+  useEffect(() => { setAutoImport({}); return services.subscribePluginAutoImport?.(setAutoImport) }, [services])
   const [data, setData] = useState<Overview | null>(null)
   const [busy, setBusy] = useState(true)
   const [prompt, setPrompt] = useState<MissingUserPlugin[]>([])
@@ -117,7 +121,7 @@ export function UserPluginOverview({ services, onChange }: { services: UserPlugi
   return <div aria-busy={busy}>
     {failed && <p role="status" className="user-plugin-reason">{t('userPlugins.failed')}</p>}
     {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={formatPath(issue.path)}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
-    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onBusyChange={value => { writing.current = value; setBusy(value) }} onChange={async () => { const result = await services.loadUserPlugins(); if (result.ok) { setData(result.value); setFailed(false) } else { setFailed(true); throw result.error } }} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
+    {data && <UserPluginRows data={data} autoImport={autoImport} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onBusyChange={value => { writing.current = value; setBusy(value) }} onChange={async () => { const result = await services.loadUserPlugins(); if (result.ok) { setData(result.value); setFailed(false) } else { setFailed(true); throw result.error } }} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
     {prompt.length > 0 && !error && <MissingPluginDialog plugins={prompt} busy={busy} onChoose={choice => void choosePrompt(choice)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <StatusToast notification={notification} onDismiss={dismissToast} />

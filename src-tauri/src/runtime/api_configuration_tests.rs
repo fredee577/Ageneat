@@ -418,7 +418,7 @@ fn fetched_provider_models_write_without_fabricated_catalog() {
 #[test]
 fn inline_model_provider_writes_only_models_and_preserves_auth_and_settings() {
     let f = Fixture::new();
-    let mut request = f.request("piAgent", "deepseek-payg");
+    let mut request = f.request("pi", "deepseek-payg");
     request.protocol = "openaiChat".into();
     let path = f.0.join(".pi/agent/models.json");
     private_write(&path, r#"{"providers":{"existing":{"apiKey":"keep","models":[{"id":"keep"}]}}}"#).unwrap();
@@ -455,7 +455,7 @@ fn catalog_accepts_verified_model_outside_recommendations() {
 #[test]
 fn generic_models_write_all_selected_inline_models_without_touching_auth() {
     let f = Fixture::new();
-    let mut request = f.request("piAgent", "deepseek-payg");
+    let mut request = f.request("pi", "deepseek-payg");
     request.protocol = "openaiChat".into();
     request.catalog_models = Some(vec![request.model.clone(), "deepseek-v4-pro".into()]);
     private_write(&f.0.join(".pi/agent/auth.json"), "untouched").unwrap();
@@ -485,7 +485,7 @@ fn generic_catalog_uses_provider_specific_reasoning_and_modalities() {
 #[test]
 fn every_generic_preset_has_valid_native_multi_model_plan() {
     let presets: Value = serde_json::from_str(include_str!("../../../src/domain/providers/integrations/generic.json")).unwrap();
-    for agent in ["codex", "piAgent"] {
+    for agent in ["codex", "pi"] {
         for service in integration(agent).unwrap().services.keys() {
             let f = Fixture::new();
             let mut request = f.request(agent, service);
@@ -504,7 +504,7 @@ fn every_generic_preset_has_valid_native_multi_model_plan() {
 #[test]
 fn inline_metadata_replaces_providers_preserving_top_level_and_auth() {
     let f = Fixture::new();
-    let mut request = f.request("piAgent", "deepseek-payg");
+    let mut request = f.request("pi", "deepseek-payg");
     request.protocol = "openaiChat".into();
     request.inline_models = Some(vec![serde_json::from_value(json!({
         "id": request.model, "name": "Verified model", "contextWindow": 262144,
@@ -527,7 +527,7 @@ fn inline_metadata_replaces_providers_preserving_top_level_and_auth() {
 #[test]
 fn inline_metadata_rejects_forged_fields_limits_and_mismatched_ids() {
     let f = Fixture::new();
-    let mut request = f.request("piAgent", "deepseek-payg");
+    let mut request = f.request("pi", "deepseek-payg");
     request.protocol = "openaiChat".into();
     for data in [json!({"id":request.model,"contextWindow":0}), json!({"id":"wrong"}),
         json!({"id":request.model,"input":["video"]}), json!({"id":request.model,"reasoning":false,"thinkingLevelMap":{"high":"high"}}),
@@ -545,7 +545,7 @@ fn inline_metadata_rejects_forged_fields_limits_and_mismatched_ids() {
 #[test]
 fn official_catalog_transaction_replaces_providers_preserving_cache_history() {
     let f = Fixture::new();
-    let mut request=f.request("piAgent","deepseek-payg"); request.protocol="openaiChat".into(); request.adaptation_mode=Some("custom".into());
+    let mut request=f.request("pi","deepseek-payg"); request.protocol="openaiChat".into(); request.adaptation_mode=Some("custom".into());
     private_write(&f.0.join(".pi/agent/auth.json"),"untouched-auth").unwrap();
     apply(&f.0,&prepare(&f.0,&request).unwrap()).unwrap();
     let path=f.0.join(".pi/agent/models.json");
@@ -557,7 +557,7 @@ fn official_catalog_transaction_replaces_providers_preserving_cache_history() {
     private_write(&cache_path,r#"{"other":{"models":[{"id":"keep"}]}}"#).unwrap();
     let bytes=serde_json::to_vec(&json!({"catalog":{request.model.clone():{"id":request.model,"provider":"deepseek","api":"openai-completions","baseUrl":"https://api.deepseek.com","type":"chat","contextWindow":1000000,"maxTokens":1000,"input":["text"],"compat":{"thinkingFormat":"deepseek"}}},"lastModified":1234,"checkedAt":5678})).unwrap();
     let hash=super::super::filesystem::sha256_path_component(&bytes);
-    super::super::native_model_catalog::store(&f.0,"piAgent","deepseek-payg",&bytes,&hash).unwrap();
+    super::super::native_model_catalog::store(&f.0,"pi","deepseek-payg",&bytes,&hash).unwrap();
     request.adaptation_mode=Some("official".into()); request.native_catalog_hash=Some(hash.clone());
     let built=build(&f.0,&request).unwrap(); assert_eq!(built.changes.len(),3);
     // 中断后恢复所有文件；再应用同一预览。 / Recover all files after interruption, then apply again.
@@ -587,8 +587,8 @@ fn official_catalog_transaction_replaces_providers_preserving_cache_history() {
 #[test]
 fn catalog_preview_is_read_only_and_cannot_be_executed() {
     let f = Fixture::new();
-    let request = f.request("piAgent", "deepseek-payg");
-    let target = Target { agent_id: "piAgent".into(), scope: "user".into(), project_path: None };
+    let request = f.request("pi", "deepseek-payg");
+    let target = Target { agent_id: "pi".into(), scope: "user".into(), project_path: None };
     let state = serde_json::to_value(agent_settings::load_scoped(&f.0, &target).unwrap()).unwrap();
     let revision = state["revision"].as_str().unwrap();
     let action = agent_settings::Action::CatalogPreview { resource_id: request.resource_id, service_id: request.service_id };

@@ -31,7 +31,8 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
   const imports = new Map<string, Promise<GatewayResult<boolean>>>()
   const listeners = new Map<string, Set<(view: AutoImportView) => void>>()
   const key = (path: string, agent: AgentId) => JSON.stringify([agent, path])
-  const emit = (id: string, view: AutoImportView) => { cache.set(id, view); listeners.get(id)?.forEach(listener => listener({ rows: [...view.rows], issues: [...view.issues] })) }
+  const snapshot = (view: AutoImportView): AutoImportView => ({ rows: view.rows.map(row => ({ ...row })), issues: view.issues.map(issue => ({ ...issue })) })
+  const emit = (id: string, view: AutoImportView) => { cache.set(id, snapshot(view)); listeners.get(id)?.forEach(listener => listener(snapshot(view))) }
   const reason = (error: import('../contracts/app-error').AppError) => String(error.params.reason ?? error.code)
   async function perform(path: string, agent: AgentId) {
     const id = key(path, agent), generation = epoch, revision = revisions.get(id) ?? 0
@@ -122,7 +123,8 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
       if (!listeners.has(id)) listeners.set(id, new Set())
       listeners.get(id)!.add(listener)
       const cached = cache.get(id)
-      if (cached) { cached.rows = cached.rows.map(row => row.status === 'added' ? { ...row, status: undefined } : row); listener(cached) }
+      // 订阅只读取任务快照，导航不修改进度或完成状态。 / Navigation subscribes to snapshots without changing task state.
+      if (cached) listener(snapshot(cached))
       else listener({ rows: [], issues: [] })
       void discover(path, agent)
       return () => { listeners.get(id)?.delete(listener) }

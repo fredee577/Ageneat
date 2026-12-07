@@ -73,8 +73,8 @@
       "OpenAI.ChatGPT-Desktop"
     ]
   },
-  "piAgent": {
-    "agentId": "piAgent",
+  "pi": {
+    "agentId": "pi",
     "commandNames": [
       "pi"
     ],

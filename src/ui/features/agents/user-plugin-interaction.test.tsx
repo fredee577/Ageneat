@@ -31,6 +31,10 @@ function rows(node: ReactNode): ReactElement<Parameters<typeof UserPluginRows>[0
   const element = node as ReactElement<{ children?: ReactNode }>
   return element.type === UserPluginRows ? element as ReturnType<typeof rows> : rows(element.props.children)
 }
+const mountEffects = () => {
+  const cleanups = hooks.effects.map(effect => effect())
+  return () => cleanups.forEach(cleanup => cleanup?.())
+}
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve() }
 beforeEach(() => {
   hooks.values = []; hooks.cursor = 0; hooks.effects = []
@@ -45,7 +49,7 @@ it('切换过程中保留列表、阻止重复写入，成功后原位更新且�
     setUserPluginEnabled: vi.fn(() => new Promise<GatewayResult<UserPluginUpdate>>(resolve => { finish = resolve })),
   }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
-  render(); const cleanup = hooks.effects[0]()
+  render(); const cleanup = mountEffects()
   await settle()
   const initial = rows(render())!
   initial.props.onToggle(data.plugins[0], true)
@@ -69,7 +73,7 @@ it('切换失败保留列表但暂停操作，窗口聚焦完整刷新后恢复'
     setUserPluginEnabled: vi.fn(async () => ({ ok: false as const, error: { code: 'operationFailed' as const, params: {} } })),
   }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
-  render(); const cleanup = hooks.effects[0]()
+  render(); const cleanup = mountEffects()
   await settle()
   rows(render())!.props.onToggle(data.plugins[0], true)
   await settle()
@@ -99,7 +103,7 @@ it.each(['later', 'never'] as const)('弹窗 %s 仅提交提示偏好，不触�
     dismissMissingUserPlugins: vi.fn(async () => ({ ok: true as const, value: undefined })),
   }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
-  render(); const cleanup = hooks.effects[0]()
+  render(); const cleanup = mountEffects()
   await settle()
   const before = render()
   expect(dialog(before)!.props.plugins).toEqual([candidate])
@@ -120,7 +124,7 @@ it('Add 期间阻止重复提交；切换页面后不接收旧请求结果', asy
     addMissingUserPlugins: vi.fn(() => new Promise<GatewayResult<Overview>>(resolve => { finish = resolve })),
   }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
-  render(); const cleanup = hooks.effects[0]()
+  render(); const cleanup = mountEffects()
   await settle()
   const prompt = dialog(render())!
   prompt.props.onChoose('add'); prompt.props.onChoose('add')
@@ -140,7 +144,7 @@ it('Add 成功后关闭弹窗并原位回显', async () => {
     setUserPluginEnabled: vi.fn(), addMissingUserPlugins: vi.fn(async () => ({ ok: true as const, value: next })),
   }
   const render = () => { hooks.cursor = 0; hooks.effects = []; return UserPluginOverview({ services }) }
-  render(); const cleanup = hooks.effects[0]()
+  render(); const cleanup = mountEffects()
   await settle()
   dialog(render())!.props.onChoose('add')
   await settle()

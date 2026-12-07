@@ -140,7 +140,7 @@ mod tests {
             let original_bytes = serde_json::to_vec(&original).unwrap();
             fs::write(root.join(path), &original_bytes).unwrap();
             let filters = std::collections::BTreeMap::from([("extensions".into(), vec!["-extensions/one.ts".into()]), ("skills".into(), vec![]), ("prompts".into(), vec![]), ("themes".into(), vec![])]);
-            let mut request = ProjectPluginWrite { filters: Some(filters.clone()), path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "piAgent".into(), identifier: "npm:demo".into(), enabled: true, expected_hash: sha256(&original_bytes), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(serde_json::to_vec(&selected).unwrap()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { filters: Some(filters.clone()), path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "pi".into(), identifier: "npm:demo".into(), enabled: true, expected_hash: sha256(&original_bytes), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(serde_json::to_vec(&selected).unwrap()), hash: None, target: None, directory: false } };
             let run = |request: &ProjectPluginWrite| if user { write_user(&home, request) } else { write(&home, request) };
             for bad in ["../escape.ts", "-../escape.ts", "-/absolute.ts", "-extensions/../escape.ts", "-**/*.ts", "/absolute.ts", "+extensions/one.ts", "**/*.ts"] {
                 request.filters.as_mut().unwrap().insert("extensions".into(), vec![bad.into()]);
@@ -181,7 +181,7 @@ mod tests {
             let original = r#"{"packages":["npm:demo"],"theme":"keep"}"#;
             let next = r#"{"packages":[{"source":"npm:demo","extensions":[],"skills":[],"prompts":[],"themes":[]}],"theme":"keep"}"#;
             fs::write(root.join(path), original).unwrap();
-            let mut request = ProjectPluginWrite { filters: None, path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "piAgent".into(), identifier: "npm:demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { filters: None, path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "pi".into(), identifier: "npm:demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
             if user { write_user(&home, &request).unwrap(); } else { write(&home, &request).unwrap(); }
             assert_eq!(fs::read_to_string(root.join(path)).unwrap(), next);
             request.expected_hash = sha256(next.as_bytes());

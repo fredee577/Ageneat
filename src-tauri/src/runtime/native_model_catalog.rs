@@ -123,19 +123,19 @@ mod tests {
     #[test]
     fn download_cache_fallback_and_corruption() {
         let home = std::env::temp_dir().join(format!("catalog-{}",uuid::Uuid::new_v4())); fs::create_dir_all(&home).unwrap();
-        let rule=service_rule("piAgent","deepseek-payg").unwrap();
-        let absent=resolve_download(&home,"piAgent","deepseek-payg",&rule,Err("timeout".into())).unwrap(); assert_eq!(absent.source,"missing");
-        let fresh=resolve_download(&home,"piAgent","deepseek-payg",&rule,Ok(data())).unwrap(); assert_eq!(fresh.source,"official");
-        let cached=resolve_download(&home,"piAgent","deepseek-payg",&rule,Err("http".into())).unwrap(); assert_eq!(cached.source,"cache"); assert_eq!(cached.failure.as_deref(),Some("http"));
-        let entry=native_entry(&home,"piAgent","deepseek-payg",fresh.hash.as_ref().unwrap()).unwrap(); assert_eq!(entry["lastModified"],1234); assert!(entry["models"][0].get("apiKey").is_none()); assert_eq!(entry["models"][0]["compat"]["thinkingFormat"],"deepseek");
-        fs::write(home.join(cache_path("piAgent","deepseek-payg","latest")),"broken").unwrap();
-        assert_eq!(resolve_download(&home,"piAgent","deepseek-payg",&rule,Err("network".into())).unwrap().source,"missing");
-        assert!(snapshot(&home,"piAgent","openai-payg",fresh.hash.as_ref().unwrap()).is_err());
+        let rule=service_rule("pi","deepseek-payg").unwrap();
+        let absent=resolve_download(&home,"pi","deepseek-payg",&rule,Err("timeout".into())).unwrap(); assert_eq!(absent.source,"missing");
+        let fresh=resolve_download(&home,"pi","deepseek-payg",&rule,Ok(data())).unwrap(); assert_eq!(fresh.source,"official");
+        let cached=resolve_download(&home,"pi","deepseek-payg",&rule,Err("http".into())).unwrap(); assert_eq!(cached.source,"cache"); assert_eq!(cached.failure.as_deref(),Some("http"));
+        let entry=native_entry(&home,"pi","deepseek-payg",fresh.hash.as_ref().unwrap()).unwrap(); assert_eq!(entry["lastModified"],1234); assert!(entry["models"][0].get("apiKey").is_none()); assert_eq!(entry["models"][0]["compat"]["thinkingFormat"],"deepseek");
+        fs::write(home.join(cache_path("pi","deepseek-payg","latest")),"broken").unwrap();
+        assert_eq!(resolve_download(&home,"pi","deepseek-payg",&rule,Err("network".into())).unwrap().source,"missing");
+        assert!(snapshot(&home,"pi","openai-payg",fresh.hash.as_ref().unwrap()).is_err());
         fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn mismatched_provider_or_endpoint_is_rejected() {
-        let rule=service_rule("piAgent","deepseek-payg").unwrap();
+        let rule=service_rule("pi","deepseek-payg").unwrap();
         let value:Value=serde_json::from_slice(&data()).unwrap();
         let mut raw=value["catalog"].clone(); raw["sample"]["baseUrl"]=json!("https://evil.invalid"); assert!(validate(raw,&rule).is_err());
         let mut raw=value["catalog"].clone(); raw["sample"]["provider"]=json!("openai"); assert!(validate(raw,&rule).is_err());
@@ -145,7 +145,7 @@ mod tests {
     fn rejects_symlinked_cache() {
         let home=std::env::temp_dir().join(format!("catalog-{}",uuid::Uuid::new_v4()));fs::create_dir_all(&home).unwrap();
         let outside=home.join("outside");fs::create_dir_all(&outside).unwrap(); std::os::unix::fs::symlink(&outside,home.join(".ageneat")).unwrap();
-        assert!(store(&home,"piAgent","deepseek-payg",&data(),&sha256(&data())).is_err());
+        assert!(store(&home,"pi","deepseek-payg",&data(),&sha256(&data())).is_err());
         assert_eq!(fs::read_dir(outside).unwrap().count(),0);fs::remove_dir_all(home).unwrap();
     }
 }

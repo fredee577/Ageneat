@@ -7,13 +7,13 @@ import { AgentApiOverview } from '../agents/agent-api-overview'
 import type { AgentApiSettingsServices } from '../../../application/agent-api-settings'
 import type { AgentApiSettings } from '../../../contracts/agent-api-settings'
 import { Checkbox } from '../../components/form-controls'
-export function AgentApiDemo({ agentId = 'claude', projectPath }: { agentId?: 'claude' | 'codex' | 'piAgent'; projectPath?: string }) {
-  const agent = agentId === 'claude' ? {name:'Claude',logo:new URL('../../../../asset/agentlogo/claude.svg',import.meta.url).href} : agentId === 'piAgent' ? {name:'Pi',logo:new URL('../../../../asset/agentlogo/pi.svg',import.meta.url).href} : {name:'Codex',logo:new URL('../../../../asset/agentlogo/openai.svg',import.meta.url).href}
+export function AgentApiDemo({ agentId = 'claude', projectPath }: { agentId?: 'claude' | 'codex' | 'pi'; projectPath?: string }) {
+  const agent = agentId === 'claude' ? {name:'Claude',logo:new URL('../../../../asset/agentlogo/claude.svg',import.meta.url).href} : agentId === 'pi' ? {name:'Pi',logo:new URL('../../../../asset/agentlogo/pi.svg',import.meta.url).href} : {name:'Codex',logo:new URL('../../../../asset/agentlogo/openai.svg',import.meta.url).href}
   const [failure,setFailure]=useState(false)
   const services=useMemo<AgentApiSettingsServices>(()=>{
     let state:AgentApiSettings={slots:[],activeId:null,revision:'demo',archivedIds:[]}
     const keys=['one','two','three','four'].map(id=>({recordId:id,displayName:`DeepSeek-${id}`,providerId:'deepseek',serviceId:'deepseek-payg',maskedValue:'••••••••',note:'演示数据，不写入文件',usages:[]}))
-    const adapter = agentId === 'claude' ? new ClaudeAdapter() : agentId === 'piAgent' ? new PiAdapter() : new CodexAdapter()
+    const adapter = agentId === 'claude' ? new ClaudeAdapter() : agentId === 'pi' ? new PiAdapter() : new CodexAdapter()
     const roles: Record<string, string> =agentId !== 'claude' ? {} : {opus:'deepseek-v4-pro',sonnet:'deepseek-flash',haiku:'deepseek-flash',fable:'deepseek-v4-pro',subagent:'deepseek-flash'}
     return {
       supportsProject: () => adapter.apiConfiguration.supportedScopes.includes('project'),

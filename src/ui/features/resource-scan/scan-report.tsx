@@ -25,7 +25,7 @@ const linkIcon = new URL('../../../../asset/link.svg', import.meta.url).href
 const linkMask = { maskImage: `url(${JSON.stringify(linkIcon)})`, WebkitMaskImage: `url(${JSON.stringify(linkIcon)})` }
 const shieldIcon = new URL('../../../../asset/shield-ellipsis.svg', import.meta.url).href
 const shieldMask = { maskImage: `url(${JSON.stringify(shieldIcon)})`, WebkitMaskImage: `url(${JSON.stringify(shieldIcon)})` }
-const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', piAgent: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
+const agentIcons: Record<string, string> = { claude: '/asset/agentlogo/claude.svg', codex: '/asset/agentlogo/openai.svg', pi: '/asset/agentlogo/pi.svg', hermesAgent: '/asset/agentlogo/hermes.svg' }
 
 const resourceKinds: ScanResourceKind[] = ['instruction', 'skill', 'mcp', 'plugin']
 type ScanStatus = 'preparing' | 'scanning' | 'checking' | 'done'

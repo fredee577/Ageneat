@@ -387,7 +387,7 @@ mod inventory_tests {
             fs::create_dir_all(root.join("node_modules/large")).unwrap();
             fs::write(root.join("package.json"), r#"{"pi":{"extensions":["extensions/one.ts"]}}"#).unwrap();
             fs::write(root.join("extensions/one.ts"), "secret script body").unwrap();
-            let mut request = PluginInventoryRequest { agent_id: "piAgent".into(), project_path: Some(home.join("project").to_string_lossy().into_owned()), path: root.to_string_lossy().into_owned() };
+            let mut request = PluginInventoryRequest { agent_id: "pi".into(), project_path: Some(home.join("project").to_string_lossy().into_owned()), path: root.to_string_lossy().into_owned() };
             let result = plugin_inventory(&home, &request).unwrap();
             assert_eq!(result.manifests.len(), 1);
             assert!(!result.nodes.iter().any(|node| node.name == "node_modules"));
