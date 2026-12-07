@@ -8,7 +8,7 @@ export const zhCn = {
     adaptationMode: "模型适配方式",
     officialAdaptation: "Pi 官方自动适配",
     customAdaptation: "自定义配置",
-    officialDescription: "当前 API Key 套餐支持 Pi 官方模型适配，点击 Apply 后自动配置并下载模型资料",
+    officialDescription: "当前 API Key 支持 Pi 官方模型适配，点击 Apply 配置并下载模型资料",
     officialRetry: "下载失败时可手动更新：",
     officialUnavailable: "当前服务没有对应的 Pi 官方目录",
     regionNotMapped: "Pi 暂无对应区域的官方适配",
@@ -43,7 +43,7 @@ export const zhCn = {
     reviewWritten: '将写入',
     reviewCancel: '取消',
     reviewConfirm: '确认',
-"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试", "modelMissing": "不在本次获取的模型清单中", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型后自定义 →", "protocolUnsupported": "原生协议不支持", "optionalModel": "可选", "defaultModelHint": "默认模型", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
+"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchSuccess": "获取成功", "fetchFailed": "获取模型失败，已保留当前选择", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试", "modelMissing": "不在本次获取的模型清单中", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型后自定义 →", "protocolUnsupported": "原生协议不支持", "optionalModel": "可选", "defaultModelHint": "默认模型", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
 
   pluginRemoval: {"unavailableHint": "未找到有效的安装", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中"},
 

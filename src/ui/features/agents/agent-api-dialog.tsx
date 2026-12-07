@@ -51,6 +51,13 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState('')
   const [fetchError, setFetchError] = useState('')
+  const [fetchSuccess, setFetchSuccess] = useState(false)
+  useEffect(() => {
+    if (!fetchSuccess) return
+    const dismiss = () => setFetchSuccess(false)
+    document.addEventListener('click', dismiss, true)
+    return () => document.removeEventListener('click', dismiss, true)
+  }, [fetchSuccess])
   const [add, setAdd] = useState(false)
   const generation = useRef(0)
   const selected = keys.find(key => `apiKey/${key.recordId}` === selectedId)
@@ -63,20 +70,20 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
   useEffect(() => () => { generation.current++ }, [])
   const close = () => { if (!busy) onClose() }
   const selectKey = (key: ApiKeySummary) => {
-    generation.current++; setFetching(false); setModels(null); setFetchError(''); setError('')
+    generation.current++; setFetching(false); setFetchSuccess(false); setModels(null); setFetchError(''); setError('')
     const preset = setup.services[key.serviceId]
     setAdaptationMode(preset.officialCatalog ? 'official' : 'custom'); setCatalogStatus(null)
     setSelectedId(`apiKey/${key.recordId}`); setModel(preset.defaultModel); setRoles({ ...preset.roles }); setNames({}); setCatalogModels(preset.catalogModels ?? [])
   }
   const fetchModels = async () => {
     if (!selected) return
-    const current = ++generation.current; setFetching(true); setFetchError('')
+    const current = ++generation.current; setFetching(true); setFetchError(''); setFetchSuccess(false)
     try {
       const result = await services.fetchModels(selected)
       if (current !== generation.current) return
       if (result.ok) {
         const fetched = [...new Map(result.value.map(m => [m.id, m])).values()]
-        setModels(fetched)
+        setModels(fetched); setFetchSuccess(true)
         // Fetch 仅更新候选项，不覆盖用户配置。 / Fetch refreshes choices without replacing selections.
       } else { setFetchError(t('agentApi.fetchFailed')) }
     } catch { if (current === generation.current) { setFetchError(t('agentApi.fetchFailed')) } }
@@ -101,6 +108,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
     if (!options.some(m => m.value === value) && value) options.unshift({ value, label: value })
     return <div><Select label={label} value={value} onChange={onChange} options={options} disabled={busy || fetching} />{models && value && !models.some(m => m.id === value) && <small className="modal-agent-api-config__hint">{t('agentApi.modelMissing')}</small>}</div>
   }
+  const officialOption = <label><Radio name="model-adaptation" checked={officialMode} disabled={busy || !officialAvailable} onChange={() => setAdaptationMode('official')} />{t('agentApi.officialAdaptation')}</label>
   return createPortal(<>
     <ActionDialog className="modal-api-form modal-agent-api-config" title={<>{t('agentApi.title')}<CloseButton placement="dialog" label={t('apiKeyImport.close')} onClick={close} disabled={busy} /></>} footer={null} onClose={close} closeOnBackdrop busy={busy} initialFocus="container">
       <div className="modal-api-form__layout">
@@ -123,11 +131,11 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
             <DottedDivider />
             {supportsAdaptationMode && <div className="modal-agent-api-config__adaptation" role="radiogroup" aria-label={t('agentApi.adaptationMode')}>
               <span>{t('agentApi.adaptationMode')}</span>
-              <HoverInfo content={officialAvailable ? '' : t(`agentApi.${setup.services[selected.serviceId].officialUnavailableReason ?? 'officialUnavailable'}`)}><label><Radio name="model-adaptation" checked={officialMode} disabled={busy || !officialAvailable} onChange={() => setAdaptationMode('official')} />{t('agentApi.officialAdaptation')}</label></HoverInfo>
+              {officialAvailable ? officialOption : <HoverInfo content={t(`agentApi.${setup.services[selected.serviceId].officialUnavailableReason ?? 'officialUnavailable'}`)}>{officialOption}</HoverInfo>}
               <label><Radio name="model-adaptation" checked={!officialMode} disabled={busy} onChange={() => setAdaptationMode('custom')} />{t('agentApi.customAdaptation')}</label>
             </div>}
             {officialMode ? <div className="modal-agent-api-config__official-description"><p>{t('agentApi.officialDescription')}</p><p>{t('agentApi.officialRetry')} <code>pi update --models</code></p></div> : <>
-            <div className="modal-agent-api-config__models-heading"><span>{t('agentApi.models')}</span>{service.modelsUrl && <Button type="button" variant="secondary" className="api-key-fetch-models" disabled={busy || fetching} onClick={() => void fetchModels()}><span className="api-key-fetch-models__icon" aria-hidden="true" />{t(fetching ? 'agentApi.fetching' : 'agentApi.fetch')}</Button>}</div>
+            <div className="modal-agent-api-config__models-heading"><span>{fetchSuccess ? <span className="modal-agent-api-config__fetch-success" role="status">✓ {t('agentApi.fetchSuccess')}</span> : t('agentApi.models')}</span>{service.modelsUrl && <Button type="button" variant="secondary" className="api-key-fetch-models" disabled={busy || fetching} onClick={() => void fetchModels()}><span className="api-key-fetch-models__icon" aria-hidden="true" />{t(fetching ? 'agentApi.fetching' : 'agentApi.fetch')}</Button>}</div>
             {fetchError && <p className="modal-api-form__error" role="status">{fetchError}</p>}
             {setup.modelSelection !== 'roleMapping' && <ModelSlots
               values={[model, ...catalogModels.slice(1)]}

@@ -19,6 +19,7 @@ function render(mode: 'official' | 'custom', serviceId = 'deepseek-payg') {
 it('官方模式展示单选和说明，不渲染自定义槽位或发起请求', () => {
   const {html,services}=render('official')
   expect(html).toContain('role="radiogroup"')
+  expect(html).not.toContain('hover-info--black')
   expect(html).toContain('Pi official adaptation')
   expect(html).toContain('pi update --models')
   expect(html).not.toContain('Fetch models to customize')

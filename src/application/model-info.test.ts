@@ -39,3 +39,10 @@ it('API 档位优先且明确无思考时不补回内置档位', () => {
   expect(resolveModelInfo('openai', 'gpt-6.2-sol', { effortLevels: ['low'] }).metadata.effortLevels).toEqual(['low'])
   expect(resolveModelInfo('openai', 'gpt-6.2-sol', { reasoning: false }).metadata.effortLevels).toBeUndefined()
 })
+
+it('MiniMax M3 仅有思考开关，M3.1 从模型库补全具体档位', () => {
+  const m3 = resolveModelInfo('minimax', 'MiniMax-M3')
+  expect(m3.capabilities).toContain('reasoning')
+  expect(m3.metadata.effortLevels).toBeUndefined()
+  expect(resolveModelInfo('minimax', 'MiniMax-M3.1-Flash').metadata.effortLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+})

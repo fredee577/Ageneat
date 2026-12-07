@@ -8,7 +8,7 @@ export const enUs = {
     adaptationMode: "Model adaptation",
     officialAdaptation: "Pi official adaptation",
     customAdaptation: "Custom configuration",
-    officialDescription: "This API key plan supports Pi official model adaptation. Apply to configure it and download model metadata.",
+    officialDescription: "This API key supports Pi official model adaptation. Apply to set up.",
     officialRetry: "If the download fails, update manually:",
     officialUnavailable: "No matching Pi official catalog for this service",
     regionNotMapped: "Pi has no official mapping for this region",
@@ -43,7 +43,7 @@ export const enUs = {
     reviewWritten: 'Write in',
     reviewCancel: 'Cancel',
     reviewConfirm: 'Confirm',
-"inUse": "In use", "official": "Official subscription", "activate": "Activate", "configure": "Configure API key", "missingKey": "API key unavailable", "title": "API key config", "choose": "Choose API key", "add": "Add", "fetchFailed": "Could not fetch models. Your selections have been kept.", "applyFailed": "Could not apply. The latest configuration has been reloaded. Review and try again.", "modelMissing": "Not in the fetched model list.", "plan": "Plan", "region": "Region", "name": "Name", "models": "Fetch models to customize →", "protocolUnsupported": "Native protocol not supported", "optionalModel": "optional", "defaultModelHint": "default model", "defaultModel": "Default model", "for": "For", "displayName": "Display name", "requestedModel": "Requested model", "fetching": "Fetching…", "fetch": "Fetch models", "switchFirst": "Switch to another configuration before removing this one.", "remove": "Remove", "applying": "Applying…", "apply": "Apply"},
+"inUse": "In use", "official": "Official subscription", "activate": "Activate", "configure": "Configure API key", "missingKey": "API key unavailable", "title": "API key config", "choose": "Choose API key", "add": "Add", "fetchSuccess": "Fetch success", "fetchFailed": "Could not fetch models. Your selections have been kept.", "applyFailed": "Could not apply. The latest configuration has been reloaded. Review and try again.", "modelMissing": "Not in the fetched model list.", "plan": "Plan", "region": "Region", "name": "Name", "models": "Fetch models to customize →", "protocolUnsupported": "Native protocol not supported", "optionalModel": "optional", "defaultModelHint": "default model", "defaultModel": "Default model", "for": "For", "displayName": "Display name", "requestedModel": "Requested model", "fetching": "Fetching…", "fetch": "Fetch models", "switchFirst": "Switch to another configuration before removing this one.", "remove": "Remove", "applying": "Applying…", "apply": "Apply"},
 
   pluginRemoval: {"unavailableHint": "No valid installation was found.", "title": "Remove {{count}} unavailable plugins?", "skipped": "Could not confirm these plugins are missing. Kept: {{names}}", "failed": "Some plugins could not be removed. They remain in the list."},
 
