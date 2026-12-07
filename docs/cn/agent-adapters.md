@@ -312,3 +312,5 @@ Pi 独立扩展以当前作用域的 settings 配置为准。相对路径、绝�
 推荐列表不作为白名单。用户选择优先；Fetch 只刷新候选项。目录请求最多 5 个型号，不允许重复，必须包含默认型号。Rust 独立校验型号、协议和文件写入安全。
 
 Codex 依据 Adapter 声明生成原生目录，所需参数和思考档位来自共享型号资料；多型号资料不全时拒绝写入。Pi 已支持将所选型号列表写入 `models.json`；默认型号及思考强度写入仍待单独接入，不修改 `auth.json`。
+
+Pi 的 Agent 中间设置栏复用通用 AgentSettings，提供“默认信任新项目”开关：开启写入 `~/.pi/agent/settings.json` 的 `defaultProjectTrust: "always"`，关闭写入 `"ask"`。缺省或 `"never"` 显示关闭；不修改已保存的 `trust.json` 决定，下次启动 Pi 生效。

@@ -29,7 +29,7 @@ it.each(['source', 'rendered'] as const)('设置展示已保存的 Markdown 预�
   const html = renderToStaticMarkup(<SettingsPage preferences={{ ...defaultPreferences, markdownPreviewMode }} error={false} onRetry={() => {}} onSave={vi.fn()} />)
   expect(html).toContain('settingsPage.markdownPreviewMode')
   expect(html).toContain(markdownPreviewMode === 'source' ? 'settingsPage.markdownSource' : 'settingsPage.markdownRendered')
-  expect(defaultPreferences.markdownPreviewMode).toBe('source')
+  expect(defaultPreferences.markdownPreviewMode).toBe('rendered')
 })
 
 it('Auto relink 独立展示且默认关闭', () => {

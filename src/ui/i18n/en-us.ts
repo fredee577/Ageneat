@@ -35,8 +35,6 @@ export const enUs = {
 
     progressDownloaded: 'Download successful',
     progressDownloading: 'Downloading Pi official model metadata',
-    progressPreparing: 'Preparing configuration preview…',
-    progressReady: 'Preview ready. Confirm to write configuration.',
     progressWriting: 'Writing configuration…',
     progressSaved: 'Configuration saved',
     progressManual: 'Download failed, update manually: pi update --models',
@@ -642,6 +640,8 @@ export const enUs = {
     },
   },
   agentSettings: {
+    defaultProjectTrust: 'Trust new projects by default',
+    defaultProjectTrustHint: 'On: trust new projects; off: ask. Applies on the next Pi launch. Saved directory decisions still take precedence.',
     title: 'Agent Setting', loading: 'Loading…', retry: 'Could not load settings · Retry',
     autoDangerousMode: 'Auto dangerous mode', autoDangerousModeHint: 'Terminal launch: typing claude starts in the mode equivalent to --dangerously-skip-permissions and skips its startup warning. Applies to new sessions.',
     bypassBlocked: 'Bypass permissions is disabled in the user configuration.',

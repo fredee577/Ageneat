@@ -85,7 +85,7 @@ export function AgentApiDialog({ agentId, agent, services, apiKeyImport, project
   const apply = async () => {
     if (!selected || busy || (supportsModelCatalog && fetching)) return
     setBusy(true); setError(''); setCatalogStatus(null)
-    confirmation.start(t(officialMode ? 'agentApi.progressDownloading' : 'agentApi.progressPreparing'))
+    confirmation.start(officialMode ? t('agentApi.progressDownloading') : '')
     let status: import('../../../contracts/api-configuration').NativeModelCatalogResult | undefined
     try {
       const result = await services.apply(agentId, settings.revision, { agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: selectedId, serviceId: selected.serviceId, ...(supportsAdaptationMode ? { adaptationMode: officialMode ? 'official' : 'custom' } as const : {}), modelDetails: models ?? undefined, previousInlineModels: slot?.request.inlineModels, model: setup.modelSelection === 'roleMapping' ? roles.sonnet || Object.values(roles)[0] : model, roles, ...(supportsModelCatalog ? { catalogModels: [model, ...catalogModels.slice(1)].filter(Boolean) } : {}) }, slot?.id, names, confirmation.confirm, value => { status = value; setCatalogStatus(value); confirmation.report(t(value.failure ? 'agentApi.progressManual' : 'agentApi.progressDownloaded'), value.failure ? 'error' : 'success') }, confirmation.showPreview)

@@ -63,6 +63,28 @@ mod tests {
         serde_json::from_value(json!({"agentId":"claude","expectedHash":hash,"changes":changes})).unwrap()
     }
     #[test]
+    fn pi_trust_toggle_preserves_packages_and_rejects_other_changes() {
+        let home = fixture();
+        fs::create_dir_all(home.join(".pi/agent")).unwrap();
+        fs::write(home.join(".pi/agent/settings.json"), br#"{"packages":["npm:demo"],"defaultProjectTrust":"never"}"#).unwrap();
+        for mode in ["always", "ask"] {
+            let before = read(&home, "piAgent").unwrap();
+            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"piAgent","expectedHash":before.hash,"changes":[{"path":["defaultProjectTrust"],"value":mode}]})).unwrap();
+            let result = write(&home, &req).unwrap();
+            let value = project::entry_document(&result.path, result.bytes.as_deref()).unwrap();
+            assert_eq!(value["defaultProjectTrust"], mode);
+            assert_eq!(value["packages"], json!(["npm:demo"]));
+            assert!(write(&home, &req).is_err());
+        }
+        for change in [json!({"path":["defaultProjectTrust"],"value":true}), json!({"path":["packages"],"value":null})] {
+            let before = read(&home, "piAgent").unwrap();
+            let req: AgentSettingsWrite = serde_json::from_value(json!({"agentId":"piAgent","expectedHash":before.hash,"changes":[change]})).unwrap();
+            assert!(write(&home, &req).is_err());
+        }
+        assert!(!home.join(".pi/agent/trust.json").exists());
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
     fn saves_only_declared_settings_and_preserves_other_fields_with_backup() {
         let home = fixture();
         let original = br#"{"permissions":{"allow":["Read"],"defaultMode":"plan"},"env":{"KEEP":"value"},"enabledPlugins":{"demo":true}}"#;

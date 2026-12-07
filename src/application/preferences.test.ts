@@ -17,6 +17,8 @@ it('默认开启自动发现并使用软链接写入 Skill', () => {
 it('自动管理默认关闭且与自动入库独立', () => {
   expect(defaultPreferences.autoManageProjectResources).toBe(false)
   expect(defaultPreferences.autoRelinkSkills).toBe(false)
-  expect(defaultPreferences.showModifiedStatusInOverview).toBe(false)
+  expect(defaultPreferences.showModifiedStatusInOverview).toBe(true)
   expect(defaultPreferences.autoImportProjectResources).toBe(true)
 })
+
+it('Markdown 默认使用渲染预览', () => { expect(defaultPreferences.markdownPreviewMode).toBe('rendered') })

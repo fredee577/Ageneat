@@ -874,6 +874,17 @@
         ""
       ],
       "deepLinkPrefix": ""
-    }
+    },
+    "userSettingFields": [
+      {
+        "path": [
+          "defaultProjectTrust"
+        ],
+        "values": [
+          "always",
+          "ask"
+        ]
+      }
+    ]
   }
 }

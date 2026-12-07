@@ -35,8 +35,6 @@ export const zhCn = {
 
     progressDownloaded: '下载成功',
     progressDownloading: '正在下载pi官方模型资料',
-    progressPreparing: '正在准备配置预览',
-    progressReady: '配置预览已就绪，确认后开始写入',
     progressWriting: '正在写入配置，请稍候',
     progressSaved: '配置写入成功',
     progressManual: '下载失败，请手动更新：pi update --models',
@@ -864,6 +862,8 @@ export const zhCn = {
     }
   },
   "agentSettings": {
+    defaultProjectTrust: '默认信任新项目',
+    defaultProjectTrustHint: '开启后，新项目默认信任；关闭后默认询问，下次启动 Pi 生效，已保存的目录信任决定仍优先',
     "title": "智能体设置",
     "loading": "正在加载…",
     "retry": "无法加载设置 · 重试",

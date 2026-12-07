@@ -33,17 +33,18 @@ pub(crate) struct Preferences {
     pub auto_manage_project_resources: bool,
     #[serde(default)]
     pub auto_relink_skills: bool,
-    #[serde(default)]
+    #[serde(default = "default_show_modified_status")]
     pub show_modified_status_in_overview: bool,
 }
-fn default_markdown_preview_mode() -> String { "source".into() }
+fn default_markdown_preview_mode() -> String { "rendered".into() }
+fn default_show_modified_status() -> bool { true }
 fn default_auto_import_project_resources() -> bool { true }
 fn default_project_time_range() -> String { "all".into() }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
-            markdown_preview_mode: "source".into(),
+            markdown_preview_mode: default_markdown_preview_mode(),
             use_system_font: false,
             locale: "en-US".into(),
             cli_version_frequency: "daily".into(),
@@ -54,7 +55,7 @@ impl Default for Preferences {
             auto_import_project_resources: true,
             auto_manage_project_resources: false,
             auto_relink_skills: false,
-            show_modified_status_in_overview: false,
+            show_modified_status_in_overview: default_show_modified_status(),
         }
     }
 }
@@ -180,11 +181,18 @@ mod tests {
     #[test]
     fn validates_markdown_preview_mode() {
         let mut preferences = Preferences::default();
-        assert_eq!(preferences.markdown_preview_mode, "source");
+        assert_eq!(preferences.markdown_preview_mode, "rendered");
+        assert!(preferences.show_modified_status_in_overview);
         for mode in ["source", "rendered"] {
             preferences.markdown_preview_mode = mode.into();
             assert!(validate(&preferences).is_ok());
         }
+        let mut saved = serde_json::to_value(Preferences::default()).unwrap();
+        saved["markdownPreviewMode"] = serde_json::json!("source");
+        saved["showModifiedStatusInOverview"] = serde_json::json!(false);
+        let existing: Preferences = serde_json::from_value(saved).unwrap();
+        assert_eq!(existing.markdown_preview_mode, "source");
+        assert!(!existing.show_modified_status_in_overview);
         preferences.markdown_preview_mode = "invalid".into();
         assert!(validate(&preferences).is_err());
     }

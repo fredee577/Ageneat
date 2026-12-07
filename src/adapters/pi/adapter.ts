@@ -1,3 +1,4 @@
+import { userSettingsPath, readAgentSettings, changeAgentSetting } from './agent-settings'
 import { pluginChildren } from './plugin-children'
 import { userPath, packagePath } from './paths'
 export { userPath, packagePath } from './paths'
@@ -32,6 +33,9 @@ function json(text: string | null): Record<string, unknown> { return text ? obje
 export class PiAdapter implements AgentAdapter {
   pluginLibraryResourceId = pluginLibraryResourceId
   validatePluginAvailability = validatePluginAvailability
+  readonly userSettingsPath = userSettingsPath
+  readAgentSettings = readAgentSettings
+  changeAgentSetting = changeAgentSetting
   readonly agentId = 'piAgent' as const
   readonly supportStatus = 'supported' as const
   readonly apiConfiguration = apiConfiguration

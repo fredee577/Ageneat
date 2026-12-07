@@ -75,3 +75,25 @@ it('一次确认触发写入，成功后直接关闭，不再等待第二次确�
   render().complete()
   expect(render().dialog).toBeNull()
 })
+
+it('无下载流程的预览不显示就绪文案，写入失败仍显示错误', async () => {
+  render().start('')
+  const decision = render().confirm({token:'t',needsConfirmation:true,path:'.codex/config.toml',removed:'{}',written:'{}'})
+  expect(footer(render())[0].props.children).toEqual([false, null])
+  footer(render())[2].props.onClick()
+  expect(await decision).toBe(true)
+  const completion = render().finish('write failed', 'error')
+  expect(footer(render())[0].props.children).toContain('write failed')
+  footer(render())[2].props.onClick()
+  await completion
+})
+it('官方下载结果在确认及写入阶段保留，不被就绪或写入文案覆盖', async () => {
+  render().start('downloading')
+  render().report('download successful', 'success')
+  const decision = render().confirm({token:'t',needsConfirmation:true,path:'.pi/agent/models.json',removed:'{}',written:'{}'})
+  expect(footer(render())[0].props.children).toContain('download successful')
+  footer(render())[2].props.onClick()
+  expect(await decision).toBe(true)
+  expect(footer(render())[0].props.children).toEqual([false, 'download successful'])
+  render().complete()
+})

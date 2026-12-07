@@ -312,3 +312,5 @@ Real example: `deepseek-payg` recommends `deepseek-flash` and `deepseek-v4-pro`.
 Recommendations are not an allowlist. User choices take priority; Fetch only refreshes choices. Catalog requests allow up to 5 unique models and must include the default model. Rust independently validates models, protocols, and filesystem safety.
 
 Codex generates native catalogs from Adapter declarations and shared model metadata. Multi-model writes require complete catalog metadata. Pi writes selected model lists to `models.json`; default-model and reasoning writes remain separate follow-up work, without changing `auth.json`.
+
+Pi reuses AgentSettings in the middle Agent panel for “Trust new projects by default”: enabled writes `defaultProjectTrust: "always"` to `~/.pi/agent/settings.json`; disabled writes `"ask"`. Missing values and `"never"` display as off. Saved `trust.json` decisions are unchanged; the setting applies on the next Pi launch.
