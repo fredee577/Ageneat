@@ -34,9 +34,9 @@ test('拒绝无效仓库和提交参数', () => {
   assert.throws(() => checkReleaseCi(repository, 'main', query(success)))
 })
 
-test('发布任务允许复用验证或重新验证成功，拒绝失败与取消', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const condition = job => workflow.slice(workflow.indexOf(`  ${job}:\n`)).match(/^    if: \$\{\{ (.+) \}\}$/m)[1]
+for (const newline of ['\n', '\r\n']) test(`发布任务允许复用验证或重新验证成功，拒绝失败与取消（${JSON.stringify(newline)}）`, () => {
+  const workflow = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8').replace(/\r?\n/g, newline)
+  const condition = job => workflow.replace(/\r\n/g, '\n').split(`  ${job}:\n`)[1].match(/^    if: \$\{\{ (.+) \}\}$/m)[1]
   const evaluate = (job, reuse, validation, build, artifacts = '', cancelled = false, check = 'success') => Boolean(runInNewContext(condition(job), {
     cancelled: () => cancelled,
     inputs: { artifactsRunId: artifacts },
