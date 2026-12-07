@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { ModelList } from './model-list'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-it('型号版本升序排列，同版本普通版在前且不修改输入列表', () => {
-  const ids = ['kimi-k3.1-pro-highspeed', 'kimi-k2.7-code-highspeed', 'kimi-k10', 'kimi-k3', 'kimi-k2.6', 'kimi-k3.1-pro', 'kimi-k2.7-code']
+it('按发布日期倒序，缺失日期置后，同日期自然排序且不修改输入', () => {
+  const ids = ['unknown-10', 'gpt-5', 'gpt-5.2', 'unknown-2', 'gpt-5-mini']
   const models = ids.map(id => ({ id, name: id }))
-  const html = renderToStaticMarkup(<ModelList serviceId="kimi-payg-china" models={models} />)
-  const expected = ['kimi-k2.6', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k10']
+  const html = renderToStaticMarkup(<ModelList serviceId="openai-payg" models={models} />)
+  const expected = ['gpt-5.2', 'gpt-5', 'gpt-5-mini', 'unknown-2', 'unknown-10']
   const positions = expected.map(id => html.indexOf(`>${id}<`))
   expect(positions.every(position => position >= 0)).toBe(true)
   expect(positions).toEqual([...positions].sort((a, b) => a - b))
@@ -30,10 +30,10 @@ it('已知型号默认收起，能力不混入协议及 JSON 输出信息', () =
   expect(html).not.toContain('modelInfo.protocols')
   expect(html).not.toContain('modelInfo.modalities.image')
 })
-it('未填写参数和能力不展示', () => {
+it('目录补全最大输出，不展示未接入能力', () => {
   const html = renderToStaticMarkup(<ModelList serviceId="kimi-payg-china" models={[{ id: 'kimi-k2.6', name: '' }]} />)
   expect(html).toContain('modelInfo.contextWindow')
-  expect(html).not.toContain('modelInfo.maxOutputTokens')
+  expect(html).toContain('modelInfo.maxOutputTokens')
   expect(html).not.toContain('modelInfo.features.jsonSchemaOutput')
 })
 

@@ -14,11 +14,12 @@ function fixture() {
   const candidate = (agentId: AgentId, name: string) => ({ agentId, name, identifier: `${name}@market`, libraryResourceId: `plugin/${agentId}/${name}`, originalPath: `plugins/${name}`, settingsPath: 'settings.json', source: {}, settings: {}, manifest: {}, catalog: {}, nativeEnabled: true })
   const adapter = {
     pluginConfigurationPath: 'settings.json',
+    pluginLibraryResourceId: (name: string) => `plugin/claude/${name}`,
     createResourceOrganizePreparationRequest: (report: ScanReport) => ({ mcps: [], plugins: report.resources.map(resource => candidate(report.agentId, resource.name)) }),
     resourceSourceReferences: () => [],
     resolveResourceSources: (intent: unknown) => intent,
   }
-  const registry = { get: () => adapter } as unknown as AdapterRegistry
+  const registry = { get: (agentId: AgentId) => ({ ...adapter, pluginLibraryResourceId: (name: string) => `plugin/${agentId}/${name}` }) } as unknown as AdapterRegistry
   const readSourceSnapshots = vi.fn(async () => ok([]))
   const importLibraryOnly = vi.fn(async (request: { candidate: ReturnType<typeof candidate> }) => {
     resources.push({ id: request.candidate.libraryResourceId, kind: 'plugin', name: request.candidate.name, path: '/library', tags: [] } as unknown as LibraryResource)
@@ -42,7 +43,8 @@ it('完整身份匹配区分 Agent，归档不重复导入，默认只选中 New
   expect(result.value.rows.find(row => row.id === 'plugin/claude/archived')?.status).toBe('archived')
   expect(result.value.rows.find(row => row.id === 'plugin/claude/readonly')?.readOnly).toBe(true)
   expect(f.importLibraryOnly).not.toHaveBeenCalled()
-  expect(scanUserResourceStage).toHaveBeenCalledWith('claude', 'plugin', expect.anything(), expect.anything())
+  expect(f.readSourceSnapshots).not.toHaveBeenCalled()
+  expect(scanUserResourceStage).toHaveBeenCalledWith('claude', 'plugin', expect.anything(), expect.anything(), 'discovery')
 })
 it('单项失败保留选择，后续继续入库；重试成功后取消勾选', async () => {
   const f = fixture(), result = await f.service.scan(['claude'])
@@ -108,4 +110,17 @@ it('扫描失败不会把 Library 插件标为失效', async () => {
   vi.mocked(scanUserResourceStage).mockResolvedValue({ ok: false, error: { code: 'scanFailed', params: {} }, phase: 'nativeScan' })
   const result = await f.service.scan(['claude'])
   expect(result.ok && result.value.rows).toEqual([])
+})
+
+it('列表不生成来源快照；入库前来源校验失败时不写入', async () => {
+  const f = fixture()
+  const result = await f.service.scan(['claude'])
+  if (!result.ok) throw Error('scan failed')
+  expect(f.readSourceSnapshots).not.toHaveBeenCalled()
+  f.readSourceSnapshots.mockResolvedValueOnce({ ok: false, error: { code: 'preconditionFailed', params: {} } } as never)
+  const updates: typeof result.value.rows = []
+  await f.service.importSelected(result.value.rows.slice(0, 1), row => updates.push(row))
+  expect(f.readSourceSnapshots).toHaveBeenCalledTimes(1)
+  expect(f.importLibraryOnly).not.toHaveBeenCalled()
+  expect(updates[0].status).toBe('failed')
 })

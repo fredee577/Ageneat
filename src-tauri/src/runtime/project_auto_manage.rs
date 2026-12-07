@@ -123,18 +123,18 @@ fn apply_in(home: &Path, request: &Request, scope: WriteScope) -> Result<usize, 
 fn adopt_plugin(root: &Path, agent: &str, candidate: &ExistingResourceDraft, resource: &ProjectResource, outputs: &mut Vec<ProjectOutput>) -> Result<(), AppError> {
     let rules = boundary(agent)?;
 
-    if rules.plugin_config_path.as_deref() != Some(&candidate.path) || !candidate.resource_id.starts_with(&format!("plugin/{agent}/"))
+    if !rules.is_plugin_path(&candidate.path) || !candidate.resource_id.starts_with(&format!("plugin/{agent}/"))
         || candidate.name.is_empty() || candidate.name.len() > 2048 || candidate.content_hash.is_some() { return Err(AppError::invalid_request()); }
     let metadata = resource.files.iter().find(|file| file.path == "resource-meta.json").and_then(|file| file.bytes.as_deref()).ok_or_else(AppError::precondition_failed)?;
     let metadata: serde_json::Value = serde_json::from_slice(metadata).map_err(|_| AppError::invalid_request())?;
     if metadata.get("spec").and_then(|spec| spec.get("identifier")).and_then(|value| value.as_str()) != Some(&candidate.name) { return Err(AppError::precondition_failed()); }
     let file = read_file(root, &candidate.path)?;
     if file.hash.as_deref() != Some(&candidate.expected_hash) { return Err(failure("previewExpired", &candidate.path)); }
-    let document = entry_document(&candidate.path, file.bytes.as_deref())?;
+    let document = crate::runtime::plugin_state::keyed(entry_document(&candidate.path, file.bytes.as_deref())?, rules)?;
     let key = rules.plugin_config_key.as_deref().ok_or_else(AppError::unsupported)?;
     let mut state = document.get(key).and_then(|group| group.get(&candidate.name)).ok_or_else(AppError::precondition_failed)?;
     for field in &rules.plugin_enabled_path { state = state.get(field).ok_or_else(AppError::precondition_failed)?; }
-    if !state.is_boolean() { return Err(AppError::precondition_failed()); }
+    if rules.plugin_state_strategy.as_deref() != Some("resourceFilters") && !state.is_boolean() { return Err(AppError::precondition_failed()); }
     let index = if let Some(index) = outputs.iter().position(|output| output.path == candidate.path) { index } else {
         outputs.push(ProjectOutput { path: candidate.path.clone(), mode: None, target: None, hash: None, expected_hash: None, entries: vec![], owned_keys: vec![], plugin_keys: vec![] });
         outputs.len() - 1

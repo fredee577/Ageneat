@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createResourcePreviewReader, libraryPreview, nativePluginPreview, resourcePreviewStatusFields } from './resource-preview'
+import { resourcePreviewInformation, createResourcePreviewReader, libraryPreview, nativePluginPreview, resourcePreviewStatusFields } from './resource-preview'
 import { createAdapterRegistry } from '../app/adapter-registry'
 import type { ResourcePreviewRequest } from '../contracts/resource-preview'
 const request: ResourcePreviewRequest = { kind: 'mcp', name: 'demo', resourceId: 'mcp/demo', path: '.mcp.json', scope: 'project', agentId: 'claude', projectPath: '/p' }
@@ -187,5 +187,26 @@ it('原生 Plugin 统一只组装配置路径，不借用 Library 状态', () =>
   const plugin = { name: 'demo', identifier: 'demo@market', filePath: '.claude/settings.json' }
   const resource = { id: 'plugin/demo', kind: 'plugin' as const, name: 'demo', pluginIdentifier: plugin.identifier, path: '/library/demo', modified: true, tags: [], description: '', estimatedTokens: 0 }
   expect(nativePluginPreview(plugin, [resource]).status).toEqual(nativePluginPreview(plugin, []).status)
-  expect(nativePluginPreview(plugin, [resource]).status).toEqual({ path: plugin.filePath })
+  expect(nativePluginPreview(plugin, [resource]).status).toEqual({ path: undefined })
+})
+
+it('Pi hovercard 保留原生资源类型', () => {
+  for (const resourceType of ['package', 'extension'] as const) {
+    const plugin = { name: 'demo', identifier: 'npm:demo', filePath: '.pi/settings.json', resourceType }
+    expect(resourcePreviewInformation(nativePluginPreview(plugin, []))).toMatchObject({ resourceType })
+  }
+})
+
+
+it('Plugin hovercard 使用实体路径覆盖配置位置', async () => {
+  const { createResourcePreviewLoader, nativePluginPreview } = await import('./resource-preview')
+  const load = createResourcePreviewLoader(
+    async () => ({ ok: true, value: { resources: [] } } as any),
+    vi.fn(),
+    undefined,
+    async () => '/home/.pi/agent/learning/demo',
+  )
+  const result = await load(nativePluginPreview({ name: 'demo', identifier: 'npm:demo', filePath: '.pi/settings.json' }, []), request)
+  expect(result.information.path).toBe('/home/.pi/agent/learning/demo')
+  expect(result.information.status).toEqual({ path: '/home/.pi/agent/learning/demo' })
 })

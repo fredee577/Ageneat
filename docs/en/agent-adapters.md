@@ -14,7 +14,7 @@ Quick links: [Integration steps](#adding-an-agent) · [Checklist](#integration-c
 | `src/adapters/agent-boundaries.json` | Native roots, read/write boundaries, Instruction types, sessions, and API fields |
 | `src/adapters/<agent-id>/` | JSON / TOML / Markdown parsing, precedence, enable/disable rules, and plans |
 | `src/app/agent-config.json` | Names, logos, editions, and UI exceptions |
-| `src/domain/providers/integrations/<agent>.json` | API authentication capabilities, protocol priority, and model defaults |
+| `src/domain/providers/integrations/<agent>.json` | API authentication capabilities, protocol priority, and model selection |
 
 `configDirectory` and `scanRoot` must match; tests verify this.
 Declare read scopes, default write targets, and compatibility directories separately. Never infer the write target from the first array item.
@@ -250,3 +250,65 @@ Version caches left by an uninstalled Claude entry are not independent installat
 - Platform behavior: path aliases, CLI/Desktop sources, and installation detection errors.
 
 For shared resource rules, check Project, Agent, and Shared together. See [development](development.md#validation-commands) for commands.
+
+## Pi Adapter
+
+Based on the official Pi 1.8.0 configuration contract. Uses the default `~/.pi/agent` and `<project>/.pi` directories.
+
+| Resource | User scope | Project scope |
+| --- | --- | --- |
+| Main Instruction | `~/.pi/agent/AGENTS.md` | `<project>/AGENTS.md` |
+| System prompts | `~/.pi/agent/SYSTEM.md`, `APPEND_SYSTEM.md` | `<project>/.pi/SYSTEM.md`, `APPEND_SYSTEM.md` |
+| Skill | `~/.pi/agent/skills` | `<project>/.pi/skills`; also reads `.agents/skills` |
+| MCP | `~/.pi/agent/mcp.json` → `mcpServers` | `<project>/.pi/mcp.json` → `mcpServers` |
+| Package / Extension | `~/.pi/agent/settings.json` | `<project>/.pi/settings.json` |
+| Models and API keys | `~/.pi/agent/models.json` → `providers.ageneat` | No project credentials; uses user model definitions |
+| Sessions | `~/.pi/agent/sessions/<directory>/*.jsonl` | Matches projects using the session header's `cwd` |
+
+Within each directory, the first available main Instruction wins: `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, then `CLAUDE.MD`. Edits target that active file. `compatiblePaths` declares these fixed aliases.
+
+Packages map to Plugins. Standalone Extensions use the `extension:<source>` identifier. Relative user sources become `~/.pi/agent/...` when added to a project, preserving their location.
+
+- Disabling a Package keeps `source` and sets all four resource filters to `[]`.
+- `usercustomsrestore` stores the previous filters in the same entry. Restore preserves the difference between omitted fields and empty arrays.
+- Repeated disable operations keep the saved values. External changes or invalid restore data stop that write.
+- Explicit Extensions use native `+path` / `-path` entries. Their files remain intact.
+- File Packages, `autoload: false`, and wildcard Extensions have no switch. Initialization skips sources it cannot safely manage.
+
+Rust independently reconstructs switch changes through the `resourceFilters` declaration, checking hashes, scope, and content. User and project configuration paths are declared separately.
+
+Model changes write only `models.json`. They do not read or modify `auth.json`, or change the default model in `settings.json`. The dedicated `ageneat` Provider slot preserves other Providers. Select the configured model in Pi.
+
+Current limits: custom configuration roots, custom session directories, local packages outside the supported roots, and auto-discovered Extensions without explicit `settings.json` entries are not managed. Built-in Extensions are excluded. Importing a Package does not install or uninstall it.
+
+Official references: [Configuration](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/configuration.md), [Packages](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/packages.md), [Models](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md), [MCP](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md).
+
+Plugin discovery is separate from import validation. The adapter uses `pluginLibraryResourceId` for both list matching and import, without generating full snapshots during discovery. Pi user lists read configuration and package manifests; disabled entries remain visible. Missing or mismatched installations cannot be toggled. Import rereads sources and builds full snapshots, with native path, hash, and Library checks.
+
+### Pi Package resource switches
+
+- Agent and Project Overview share one expandable Package component, grouped by Extensions, Skills, Prompts, and Themes
+- Expansion reads names and manifests on demand; dependency trees and script bodies are excluded
+- The Adapter interprets manifests and native filters; the UI only renders resources and switches
+- Child edits replace filters with exact `-relative/path` exclusions, preserving other current states. Empty lists remove the field. No restore record is created; newly added package resources load by default
+- Create `usercustomsrestore` only when explicit resource filters exist before disabling; enabling the Package restores that selection. Default loading needs no restore record. If restoration still enables no children, use package defaults. A default enabled package uses a string; unrelated fields are preserved
+- Each change refreshes configuration and inventory; native execution independently checks filter boundaries and hashes, backs up, and verifies writes
+- Incomplete inventories remain read-only; Package files and `auth.json` are never modified
+
+Pi standalone extensions follow the settings of the current scope. Relative, absolute, and home-relative references to the same resolved file appear once; an exclusion makes the merged entry disabled. Toggling updates all matching references while preserving their original path spelling. Same-named extensions at different paths, including package resources, remain separate.
+
+## Model presets and native writes
+
+Three layers keep Agent integrations from duplicating recommendations:
+
+| Layer | File | Responsibility |
+| --- | --- | --- |
+| Shared recommendations | `src/domain/providers/integrations/generic.json` | Ordered models per service, first as the default candidate, up to 5 configuration slots |
+| Integration mode | `src/domain/providers/integrations/<agent>.json` | `generic` uses shared recommendations; `roleMapping` defines models for roles |
+| Native writes | `src/adapters/agent-boundaries.json` | Paths, field mappings, protocols, and native catalog capabilities |
+
+Real example: `deepseek-payg` recommends `deepseek-flash` and `deepseek-v4-pro`. Codex and Pi read the same recommendations. Claude retains its role mapping, such as Opus to `deepseek-v4-pro`.
+
+Recommendations are not an allowlist. User choices take priority; Fetch only refreshes choices. Catalog requests allow up to 5 unique models and must include the default model. Rust independently validates models, protocols, and filesystem safety.
+
+Codex generates native catalogs from Adapter declarations and shared model metadata. Multi-model writes require complete catalog metadata. Pi writes selected model lists to `models.json`; default-model and reasoning writes remain separate follow-up work, without changing `auth.json`.

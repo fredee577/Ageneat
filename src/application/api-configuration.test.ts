@@ -79,3 +79,22 @@ it('协议按顺序选择共同入口，不转换协议', () => {
     openaiChat: { baseUrl: 'https://example.com' },
   })).toThrow('unsupported')
 })
+
+it('通用推荐跨 Adapter 共享，原生目录能力不混入推荐', async () => {
+  const { PiAdapter } = await import('../adapters/pi/adapter')
+  const pi = new PiAdapter().apiConfiguration!
+  expect(pi.setup!.modelSelection).toBe('generic')
+  expect(adapters[1].apiConfiguration.setup!.modelSelection).toBe('generic')
+  expect(adapters[0].apiConfiguration.setup!.modelSelection).toBe('roleMapping')
+  expect(pi.setup!.services['deepseek-payg'].defaultModel).toBe(adapters[1].apiConfiguration.setup!.services['deepseek-payg'].defaultModel)
+  expect(pi.setup!.supportsModelCatalog).toBe(true)
+})
+
+it('推荐不是白名单，槽位拒绝重复、超量和无效型号', () => {
+  const adapter = adapters[1].apiConfiguration
+  const request = { ...input, agentId: 'codex', serviceId: 'kimi-payg-china', model: 'kimi-k2.6', catalogModels: ['kimi-k2.6'] }
+  expect(adapter.resolve(request).model).toBe('kimi-k2.6')
+  expect(() => adapter.resolve({ ...request, catalogModels: ['kimi-k2.6', 'kimi-k2.6'] })).toThrow('invalidRequest')
+  expect(() => adapter.resolve({ ...request, catalogModels: ['kimi-k2.6', 'a', 'b', 'c', 'd', 'e'] })).toThrow('invalidRequest')
+  expect(() => adapter.resolve({ ...request, catalogModels: ['kimi-k2.6', '\n'] })).toThrow('invalidRequest')
+})

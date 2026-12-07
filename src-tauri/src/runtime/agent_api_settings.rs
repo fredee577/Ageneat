@@ -41,6 +41,12 @@ pub enum Action {
         #[serde(rename = "displayNames", default)]
         display_names: BTreeMap<String, String>,
     },
+    CatalogPreview {
+        #[serde(rename = "resourceId")]
+        resource_id: String,
+        #[serde(rename = "serviceId")]
+        service_id: String,
+    },
     Official,
     Remove {
         #[serde(rename = "slotId")]
@@ -212,6 +218,25 @@ fn changed_fields(before: &Value, after: &Value) -> (Value, Value) {
     (Value::Object(removed), Value::Object(written))
 }
 pub(crate) fn prepare_scoped(home: &Path, t: &Target, revision: &str, action: Action) -> Result<Preview, AppError> {
+    // 下载前仅展示凭据变更，不生成可执行令牌。 / Pre-download preview is read-only and has no execution token.
+    if let Action::CatalogPreview { resource_id, service_id } = &action {
+        let ctx = context(home, t)?;
+        let service = native_service_rule(&t.agent_id, service_id)?;
+        let key = super::super::api_key_registry::read_entry_at_home(home, resource_id.strip_prefix("apiKey/").ok_or_else(fail)?)?;
+        if key.service_id != *service_id || !service["officialCatalog"].is_object() || t.scope != "user" { return Err(AppError::invalid_request()); }
+        let protocol = service["protocol"].as_str().ok_or_else(fail)?;
+        let mut rules = ctx.rules.protocols.get(&format!("{protocol}:{service_id}:official")).ok_or_else(fail)?.clone();
+        rules.fields.retain(|name, _| name == "secret");
+        rules.constants.clear();
+        let before = read(&guard(&ctx.root, &ctx.path)?)?;
+        let secret = if ctx.rules.secret_encoding.as_deref() == Some("dollarExpression") {
+            let escaped = key.value.replace('$', "$$");
+            if escaped.starts_with('!') { format!("${escaped}") } else { escaped }
+        } else { key.value };
+        let after = patch(before.as_deref(), &ctx.rules.format, &rules, &BTreeMap::from([("secret".into(), json!(secret))]))?;
+        let (removed, written) = changed_fields(&parse_config(before.as_deref(), &ctx.rules.format)?, &parse_config(Some(&after), &ctx.rules.format)?);
+        return Ok(Preview { token: String::new(), needs_confirmation: false, path: ctx.path, removed: encode(&removed)?, written: encode(&written)? });
+    }
     Ok(plan(home, t, revision, action)?.2)
 }
 fn plan(
@@ -399,7 +424,7 @@ fn plan(
                 },
             ]
         }
-        Action::Remove { .. } => return Err(AppError::invalid_request()),
+        Action::Remove { .. } | Action::CatalogPreview { .. } => return Err(AppError::invalid_request()),
     };
     state.fingerprint = Some(fingerprint(&ctx, Some(&changes[0].after))?);
     let mut journal = Journal {
@@ -527,6 +552,9 @@ mod tests {
                 .into(),
                 model: "deepseek-flash".into(),
                 catalog_models: None,
+                inline_models: None,
+                adaptation_mode: None,
+                native_catalog_hash: None,
                 roles: if agent == "claude" {
                     ["opus", "sonnet", "haiku", "fable", "subagent"]
                         .into_iter()

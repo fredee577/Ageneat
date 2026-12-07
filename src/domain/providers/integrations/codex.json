@@ -11,84 +11,19 @@
     "openaiResponses"
   ],
   "services": {
-    "kimi-payg-china": {
-      "defaultModel": "kimi-k3.1-pro",
-      "roles": {},
-      "catalogModels": [
-        "kimi-k3.1-pro",
-        "kimi-k3"
-      ]
-    },
-    "kimi-payg-global": {
-      "defaultModel": "kimi-k3.1-pro",
-      "roles": {},
-      "catalogModels": [
-        "kimi-k3.1-pro",
-        "kimi-k3"
-      ]
-    },
-    "kimi-coding-china": {
-      "defaultModel": "k3.1-pro",
-      "roles": {},
-      "catalogModels": [
-        "k3.1-pro"
-      ]
-    },
-    "kimi-coding-global": {
-      "defaultModel": "k3.1-pro",
-      "roles": {},
-      "catalogModels": [
-        "k3.1-pro"
-      ]
-    },
-    "deepseek-payg": {
-      "defaultModel": "deepseek-flash",
-      "roles": {},
-      "catalogModels": [
-        "deepseek-flash",
-        "deepseek-v4-pro"
-      ]
-    },
-    "openai-payg": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "xai-payg": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "minimax-payg-china": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "minimax-payg-global": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "qwen-payg-china": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "qwen-payg-global": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "zhipu-payg-china": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    },
-    "zhipu-payg-global": {
-      "defaultModel": "",
-      "supportsModelCatalog": false,
-      "roles": {}
-    }
+    "kimi-payg-china": {},
+    "kimi-payg-global": {},
+    "kimi-coding-china": {},
+    "kimi-coding-global": {},
+    "deepseek-payg": {},
+    "openai-payg": {},
+    "xai-payg": {},
+    "minimax-payg-china": {},
+    "minimax-payg-global": {},
+    "qwen-payg-china": {},
+    "qwen-payg-global": {},
+    "zhipu-payg-china": {},
+    "zhipu-payg-global": {}
   },
-  "supportsModelCatalog": true
+  "modelSelection": "generic"
 }

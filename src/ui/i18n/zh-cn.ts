@@ -4,6 +4,21 @@ export const zhCn = {
   libraryReadErrors: { reasonLabel: '原因：', pathLabel: '路径：',"notFile": "所需路径不是普通文件", "fileTooLarge": "文件超过 1 MB 读取限制", "readBudgetExceeded": "本轮 Library 读取总量已达到上限", "invalidEncoding": "文件不是有效的 UTF-8 文本", "unknownField": "无法识别字段“{{field}}”", "missingField": "缺少必填字段“{{field}}”", "invalidJson": "JSON 语法错误或文件内容不完整", "invalidStructure": "资源结构或字段值不符合当前格式要求", "missingIdentity": "资源元数据缺少 resourceId", "identityMismatch": "资源 ID、类型或文件名与元数据不一致", "duplicateIdentity": "Library 中多个资源使用了相同的资源 ID", "symlink": "该 Library 条目为软链接，资源库存储不接受此类链接", "unsafePath": "路径包含软链接或超出 Library 允许范围", "missingFile": "资源所需文件缺失", "permissionDenied": "没有读取该资源的权限", "readFailed": "无法读取资源文件", "invalidName": "资源名称或备注不符合格式要求", "unsupportedAgent": "预设指定了不支持的智能体", "emptySelection": "预设资源数量超出限制", "invalidVersion": "预设中的资源版本或应用方式字段无效", "duplicateResource": "预设包含重复或无效的资源引用", "invalidOrder": "预设的提示词顺序字段缺失、重复或无效", "incompatibleResource": "插件引用与预设指定的智能体不匹配", "nestedPreset": "预设包含不支持的资源类型"},
   appUpdate: {exitUpdate: '退出更新', manualDownloads: '备用手动下载点',releaseNotes: '更新日志',failed: '更新失败', retry: '重试',"update": "立刻更新", "check": "检查更新", "upToDate": "已是最新", "downloading": "下载中…", "installing": "安装中...", "restarting": "正在重启 Ageneat…", "keepOpen": "请保持 Ageneat 打开", "updated": "已更新至 {{version}}", "close": "关闭", "noNotes": "暂无更新说明", "errors": {"writesBusy": "保存仍在进行中，请完成后重新更新","authentication": "更新暂不可用", "credentialReadFailed": "更新暂不可用", "releaseUnavailable": "更新暂不可用", "connection": "无法连接，请重试", "manifest": "更新清单不完整或无效", "configuration": "更新暂不可用", "checkFailed": "检查更新失败，请重试", "downloadFailed": "下载或签名验证失败，请重试", "installFailed": "安装失败，请重试", "storage": "无法保存更新信息", "busy": "更新正在进行中", "checkRequired": "请先检查更新", "developmentBuild": "当前应用无法安装更新"}},
   agentApi: {
+    catalogIncomplete: '官方目录不可用，备用模型资料不足，配置未写入；请重试或选择自定义配置',
+    adaptationMode: "模型适配方式",
+    officialAdaptation: "Pi 官方自动适配",
+    customAdaptation: "自定义配置",
+    officialDescription: "当前 API Key 套餐支持 Pi 官方模型适配，点击 Apply 后自动配置并下载模型资料",
+    officialRetry: "下载失败时可手动更新：",
+    officialUnavailable: "当前服务没有对应的 Pi 官方目录",
+    regionNotMapped: "Pi 暂无对应区域的官方适配",
+    planMismatch: "Pi 官方目录的套餐与当前服务不匹配",
+    catalogCacheSaved: "配置已保存，官方目录获取失败，已使用本地缓存",
+    catalogFallbackSaved: "配置已保存，官方目录获取失败且无缓存，已使用 Models.dev 补全",
+    catalogUseCache: "将使用本地缓存",
+    catalogUseFallback: "尝试使用 Models.dev 补全，资料不足时不会写入",
+    saved: "配置已保存",
+    catalogFailure: {"timeout": "目录下载超时", "network": "无法连接官方目录", "http": "官方目录返回错误", "invalidData": "官方目录资料校验失败", "cacheWrite": "目录缓存保存失败"},
     projectSpecific: '项目独立 API key',
     delete: '移除',
     switchable: '可切换模型',
@@ -18,12 +33,19 @@ export const zhCn = {
     reviewCopied: '已复制',
     reviewCopyFailed: "复制失败，请重试",
 
+    progressDownloaded: '下载成功',
+    progressDownloading: '正在下载pi官方模型资料',
+    progressPreparing: '正在准备配置预览',
+    progressReady: '配置预览已就绪，确认后开始写入',
+    progressWriting: '正在写入配置，请稍候',
+    progressSaved: '配置写入成功',
+    progressManual: '下载失败，请手动更新：pi update --models',
     reviewTitle: '配置变更预览',
     reviewRemoved: '将删除或替换',
     reviewWritten: '将写入',
     reviewCancel: '取消',
     reviewConfirm: '确认',
-"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试", "modelMissing": "不在本次获取的模型清单中", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型后自定义 →", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
+"inUse": "使用中", "official": "官方订阅", "activate": "启用", "configure": "配置 API key", "missingKey": "API key 不可用", "title": "API key 配置", "choose": "选择 API key", "add": "新增", "fetchFailed": "获取模型失败，已保留当前选择", "applyFailed": "应用失败，已重新读取最新配置，请检查后重试", "modelMissing": "不在本次获取的模型清单中", "plan": "方案", "region": "区域", "name": "名称", "models": "获取模型后自定义 →", "protocolUnsupported": "原生协议不支持", "optionalModel": "可选", "defaultModelHint": "默认模型", "defaultModel": "默认模型", "for": "用途", "displayName": "显示名称", "requestedModel": "请求模型", "fetching": "获取中…", "fetch": "获取模型", "switchFirst": "请先切换到其他配置，再移除此项。", "remove": "移除", "applying": "应用中…", "apply": "应用"},
 
   pluginRemoval: {"unavailableHint": "未找到有效的安装", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中"},
 
@@ -351,6 +373,7 @@ export const zhCn = {
     "inlineLinkAndNumbers": "内部链接示例：<a>跳转至备注</a>。"
   },
   "userPlugins": {
+    loadingResources: "正在加载资源…",
     "addTitle": "将已安装插件加入配置？",
     "addDescription": "加入 ~/.claude/settings.json，默认禁用",
     "switchDescription": "之后可随时开启或关闭",
@@ -851,6 +874,7 @@ export const zhCn = {
     "updateChannelHint": "stable 通常比 latest 晚约一周，并跳过有重大回归问题的版本。Homebrew 安装通过包名选择渠道。"
   },
   "agentsPage": {
+    compactCards: '收起 Agent 卡片', expandCards: '展开 Agent 卡片',
     "detecting": "正在检测已安装的智能体…",
     "noneDetected": "未发现同时具有有效安装和默认配置目录的智能体。",
     "refreshDetection": "刷新智能体检测",

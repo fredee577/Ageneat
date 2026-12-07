@@ -1,3 +1,5 @@
+import { PluginPackage, PluginPackageList } from '../../components/plugin-package'
+import { PluginResourceType } from '../../components/plugin-resource-type'
 import { formatPath } from '../../format-path'
 import { ResourceStatusLabel } from '../../components/resource-status-label'
 import { nativePluginPreview } from '../../../application/resource-preview'
@@ -13,20 +15,20 @@ import { Switch } from '../../components/switch'
 import { OperationErrorModal } from '../../components/operation-error-modal'
 import { StatusToast, useStatusToast } from '../../components/status-toast'
 
-export function UserPluginRows({ data, busy, pending, blocked = false, onToggle }: { data: Overview; busy: boolean; pending?: string | null; blocked?: boolean; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
+export function UserPluginRows({ data, busy, pending, blocked = false, onBusyChange, onChange, onToggle }: { data: Overview; busy: boolean; pending?: string | null; blocked?: boolean; onBusyChange?: (busy: boolean) => void; onChange?: () => Promise<void>; onToggle: (plugin: UserPlugin, enabled: boolean) => void }) {
   const { t } = useTranslation()
-  return <>{[...data.plugins].sort((a, b) => Number(Boolean(a.readOnly)) - Number(Boolean(b.readOnly))).map(plugin => {
+  return <PluginPackageList>{[...data.plugins].sort((a, b) => Number(Boolean(a.readOnly)) - Number(Boolean(b.readOnly))).map(plugin => {
     const check = plugin.validation
     const known = ['enabled', 'disabled'].includes(check.configuration.status)
     const reasons = [check.installationCheck.reason, check.configuration.reason].filter(Boolean)
-    return <div className={`project-preview-resource projects-overview-resource projects-overview-plugin${plugin.readOnly ? ' is-read-only' : ''}`} key={plugin.identifier} aria-busy={pending === plugin.identifier}>
-      <span className="project-preview-resource__name"><OverviewResourcePreview item={nativePluginPreview(plugin, [])} />
+    return <PluginPackage key={plugin.identifier} plugin={plugin} busy={busy} disabled={plugin.readOnly || blocked || !check.passed} onBusyChange={onBusyChange} onChange={onChange}>{(expand, enabled, togglePackage, loading) => <div className={`project-preview-resource projects-overview-resource projects-overview-plugin${plugin.readOnly ? ' is-read-only' : ''}`} key={plugin.identifier} aria-busy={pending === plugin.identifier}>
+      <span className="project-preview-resource__name">{expand}<OverviewResourcePreview item={nativePluginPreview(plugin, [])} /><PluginResourceType type={plugin.resourceType} />
         {plugin.readOnly && <ResourceStatusLabel className="resource-read-only-label" label="Read-only" />}
         {!plugin.readOnly && !check.passed && <span className="user-plugin-reason">{reasons.map(reason => t(`userPlugins.reasons.${reason}`)).join(' · ')}</span>}
       </span>
-      {known ? <Switch label={`Enable ${plugin.name}`} checked={check.configuration.status === 'enabled'} className={!plugin.readOnly && busy && check.passed ? pending === plugin.identifier ? 'user-plugin-switch--pending' : 'user-plugin-switch--waiting' : undefined} disabled={plugin.readOnly || busy || blocked || !check.passed} onCheckedChange={enabled => onToggle(plugin, enabled)} /> : <span className="user-plugin-reason">{t('userPlugins.unknown')}</span>}
-    </div>
-  })}</>
+      {known ? <Switch label={`Enable ${plugin.name}`} checked={enabled} className={!plugin.readOnly && busy && check.passed ? pending === plugin.identifier ? 'user-plugin-switch--pending' : 'user-plugin-switch--waiting' : undefined} disabled={plugin.readOnly || busy || blocked || loading || !check.passed} onCheckedChange={enabled => togglePackage ? togglePackage(enabled) : onToggle(plugin, enabled)} /> : <span className="user-plugin-reason">{t('userPlugins.unknown')}</span>}
+    </div>}</PluginPackage>
+  })}</PluginPackageList>
 }
 
 export function UserPluginOverview({ services, onChange }: { services: UserPluginServices; onChange?: (data: Overview) => void }) {
@@ -115,7 +117,7 @@ export function UserPluginOverview({ services, onChange }: { services: UserPlugi
   return <div aria-busy={busy}>
     {failed && <p role="status" className="user-plugin-reason">{t('userPlugins.failed')}</p>}
     {data?.incomplete && <p role="status" className="user-plugin-reason">{t('userPlugins.incomplete')}{data.issues.map(issue => <span key={`${issue.reason}:${issue.path}`} title={formatPath(issue.path)}> {t(`userPlugins.reasons.${issue.reason}`)}</span>)}</p>}
-    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
+    {data && <UserPluginRows data={data} busy={busy} pending={pending} blocked={failed || prompt.length > 0} onBusyChange={value => { writing.current = value; setBusy(value) }} onChange={async () => { const result = await services.loadUserPlugins(); if (result.ok) { setData(result.value); setFailed(false) } else { setFailed(true); throw result.error } }} onToggle={(plugin, enabled) => void toggle(plugin, enabled)} />}
     {prompt.length > 0 && !error && <MissingPluginDialog plugins={prompt} busy={busy} onChoose={choice => void choosePrompt(choice)} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
     <StatusToast notification={notification} onDismiss={dismissToast} />

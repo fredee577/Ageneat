@@ -21,7 +21,47 @@ pub struct Target {
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InlineModel {
+    id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    context_window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    input: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reasoning: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    thinking_level_map: Option<BTreeMap<String, Option<String>>>,
+}
+
+fn inline_models(request: &Request, selected: &[String], allowed: bool) -> Result<Value, AppError> {
+    let Some(models) = &request.inline_models else {
+        return Ok(json!(selected.iter().map(|id| json!({"id": id})).collect::<Vec<_>>()));
+    };
+    if !allowed || models.len() != selected.len() || models.len() > 5 { return Err(AppError::invalid_request()); }
+    let levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+    let efforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+    for (model, id) in models.iter().zip(selected) {
+        if &model.id != id
+            || model.name.as_ref().is_some_and(|name| name.trim().is_empty() || name.len() > 512 || name.chars().any(char::is_control))
+            || [model.context_window, model.max_tokens].into_iter().flatten().any(|limit| limit == 0 || limit > 100_000_000)
+            || model.input.as_ref().is_some_and(|input| input.len() > 2 || input.iter().any(|kind| !["text", "image"].contains(&kind.as_str())) || input.iter().collect::<std::collections::BTreeSet<_>>().len() != input.len())
+            || model.thinking_level_map.as_ref().is_some_and(|map| model.reasoning != Some(true) || map.len() > 7 || map.iter().any(|(key, value)| !levels.contains(&key.as_str()) || value.as_ref().is_some_and(|effort| !efforts.contains(&effort.as_str()))))
+        { return Err(AppError::invalid_request()); }
+    }
+    serde_json::to_value(models).map_err(|_| fail())
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adaptation_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_catalog_hash: Option<String>,
     pub agent_id: String,
     pub scope: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -33,6 +73,8 @@ pub struct Request {
     pub roles: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catalog_models: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inline_models: Option<Vec<InlineModel>>,
 }
 impl Request {
     fn target(&self) -> Target {
@@ -68,8 +110,11 @@ struct Rules {
     #[serde(default)]
     in_use_ignored_paths: Vec<Vec<String>>,
     format: String,
+    #[serde(default)]
+    secret_encoding: Option<String>,
     model_context_suffix: Option<ModelContextSuffix>,
     model_catalog: Option<ModelCatalogRules>,
+    native_catalog_cache_path: Option<String>,
     official: ProtocolRules,
     #[serde(default)]
     display_name_fields: BTreeMap<String, Vec<String>>,
@@ -87,6 +132,12 @@ struct ModelContextSuffix {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ModelCatalogRules {
+    #[serde(default)]
+    required_metadata: Vec<String>,
+    #[serde(default)]
+    capability_fields: BTreeMap<String, String>,
+    #[serde(default)]
+    supported_input_modalities: Vec<String>,
     file_prefix: String,
     config_field: Vec<String>,
     identity_fields: Vec<String>,
@@ -118,6 +169,27 @@ fn catalog_contents(rules: &ModelCatalogRules, catalog: &Value, provider: &str, 
         for (field, pointer) in &rules.fields {
             entry[field] = definition.pointer(pointer).ok_or_else(fail)?.clone();
         }
+        // 能力只取共享资料；字段名与缺省值由 Adapter 决定。 / Shared metadata supplies capabilities; Adapter rules own native names and defaults.
+        let reasoning = &definition["capabilityOptions"]["reasoning"];
+        if let Some(field) = rules.capability_fields.get("reasoningLevels") {
+            if let Some(levels) = reasoning["effortLevels"].as_array() {
+                entry[field] = json!(levels.iter().map(|level| json!({"effort": level, "description": level})).collect::<Vec<_>>());
+            }
+        }
+        if let Some(field) = rules.capability_fields.get("defaultReasoning") {
+            if let Some(default) = reasoning["defaultEffort"].as_str() { entry[field] = json!(default); }
+            // 模板默认值必须属于该模型的已知档位，不推断厂商默认值。 / Keep template defaults within known levels without claiming vendor defaults.
+            if let Some(levels) = reasoning["effortLevels"].as_array() {
+                if !levels.contains(&entry[field]) {
+                    if let Some(first) = levels.first() { entry[field] = first.clone(); }
+                }
+            }
+        }
+        if let Some(field) = rules.capability_fields.get("inputModalities") {
+            if let Some(modalities) = definition["inputModalities"].as_array() {
+                entry[field] = json!(modalities.iter().filter(|value| value.as_str().is_some_and(|id| rules.supported_input_modalities.iter().any(|allowed| allowed == id))).collect::<Vec<_>>());
+            }
+        }
         if let Some(overrides) = rules.model_overrides.get(id).and_then(Value::as_object) {
             for (field, value) in overrides { entry[field] = value.clone(); }
         }
@@ -139,7 +211,7 @@ fn native_model_id(model: &str, provider: &str, catalog: &Value, rule: Option<&M
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProtocolRules {
     fields: BTreeMap<String, Vec<String>>,
@@ -188,6 +260,22 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
             .ok_or_else(AppError::unsupported)?,
     )
     .map_err(|_| fail())?;
+    // 路径模板来自 Adapter，替换值仅来自内置 Service 映射。 / Resolve Adapter paths only from bundled service mappings.
+    let templates = rules.protocols.clone();
+    for (service_id, service) in integration(&target.agent_id)?.services {
+        for (mode, field) in [("official", "nativeProviderId"), ("custom", "customProviderId")] {
+            if let Some(provider) = service[field].as_str() {
+                for (protocol, template) in &templates {
+                    let mut resolved = template.clone();
+                    for path in resolved.fields.values_mut().chain(resolved.remove_paths.iter_mut()) {
+                        for part in path { if part == "{provider}" { *part = provider.into(); } }
+                    }
+                    resolved.constants = resolved.constants.into_iter().map(|(key, value)| (key.replace("{provider}", provider), value)).collect();
+                    rules.protocols.insert(format!("{protocol}:{service_id}:{mode}"), resolved);
+                }
+            }
+        }
+    }
     let (root, path, lock_path) = match target.scope.as_str() {
         "user" if target.project_path.is_none() => (
             fs::canonicalize(home).map_err(|_| fail())?,
@@ -372,6 +460,7 @@ fn integration(agent: &str) -> Result<Integration, AppError> {
     for source in [
         include_str!("../../../src/domain/providers/integrations/claude.json"),
         include_str!("../../../src/domain/providers/integrations/codex.json"),
+        include_str!("../../../src/domain/providers/integrations/pi.json"),
     ] {
         let value: Integration = serde_json::from_str(source).map_err(|_| fail())?;
         if value.agent_id == agent {
@@ -379,6 +468,10 @@ fn integration(agent: &str) -> Result<Integration, AppError> {
         }
     }
     Err(AppError::unsupported())
+}
+
+pub(crate) fn native_service_rule(agent: &str, service: &str) -> Result<Value, AppError> {
+    integration(agent)?.services.get(service).cloned().ok_or_else(AppError::unsupported)
 }
 
 // 独立复核首个共同协议，防止客户端绕过优先级或提交不支持的协议。 / Recheck native protocol priority independently of the client.
@@ -421,14 +514,23 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         .find(|s| s["id"].as_str() == Some(&request.service_id))
         .ok_or_else(AppError::unsupported)?;
     let integration = integration(&request.agent_id)?;
-    let model_catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/model-catalog.json")).map_err(|_| fail())?;
-    let models: Vec<&str> = std::iter::once(request.model.as_str()).chain(request.roles.values().map(String::as_str)).collect();
+    let model_catalog = super::model_catalog::for_service(service).map_err(|_| fail())?;
+    let models: Vec<&str> = std::iter::once(request.model.as_str()).chain(request.roles.values().map(String::as_str)).chain(request.catalog_models.iter().flatten().map(String::as_str)).collect();
     if !integration.services.contains_key(&request.service_id)
-        || select_model_protocol(&integration, service, &model_catalog, &models)? != request.protocol
+        || integration.services[&request.service_id]["protocol"].as_str().map(Ok).unwrap_or_else(|| select_model_protocol(&integration, service, &model_catalog, &models))? != request.protocol
     {
         return Err(AppError::unsupported());
     }
-    let rules = ctx.rules.protocols.get(&request.protocol).ok_or_else(AppError::unsupported)?;
+    // 只有有效官方快照使用原生标识；降级资料与自定义配置均隔离。 / Only official snapshots use native IDs; fallback and custom definitions stay isolated.
+    let provider_mode = if request.native_catalog_hash.is_some() { "official" } else { "custom" };
+    let mut resolved_rules = ctx.rules.protocols.get(&format!("{}:{}:{}", request.protocol, request.service_id, provider_mode)).or_else(|| ctx.rules.protocols.get(&request.protocol)).ok_or_else(AppError::unsupported)?.clone();
+    let rules = &resolved_rules;
+    let service_rule = &integration.services[&request.service_id];
+    if request.adaptation_mode.as_deref().is_some_and(|mode| !["official", "custom"].contains(&mode))
+        || (request.adaptation_mode.is_some() && !service_rule["nativeProviderId"].is_string())
+        || (request.adaptation_mode.as_deref() == Some("official") && !service_rule["officialCatalog"].is_object())
+        || (request.native_catalog_hash.is_some() && request.adaptation_mode.as_deref() != Some("official"))
+    { return Err(AppError::invalid_request()); }
     let key_id = request
         .resource_id
         .strip_prefix("apiKey/")
@@ -440,13 +542,13 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         return Err(fail());
     }
     // 无静态能力资料的服务使用原生默认目录，不伪造模型参数。 / Use native defaults when verified catalog metadata is unavailable.
-    let use_catalog = ctx.rules.model_catalog.is_some() && integration.services[&request.service_id]["supportsModelCatalog"].as_bool() != Some(false);
-    let catalog_models = if use_catalog {
-        let preset: Vec<String> = serde_json::from_value(integration.services[&request.service_id]["catalogModels"].clone()).map_err(|_| fail())?;
-        let selected = request.catalog_models.clone().unwrap_or_else(|| preset.clone());
-        if request.scope != "user" || selected.is_empty() || selected.len() > preset.len()
+    let supports_model_list = ctx.rules.model_catalog.is_some() || rules.fields.contains_key("inlineModels");
+    let catalog_models = if supports_model_list {
+        let presets: Value = serde_json::from_str(include_str!("../../../src/domain/providers/integrations/generic.json")).map_err(|_| fail())?;
+        let selected = request.catalog_models.clone().unwrap_or_else(|| vec![request.model.clone()]);
+        if request.scope != "user" || selected.is_empty() || selected.len() > presets["maxModelSlots"].as_u64().ok_or_else(fail)? as usize
             || !selected.contains(&request.model)
-            || selected.iter().any(|id| !preset.contains(id))
+            || selected.iter().any(|id| id.trim().is_empty() || id.len() > 256 || id.chars().any(char::is_control) || !model_allows_protocol(&model_catalog, service, id, &request.protocol))
             || selected.iter().collect::<std::collections::BTreeSet<_>>().len() != selected.len()
         { return Err(AppError::invalid_request()); }
         selected
@@ -454,10 +556,16 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         if request.catalog_models.as_ref().is_some_and(|models| !models.is_empty()) { return Err(AppError::invalid_request()); }
         vec![]
     };
+    let use_catalog = ctx.rules.model_catalog.as_ref().is_some_and(|catalog_rules| catalog_models.iter().all(|id| {
+        let definition = &model_catalog["providers"][&entry.provider_id]["models"][id];
+        definition.is_object() && catalog_rules.fields.values().chain(catalog_rules.required_metadata.iter()).all(|pointer| definition.pointer(pointer).is_some())
+    }));
+    // 多型号不能静默退化为单型号。 / Never silently reduce a multi-model selection to one model.
+    if ctx.rules.model_catalog.is_some() && !use_catalog && catalog_models.len() > 1 { return Err(AppError::unsupported()); }
     let role_keys: Vec<_> = rules
         .fields
         .keys()
-        .filter(|k| !["secret", "baseUrl", "model", "default", "catalogPath"].contains(&k.as_str()))
+        .filter(|k| !["secret", "baseUrl", "model", "default", "catalogPath", "inlineModels"].contains(&k.as_str()))
         .collect();
     if role_keys.len() != request.roles.len()
         || role_keys.iter().any(|k| !request.roles.contains_key(*k))
@@ -487,7 +595,30 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
     {
         return Err(fail());
     }
-    values.insert("secret".into(), json!(entry.value));
+    // 内联目录只写实际选择的型号；不推测能力，也不接触认证文件。 / Inline catalogs contain selected IDs only and never touch authentication files.
+    let mut native_cache_change = None;
+    let native_models = if let Some(hash) = &request.native_catalog_hash {
+        let models = super::native_model_catalog::snapshot(home, &request.agent_id, &request.service_id, hash)?;
+        if !models.iter().any(|model| model["id"] == request.model) { return Err(AppError::invalid_request()); }
+        let cache_path = ctx.rules.native_catalog_cache_path.as_ref().ok_or_else(AppError::unsupported)?;
+        let before = read(&guard(&ctx.root, cache_path)?)?;
+        let mut cache: Value = serde_json::from_str(before.as_deref().unwrap_or("{}")).map_err(|_| fail())?;
+        let provider = service_rule["nativeProviderId"].as_str().ok_or_else(fail)?;
+        if !cache.is_object() { return Err(fail()); }
+        // 保留官方版本时间，让 Pi 正确比较内置目录并继续刷新。 / Preserve upstream timestamps for Pi freshness checks and future refreshes.
+        let downloaded = super::native_model_catalog::native_entry(home, &request.agent_id, &request.service_id, hash)?;
+        if cache[provider]["lastModified"].as_i64().unwrap_or(0) <= downloaded["lastModified"].as_i64().unwrap_or(0) {
+            cache[provider] = downloaded;
+        }
+        native_cache_change = Some(Change { path: cache_path.clone(), before, after: encode(&cache)? });
+        Value::Null
+    } else { inline_models(request, &catalog_models, rules.fields.contains_key("inlineModels"))? };
+    values.insert("inlineModels".into(), native_models);
+    let secret = if ctx.rules.secret_encoding.as_deref() == Some("dollarExpression") {
+        let escaped = entry.value.replace('$', "$$");
+        if escaped.starts_with('!') { format!("${escaped}") } else { escaped }
+    } else { entry.value.clone() };
+    values.insert("secret".into(), json!(secret));
     let catalog_change = if let Some(catalog_rules) = ctx.rules.model_catalog.as_ref().filter(|_| use_catalog) {
         if rules.fields.get("catalogPath") != Some(&catalog_rules.config_field) { return Err(fail()); }
         let path = catalog_path(&request.agent_id, key_id, catalog_rules)?;
@@ -500,7 +631,14 @@ fn build(home: &Path, request: &Request) -> Result<Built, AppError> {
         if rules.fields.contains_key("catalogPath") { values.insert("catalogPath".into(), Value::Null); }
         None
     };
+    let catalog_change = native_cache_change.or(catalog_change);
     let before = read(&guard(&ctx.root, &ctx.path)?)?;
+    if request.native_catalog_hash.is_some() {
+        // 官方模式仅保留认证；Provider 根节点替换由 Adapter 声明。 / Official mode writes credentials only; Adapter declares provider-root replacement.
+        resolved_rules.fields.retain(|key, _| key == "secret");
+        resolved_rules.constants.clear();
+    }
+    let rules = &resolved_rules;
     let after = patch(before.as_deref(), &ctx.rules.format, rules, &values)?;
     let identity = if request.scope == "project" {
         super::project::identity(home, &ctx.root, false)?
@@ -673,10 +811,11 @@ pub(crate) fn recover(home: &Path, target: &Target) -> Result<(), AppError> {
         let key = lock["apiConfiguration"]["resourceId"].as_str().and_then(|id| id.strip_prefix("apiKey/")).ok_or_else(fail)?;
         if catalog_path(&target.agent_id, key, ctx.rules.model_catalog.as_ref().ok_or_else(fail)?)? != paths[index] { return Err(fail()); }
     }
-    let plain_paths: Vec<&str> = paths.iter().enumerate().filter(|(i, _)| Some(*i) != catalog_index).map(|(_, p)| *p).collect();
+    let native_cache_index = ctx.rules.native_catalog_cache_path.as_ref().and_then(|path| (target.scope == "user" && paths.get(2) == Some(&path.as_str())).then_some(2));
+    let plain_paths: Vec<&str> = paths.iter().enumerate().filter(|(i, _)| Some(*i) != catalog_index && Some(*i) != native_cache_index).map(|(_, p)| *p).collect();
     let config_write = plain_paths == vec![ctx.path.as_str(), ctx.lock_path.as_str()]
         || plain_paths == vec![ctx.path.as_str(), ctx.lock_path.as_str(), slot_path.as_str()];
-    let management_only = catalog_index.is_none() && (paths == vec![slot_path.as_str()]
+    let management_only = catalog_index.is_none() && native_cache_index.is_none() && (paths == vec![slot_path.as_str()]
         || paths == vec![ctx.lock_path.as_str(), slot_path.as_str()]);
     if encode(&journal.target)? != encode(target)? || !(config_write || management_only) {
         return Err(fail());

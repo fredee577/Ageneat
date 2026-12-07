@@ -38,3 +38,13 @@ it('Instruction 和 Skill 统计不随卡片选中状态清空', () => {
     expect(html).toContain('× 1')
   }
 })
+
+it('紧凑卡片仅显示原 logo，并保留名称供辅助技术识别', () => {
+  const html = renderToStaticMarkup(<AgentCard {...props} compact />)
+  expect(html).toContain('is-compact')
+  expect(html).toContain('aria-label="Codex"')
+  expect(html).toContain('src="/logo.svg"')
+  expect(html).not.toContain('agents-card__metrics')
+  expect(html).not.toContain('agents-card__name')
+  expect(html).not.toContain('agents-card__editions')
+})

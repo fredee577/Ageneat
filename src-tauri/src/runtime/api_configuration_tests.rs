@@ -51,6 +51,9 @@ impl Fixture {
             protocol: if agent == "claude" { "anthropicMessages" } else { "openaiResponses" }.into(),
             model: if agent == "codex" { if service.starts_with("kimi") { "kimi-k3.1-pro" } else { "deepseek-flash" } } else { "fixture-model" }.into(),
             catalog_models: None,
+                inline_models: None,
+                adaptation_mode: None,
+                native_catalog_hash: None,
             roles,
         }
     }
@@ -337,7 +340,7 @@ fn context_suffix_only_changes_native_models_and_preserves_raw_bindings() {
     assert_eq!(value["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"], "fixture-model");
     assert!(!prepare(&f.0, &request).unwrap().changed);
 
-    let catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/model-catalog.json")).unwrap();
+    let catalog = super::super::model_catalog::for_service(&json!({"providerId":"kimi","modelsDevProvider":"moonshotai-cn"})).unwrap();
     let rule = ModelContextSuffix { min_tokens: 1_000_000, suffix: "[1m]".into() };
     assert_eq!(native_model_id("kimi-k2.6", "kimi", &catalog, Some(&rule)), "kimi-k2.6");
     assert_eq!(native_model_id("deepseek-flash[1m]", "deepseek", &catalog, Some(&rule)), "deepseek-flash[1m]");
@@ -410,4 +413,190 @@ fn fetched_provider_models_write_without_fabricated_catalog() {
     let f = Fixture::new();
     assert!(prepare(&f.0, &f.request("codex", "google-payg")).is_err());
     assert!(prepare(&f.0, &f.request("claude", "openai-payg")).is_err());
+}
+
+#[test]
+fn inline_model_provider_writes_only_models_and_preserves_auth_and_settings() {
+    let f = Fixture::new();
+    let mut request = f.request("piAgent", "deepseek-payg");
+    request.protocol = "openaiChat".into();
+    let path = f.0.join(".pi/agent/models.json");
+    private_write(&path, r#"{"providers":{"existing":{"apiKey":"keep","models":[{"id":"keep"}]}}}"#).unwrap();
+    private_write(&f.0.join(".pi/agent/auth.json"), "auth-must-not-be-read-or-written").unwrap();
+    private_write(&f.0.join(".pi/agent/settings.json"), r#"{"defaultModel":"keep","defaultProvider":"existing"}"#).unwrap();
+    let preview = prepare(&f.0, &request).unwrap();
+    assert_eq!(preview.target_path, ".pi/agent/models.json");
+    assert!(!encode(&preview).unwrap().contains("fixture-secret"));
+    apply(&f.0, &preview).unwrap();
+    let value: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    assert_eq!(value["providers"]["deepseek-custom"]["models"], json!([{"id":"fixture-model"}]));
+    assert_eq!(value["providers"]["deepseek-custom"]["api"], "openai-completions");
+    assert_eq!(value["providers"]["deepseek-custom"]["apiKey"], "fixture-secret-not-real");
+    assert_eq!(value["providers"].as_object().unwrap().len(), 1);
+    assert_eq!(fs::read_to_string(f.0.join(".pi/agent/auth.json")).unwrap(), "auth-must-not-be-read-or-written");
+    assert_eq!(fs::read_to_string(f.0.join(".pi/agent/settings.json")).unwrap(), r#"{"defaultModel":"keep","defaultProvider":"existing"}"#);
+    request.scope = "project".into();
+    request.project_path = Some(f.0.join("project").to_string_lossy().into_owned());
+    assert!(prepare(&f.0, &request).is_err());
+}
+
+#[test]
+fn catalog_accepts_verified_model_outside_recommendations() {
+    let f = Fixture::new();
+    let mut request = f.request("codex", "kimi-payg-china");
+    request.model = "kimi-k2.6".into();
+    request.catalog_models = Some(vec!["kimi-k2.6".into()]);
+    let preview = prepare(&f.0, &request).unwrap();
+    apply(&f.0, &preview).unwrap();
+    request.catalog_models = Some(vec!["kimi-k2.6".into(), "kimi-k2.6".into()]);
+    assert!(prepare(&f.0, &request).is_err());
+}
+
+#[test]
+fn generic_models_write_all_selected_inline_models_without_touching_auth() {
+    let f = Fixture::new();
+    let mut request = f.request("piAgent", "deepseek-payg");
+    request.protocol = "openaiChat".into();
+    request.catalog_models = Some(vec![request.model.clone(), "deepseek-v4-pro".into()]);
+    private_write(&f.0.join(".pi/agent/auth.json"), "untouched").unwrap();
+    apply(&f.0, &prepare(&f.0, &request).unwrap()).unwrap();
+    let value: Value = serde_json::from_str(&fs::read_to_string(f.0.join(".pi/agent/models.json")).unwrap()).unwrap();
+    assert_eq!(value["providers"]["deepseek-custom"]["models"].as_array().unwrap().len(), 2);
+    assert_eq!(fs::read_to_string(f.0.join(".pi/agent/auth.json")).unwrap(), "untouched");
+    request.catalog_models = Some(vec![request.model.clone(), request.model.clone()]);
+    assert!(prepare(&f.0, &request).is_err());
+}
+
+#[test]
+fn generic_catalog_uses_provider_specific_reasoning_and_modalities() {
+    let f = Fixture::new();
+    let mut request = f.request("codex", "openai-payg");
+    request.model = "gpt-6.2-sol".into();
+    request.catalog_models = Some(vec!["gpt-6.2-sol".into(), "gpt-6-luna".into()]);
+    apply(&f.0, &prepare(&f.0, &request).unwrap()).unwrap();
+    let native: toml::Value = read(&f.0.join(".codex/config.toml")).unwrap().unwrap().parse().unwrap();
+    let value: Value = serde_json::from_str(&fs::read_to_string(native["model_catalog_json"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(value["models"][0]["supported_reasoning_levels"][3]["effort"], "xhigh");
+    assert_eq!(value["models"][1]["default_reasoning_level"], "high");
+    request.catalog_models = Some(vec![request.model.clone(), "unknown".into()]);
+    assert!(prepare(&f.0, &request).is_err());
+}
+
+#[test]
+fn every_generic_preset_has_valid_native_multi_model_plan() {
+    let presets: Value = serde_json::from_str(include_str!("../../../src/domain/providers/integrations/generic.json")).unwrap();
+    for agent in ["codex", "piAgent"] {
+        for service in integration(agent).unwrap().services.keys() {
+            let f = Fixture::new();
+            let mut request = f.request(agent, service);
+            let ids: Vec<String> = serde_json::from_value(presets["services"][service]["models"].clone()).unwrap();
+            request.model = ids[0].clone();
+            request.catalog_models = Some(ids);
+            let catalog: Value = serde_json::from_str(include_str!("../../../src/domain/providers/provider-catalog.json")).unwrap();
+            let service_value = catalog["services"].as_array().unwrap().iter().find(|s| s["id"] == *service).unwrap();
+            let model_catalog = super::super::model_catalog::for_service(service_value).unwrap();
+            request.protocol = integration(agent).unwrap().services[service]["protocol"].as_str().unwrap_or(select_model_protocol(&integration(agent).unwrap(), service_value, &model_catalog, &[&request.model]).unwrap()).into();
+            assert!(prepare(&f.0, &request).is_ok(), "{agent}/{service}");
+        }
+    }
+}
+
+#[test]
+fn inline_metadata_replaces_providers_preserving_top_level_and_auth() {
+    let f = Fixture::new();
+    let mut request = f.request("piAgent", "deepseek-payg");
+    request.protocol = "openaiChat".into();
+    request.inline_models = Some(vec![serde_json::from_value(json!({
+        "id": request.model, "name": "Verified model", "contextWindow": 262144,
+        "maxTokens": 32768, "input": ["text", "image"], "reasoning": true,
+        "thinkingLevelMap": {"off":null,"minimal":null,"low":"low","medium":null,"high":"high","xhigh":null,"max":"max"}
+    })).unwrap()]);
+    let path = f.0.join(".pi/agent/models.json");
+    let other = json!({"apiKey":"unrelated-secret","models":[{"id":"manual","compat":{"supportsStore":false}}]});
+    private_write(&path, &json!({"providers":{"manual":other},"custom":"keep"}).to_string()).unwrap();
+    private_write(&f.0.join(".pi/agent/auth.json"), "never-touch-auth").unwrap();
+    apply(&f.0, &prepare(&f.0, &request).unwrap()).unwrap();
+    let result: Value = serde_json::from_str(&read(&path).unwrap().unwrap()).unwrap();
+    assert_eq!(result["providers"].as_object().unwrap().len(), 1);
+    assert_eq!(result["custom"], "keep");
+    assert_eq!(result["providers"]["deepseek-custom"]["models"], serde_json::to_value(&request.inline_models).unwrap());
+    assert_eq!(read(&f.0.join(".pi/agent/auth.json")).unwrap().unwrap(), "never-touch-auth");
+    assert!(!prepare(&f.0, &request).unwrap().changed);
+}
+
+#[test]
+fn inline_metadata_rejects_forged_fields_limits_and_mismatched_ids() {
+    let f = Fixture::new();
+    let mut request = f.request("piAgent", "deepseek-payg");
+    request.protocol = "openaiChat".into();
+    for data in [json!({"id":request.model,"contextWindow":0}), json!({"id":"wrong"}),
+        json!({"id":request.model,"input":["video"]}), json!({"id":request.model,"reasoning":false,"thinkingLevelMap":{"high":"high"}}),
+        json!({"id":request.model,"reasoning":true,"thinkingLevelMap":{"high":"!command"}})] {
+        request.inline_models = Some(vec![serde_json::from_value(data).unwrap()]);
+        assert!(prepare(&f.0, &request).is_err());
+    }
+    assert!(serde_json::from_value::<InlineModel>(json!({"id":"safe","apiKey":"forged"})).is_err());
+    assert!(!f.0.join(".pi/agent/models.json").exists());
+    let mut other = f.request("codex", "deepseek-payg");
+    other.inline_models = Some(vec![serde_json::from_value(json!({"id":other.model})).unwrap()]);
+    assert!(prepare(&f.0, &other).is_err());
+}
+
+#[test]
+fn official_catalog_transaction_replaces_providers_preserving_cache_history() {
+    let f = Fixture::new();
+    let mut request=f.request("piAgent","deepseek-payg"); request.protocol="openaiChat".into(); request.adaptation_mode=Some("custom".into());
+    private_write(&f.0.join(".pi/agent/auth.json"),"untouched-auth").unwrap();
+    apply(&f.0,&prepare(&f.0,&request).unwrap()).unwrap();
+    let path=f.0.join(".pi/agent/models.json");
+    let mut native:Value=serde_json::from_str(&read(&path).unwrap().unwrap()).unwrap();
+    native["providers"]["other"]=json!({"apiKey":"keep"});
+    native["providers"]["deepseek-custom"]["models"].as_array_mut().unwrap().push(json!({"id":"user-extra"}));
+    private_write(&path,&native.to_string()).unwrap();
+    let cache_path=f.0.join(".pi/agent/models-store.json");
+    private_write(&cache_path,r#"{"other":{"models":[{"id":"keep"}]}}"#).unwrap();
+    let bytes=serde_json::to_vec(&json!({"catalog":{request.model.clone():{"id":request.model,"provider":"deepseek","api":"openai-completions","baseUrl":"https://api.deepseek.com","type":"chat","contextWindow":1000000,"maxTokens":1000,"input":["text"],"compat":{"thinkingFormat":"deepseek"}}},"lastModified":1234,"checkedAt":5678})).unwrap();
+    let hash=super::super::filesystem::sha256_path_component(&bytes);
+    super::super::native_model_catalog::store(&f.0,"piAgent","deepseek-payg",&bytes,&hash).unwrap();
+    request.adaptation_mode=Some("official".into()); request.native_catalog_hash=Some(hash.clone());
+    let built=build(&f.0,&request).unwrap(); assert_eq!(built.changes.len(),3);
+    // 中断后恢复所有文件；再应用同一预览。 / Recover all files after interruption, then apply again.
+    let journal=Journal {target:request.target(),changes:built.changes}; let ctx=context(&f.0,&request.target()).unwrap();
+    private_write(&ctx.journal,&encode(&journal).unwrap()).unwrap(); private_write(&cache_path,&journal.changes[2].after).unwrap();
+    recover(&f.0,&request.target()).unwrap();
+    assert_eq!(read(&cache_path).unwrap().unwrap(),r#"{"other":{"models":[{"id":"keep"}]}}"#);
+    let preview=prepare(&f.0,&request).unwrap(); apply(&f.0,&preview).unwrap();
+    let native:Value=serde_json::from_str(&read(&path).unwrap().unwrap()).unwrap();
+    assert_eq!(native["providers"],json!({"deepseek":{"apiKey":"fixture-secret-not-real"}}));
+    assert!(native["providers"]["deepseek"].get("api").is_none()); assert!(native["providers"]["deepseek"].get("baseUrl").is_none());
+    let cache:Value=serde_json::from_str(&read(&cache_path).unwrap().unwrap()).unwrap();
+    assert_eq!(cache["deepseek"]["models"][0]["compat"]["thinkingFormat"],"deepseek");
+    assert_eq!(cache["deepseek"]["lastModified"],1234); assert_eq!(cache["other"]["models"][0]["id"],"keep");
+    assert_eq!(read(&f.0.join(".pi/agent/auth.json")).unwrap().unwrap(),"untouched-auth");
+    request.native_catalog_hash=Some("f".repeat(64)); assert!(prepare(&f.0,&request).is_err());
+    let cache_before=read(&cache_path).unwrap();
+    // 无快照的官方降级也使用 custom 标识；不触碰原生缓存。 / Official fallback without a snapshot also uses the custom identity and leaves cache untouched.
+    request.native_catalog_hash=None;
+    apply(&f.0,&prepare(&f.0,&request).unwrap()).unwrap();
+    let native:Value=serde_json::from_str(&read(&path).unwrap().unwrap()).unwrap();
+    assert_eq!(native["providers"].as_object().unwrap().keys().collect::<Vec<_>>(),vec!["deepseek-custom"]);
+    assert_eq!(read(&cache_path).unwrap(),cache_before);
+    assert_eq!(read(&f.0.join(".pi/agent/auth.json")).unwrap().unwrap(),"untouched-auth");
+}
+
+#[test]
+fn catalog_preview_is_read_only_and_cannot_be_executed() {
+    let f = Fixture::new();
+    let request = f.request("piAgent", "deepseek-payg");
+    let target = Target { agent_id: "piAgent".into(), scope: "user".into(), project_path: None };
+    let state = serde_json::to_value(agent_settings::load_scoped(&f.0, &target).unwrap()).unwrap();
+    let revision = state["revision"].as_str().unwrap();
+    let action = agent_settings::Action::CatalogPreview { resource_id: request.resource_id, service_id: request.service_id };
+    let preview = serde_json::to_value(agent_settings::prepare_scoped(&f.0, &target, revision, action.clone()).unwrap()).unwrap();
+    assert_eq!(preview["token"], "");
+    let written: Value = serde_json::from_str(preview["written"].as_str().unwrap()).unwrap();
+    assert_eq!(written["providers"]["deepseek"]["apiKey"], "fixture-secret-not-real");
+    assert!(!f.0.join(".pi/agent/models.json").exists());
+    assert!(agent_settings::change_scoped(&f.0, &target, revision, action, Some("")).is_err());
+    assert!(!f.0.join(".pi/agent/models-store.json").exists());
 }

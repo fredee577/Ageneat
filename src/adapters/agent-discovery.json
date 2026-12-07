@@ -72,5 +72,34 @@
       "OpenAI.Codex",
       "OpenAI.ChatGPT-Desktop"
     ]
+  },
+  "piAgent": {
+    "agentId": "piAgent",
+    "commandNames": [
+      "pi"
+    ],
+    "configDirectory": ".pi/agent",
+    "cliPaths": [
+      "~/.local/bin/pi",
+      "~/Library/pnpm/bin/pi",
+      "~/.local/share/pnpm/pi",
+      "/opt/homebrew/bin/pi",
+      "/usr/local/bin/pi",
+      "~/.nvm/versions/node/*/bin/pi",
+      "%APPDATA%/npm/pi.cmd",
+      "%LOCALAPPDATA%/pnpm/pi.cmd"
+    ],
+    "desktopNames": [],
+    "desktopBundleIds": [],
+    "windowsDesktopPaths": [],
+    "bundledCliPaths": [],
+    "launch": {
+      "command": "pi",
+      "args": [
+        "--version"
+      ],
+      "versionPattern": "(?m)^(?P<version>[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z.-]+)?)(?:\\s*)$"
+    },
+    "windowsPackageNames": []
   }
 }

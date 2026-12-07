@@ -218,7 +218,7 @@ fn read_usage(home: &Path, include_plugins: bool, plugin_agent: Option<&str>) ->
             continue;
         }
         for (agent, boundary) in boundaries().iter().filter(|(_, b)| b.native_agent) {
-            if let Some(path) = boundary.plugin_config_path.as_ref().filter(|_| include_plugins && plugin_agent.is_none_or(|target| target == agent)) { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
+            if let Some(path) = boundary.project_plugin_config_path.as_ref().or(boundary.plugin_config_path.as_ref()).filter(|_| include_plugins && plugin_agent.is_none_or(|target| target == agent)) { collect_plugin_config(&mut result, &root, agent, path, Some(&info), &mut budget); }
             match read::<ProjectLock>(
                 &root,
                 &format!(".ageneat/{}/project-lock.json", boundary.directory),
@@ -317,8 +317,9 @@ mod tests {
         }
         let first = read_at_home(&home);
         assert!(!first.incomplete); assert!(first.locks.is_empty());
-        assert_eq!(first.plugin_configs.len(), 4);
-        assert!(first.plugin_configs.iter().all(|config| config.file.as_ref().unwrap().bytes.is_some()));
+        assert_eq!(first.plugin_configs.len(), 6);
+        assert!(first.plugin_configs.iter().filter(|config| config.agent_id != "piAgent").all(|config| config.file.as_ref().unwrap().bytes.is_some()));
+        assert!(first.plugin_configs.iter().filter(|config| config.agent_id == "piAgent").all(|config| config.file.as_ref().unwrap().bytes.is_none()));
         fs::remove_file(project.join(".claude/settings.json")).unwrap();
         let second = read_at_home(&home);
         assert!(!second.incomplete);

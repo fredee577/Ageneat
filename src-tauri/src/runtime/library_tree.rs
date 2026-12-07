@@ -131,7 +131,7 @@ pub(crate) fn native_plugin_tree(
     // 根目录允许外部目标，树内链接仍只列出而不递归。 / External roots are readable; nested links remain non-recursive.
     Ok(PluginFiles {
         path: root.to_string_lossy().into_owned(),
-        nodes: walk(&root, 0, &mut 0)?,
+        nodes: if root.is_file() { vec![LibraryFileNode { name: root.file_name().ok_or_else(AppError::invalid_request)?.to_string_lossy().into_owned(), kind: "file".into(), children: vec![] }] } else { walk(&root, 0, &mut 0)? },
     })
 }
 
@@ -310,6 +310,98 @@ mod tests {
         assert!(read_library_tree(&home, "skill/other", "~/.ageneat/library/skills/demo").is_err());
         assert!(walk(&root, MAX_SCAN_DEPTH + 1, &mut 0).is_err());
         assert!(walk(&root, 0, &mut MAX_SCANNED_FILE_COUNT.clone()).is_err());
+        fs::remove_dir_all(home).unwrap();
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PluginInventoryRequest {
+    pub agent_id: String,
+    pub project_path: Option<String>,
+    pub path: String,
+}
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PluginInventory {
+    path: String,
+    nodes: Vec<LibraryFileNode>,
+    manifests: std::collections::BTreeMap<String, String>,
+    incomplete: bool,
+}
+
+// 仅展开时读取目录与清单，不读取脚本正文或依赖树。 / Read manifests and names lazily, never script bodies or dependency trees.
+pub(crate) fn plugin_inventory(home: &Path, request: &PluginInventoryRequest) -> Result<PluginInventory, AppError> {
+    let rules = super::path_guard::boundary(&request.agent_id)?;
+    if rules.plugin_state_strategy.as_deref() != Some("resourceFilters") { return Err(AppError::unsupported()); }
+    let target = Path::new(&request.path);
+    if target.components().any(|part| matches!(part, std::path::Component::ParentDir)) { return Err(AppError::path_out_of_bounds()); }
+    let user_relative = crate::platform::relative_path(home, target).or_else(|| fs::canonicalize(home).ok().and_then(|home| crate::platform::relative_path(&home, target)));
+    let root = if user_relative.as_deref().is_some_and(|p| rules.plugin_roots.iter().any(|r| p != r && super::path_guard::is_within(p, r))) {
+        super::path_guard::guarded_read_only_source(home, &request.agent_id, user_relative.as_deref().unwrap())?
+    } else {
+        let project = super::project::project_root(home, request.project_path.as_deref().ok_or_else(AppError::path_out_of_bounds)?)?;
+        let relative = crate::platform::relative_path(Path::new(request.project_path.as_deref().unwrap()), target).or_else(|| crate::platform::relative_path(&project, target)).ok_or_else(AppError::path_out_of_bounds)?;
+        let parent = Path::new(rules.project_plugin_config_path.as_deref().ok_or_else(AppError::unsupported)?).parent().and_then(Path::to_str).filter(|p| !p.is_empty()).ok_or_else(AppError::unsupported)?;
+        if relative == parent || !super::path_guard::is_within(&relative, parent) { return Err(AppError::path_out_of_bounds()); }
+        super::project::guard(&project, &relative)?
+    };
+    let mut result = PluginInventory { path: root.to_string_lossy().into_owned(), nodes: vec![], manifests: Default::default(), incomplete: false };
+    let mut budget = MAX_TEXT_FILE_BYTES * 2;
+    result.nodes = inventory_walk(&root, &root, 0, &mut 0, &mut budget, &mut result.manifests, &mut result.incomplete)?;
+    Ok(result)
+}
+fn inventory_walk(root: &Path, path: &Path, depth: usize, count: &mut usize, budget: &mut u64, manifests: &mut std::collections::BTreeMap<String, String>, incomplete: &mut bool) -> Result<Vec<LibraryFileNode>, AppError> {
+    if depth > MAX_SCAN_DEPTH { return Err(AppError::precondition_failed()); }
+    let safe = if path == root { root.to_path_buf() } else { super::project::guard(root, &crate::platform::relative_path(root, path).ok_or_else(AppError::path_out_of_bounds)?)? };
+    let mut nodes = vec![];
+    for entry in fs::read_dir(safe).map_err(|_| AppError::operation_failed())? {
+        let entry = entry.map_err(|_| AppError::operation_failed())?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name == "node_modules" || name == ".git" { continue; }
+        *count += 1;
+        if *count > MAX_SCANNED_FILE_COUNT { return Err(AppError::precondition_failed()); }
+        let kind = entry.file_type().map_err(|_| AppError::operation_failed())?;
+        if kind.is_symlink() { *incomplete = true; }
+        let children = if kind.is_dir() { inventory_walk(root, &entry.path(), depth + 1, count, budget, manifests, incomplete)? } else { vec![] };
+        if kind.is_file() && ["package.json", ".gitignore", ".ignore", ".fdignore"].contains(&name.as_str()) {
+            let relative = entry.path().strip_prefix(root).map_err(|_| AppError::path_out_of_bounds())?.to_string_lossy().replace('\\', "/");
+            let safe = super::project::guard(root, &relative)?;
+            manifests.insert(relative, super::library::read_text(&safe, budget)?);
+        }
+        nodes.push(LibraryFileNode { name, kind: if kind.is_symlink() { "symlink" } else if kind.is_dir() { "directory" } else { "file" }, children });
+    }
+    nodes.sort_by(|a,b| a.name.cmp(&b.name));
+    Ok(nodes)
+}
+
+#[cfg(test)]
+mod inventory_tests {
+    use super::*;
+    #[test]
+    fn inventories_only_manifests_and_rejects_outside_roots() {
+        let home = std::env::temp_dir().join(format!("ageneat-inventory-{}", uuid::Uuid::new_v4()));
+        for relative in [".pi/agent/learning/demo", "project/.pi/local/demo"] {
+            let root = home.join(relative);
+            fs::create_dir_all(root.join("extensions")).unwrap();
+            fs::create_dir_all(root.join("node_modules/large")).unwrap();
+            fs::write(root.join("package.json"), r#"{"pi":{"extensions":["extensions/one.ts"]}}"#).unwrap();
+            fs::write(root.join("extensions/one.ts"), "secret script body").unwrap();
+            let mut request = PluginInventoryRequest { agent_id: "piAgent".into(), project_path: Some(home.join("project").to_string_lossy().into_owned()), path: root.to_string_lossy().into_owned() };
+            let result = plugin_inventory(&home, &request).unwrap();
+            assert_eq!(result.manifests.len(), 1);
+            assert!(!result.nodes.iter().any(|node| node.name == "node_modules"));
+            assert!(!result.incomplete);
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(&home, root.join("outside")).unwrap();
+                assert!(plugin_inventory(&home, &request).unwrap().incomplete);
+            }
+            request.path = home.to_string_lossy().into_owned();
+            assert!(plugin_inventory(&home, &request).is_err());
+            request.path = root.join("../demo").to_string_lossy().into_owned();
+            assert!(plugin_inventory(&home, &request).is_err());
+        }
         fs::remove_dir_all(home).unwrap();
     }
 }

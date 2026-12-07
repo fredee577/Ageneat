@@ -96,16 +96,26 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
     try {
       const result = await services.setProjectPluginEnabled(project.path, project.agentId, plugin, enabled)
       if (generation.current !== currentGeneration) return
-      if (result.ok) onNotice(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
-      else onNotice(t('projects.failed'), 'error')
+      if (!result.ok) { onNotice(t('projects.failed'), 'error'); return }
       const refreshed = await services.loadProjectPlugins(project.path, project.agentId)
       if (generation.current !== currentGeneration) return
-      if (refreshed.ok) setState(current => current.status === 'ready' ? { ...current, data: { ...current.data, plugins: refreshed.value } } : current)
+      if (refreshed.ok && refreshed.value.find(item => item.identifier === plugin.identifier)?.enabled === enabled) {
+        setState(current => current.status === 'ready' ? { ...current, data: { ...current.data, plugins: refreshed.value } } : current)
+        onNotice(t(enabled ? 'projects.pluginEnabled' : 'projects.pluginDisabled', { name: plugin.name }), enabled ? 'success' : 'error', enabled ? 'success' : 'ban')
+      }
       else onNotice(t('projects.failed'))
     } catch { if (generation.current === currentGeneration) onNotice(t('projects.failed')) }
     finally { pluginSaving.current = false; setPluginBusy(false) }
   }
-  const pluginControls = state.status === 'ready' && services.loadProjectPlugins ? { plugins: state.data.plugins ?? [], busy: pluginBusy, onToggle: togglePlugin } : undefined
+  const pluginControls = state.status === 'ready' && services.loadProjectPlugins ? { plugins: state.data.plugins ?? [], busy: pluginBusy, onToggle: togglePlugin,
+    onBusyChange: (busy: boolean) => { pluginSaving.current = busy; setPluginBusy(busy) },
+    onChange: async () => {
+      const currentGeneration = generation.current
+      const result = await services.loadProjectPlugins!(project.path!, project.agentId)
+      if (generation.current !== currentGeneration) return
+      if (result.ok) setState(current => current.status === 'ready' ? { ...current, data: { ...current.data, plugins: result.value } } : current)
+      else throw result.error
+    } } : undefined
 
   if (project.pathStatus && project.pathStatus !== 'available') return <p className="projects-overview-message">{t(`projects.pathErrors.${project.pathStatus}`)}</p>
   if (project.isHomeDirectory) return <div className="projects-overview-unmanaged">

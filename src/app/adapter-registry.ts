@@ -1,3 +1,4 @@
+import { PiAdapter } from '../adapters/pi/adapter'
 import { CodexAdapter } from '../adapters/codex/adapter'
 import type { AgentAdapter } from '../application/ports/agent-adapter'
 import { ClaudeAdapter } from '../adapters/claude/adapter'
@@ -23,6 +24,7 @@ export function createAdapterRegistry(): AdapterRegistry {
   const registry = new AdapterRegistry()
   registry.register(new ClaudeAdapter())
   registry.register(new CodexAdapter())
+  registry.register(new PiAdapter())
   return registry
 }
 

@@ -10,6 +10,8 @@ function object(value: unknown): Record<string, unknown> {
 function document(source: SourceSnapshot): Record<string, unknown> { return object(JSON.parse(source.content ?? 'null')) }
 const slug = (value: string) => value.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase().replace(/^-+|-+$/g, '')
 
+export const pluginLibraryResourceId = (name: string, identifier: string) => `plugin/claude/${slug(name)}`
+
 export function resourceSourceReferences(request: ResourcePreparationIntent): SourceReference[] {
   const references = [
     ...request.mcps.map((item) => ({ agentId: item.agentId, path: item.originalPath })),
@@ -43,7 +45,7 @@ export function resolveResourceSources(request: ResourcePreparationIntent, snaps
       const enabled = document(settings).enabledPlugins
       const userEnabled = enabled !== null && typeof enabled === 'object' && !Array.isArray(enabled)
         ? (enabled as Record<string, unknown>)[candidate.identifier] === true : false
-      return { ...candidate, source: snapshot, settings, manifest, catalog, libraryResourceId: `plugin/claude/${slug(candidate.name)}`, nativeEnabled: userEnabled }
+      return { ...candidate, source: snapshot, settings, manifest, catalog, libraryResourceId: pluginLibraryResourceId(candidate.name, candidate.identifier), nativeEnabled: userEnabled }
     }),
   }
 }

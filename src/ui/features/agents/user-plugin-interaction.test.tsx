@@ -154,7 +154,7 @@ it('只读插件保留开关状态且禁用 Switch', () => {
   for (const enabled of [false, true]) {
     const plugin = { ...data.plugins[0], readOnly: true, enabled, validation: { ...data.plugins[0].validation, configuration: { ...data.plugins[0].validation.configuration, status: enabled ? 'enabled' as const : 'disabled' as const } } }
     const tree = UserPluginRows({ data: { ...data, plugins: [plugin] }, busy: false, onToggle: vi.fn() })
-    const row = tree.props.children[0]
+    const row = tree.props.children[0].props.children(null, enabled)
     expect(row.props.className).toContain('is-read-only')
     const control = row.props.children[1]
     expect(control.props.disabled).toBe(true)
@@ -166,7 +166,7 @@ it('其他插件切换时只读开关不应用等待样式', () => {
   const plugin = { ...data.plugins[0], readOnly: true }
   for (const busy of [false, true]) {
     const tree = UserPluginRows({ data: { ...data, plugins: [plugin] }, busy, pending: 'other@market', onToggle: vi.fn() })
-    const control = tree.props.children[0].props.children[1]
+    const control = tree.props.children[0].props.children(null, plugin.enabled === true).props.children[1]
     expect(control.props.disabled).toBe(true)
     expect(control.props.className).toBeUndefined()
     expect(control.props.checked).toBe(false)

@@ -33,7 +33,7 @@ pub(crate) fn ensure_config_unchanged(path: &str, before: Option<&[u8]>, after: 
     for rule in rules().iter().filter(|r| r.access.as_deref() == Some("readOnly")) {
         let boundary = super::path_guard::boundary(&rule.agent_id)?;
         let key = match rule.kind.as_str() {
-            "plugin" if boundary.plugin_config_path.as_deref() == Some(path) => boundary.plugin_config_key.as_deref(),
+            "plugin" if boundary.is_plugin_path(path) => boundary.plugin_config_key.as_deref(),
             "mcp" if boundary.mcp_config_paths.iter().any(|p| p == path) => boundary.mcp_config_key.as_deref(),
             _ => None,
         };

@@ -1,6 +1,8 @@
 name: Cross-platform regression tests / 跨平台回归测试
 on:
-  # 私有仓库阶段仅手动或发布前运行。 / Run manually or before release while private.
+  pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -30,7 +32,6 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: node --test scripts/update-release.test.mjs
       - run: npm test
       - run: npm run build
       - name: Enable Windows symlink tests / 启用 Windows 链接测试

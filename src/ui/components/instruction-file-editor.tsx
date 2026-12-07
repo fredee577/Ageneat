@@ -125,9 +125,9 @@ export function InstructionFileEditor({ files, sources, resources, types, scope,
         </ul>}
       </div>
     })}
-    {extra.map(type => { const target = type.targets[scope]!; const full = target.kind === 'file' && files.some(file => file.path === target.path); return <Button key={type.id} className="instruction-file-editor__add" disabled={busy || full} onClick={() => {
+    {extra.length > 0 && <div className="instruction-file-editor__add-actions">{extra.map(type => { const target = type.targets[scope]!; const full = target.kind === 'file' && files.some(file => file.path === target.path); return <Button key={type.id} className="instruction-file-editor__add" disabled={busy || full} onClick={() => {
       const path = target.kind === 'file' ? target.path : nextInstructionPath(target.path, files)
       onChange([...files, { path, expectedHash: null, removed: false, blocks: [] }]); onLatest(path)
-    }}>{t('instructionFiles.add', { name: target.kind === 'directory' ? 'rules.md' : target.path.split('/').at(-1) })}</Button> })}
+    }}>{t('instructionFiles.add', { name: target.kind === 'directory' ? 'rules.md' : target.path.split('/').at(-1) })}</Button> })}</div>}
   </div>
 }

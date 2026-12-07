@@ -48,7 +48,7 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
         const rows = new Map<string, PluginScanRow>(), failures: PluginScanResult['failures'] = []
         for (const agentId of [...new Set(agentIds)].filter(supports)) {
           if (cancelled) break
-          const scanned = await scanUserResourceStage(agentId, 'plugin', adapters, gateway)
+          const scanned = await scanUserResourceStage(agentId, 'plugin', adapters, gateway, 'discovery')
           if (!scanned.ok) { failures.push({ agentId, error: scanned.error }); continue }
           if (scanned.value.rootAvailable && !scanned.value.skippedPaths?.length) {
             for (const resource of catalog.value.resources.filter(r => r.kind === 'plugin' && r.id.startsWith(`plugin/${agentId}/`))) {
@@ -61,7 +61,11 @@ export function createPluginScanServices(adapters: AdapterRegistry, gateway: Nat
             if (cancelled) break
             if (resource.kind !== 'plugin') continue
             try {
-              const candidate = await resolve(scanned.value, resource)
+              const adapter = adapters.get(agentId)!
+              const intent = adapter.createResourceOrganizePreparationRequest({ ...scanned.value, resources: [resource] }, ['plugin'], 'libraryOnly')
+              const source = intent.plugins[0]
+              if (!source || !adapter.pluginLibraryResourceId) throw Error('Missing plugin identity')
+              const candidate = { identifier: source.identifier, libraryResourceId: adapter.pluginLibraryResourceId(source.name, source.identifier) }
               const policy = resolveResourcePolicy({ agentId, scope: 'user', kind: 'plugin', resourceId: `plugin:${candidate.identifier}` }, policies)
               if (!policy.scan || !policy.import) continue
               const existing = known.get(candidate.libraryResourceId)

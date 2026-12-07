@@ -41,11 +41,12 @@ Agent Adapter
 | --- | --- | --- |
 | `src/domain/providers/provider-catalog.json` | 哪家服务？请求发到哪里？ | Provider 品牌；Service 的套餐、地区、平台网址、各协议地址、模型列表地址 |
 | `src/domain/providers/model-category-rules.json` | 这类模型可以描述哪些能力？ | 分类允许的输入、输出、能力和参数名称 |
-| `src/domain/providers/model-catalog.json` | 这个具体型号确认支持什么？ | 按 Provider 和模型 ID 保存能力、参数、资料来源及协议例外 |
+| `src-tauri/resources/models-dev/catalog.json.br` | 这个具体型号确认支持什么？ | 完整 Models.dev Brotli 快照，由脚本生成，不手工编辑模型参数 |
+| `src/domain/providers/integrations/generic.json` | 通用预设选什么？ | 各 Service 的有序推荐型号与槽位数量 |
 | `src/domain/providers/integrations/<agent>.json` | 这个 Agent 支持哪些认证方式、协议与模型？ | 认证模式、项目认证覆盖能力；协议优先顺序；各 Service 的默认模型和角色映射 |
 | `src/adapters/agent-boundaries.json` → `apiConfiguration` | 写到哪个文件、哪些字段？ | 用户级／项目级路径；文件格式；各协议的字段、固定值和待清理字段 |
 
-**Provider 是品牌。Service 是该品牌下具体的套餐与地区入口。** 一个 Provider 可以有多个 Service。模型资料按 Provider 保存，避免在每个 Service 重复维护。
+**Provider 是品牌。Service 是该品牌下具体的套餐与地区入口。** 一个 Provider 可以有多个 Service。Service 的 `modelsDevProvider` 映射到 Models.dev 的地区和套餐入口，同名模型不跨服务借用资料。
 
 ## 认证与作用域
 
@@ -62,12 +63,12 @@ Agent Adapter
 
 ## 模型资料
 
-- 按 Provider 与模型 ID 保存，避免每个 Service 重复维护。
+- 按 Service 的 `modelsDevProvider` 与模型 ID 精确查找，地区和套餐相互隔离。
 - 分类定义允许值，型号只填写已确认的能力与参数。
 - 缺省表示未知，不显示为“不支持”，也不据此阻断写入。
 - 输入 token 上限与总上下文分开记录。不要按名字、版本或发布时间猜测能力。
 - 参数用于展示，不自动写入 Agent 配置；明确声明的 Adapter 转换除外。
-- 不维护历史型号全集，不维护 `jsonOutput`、`jsonSchemaOutput` 或 `protocolCapabilities`。
+- 内置完整原始目录；运行时只转换当前支持服务的语言模型字段，不解释外部可执行配置。
 - 当前仅启用 Language 分类，其他分类未接入功能。
 
 ### 思考信息
@@ -83,11 +84,13 @@ Agent Adapter
 
 始终思考的模型使用 `canDisable: false`，不重复写 `defaultEnabled`。
 思考开关不是强度，输出上限不是思考预算。不同 Service 的型号不要混用。
-具体资料与官方来源以 `model-catalog.json` 为准。
+具体资料与官方来源以 Models.dev 缓存目录 为准。
 
 ## 默认模型与协议选择
 
-Integration 按 Service 声明默认模型、角色映射与可选模型目录。
+`integrations/generic.json` 按 Service 声明 1～3 个推荐型号，首项为默认候选，界面提供 5 个槽位。
+Agent 声明 `modelSelection: generic` 接入共享预设；`roleMapping` 则自行声明角色映射。
+Fetch 前使用无箭头输入框；成功后使用下拉框。Fetch 不覆盖已选值，右侧按 API 优先、内置补全显示思考档位；未知档位留空。
 默认值是 Ageneat 的预设，不是模型能力等价或账号权限承诺。
 用户可选择 Fetch 返回的型号；无列表接口时手填 Model ID。
 
@@ -111,7 +114,7 @@ TS 与 Rust 独立核对相同规则。
 - `modelListHeaders`：编译期固定协议头；不接受用户提供的 URL 或请求头。
 - `modelDetailsUrl`：可选补充资料地址，目前用于 xAI；补充失败不丢弃主列表。
 - `ApiModel.metadata`：归一化的直接返回资料；输入上限与总上下文分开保存。
-- Integration Service 的 `supportsModelCatalog: false`：不生成依赖静态能力资料的 Codex 目录；切换时移除旧目录引用。型号由 Fetch 后选择或手填，不维护历史型号全集。
+- 原生模型目录能力由 Adapter 声明，不再在 Integration 按服务维护目录开关。
 
 新增服务仅支持按量付费，国内／国际凭据分开选择：
 
@@ -178,7 +181,7 @@ Cancel 不写文件。无变化不写文件。配置成功只代表文件写入�
 ### Claude 上下文标记
 
 - `agent-boundaries.json` 的 `modelContextSuffix` 声明原生写入后缀规则。
-- Claude 不写入顶层 `model`，Apply 时清理该旧字段并在预览列出。仅写入角色映射。写入各角色模型时，读取 `model-catalog.json` 中对应 Provider／模型的 `parameters.contextWindow`。达到 1,000,000 tokens 时追加 `[1m]`，已有后缀不重复追加。
+- Claude 不写入顶层 `model`，Apply 时清理该旧字段并在预览列出。仅写入角色映射。写入各角色模型时，读取 Models.dev 缓存目录 中对应 Provider／模型的 `parameters.contextWindow`。达到 1,000,000 tokens 时追加 `[1m]`，已有后缀不重复追加。
 - Library、槽位请求及 Lock 绑定保留原始模型 ID。预览与执行使用同一转换逻辑。
 - 未收录或小于 1M 的模型保持原样。Codex 不追加后缀。
 - 非 1M 窗口可通过 Claude 的 `CLAUDE_CODE_MAX_CONTEXT_TOKENS` 声明；这是进程级设置，不能分别描述多个角色模型，不自动写入。
@@ -200,13 +203,13 @@ Codex Adapter 的 `inUseIgnoredPaths` 排除顶层 `model` 和 `model_reasoning_
 
 ## Codex 模型目录
 
-仅声明支持模型目录的 Service 才生成原生目录。
-`supportsModelCatalog: false` 时切换配置会移除旧目录引用，不生成缺少可靠资料的目录。
+Adapter 声明目录模板、必需资料与能力字段映射。所选模型资料齐全时生成目录。
+未知单型号沿用原生目录并移除旧目录引用；多型号缺少必要资料时拒绝写入，不能静默只保存第一项。
 
 - 路径为 `~/.ageneat/agents/codex/forcodex-<apiKeyId>-models.json`，不包含密钥。
 - 模板和字段映射由 Adapter 声明，候选来自 Integration，能力来自模型资料。
 - 目录、原生配置、Lock 和槽位参与同一事务；先写目录，再写配置。
-- 有静态候选的服务未 Fetch 或 Fetch 失败时可沿用预设；Fetch 成功后默认模型必须在选择中。
+- 未 Fetch 或 Fetch 失败时保留预设及用户选择；默认型号始终包含在保存的列表中。
 - 检测到 Desktop 时才写入声明的 `desktopConstants`；CLI 单独安装不新增。
 - 切回官方恢复首次接管前的桌面字段，只移除模型目录引用，保留目录文件。
 - 删除槽位也保留目录，避免破坏仍引用它的原生配置。
@@ -235,3 +238,43 @@ Codex Adapter 的 `inUseIgnoredPaths` 排除顶层 `model` 和 `model_reasoning_
 - [Kimi 按量付费的 Codex 配置](https://platform.kimi.com/docs/guide/codex-kimi)
 - [Kimi 的 Claude Code 配置](https://platform.kimi.com/docs/guide/claude-code-kimi)
 - [Kimi Coding 的 Codex 配置](https://www.kimi.com/code/docs/third-party-tools/codex.html)
+
+## Models.dev 数据与缓存（2026-12-07）
+
+完整资料来自 `https://models.dev/api.json?type=all`，通过 `npm run update:models` 下载、校验并生成 `src-tauri/resources/models-dev/catalog.json.br` 和 `manifest.json`，同时保留 MIT 许可证。构建和启动均无需联网；当前未实现自动在线更新。
+
+Rust 将压缩快照内置到二进制，首次启动解压到系统应用数据目录的 `model-catalog/models-dev-<sha256>.json`。后续启动校验长度与 SHA-256 后复用；损坏则原子重建，新版本快照使用新的哈希文件名。缓存路径由后端决定，拒绝符号链接；缓存不可写时使用内存中的内置资料，不阻塞应用。
+
+React 渲染前，app 层通过 Native 命令加载目录，application 注入 domain 查询层。浏览器开发与 preview 由 Vite 从同一 Brotli 文件提供解压资料；完整 JSON 不进入前端构建产物。Rust 执行端从同一受校验快照独立读取相关服务能力，保留配置写入前的安全校验。
+
+外部资料的 `reasoning_options` 映射思考档位与已声明的开关；未声明的默认档位、默认开启状态与关闭能力保持未知。`verifiedAt` 在内部查询结构中承载上游 `last_updated`，不是 Ageneat 人工核验时间。推荐模型、角色映射和 Agent 写入规则仍由 Integration / Adapter 维护，不由数据源自动改变。Codex 模板的默认思考值不在支持档位中时使用首个支持档位；这是配置默认值，不声明为厂商默认值。
+
+### Pi 模型能力写入
+
+- Fetch 结果随本次应用传入；按模型 ID 匹配，不把未选型号写入。
+- API 字段优先；缺失字段由 Models.dev 缓存目录 补全。明确的 `false`、空数组不回退。
+- Pi Adapter 转换 `contextWindow`、`maxTokens`、`input`、`reasoning` 和 `thinkingLevelMap`。名称来自 API，未知参数不猜测。
+- Pi 输入只写 `text` / `image`；不直接写入视频、音频声明。
+- 未支持的思考档位置为 `null`；`none` 映射为 Pi 的 `off`。只声明能力，不设置启动默认强度。
+- 未重新 Fetch 的已保存配置保留此前模型资料；重新 Fetch 后重新合并。
+- Rust 仅接受受限模型字段，独立验证型号对应关系、数值范围、模态和思考映射；不接受模型内的地址、密钥或命令字段。
+- `models.json` 的 `providers` 每次只保留当前 Provider，自定义 ID 统一加 `-custom` 后缀；保留其他顶层字段，不修改 `auth.json` 或 `settings.json`。未核验的费用及 `compat` 参数不自动生成。
+
+### Pi 官方目录与自定义配置（2026-12-07）
+
+- `integrations/pi.json` 按 Service 固定声明 `nativeProviderId`、协议和 `officialCatalog` 地址，选择 API Key 时直接决定官方单选是否可用，不联网猜测套餐支持情况。
+- 官方映射：Kimi 按量中国/国际 → `moonshotai-cn` / `moonshotai`，Kimi Coding 中国 → `kimi-coding`，DeepSeek → `deepseek`，OpenAI → `openai`，Anthropic → `anthropic`，Google → `google`，xAI → `xai`，MiniMax 中国/国际 → `minimax-cn` / `minimax`。
+- Kimi Coding 国际区暂无独立原生映射；Qwen、智谱按量服务不套用 Coding/Token Plan 目录。这些服务使用 `ageneat-<serviceId>-custom` 自定义 Provider。
+- 支持时默认官方单选，显示说明；切换自定义只替换下方区域为原通用预设，保留当前表单。Apply 才获取资料和写入。现有变更预览确认保留。
+- 目录请求不携带 API Key，固定 HTTPS 地址、禁用重定向、限制超时和响应大小，校验 Provider、协议、地址及模型基本字段。仅导入允许的模型参数，保留 Pi 的 `compat`、`thinkingLevelMap`、费用与输入限制，不导入凭据和请求头。
+- 官方获取失败时先读取 `~/.ageneat/cache/model-catalog/` 的同 Service 最近有效快照；仍不可用则使用通用预设与 Models.dev 资料，经 Pi Adapter 转换。资料不足时不写入。提示区分网络、超时、HTTP、资料校验与缓存保存失败。
+- Ageneat 缓存包含下载时间、官方修改时间及 ETag；内容摘要快照将应用操作绑定到同一份资料，执行端再次校验摘要与数据。路径拒绝符号链接，文件名不使用冒号。
+- 官方模式将通过校验的定义合并到 Pi 实际读取的 `~/.pi/agent/models-store.json`，保留其他 Provider、官方版本时间及更新标记；不以旧快照覆盖更新的官方缓存。`models.json` 写入对应 Provider 的 API Key，不把官方定义长期固定为用户覆盖项。
+- 每次应用整体替换 `models.json.providers`，仅保留当前选择的一项；文件其他顶层字段保留。官方模式使用原生 ID，自定义和 Models.dev 降级使用 Integration 中明确登记的 `customProviderId`（原生/服务标识加 `-custom`），避免与官方目录合并。模式切换移除前一个 Provider 及其模型定义；不清空 `models-store.json` 历史缓存。
+- 原生缓存与 `models.json`、管理记录纳入同一预览校验和恢复事务；并发改动拒绝覆盖。成功提示表示写入成功，不表示已验证 API 余额或聊天调用。
+- 不读写 `auth.json`，不修改 `settings.json` 的默认模型与思考强度。Pi API Key 仍是用户级配置，Project 继承，不新增项目级认证文件。
+- 手动刷新官方目录：`pi update --models`。重新 Apply 后旧 Provider 条目将按单 Provider 规则替换。
+
+- Apply 的进度和结果显示在变更弹窗左下角：下载资料、预览就绪、写入配置、最终结果。下载与写入期间禁用确认；写入前保留一次预览确认，写入成功后立即关闭并更新页面，不再等待第二次确认；失败保留错误结果供用户关闭。下载失败显示原因、回退状态及 `pi update --models` 手动更新指令；请求总超时 90 秒，连接超时 20 秒。
+
+- 官方下载前通过只读 `catalogPreview` 显示凭据变更，预览不含可执行令牌；下载后重新生成最终预览及确认令牌，失败回退造成的内容变化必须在确认前展示。成功为绿色、失败为红色，处理中显示 loading 图标。

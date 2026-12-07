@@ -10,6 +10,7 @@ import type { NewInstructionTarget } from '../../contracts/new-instruction'
 import type { LatestVersionSource } from '../../contracts/agent-version'
 
 export interface AgentAdapter {
+  readonly pluginChildren?: import('../../contracts/plugin-children').PluginChildrenAdapter
   readonly apiConfiguration?: import('../../contracts/api-configuration').ApiConfigurationAdapter
   createProjectClearWrites?(check: import('../../contracts/project-write').ProjectClearCheck): import('../../contracts/project-write').ProjectClearWrite[]
   readonly userSettingsPath?: string
@@ -20,13 +21,16 @@ export interface AgentAdapter {
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }
   discoverProjectImports?(scan: import('../../contracts/project-auto-import').AutoImportScan): { candidates: import('../../contracts/project-auto-import').AutoImportCandidate[]; issues: import('../../contracts/project-auto-import').AutoImportIssue[] }
   existingProjectResources?(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope?: import('../../contracts/project-write').ConfigurationScope): import('../../contracts/project-existing').ExistingProjectResource[]
+  // 列表发现与入库共用身份，不需要提前读取完整来源快照。 / Discovery and import share identity without eager full snapshots.
+  pluginLibraryResourceId?(name: string, identifier: string): string
   readonly pluginConfigurationPath?: string
+  readonly projectPluginConfigurationPath?: string
   missingUserPlugins?(result: import('../../contracts/plugin-validation').PluginValidationResult): import('../../contracts/missing-user-plugins').MissingUserPlugin[]
   addMissingUserPlugins?(file: import('../../contracts/project-write').ProjectFile, identifiers: readonly string[]): import('../../contracts/project-write').ProjectFile
   validatePluginAvailability?(input: import('../../contracts/plugin-validation').PluginValidationInput): import('../../contracts/plugin-validation').PluginValidationResult
   managedProjectPluginIdentifiers?(lock: import('../../contracts/project-write').ProjectLock | null): string[]
-  projectPlugins?(files: import('../../contracts/project-write').ProjectFile[]): import('../../contracts/project-plugin').ProjectPlugin[]
-  toggleProjectPlugin?(file: import('../../contracts/project-write').ProjectFile, identifier: string, enabled: boolean): import('../../contracts/project-write').ProjectFile
+  projectPlugins?(files: import('../../contracts/project-write').ProjectFile[], context?: import('../../contracts/project-plugin').PluginPathContext): import('../../contracts/project-plugin').ProjectPlugin[]
+  toggleProjectPlugin?(file: import('../../contracts/project-write').ProjectFile, identifier: string, enabled: boolean, context?: import('../../contracts/project-plugin').PluginPathContext): import('../../contracts/project-write').ProjectFile
   parseDiscoveryVersion?(edition: import('../../contracts/agent-discovery').Edition, output: string): string | null
   readonly discovery?: import('../../contracts/agent-discovery').AgentDiscoveryTarget
   readonly latestVersionSource?: LatestVersionSource
@@ -62,6 +66,6 @@ export interface AgentAdapter {
   createResourceOrganizePreparationRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], purpose?: 'organize' | 'libraryOnly'): ResourcePreparationIntent
   createResourceOrganizeRequest(report: ScanReport, selectedKinds: readonly ScanResourceKind[], backupId: string, prepared: NativePrepareResourceOrganizeResult, decisions: readonly ResourceConflictDecision[], deferredSkills?: NativePrepareSkillOrganizeResult): NativeResourceOrganizeRequest
   createNewInstructionTargets(): NewInstructionTarget[]
-  createFollowUpUserScanRequest?(kind: ScanResourceKind, result: NativeScanResult): NativeScanRequest | null
+  createFollowUpUserScanRequest?(kind: ScanResourceKind, result: NativeScanResult, purpose?: 'discovery'): NativeScanRequest | null
   interpretUserScan(kind: ScanResourceKind, result: NativeScanResult): ScanReport
 }

@@ -5,6 +5,7 @@ export interface ApiProvider { id: string; name: string; websiteUrl: string; log
 export interface ApiServicePreset {
   id: string
   providerId: string
+  modelsDevProvider: string
   plan: 'payAsYouGo' | 'codingPlan'
   region: 'china' | 'global'
   platformUrl: string

@@ -108,3 +108,25 @@ it('用户级只读插件保留真实状态，拒绝直接调用启停', async (
   expect((await services.setUserPluginEnabled(result.value.plugins[0], true)).ok).toBe(false)
   expect(gateway.writeUserPlugin).not.toHaveBeenCalled()
 })
+
+it('Pi 用户级展示禁用 Package 与启用 Extension，并只读取清单', async () => {
+  const configRoot = '/home/demo/.pi/agent'
+  const content = JSON.stringify({ packages: [{ source: 'npm:demo', extensions: [], skills: [], prompts: [], themes: [] }], extensions: ['learning/hello.ts'], theme: 'keep' })
+  const snapshot: UserPluginConfiguration = { home: '/home/demo', configRoot, file: { path: '.pi/agent/settings.json', hash: 'first', bytes: encode(content) } }
+  const files = [scanned(`${configRoot}/settings.json`, content), scanned(`${configRoot}/npm/node_modules/demo/package.json`, '{"name":"demo"}'), scanned(`${configRoot}/learning/hello.ts`, 'export default () => {}')]
+  const gateway: UserPluginGateway = {
+    readUserPluginConfiguration: vi.fn(async () => ({ ok: true as const, value: snapshot })),
+    scanUserResources: vi.fn(async () => ({ ok: true as const, value: { files, rootAvailable: true, skippedPaths: [] } })),
+  }
+  const services = createUserPluginServices('piAgent', createAdapterRegistry(), gateway)
+  const result = await services.loadUserPlugins()
+  expect(result).toMatchObject({ ok: true, value: { incomplete: false, plugins: [
+    { name: 'demo', enabled: false, validation: { passed: true, configuration: { status: 'disabled' } } },
+    { name: 'hello.ts', enabled: true, validation: { passed: true } },
+  ] } })
+  expect(vi.mocked(gateway.scanUserResources).mock.calls[1][0].relativePaths).toEqual(['.pi/agent/npm/node_modules/demo/package.json', '.pi/agent/learning/hello.ts'])
+  files[1].content = '{"name":"wrong-package"}'
+  expect(await services.loadUserPlugins()).toMatchObject({ ok: true, value: { plugins: [{ validation: { passed: false, installationCheck: { reason: 'identityMismatch' } } }, {}] } })
+  files.splice(1, 1)
+  expect(await services.loadUserPlugins()).toMatchObject({ ok: true, value: { plugins: [{ validation: { passed: false, installationCheck: { reason: 'missingFiles' } } }, {}] } })
+})

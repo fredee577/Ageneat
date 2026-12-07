@@ -1,3 +1,5 @@
+import { PluginResourceType } from './plugin-resource-type'
+import { formatResourceIdentifier } from '../formatters/resource-identifier'
 import { formatPath } from '../format-path'
 import { IconButton } from './icon-button'
 import { EmptyValue } from './empty-value'
@@ -61,11 +63,11 @@ export function EditResourcePreviewCard({ item, status, document, loading = fals
   const isMarkdown = item.kind !== 'mcp' && item.kind !== 'plugin'
   const renderMarkdown = (localMode ?? previewMode) === 'rendered' && isMarkdown
   const body = resourcePreviewBody(item.kind, document?.text ?? item.body)
-  const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), item.identifier], [t('resourcePreview.version'), item.version], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
+  const fields: Array<[string, string | undefined]> = [[t('resourcePreview.identifier'), formatResourceIdentifier(item.identifier)], [t('resourcePreview.version'), item.version], [t('resourcePreview.size'), item.metrics ? formatFileSize(item.metrics.skillTotalBytes) : undefined], [t('resourcePreview.preload'), item.metrics ? `≈ ${estimateTokensFromBytes(item.metrics.preloadBytes)} ${t('resourcePreview.tokens').toLowerCase()}` : undefined], [t('resourcePreview.tokens'), item.tokens?.toLocaleString()]]
   return <>
-    <header><ResourceTypeBadge kind={item.kind} /><strong>{item.name}</strong>{item.kind !== 'instruction' && <ResourcePreviewLibraryButton resourceId={item.libraryResourceId} />}</header>
+    <header><ResourceTypeBadge kind={item.kind} /><strong>{item.name}</strong>{item.kind === 'plugin' && <PluginResourceType type={item.resourceType} />}{item.kind !== 'instruction' && <ResourcePreviewLibraryButton resourceId={item.libraryResourceId} />}</header>
     {status}
-    <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>
+    <section className="resource-preview-card__information"><dl>{fields.filter(([, value]) => value !== undefined && value !== '').map(([key, value]) => <div key={key}><dt>{key}</dt><dd title={key === t('resourcePreview.identifier') && value !== item.identifier ? item.identifier : undefined}>{value}</dd></div>)}</dl>
       {loading && <p role="status">{t('resourcePreview.loading')}</p>}{error && <p className="resource-preview-card__error">{t('resourcePreview.loadFailed', { error })}</p>}
       {item.kind === 'preset' && <PresetPreview item={item} />}
       {item.kind !== 'preset' && Boolean(body?.trim()) && <div className="resource-preview-card__text">

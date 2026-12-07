@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createAgentApiSettings } from './agent-api-settings'
+import { PiAdapter } from '../adapters/pi/adapter'
 import { ClaudeAdapter } from '../adapters/claude/adapter'
 import { CodexAdapter } from '../adapters/codex/adapter'
 import type { ApiKeySummary } from '../contracts/api-key-registry'
-const adapters = [new ClaudeAdapter(), new CodexAdapter()]
+const adapters = [new ClaudeAdapter(), new CodexAdapter(), new PiAdapter()]
 const registry = { get: (id: string) => adapters.find(a => a.agentId === id), has: (id: string) => adapters.some(a => a.agentId === id) }
 const key: ApiKeySummary = { recordId: 'demo', displayName: 'Demo', serviceId: 'deepseek-payg', providerId: 'deepseek', maskedValue: '••••', note: '', usages: [] }
 const fixture = () => {
-  const gateway = { readLibraryUiState: vi.fn().mockResolvedValue({ok:true,value:{pinnedResourceIds:['apiKey/demo']}}), prepareAgentApiSettings: vi.fn().mockResolvedValue({ok:true,value:{token:'preview',needsConfirmation:false,path:'.claude/settings.json',removed:'{}',written:'{}'}}), readAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: { slots: [], activeId: null, revision: 'r', archivedIds: [] } }), changeAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: {} }), listApiKeys: vi.fn().mockResolvedValue({ ok: true, value: [key] }), readApiKeyValue: vi.fn().mockResolvedValue({ ok: true, value: 'test-secret' }), fetchApiModels: vi.fn().mockResolvedValue({ ok: true, value: [{ id: 'deepseek-flash', name: 'Flash' }] }) }
+  const gateway = { fetchNativeModelCatalog: vi.fn().mockResolvedValue({ok:true,value:{source:'official',hash:'a'.repeat(64),modelIds:['deepseek-v4-pro']}}), readLibraryUiState: vi.fn().mockResolvedValue({ok:true,value:{pinnedResourceIds:['apiKey/demo']}}), prepareAgentApiSettings: vi.fn().mockResolvedValue({ok:true,value:{token:'preview',needsConfirmation:false,path:'.claude/settings.json',removed:'{}',written:'{}'}}), readAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: { slots: [], activeId: null, revision: 'r', archivedIds: [] } }), changeAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: {} }), listApiKeys: vi.fn().mockResolvedValue({ ok: true, value: [key] }), readApiKeyValue: vi.fn().mockResolvedValue({ ok: true, value: 'test-secret' }), fetchApiModels: vi.fn().mockResolvedValue({ ok: true, value: [{ id: 'deepseek-flash', name: 'Flash' }] }) }
   return { gateway, service: createAgentApiSettings(registry, gateway) }
 }
 describe('用户级 API 槽位服务', () => {
@@ -116,4 +117,45 @@ it('新增服务按真实协议筛选，动态模型不强制套用静态目录'
   expect(service.eligible('codex', { ...key, providerId: 'google', serviceId: 'google-payg' })).toBe(false)
   await service.apply('codex', 'r', { agentId: 'codex', scope: 'user', resourceId: 'apiKey/demo', serviceId: 'openai-payg', model: 'gpt-current' })
   expect(gateway.prepareAgentApiSettings).toHaveBeenCalledWith('codex', 'r', expect.objectContaining({ request: expect.objectContaining({ model: 'gpt-current', protocol: 'openaiResponses' }) }), undefined)
+})
+
+it('官方模式只在应用时获取目录，使用校验快照，不读取密钥', async () => {
+  const { gateway, service } = fixture()
+  expect(service.setup('piAgent')?.services['deepseek-payg'].officialCatalog).toBe(true)
+  expect(service.setup('piAgent')?.services['qwen-payg-china'].officialCatalog).toBe(false)
+  expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
+  const status = vi.fn()
+  expect(await service.apply('piAgent','r',{agentId:'piAgent',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,status)).toMatchObject({ok:true})
+  expect(gateway.prepareAgentApiSettings).toHaveBeenCalledWith('piAgent','r',expect.objectContaining({request:expect.objectContaining({nativeCatalogHash:'a'.repeat(64),model:'deepseek-v4-pro',protocol:'openaiChat'})}),undefined)
+  expect(status).toHaveBeenCalledWith(expect.objectContaining({source:'official'}))
+  expect(gateway.readApiKeyValue).not.toHaveBeenCalled()
+})
+it('目录失败无缓存时用 Models.dev 补全，资料不足不写入', async () => {
+  const { gateway, service } = fixture()
+  gateway.fetchNativeModelCatalog.mockResolvedValue({ok:true,value:{source:'missing',modelIds:[],failure:'timeout'}})
+  const status=vi.fn()
+  const input={agentId:'piAgent',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official' as const}
+  expect(await service.apply('piAgent','r',input,undefined,{},undefined,status)).toMatchObject({ok:true})
+  expect(status).toHaveBeenCalledWith(expect.objectContaining({failure:'timeout'}))
+  expect(gateway.prepareAgentApiSettings.mock.calls[0][2].request.inlineModels[0]).toMatchObject({contextWindow:1048576})
+  gateway.prepareAgentApiSettings.mockClear()
+  expect(await service.apply('piAgent','r',{...input,model:'unknown',catalogModels:['unknown']})).toMatchObject({ok:false})
+  expect(gateway.prepareAgentApiSettings).not.toHaveBeenCalled()
+})
+it('自定义不获取目录，不支持的服务拒绝官方模式', async () => {
+  const {gateway,service}=fixture()
+  const input={agentId:'piAgent',scope:'user' as const,resourceId:'apiKey/demo',serviceId:'deepseek-payg'}
+  await service.apply('piAgent','r',{...input,adaptationMode:'custom'})
+  expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
+  expect(await service.apply('piAgent','r',{...input,serviceId:'qwen-payg-china',adaptationMode:'official'})).toMatchObject({ok:false})
+  expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled()
+})
+
+it('官方下载前先提供只读预览，下载后重新准备最终写入', async () => {
+  const { gateway, service } = fixture()
+  const initial = vi.fn(() => { expect(gateway.fetchNativeModelCatalog).not.toHaveBeenCalled() })
+  await service.apply('piAgent','r',{agentId:'piAgent',scope:'user',resourceId:'apiKey/demo',serviceId:'deepseek-payg',adaptationMode:'official'},undefined,{},undefined,undefined,initial)
+  expect(initial).toHaveBeenCalledOnce()
+  expect(gateway.prepareAgentApiSettings.mock.calls[0][2]).toEqual({kind:'catalogPreview',resourceId:'apiKey/demo',serviceId:'deepseek-payg'})
+  expect(gateway.prepareAgentApiSettings.mock.calls[1][2]).toMatchObject({kind:'apply',request:{nativeCatalogHash:'a'.repeat(64)}})
 })

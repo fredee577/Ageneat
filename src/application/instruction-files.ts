@@ -14,7 +14,7 @@ export function mergePendingInstructionFiles(sources: readonly ProjectFile[], pe
 
 export function instructionTargetMatches(path: string, target: InstructionTarget): boolean {
   if (!path || path.includes('\\') || /[\x00-\x1f\x7f]/u.test(path) || path.split('/').some(part => !part || part === '.' || part === '..')) return false
-  if (target.kind === 'file') return path === target.path
+  if (target.kind === 'file') return path === target.path || Boolean(target.compatiblePaths?.includes(path))
   const relative = path.startsWith(`${target.path}/`) ? path.slice(target.path.length + 1) : ''
   return Boolean(relative && relative.endsWith(target.extension) && (target.allowSubdirectories || !relative.includes('/')))
 }

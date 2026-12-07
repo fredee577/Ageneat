@@ -15,7 +15,7 @@ import { configurationModifiedResources, configurationResourcePaths, createProje
 import { projectHistoryRequest, interpretProjectHistory } from './project-discovery'
 import { parseSession, sessionResumeCommand } from './project-session'
 import { planInstructionSources } from './instruction-plan'
-import { resourceSourceReferences, resolveResourceSources, createResourceWrites } from './resource-plan'
+import { resourceSourceReferences, resolveResourceSources, createResourceWrites, pluginLibraryResourceId } from './resource-plan'
 import type { AgentAdapter } from '../../application/ports/agent-adapter'
 import type { NativeDanglingLink, NativeScanRequest, NativeScanResult, NativeScannedFile } from '../../contracts/native-scan'
 import type { ScanInstruction, ScanMcp, ScanPlugin, ScanReport, ScanResource, ScanSkill } from '../../contracts/scan-result'
@@ -73,6 +73,7 @@ export class ClaudeAdapter implements AgentAdapter {
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources
+  pluginLibraryResourceId = pluginLibraryResourceId
   readonly agentId = 'claude' as const
   readonly supportStatus = 'supported' as const
 

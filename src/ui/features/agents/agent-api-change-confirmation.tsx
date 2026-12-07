@@ -18,6 +18,15 @@ export function useAgentApiChangeConfirmation() {
     catch { showToast(t('agentApi.reviewCopyFailed'), 'error') }
   }
   const [preview, setPreview] = useState<AgentApiPreview | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
+  const [tone, setTone] = useState<'neutral' | 'success' | 'error'>('neutral')
+  const [working, setWorking] = useState(false)
+  const completed = useRef<(() => void) | null>(null)
+  const warning = useRef('')
+  const report = (message: string, result: 'neutral' | 'success' | 'error' = 'neutral') => { warning.current = message; setTone(result); setProgress(message) }
+  const tracked = useRef(false)
+  const start = (message: string) => { tracked.current = true; warning.current = ''; setTone('neutral'); setPreview(null); setProgress(message); setWorking(true) }
+  const finish = (message: string, result: 'success' | 'error' = 'success') => new Promise<void>(resolve => { setProgress(message); setTone(result); setWorking(false); completed.current = resolve })
   const [split, setSplit] = useState(0.5)
   const columns = useRef<HTMLDivElement>(null)
   const drag = useRef<{ pointerId: number; offset: number } | null>(null)
@@ -29,11 +38,11 @@ export function useAgentApiChangeConfirmation() {
     setSplit(Math.max(36, Math.min(available - 36, clientX - bounds.left - 8 - (drag.current?.offset ?? 0))) / available)
   }
   const pending = useRef<((confirmed: boolean) => void) | null>(null)
-  useEffect(() => () => { pending.current?.(false); pending.current = null }, [])
-  const settle = (confirmed: boolean) => { pending.current?.(confirmed); pending.current = null; setPreview(null) }
-  const confirm: ConfirmAgentApiChange = value => new Promise(resolve => { pending.current?.(false); pending.current = resolve; setSplit(0.5); setPreview(value) })
-  const dialog = preview && createPortal(<ActionDialog className="modal-agent-api-change" modalClassName="modal--standard" title={t('agentApi.reviewTitle')} initialFocus="container" onClose={() => settle(false)} footer={<><Button variant="secondary" onClick={() => settle(false)}>{t('agentApi.reviewCancel')}</Button><Button onClick={() => settle(true)}>{t('agentApi.reviewConfirm')}</Button></>}>
-    <p className="modal-agent-api-change__path">{/^(?:[\\/]|[A-Za-z]:)/.test(preview.path) ? formatPath(preview.path) : `~/${preview.path}`}</p>
+  useEffect(() => () => { pending.current?.(false); pending.current = null; completed.current?.() }, [])
+  const settle = (confirmed: boolean) => { pending.current?.(confirmed); pending.current = null; setPreview(null); setProgress(null); completed.current?.(); completed.current = null; tracked.current = false }
+  const confirm: ConfirmAgentApiChange = value => new Promise(resolve => { pending.current?.(false); pending.current = resolve; setSplit(0.5); setPreview(value); setWorking(false); if (tracked.current) setProgress(warning.current || t('agentApi.progressReady')) })
+  const dialog = (preview || progress) && createPortal(<ActionDialog className="modal-agent-api-change" modalClassName="modal--standard" title={t('agentApi.reviewTitle')} initialFocus="container" busy={working} onClose={() => settle(false)} footer={<><div className={`modal-agent-api-change__status is-${tone}`} role="status" aria-live="polite">{working && <span className="modal-agent-api-change__spinner" aria-hidden="true" />}{progress}</div><Button disabled={working || !!completed.current} variant="secondary" onClick={() => settle(false)}>{t('agentApi.reviewCancel')}</Button><Button disabled={working} onClick={() => { if (working) return; if (completed.current) { settle(true); return }; if (tracked.current) { const resolve = pending.current; if (!resolve) return; pending.current = null; resolve(true); setWorking(true); setTone('neutral'); setProgress(t('agentApi.progressWriting')) } else settle(true) }}>{t(completed.current ? 'apiKeyImport.close' : 'agentApi.reviewConfirm')}</Button></>}>
+    {preview && <><p className="modal-agent-api-change__path">{/^(?:[\\/]|[A-Za-z]:)/.test(preview.path) ? formatPath(preview.path) : `~/${preview.path}`}</p>
     <div className="modal-agent-api-change__columns" ref={columns} style={{ gridTemplateColumns: `minmax(36px, ${split}fr) 16px minmax(36px, ${1 - split}fr)` }}><div className="modal-agent-api-change__column" role="group" aria-label={t('agentApi.reviewRemoved')}><span className="modal-agent-api-change__remove">{t('agentApi.reviewRemoved')}</span><div className="modal-agent-api-change__editor"><InstructionEditor language="json" lineWrapping={false} readOnly body={preview.removed} onChange={() => {}} onSave={() => {}} /><IconButton className="modal-agent-api-change__copy" iconSrc="/asset/copy.svg" label={t('agentApi.reviewCopy')} title={t('agentApi.reviewCopy')} onClick={() => void copy(preview.removed)} /></div></div><div
       className="modal-agent-api-change__splitter"
       role="separator" aria-orientation="vertical" aria-label={t('agentApi.reviewResize')}
@@ -57,7 +66,8 @@ export function useAgentApiChangeConfirmation() {
         if (width >= 72) setSplit(current => Math.max(36 / width, Math.min(1 - 36 / width, current + (event.key === 'ArrowLeft' ? -20 : 20) / width)))
       }}
     /><div className="modal-agent-api-change__column" role="group" aria-label={t('agentApi.reviewWritten')}><span className="modal-agent-api-change__write">{t('agentApi.reviewWritten')}</span><div className="modal-agent-api-change__editor"><InstructionEditor language="json" lineWrapping={false} readOnly body={preview.written} onChange={() => {}} onSave={() => {}} /><IconButton className="modal-agent-api-change__copy" iconSrc="/asset/copy.svg" label={t('agentApi.reviewCopy')} title={t('agentApi.reviewCopy')} onClick={() => void copy(preview.written)} /></div></div></div>
+    </>}
     <StatusToast notification={notification} onDismiss={dismissToast} />
   </ActionDialog>, document.body)
-  return { confirm, dialog }
+  return { confirm, dialog, start, finish, report, complete: () => settle(true), showPreview: setPreview }
 }

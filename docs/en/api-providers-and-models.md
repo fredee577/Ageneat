@@ -41,7 +41,7 @@ Apply configuration
 | --- | --- | --- |
 | `src/domain/providers/provider-catalog.json` | Which service? Where are requests sent? | Provider brands; Service plans, regions, platform URLs, protocol endpoints, and model-list endpoints |
 | `src/domain/providers/model-category-rules.json` | Which capabilities can this category describe? | Allowed inputs, outputs, capabilities, and parameter names |
-| `src/domain/providers/model-catalog.json` | What is confirmed for this model? | Capabilities, parameters, sources, and protocol exceptions by Provider and model ID |
+| `src-tauri/resources/models-dev/catalog.json.br` | What is confirmed for this model? | Complete generated Models.dev Brotli snapshot; no hand-maintained model parameters |
 | `src/domain/providers/integrations/<agent>.json` | Which authentication, protocols, and models does this Agent support? | Authentication modes, project overrides, protocol priority, and Service defaults and role mappings |
 | `src/adapters/agent-boundaries.json` → `apiConfiguration` | Which files and fields are written? | User/project paths, formats, and protocol-specific fields, constants, and cleanup fields |
 
@@ -62,12 +62,12 @@ Unsupported project requests return unsupported; they must not fall back to user
 
 ## Model information
 
-- Store information by Provider and model ID, without repeating it per Service.
+- Match model IDs within the exact Models.dev Provider selected by each Service region and plan.
 - Categories define allowed values. Models specify only confirmed capabilities and parameters.
 - Missing values mean unknown, not unsupported, and must not block writes.
 - Record input token limits separately from total context. Do not infer capabilities from names, versions, or release dates.
 - Parameters are for display, not automatic Agent configuration, except explicitly declared Adapter conversions.
-- Do not maintain a complete historical model list, `jsonOutput`, `jsonSchemaOutput`, or `protocolCapabilities`.
+- Bundle the complete original dataset; convert only supported language-model fields at runtime, never external executable configuration.
 - Only the Language category is currently active. Other categories have no connected functionality.
 
 ### Reasoning information
@@ -83,11 +83,13 @@ Use `capabilityOptions.reasoning` with `capabilities.reasoning`.
 
 For always-reasoning models, use `canDisable: false` without repeating `defaultEnabled`.
 Enabling reasoning is different from effort. Output limits are different from reasoning budgets. Do not conflate models from different Services.
-See `model-catalog.json` for details and official sources.
+See the Models.dev cached catalog for details and official sources.
 
 ## Default models and protocol selection
 
-Integrations declare default models, role mappings, and optional model catalogs per Service.
+`integrations/generic.json` recommends 1–3 models per Service, with the first as the default candidate and 5 UI slots.
+Agents select `generic` to reuse these presets or `roleMapping` to define their own roles.
+Slots have no dropdown arrow before a successful Fetch. Fetch refreshes choices without overwriting selections. Reasoning levels use API data first, then verified metadata; unknown levels stay blank.
 These are Ageneat presets, not promises of equivalent capabilities or account access.
 Users can select fetched models or enter a Model ID when no list endpoint exists.
 
@@ -111,7 +113,7 @@ Prefer API-returned information; supplement it with local Kimi / DeepSeek data.
 - `modelListHeaders`: fixed protocol headers declared at compile time. Reject user-supplied URLs and headers.
 - `modelDetailsUrl`: optional supplementary endpoint, currently used for xAI. A supplementary failure does not discard the main list.
 - `ApiModel.metadata`: normalized API-returned information. Store input limits separately from total context.
-- Integration Service `supportsModelCatalog: false`: do not generate a Codex catalog that depends on static capability data; remove the old catalog reference when switching. Select fetched IDs or enter them manually without maintaining full model history.
+- Native model catalog capabilities belong to the Adapter, not per-service Integration switches.
 
 New services support pay-as-you-go only. Select China/global credentials separately:
 
@@ -178,7 +180,7 @@ New API Key records use UUIDs that are never reused. Deleting a Library API Key 
 ### Claude context suffix
 
 - `modelContextSuffix` in `agent-boundaries.json` declares native suffix rules.
-- Claude writes only role mappings, not top-level `model`. Apply removes that old field and lists it in preview. For each role, read the Provider/model's `parameters.contextWindow` from `model-catalog.json`. At 1,000,000 tokens or more, append `[1m]` unless already present.
+- Claude writes only role mappings, not top-level `model`. Apply removes that old field and lists it in preview. For each role, read the Provider/model's `parameters.contextWindow` from the Models.dev cached catalog. At 1,000,000 tokens or more, append `[1m]` unless already present.
 - Library, slot requests, and Lock bindings retain raw model IDs. Preview and execution use the same conversion.
 - Unlisted models or those below 1M remain unchanged. Codex adds no suffix.
 - Claude's `CLAUDE_CODE_MAX_CONTEXT_TOKENS` can declare other window sizes. It is process-wide, cannot describe multiple role models separately, and is not written automatically.
@@ -200,13 +202,13 @@ Codex Adapter `inUseIgnoredPaths` excludes top-level `model` and `model_reasonin
 
 ## Codex model catalog
 
-Generate a native catalog only for Services declaring support.
-With `supportsModelCatalog: false`, switching removes the old catalog reference instead of generating a catalog without reliable information.
+The Adapter declares native catalog support and required metadata.
+Catalogs require the metadata declared by the Adapter. An unknown single model uses native defaults and removes the old catalog reference. Multiple models with missing required metadata are rejected rather than silently reduced to one.
 
 - Path: `~/.ageneat/agents/codex/forcodex-<apiKeyId>-models.json`. No keys are stored in it.
 - The Adapter declares templates and field mappings. Integration supplies candidates; model information supplies capabilities.
 - Catalog, native configuration, Lock, and slot records share one transaction. Write the catalog before configuration.
-- Services with static candidates can use presets before Fetch or after a failed Fetch. After successful Fetch, the default model must be selected.
+- Fetch never overwrites selections; saved model lists always contain the default model.
 - Write declared `desktopConstants` only when Desktop is detected, not for CLI-only installations.
 - Switching to official mode restores Desktop fields from before the first takeover. Remove only the catalog reference and keep the catalog file.
 - Removing slots also keeps catalogs to avoid breaking native configuration that still references them.
@@ -235,3 +237,43 @@ Attempt rollback on failure. Stop and retain records if external changes are fou
 - [Kimi pay-as-you-go with Codex](https://platform.kimi.com/docs/guide/codex-kimi)
 - [Kimi with Claude Code](https://platform.kimi.com/docs/guide/claude-code-kimi)
 - [Kimi Coding with Codex](https://www.kimi.com/code/docs/third-party-tools/codex.html)
+
+## Models.dev snapshot and cache (2026-12-07)
+
+`npm run update:models` downloads the complete `https://models.dev/api.json?type=all` dataset, validates it, and generates `src-tauri/resources/models-dev/catalog.json.br` plus `manifest.json`, retaining the MIT license. Builds and startup work offline; automatic online refresh is not implemented.
+
+Rust embeds the compressed snapshot and expands it on first startup into the system app-data directory at `model-catalog/models-dev-<sha256>.json`. Subsequent starts verify length and SHA-256 before reuse. Corrupt caches are atomically rebuilt; new snapshots use new content-addressed filenames. The backend owns the path and rejects symlinks. Unwritable caches fall back to the embedded data in memory without blocking startup.
+
+Before React renders, the app layer loads the Native catalog through application into domain queries. Browser development and preview serve the same decompressed Brotli snapshot through Vite; the full JSON is not bundled into frontend output. Native execution independently reads service metadata from the same verified snapshot before writing configuration.
+
+Each Service maps an exact region/plan with `modelsDevProvider`. Only supported language-model fields are converted; external executable configuration is ignored. `reasoning_options` supplies declared effort levels and toggle support. Missing defaults and disable capability remain unknown. Internal `verifiedAt` carries upstream `last_updated`, not a manual Ageneat verification date. Recommendations, role mappings, and Agent write rules remain owned by Integration / Adapter. When the Codex template default is not supported, the first supported effort is selected as an application default, not claimed as a vendor default.
+
+### Pi model metadata writes
+
+- Apply carries fetched metadata for selected model IDs only.
+- API fields take priority; the Models.dev cached catalog fills missing fields. Explicit `false` and empty arrays do not fall back.
+- The Pi Adapter maps `contextWindow`, `maxTokens`, `input`, `reasoning`, and `thinkingLevelMap`. Names come from the API; unknown parameters are omitted.
+- Pi inputs include only `text` / `image`, not video or audio declarations.
+- Unsupported thinking levels map to `null`; `none` maps to Pi `off`. These declare capabilities, not startup defaults.
+- Saved metadata is retained until another Fetch; fresh Fetch results are merged again.
+- Rust independently validates bounded model fields, IDs, limits, modalities, and thinking maps. Model-level URLs, credentials, and commands are rejected.
+- Writes replace `models.json.providers` with the selected Provider only; custom IDs end in `-custom`. Other top-level fields and historical `models-store.json` entries are preserved. Neither `auth.json` nor `settings.json` is changed. Unverified costs and compatibility flags are omitted.
+
+### Pi official catalogs and custom configuration (2026-12-07)
+
+- `integrations/pi.json` declares the native provider ID, protocol and official endpoint per service. Eligibility is known when selecting a key, without network discovery.
+- Mappings: Kimi pay-as-you-go China/global → `moonshotai-cn` / `moonshotai`; Kimi Coding China → `kimi-coding`; DeepSeek → `deepseek`; OpenAI → `openai`; Anthropic → `anthropic`; Google → `google`; xAI → `xai`; MiniMax China/global → `minimax-cn` / `minimax`.
+- Kimi Coding global has no separate native mapping. Qwen and Zhipu pay-as-you-go must not reuse Coding/Token Plan catalogs. Unmapped services use `ageneat-<serviceId>-custom` custom providers.
+- Eligible services default to official adaptation. Custom mode displays the existing generic model picker unchanged and preserves the current form. Only Apply fetches metadata and writes files; the existing change confirmation remains.
+- Fixed HTTPS catalog requests carry no API key, disallow redirects and enforce timeout/size limits. Provider, protocol, URL and model fields are checked. Allowed model metadata includes native compatibility, thinking levels, costs and input limits; credentials and headers are never imported.
+- Failed downloads fall back to the same service's validated snapshot under `~/.ageneat/cache/model-catalog/`, then to generic presets enriched from Models.dev through the Pi Adapter. Incomplete metadata blocks writing. Network, timeout, HTTP, validation and cache-write failures are reported explicitly.
+- Cache snapshots preserve fetch time, upstream modification time and ETag. Content hashes pin the exact snapshot for execution; paths reject symlinks and filenames avoid colons.
+- Official definitions are merged into Pi's actual `~/.pi/agent/models-store.json`, preserving other providers and newer upstream data. `models.json` receives the provider API key instead of permanent model overrides that would mask future Pi updates.
+- Each Apply replaces `models.json.providers` with exactly one selected provider, preserving other top-level fields. Official snapshots use the native ID; custom and Models.dev fallback definitions use the declared `customProviderId`, ending in `-custom`, to avoid merging with the official catalog. Switching modes removes the previous provider and model definitions without clearing `models-store.json` history.
+- Native cache, configuration and management records participate in the same preview validation and recovery transaction. Concurrent changes prevent overwrites. A saved configuration does not imply a successful chat or balance check.
+- Neither `auth.json` nor default model/thinking settings are modified. Pi credentials remain user-scoped and are inherited by projects.
+- Manual catalog refresh: `pi update --models`. Reapplying replaces old provider entries under the single-provider rule.
+
+- Apply progress and results appear at the lower left of the change dialog: downloading metadata, preview ready, writing configuration, and final result. Confirmation is disabled during download and write. A single preview approval precedes writing; success immediately closes the dialog and refreshes the page. Failure remains visible until dismissed. Download failures include the reason, fallback status, and `pi update --models` recovery command. Total request timeout is 90 seconds, with a 20-second connection timeout.
+
+- A read-only `catalogPreview` displays credential changes before downloading, without an executable token. After downloading, the final preview and confirmation token are regenerated, including fallback changes. Success is green, failure red, and ongoing operations show a loading indicator.

@@ -314,3 +314,5 @@ For code contributions, please follow the [Development Guidelines](./AGENTS.md) 
 Ageneat is licensed under the [MIT License](./LICENSE).
 
 Third-party dependencies and assets retain their respective licenses, including [Inter](./public/fonts/inter/license.txt) and [Provider Logos](./asset/provider-logo/LICENSE).
+
+Model metadata is sourced from [Models.dev](https://models.dev) under the MIT License. See [Third-party Notices](./THIRD_PARTY_NOTICES.md) for attribution, usage, and licenses.

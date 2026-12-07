@@ -94,6 +94,10 @@ export class TauriNativeGateway implements NativeGateway {
     try { return { ok: true, value: await invoke('api_key_exists', { value }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
   }
+  async fetchNativeModelCatalog(agentId: string, serviceId: string): Promise<GatewayResult<import('../contracts/api-configuration').NativeModelCatalogResult>> {
+    try { return { ok: true, value: await invoke('fetch_native_model_catalog', { agentId, serviceId }) } }
+    catch (reason) { return { ok: false, error: toAppError(reason) } }
+  }
   async fetchApiModels(request: FetchApiModelsRequest): Promise<GatewayResult<ApiModel[]>> {
     try { return { ok: true, value: await invoke('fetch_api_models', { request }) } }
     catch (reason) { return { ok: false, error: toAppError(reason) } }
@@ -335,6 +339,9 @@ export class TauriNativeGateway implements NativeGateway {
 
   async readPluginSource(resourceId: string, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginSource>> {
     try { return { ok: true, value: await invoke('read_plugin_source', { resourceId, path }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async readPluginInventory(request: import('../contracts/plugin-children').PluginInventoryRequest): Promise<GatewayResult<import('../contracts/plugin-children').PluginInventory>> {
+    try { return { ok: true, value: await invoke('read_plugin_inventory', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
   async readNativePluginTree(agentId: import('../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../contracts/plugin-files').PluginFiles>> {
     try { return { ok: true, value: await invoke('read_native_plugin_tree', { agentId, path }) } } catch (error) { return { ok: false, error: toAppError(error) } }

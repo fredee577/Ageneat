@@ -271,7 +271,7 @@
 .modal-agent-api-config .modal-api-form__providers { overflow: auto; }
 .modal-agent-api-config .modal-api-form__providers h3 { justify-content: space-between; }
 .modal-agent-api-config .modal-api-form__providers h3 button { flex-shrink: 0; height: 24px; padding: 0; line-height: 24px; border: 0; background: none; color: var(--foreground-muted); font: inherit; font-size: 12px; cursor: pointer; }
-.modal-agent-api-config .modal-api-form__providers button:disabled { opacity: .45; cursor: default; }
+.modal-agent-api-config .modal-api-form__providers button:disabled, .modal-agent-api-config .modal-api-form__providers > button[aria-disabled="true"] { opacity: .45; cursor: default; }
 .modal-agent-api-config__brand { display: flex; justify-content: space-evenly; align-items: center; gap: 20px; padding: 20px 0; }
 .modal-agent-api-config__brand > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .modal-agent-api-config__brand img { width: 42px; height: 42px; object-fit: contain; }
@@ -290,7 +290,7 @@
 .modal-agent-api-config .modal-api-form__details footer { gap: 10px; }
 
 .modal-agent-api-change .modal { width: min(780px, calc(100vw - 48px)); max-width: none; height: min(552px, calc(100dvh - 48px)); }
-.modal-agent-api-change .modal__body { display: flex; flex-direction: column; flex: 1; margin: 0; padding: 0 0 0 var(--modal-body-indent); }
+.modal-agent-api-change .modal__body { display: flex; flex-direction: column; flex: 1; margin: 0; padding: 0; }
 .modal-agent-api-change .modal__footer { margin-top: 16px; flex-shrink: 0; }
 .modal-agent-api-change .modal__body > p { flex-shrink: 0; margin: 0 0 12px; }
 .modal-agent-api-change__path { overflow-wrap: anywhere; color: var(--foreground-muted); }
@@ -386,3 +386,62 @@
 .app-update-session-panel .app-update-section-content > :first-child { margin-top: 0; }
 
 .app-update-session-panel > .dotted-divider { flex-shrink: 0; }
+
+.modal-agent-api-config .modal-api-form__providers > button:not(:disabled):not([aria-disabled="true"]):hover { background: var(--surface-subtle); }
+.modal-agent-api-config__unsupported { display: inline-flex; flex: 0 0 14px; width: 14px; height: 14px; color: var(--foreground-muted); cursor: help; }
+.modal-agent-api-config__unsupported > span, .modal-agent-api-config__unsupported svg { display: block; width: 100%; height: 100%; }
+
+.modal-agent-api-config__adaptation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 18px 0 14px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.modal-agent-api-config__adaptation > span:first-child { margin-right: 8px; font-weight: 450; }
+.modal-agent-api-config__adaptation label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: inherit;
+  font-weight: 400;
+  line-height: inherit;
+  cursor: pointer;
+}
+.modal-agent-api-config__adaptation .form-radio { flex-shrink: 0; }
+.modal-agent-api-config__adaptation label:has(input:disabled) { color: var(--foreground-muted); cursor: default; }
+.modal-agent-api-config__official-description {
+  display: grid;
+  gap: 10px;
+  padding: 0 0 16px;
+  color: var(--foreground-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.modal-agent-api-config__official-description p { margin: 0; }
+.modal-agent-api-config__official-description p + p { color: var(--foreground-muted); font-size: 11px; }
+.modal-agent-api-config__official-description code {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 0 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--foreground-secondary);
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  vertical-align: baseline;
+  overflow-wrap: anywhere;
+}
+
+.modal-agent-api-change__status { margin-right: auto; text-align: left; white-space: pre-wrap; font-size: 12px; line-height: 1.6; color: var(--foreground-secondary); max-width: 65%; }
+
+.modal-agent-api-change__status.is-success { color: var(--accent); }
+.modal-agent-api-change__status.is-error { color: var(--danger); }
+.modal-agent-api-change__spinner { display: inline-block; width: 12px; height: 12px; margin-right: 7px; vertical-align: -2px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: api-status-spin .8s linear infinite; }
+@keyframes api-status-spin { to { transform: rotate(360deg); } }

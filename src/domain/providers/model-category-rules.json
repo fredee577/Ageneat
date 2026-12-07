@@ -24,13 +24,21 @@
       "capabilityOptions": {
         "reasoning": {
           "effortLevels": [
+            "none",
+            "minimal",
             "low",
+            "medium",
             "high",
+            "xhigh",
             "max"
           ],
           "defaultEffort": [
+            "none",
+            "minimal",
             "low",
+            "medium",
             "high",
+            "xhigh",
             "max"
           ],
           "canDisable": [

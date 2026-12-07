@@ -320,3 +320,5 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked
 Ageneat 采用 [MIT 开源协议](./LICENSE)。
 
 第三方依赖与素材仍遵循各自的许可证，包括 [Inter](./public/fonts/inter/license.txt) 和 [Provider Logo](./asset/provider-logo/LICENSE)。
+
+模型资料来自 [Models.dev](https://models.dev)，采用 MIT 许可证。数据来源、使用方式与许可证见[第三方开源声明](./THIRD_PARTY_NOTICES.md)。

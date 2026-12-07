@@ -67,6 +67,14 @@ pub(crate) struct AgentBoundary {
     #[serde(default)]
     pub plugin_roots: Vec<String>,
     #[serde(default)]
+    pub project_plugin_config_path: Option<String>,
+    #[serde(default)]
+    pub plugin_state_strategy: Option<String>,
+    #[serde(default)]
+    pub plugin_filter_fields: Vec<String>,
+    #[serde(default)]
+    pub plugin_restore_key: Option<String>,
+    #[serde(default)]
     pub plugin_config_key: Option<String>,
     // 对应 Adapter 的资源 ID 来源，仅用于解除 Lock 归属。 / Mirror Adapter identity sources for lock detachment only.
     pub plugin_resource_identity: Option<String>,
@@ -94,6 +102,12 @@ pub(crate) struct AgentBoundary {
     pub project_instruction_roots: Vec<String>,
     pub instruction_files: Vec<String>,
     pub instruction_roots: Vec<String>,
+}
+
+impl AgentBoundary {
+    pub(crate) fn is_plugin_path(&self, path: &str) -> bool {
+        self.plugin_config_path.as_deref() == Some(path) || self.project_plugin_config_path.as_deref() == Some(path)
+    }
 }
 
 pub(crate) fn boundaries() -> &'static BTreeMap<String, AgentBoundary> {

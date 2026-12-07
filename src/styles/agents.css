@@ -104,3 +104,24 @@
 .modal-agent-api-delete .modal { width: min(440px, calc(100vw - 48px)); }
 
 .agents-sidebar__discovery-error { display: block; width: 100%; text-align: center; font-size: 10px; line-height: 1.4; color: var(--danger); }
+
+.agents-layout.is-compact { grid-template-columns: 52px 260px minmax(0, 1fr); }
+.agents-card-slot { position: relative; flex-shrink: 0; touch-action: none; user-select: none; }
+.agents-card-slot.is-dragging { opacity: .4; }
+.agents-card-slot.insert-before::before, .agents-card-slot.insert-after::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 1; }
+.agents-card-slot.insert-before::before { top: -6px; }
+.agents-card-slot.insert-after::after { bottom: -6px; }
+.agents-card-slot .agents-card:hover { transform: none; }
+.agents-card.is-compact { height: 52px; padding: 14px; border-radius: 12px; }
+.agents-card.is-compact .agents-card__heading { justify-content: center; }
+.agents-sidebar__footer { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 4px; }
+.agents-sidebar__footer .agents-shared-entry { flex: 1; min-width: 0; margin-top: 0; padding-inline: 8px; }
+.agents-sidebar__layout-toggle { display: flex; align-items: center; justify-content: center; flex: 0 0 28px; width: 28px; height: 28px; padding: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--foreground-muted); cursor: pointer; }
+.agents-sidebar__layout-toggle:hover { background: var(--surface-hover, #f3f3f3); color: var(--foreground); }
+.agents-sidebar__layout-toggle:focus-visible { outline: 2px solid var(--focus-ring); }
+.agents-sidebar__layout-toggle > span { width: 18px; height: 18px; background: currentColor; mask: url('../../asset/layout-panel-left.svg') center / contain no-repeat; }
+.agents-layout.is-compact .agents-sidebar__footer { flex-direction: column; }
+.agents-layout.is-compact .agents-sidebar__layout-toggle { order: 1; }
+.agents-layout.is-compact .agents-shared-entry { width: 36px; min-height: 32px; flex: none; justify-content: center; position: relative; }
+.agents-layout.is-compact .agents-shared-entry > span:nth-child(2), .agents-layout.is-compact .agents-shared-entry__status > span:last-child { display: none; }
+.agents-layout.is-compact .agents-shared-entry__status { position: absolute; top: 4px; right: 4px; }

@@ -1,12 +1,26 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Connect } from 'vite'
+import { brotliDecompressSync } from 'node:zlib'
 import react from '@vitejs/plugin-react'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 const assetRoot = new URL('./asset/', import.meta.url)
 
+const serveModelsDev: Connect.NextHandleFunction = async (request, response, next) => {
+  if (request.url?.split('?')[0] !== '/__models-dev-catalog') return next()
+  try {
+    const compressed = await readFile(new URL('./src-tauri/resources/models-dev/catalog.json.br', import.meta.url))
+    response.setHeader('Content-Type', 'application/json')
+    response.end(brotliDecompressSync(compressed))
+  } catch (error) { next(error) }
+}
+
 export default defineConfig({
   plugins: [react(), {
+    name: 'models-dev-preview',
+    configureServer(server) { server.middlewares.use(serveModelsDev) },
+    configurePreviewServer(server) { server.middlewares.use(serveModelsDev) },
+  }, {
     name: 'bundle-static-assets',
     apply: 'build',
     async generateBundle() {

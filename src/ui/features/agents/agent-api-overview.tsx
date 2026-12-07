@@ -1,3 +1,4 @@
+import { StatusToast, useStatusToast } from '../../components/status-toast'
 import { ApiKeyPreview } from '../../components/api-key-preview'
 import { ActionDialog } from '../../components/action-dialog'
 import { IconButton } from '../../components/icon-button'
@@ -20,6 +21,7 @@ const deleteIcon = new URL('../../../../asset/trash.svg', import.meta.url).href
 const settingsIcon = new URL('../../../../asset/settings.svg', import.meta.url).href
 export function AgentApiOverview({ agentId, agent, services, apiKeyImport, projectPath }: { projectPath?: string; agentId: string; agent: { name: string; logo: string }; services: AgentApiSettingsServices; apiKeyImport?: ApiKeyImportServices }) {
   const { t } = useTranslation()
+  const { notification, showToast, dismissToast } = useStatusToast()
   const confirmation = useAgentApiChangeConfirmation()
   const [state, setState] = useState<AgentApiSettings | null>(null)
   const [keys, setKeys] = useState<ApiKeySummary[]>([])
@@ -51,7 +53,8 @@ export function AgentApiOverview({ agentId, agent, services, apiKeyImport, proje
       })}
       <button type="button" className="agent-api__add" disabled={!state || busy || state.slots.length >= (projectPath ? 1 : 3)} onClick={() => setEditing('new')}>{`+ ${projectPath ? t('agentApi.projectSpecific') : 'API key'} ( ${state?.slots.length ?? 0} / ${projectPath ? 1 : 3} )`}</button>
     </div>
-    {editing && state && <AgentApiDialog projectPath={projectPath} agentId={agentId} agent={agent} services={services} apiKeyImport={apiKeyImport} settings={state} keys={keys} slot={editing === 'new' ? undefined : editing} onReload={reload} onClose={() => setEditing(null)} onSaved={next => { setState(next); setEditing(null) }} />}
+    <StatusToast notification={notification} onDismiss={dismissToast} />
+    {editing && state && <AgentApiDialog projectPath={projectPath} agentId={agentId} agent={agent} services={services} apiKeyImport={apiKeyImport} settings={state} keys={keys} slot={editing === 'new' ? undefined : editing} onReload={reload} onClose={() => setEditing(null)} onSaved={(next, notice) => { setState(next); setEditing(null); showToast(notice ?? t('agentApi.saved'), notice ? 'warning' : 'success') }} />}
     {removing && state && <ActionDialog className="modal-delete modal-agent-api-delete" title={t('agentApi.deleteTitle')} modalClassName="modal--standard" initialFocus="container" busy={busy} onClose={() => { if (!busy) setRemoving(null) }} footer={<><Button variant="secondary" disabled={busy} onClick={() => setRemoving(null)}>{t('buttons.cancel')}</Button><Button variant="danger" disabled={busy} onClick={() => void run(async () => { const result = await services.remove(agentId, state.revision, removing.id, projectPath); if (result.ok) setRemoving(null); return result })}>{t('agentApi.delete')}</Button></>}><ul><li>{t('agentApi.deleteRecord')}</li><li>{t('agentApi.keepNative')}</li></ul></ActionDialog>}
     {confirmation.dialog}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}

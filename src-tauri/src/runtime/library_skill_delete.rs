@@ -278,7 +278,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             let Some(bytes) = &file.bytes else { continue; };
             let boundary = boundaries().get(agent).ok_or_else(fail)?;
             let key = boundary.plugin_config_key.as_ref().ok_or_else(fail)?;
-            let document = super::project::entry_document(&file.path, Some(bytes))?;
+            let document = super::plugin_state::keyed(super::project::entry_document(&file.path, Some(bytes))?, boundary)?;
             let Some(value) = document.get(key).and_then(|group| group.get(identifier)) else { continue; };
             let root = super::project::project_root(home, &config.path)?;
             let config_path = guard(&root, &file.path)?;
@@ -345,7 +345,7 @@ fn build(home: &Path, id: &str) -> Result<Plan, AppError> {
             let mut touched = BTreeSet::new();
             for value in outputs.iter_mut() {
                 let mut output: crate::models::project::ProjectOutput = serde_json::from_value(value.clone()).map_err(|_| fail())?;
-                if boundary.plugin_config_path.as_deref() != Some(&output.path) { continue; }
+                if !boundary.is_plugin_path(&output.path) { continue; }
                 touched.insert(output.path.clone());
                 output.entries.retain(|entry| entry.resource_id != id);
                 output.plugin_keys.retain(|key| key != identifier);
@@ -515,7 +515,8 @@ fn validate_configuration(change: &Change, id: &str, bytes: &[u8]) -> Result<(),
     for entry in &output.entries {
         if entry.resource_id != id || entry.key_path.len() != 2 || (if plugin { b.plugin_config_key.as_ref() } else { b.mcp_config_key.as_ref() }) != entry.key_path.first() || entry.key_path[1].is_empty() { return Err(fail()); }
         super::resource_policy::ensure_managed(&change.agent, if plugin { "plugin" } else { "mcp" }, &entry.key_path[1])?;
-        if let Some(group) = expected.get_mut(&entry.key_path[0]) {
+        if plugin { super::plugin_state::remove(&mut expected, b, &entry.key_path[1])?; }
+        else if let Some(group) = expected.get_mut(&entry.key_path[0]) {
             group.as_object_mut().ok_or_else(fail)?.remove(&entry.key_path[1]);
         }
     }
@@ -569,7 +570,7 @@ fn checked_path(home: &Path, id: &str, change: &Change) -> Result<PathBuf, AppEr
         };
         if !((change.kind == "skill" && change.relative == format!("{prefix}/{n}"))
             || (change.kind == "lock" && change.relative == lock)
-            || (change.kind == "configuration" && (id.starts_with("mcp/") && b.mcp_config_paths.contains(&change.relative) || id.starts_with("plugin/") && change.scope == "project" && b.plugin_config_path.as_deref() == Some(&change.relative)) && (if change.scope == "project" { &b.project_files } else { &b.user_files }).contains(&change.relative)))
+            || (change.kind == "configuration" && (id.starts_with("mcp/") && b.mcp_config_paths.contains(&change.relative) || id.starts_with("plugin/") && change.scope == "project" && b.is_plugin_path(&change.relative)) && (if change.scope == "project" { &b.project_files } else { &b.user_files }).contains(&change.relative)))
         {
             return Err(AppError::path_out_of_bounds());
         }

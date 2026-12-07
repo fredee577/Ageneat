@@ -791,7 +791,8 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 .instruction-file-editor .is-drop-target::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; }
 .instruction-file-editor .project-instruction-tree__modules > .instruction-file-editor__drop-end { min-height: 12px; padding: 0; border: 0; }
 .instruction-file-editor__drop-end > span { display: block; padding: 8px 0; color: var(--foreground-placeholder); font-size: 12px; }
-.instruction-file-editor .instruction-file-editor__add { align-self: flex-start; font-size: 11px; padding: 4px 6px; border-radius: 7px; max-height: 23px; background: #ccc; color: #fff; }
+.instruction-file-editor__add-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.instruction-file-editor .instruction-file-editor__add { flex: 0 0 auto; align-self: flex-start; font-size: 11px; padding: 4px 6px; border-radius: 7px; max-height: 23px; background: #ccc; color: #fff; }
 .instruction-file-editor .instruction-file-editor__add:hover:not(:disabled) { background: var(--primary); color: #fff; }
 
 .instruction-file-editor__total-label { margin-right: 8px; }
@@ -833,3 +834,43 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 .modal-native-instruction__name .editable-detail-field__form .form-input { box-sizing: border-box; height: 30px; font: inherit; line-height: 22px; padding: 3px 8px; }
 .modal-native-instruction__name .overview-instruction-edit { background: transparent; }
 .modal-native-instruction__name .overview-instruction-edit:hover:not(:disabled) { background: var(--surface-hover); }
+
+.plugin-resource-type { color: var(--foreground-placeholder); font-size: 12px; white-space: nowrap; margin-left: 8px; }
+
+.plugin-package__expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.plugin-package__expand img { width: 16px; height: 16px; }
+.plugin-package__expand[aria-expanded="true"] img { transform: rotate(90deg); }
+.plugin-package__children { margin: 0 0 16px 28px; padding-left: 18px; border-left: 1px solid var(--border); }
+.plugin-package__header.is-expandable { cursor: pointer; border-radius: 8px; }
+.plugin-package__header.is-expandable:hover { background: var(--surface-hover); }
+.plugin-package__type { color: var(--foreground-placeholder); }
+.plugin-package__child { font-size: 12px; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 32px; }
+.plugin-package__child .form-checkbox { flex-shrink: 0; }
+.plugin-package__child > span { overflow-wrap: anywhere; min-width: 0; }
+.plugin-package__child + .plugin-package__child { border-top: 1px solid var(--border-soft); }
+
+.plugin-package__child.is-disabled { color: var(--foreground-placeholder); }
+
+.model-slots { display: grid; gap: 10px; margin-top: 18px; }
+.model-slots__row { display: grid; grid-template-columns: minmax(0, 55%) minmax(0, 1fr); gap: 24px; align-items: center; min-height: 26px; }
+.model-slots__control { position: relative; min-width: 0; font-size: 12px; }
+.model-slots__control .form-input, .model-slots__control .form-select { width: 100%; }
+.model-slots__control .agent-picker__trigger { height: 26px; min-height: 26px; padding: 0 12px; font-size: 12px; }
+.model-slots__control.is-empty .agent-picker__value { color: var(--foreground-placeholder); }
+.model-slots__default { position: absolute; inset: 0 30px 0 12px; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; pointer-events: none; }
+.model-slots__default > span:first-child { visibility: hidden; flex-shrink: 0; }
+.model-slots__default > span:last-child { color: var(--foreground-placeholder); }
+.model-slots__control:focus-within .model-slots__default { visibility: hidden; }
+.model-slots__efforts { justify-self: end; text-align: right; white-space: pre-wrap; font-size: 12px; }
+.model-slots__control .form-input { padding-inline: 12px; }

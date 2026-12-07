@@ -1,3 +1,5 @@
+import { PluginPackage, PluginPackageList } from './plugin-package'
+import { PluginResourceType } from './plugin-resource-type'
 import { formatPath } from '../format-path'
 import { ResourceStatusLabel } from './resource-status-label'
 import { ResourceLinkIndicator } from './resource-link-indicator'
@@ -17,7 +19,7 @@ import { Switch } from './switch'
 import { ResourcePreviewSection } from './resource-preview-section'
 import { HoverInfo } from './hover-info'
 
-export function ManagedResources({ onInstructionSaved, modifiedResources = [], catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { modifiedResources?: readonly LibraryResource[]; onInstructionSaved?: (resource: LibraryResource) => void; catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
+export function ManagedResources({ onInstructionSaved, modifiedResources = [], catalogResources = [], hasProjectLock = false, showLockIndicators = false, autoImports, pluginContent, pluginControls, resources, hideEmpty = false, nativeInstructions = false }: { modifiedResources?: readonly LibraryResource[]; onInstructionSaved?: (resource: LibraryResource) => void; catalogResources?: readonly LibraryResource[]; hasProjectLock?: boolean; showLockIndicators?: boolean; autoImports?: AutoImportView; pluginContent?: import('react').ReactNode; pluginControls?: { plugins: ProjectPlugin[]; busy: boolean; onBusyChange?: (busy: boolean) => void; onChange?: () => Promise<void>; onToggle: (plugin: ProjectPlugin, enabled: boolean) => void }; resources: readonly LibraryResource[]; hideEmpty?: boolean; nativeInstructions?: boolean }) {
   const { t } = useTranslation()
   const editorServices = useContext(NativeInstructionContext)
   const scope = useContext(ResourcePreviewScopeContext)
@@ -50,10 +52,10 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
       {extra('skill')}
     </ResourcePreviewSection>}
     {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
-      {pluginContent ?? (pluginControls ? pluginControls.plugins.map(plugin => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
-        <span className="project-preview-resource__name"><OverviewResourcePreview item={nativePluginPreview(plugin, catalogResources)} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
-        <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={plugin.enabled === true} disabled={pluginControls.busy || plugin.enabled === null} onCheckedChange={enabled => pluginControls.onToggle(plugin, enabled)} />
-      </div>) : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
+      {pluginContent ?? (pluginControls ? <PluginPackageList>{pluginControls.plugins.map(plugin => <PluginPackage key={plugin.identifier} plugin={plugin} busy={pluginControls.busy} onBusyChange={pluginControls.onBusyChange} onChange={pluginControls.onChange}>{(expand, enabled, togglePackage, loading) => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
+        <span className="project-preview-resource__name">{expand}<OverviewResourcePreview item={nativePluginPreview(plugin, catalogResources)} /><PluginResourceType type={plugin.resourceType} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
+        <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={enabled} disabled={pluginControls.busy || loading || plugin.enabled === null} onCheckedChange={enabled => togglePackage ? togglePackage(enabled) : pluginControls.onToggle(plugin, enabled)} />
+      </div>}</PluginPackage>)}</PluginPackageList> : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
     </ResourcePreviewSection>}
     {(!hideEmpty || mcps.length > 0 || modifiedResources.some(resource => resource.kind === 'mcp') || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
       {mcps.filter(resource => resource.access !== 'readOnly').map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}

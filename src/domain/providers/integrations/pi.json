@@ -1,0 +1,134 @@
+{
+  "agentId": "piAgent",
+  "supportedAuthModes": [
+    "apiKey"
+  ],
+  "supportsDefaultModel": false,
+  "project": {
+    "supportsAuthOverride": false
+  },
+  "supportedProtocols": [
+    "anthropicMessages",
+    "openaiResponses",
+    "openaiChat",
+    "googleGenerateContent"
+  ],
+  "services": {
+    "kimi-payg-china": {
+      "nativeProviderId": "moonshotai-cn",
+      "protocol": "openaiChat",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/moonshotai-cn",
+        "baseUrl": "https://api.moonshot.cn/v1"
+      },
+      "customProviderId": "moonshotai-cn-custom"
+    },
+    "kimi-payg-global": {
+      "nativeProviderId": "moonshotai",
+      "protocol": "openaiChat",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/moonshotai",
+        "baseUrl": "https://api.moonshot.ai/v1"
+      },
+      "customProviderId": "moonshotai-custom"
+    },
+    "deepseek-payg": {
+      "nativeProviderId": "deepseek",
+      "protocol": "openaiChat",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/deepseek",
+        "baseUrl": "https://api.deepseek.com"
+      },
+      "customProviderId": "deepseek-custom"
+    },
+    "openai-payg": {
+      "nativeProviderId": "openai",
+      "protocol": "openaiResponses",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/openai",
+        "baseUrl": "https://api.openai.com/v1"
+      },
+      "customProviderId": "openai-custom"
+    },
+    "anthropic-payg": {
+      "nativeProviderId": "anthropic",
+      "protocol": "anthropicMessages",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/anthropic",
+        "baseUrl": "https://api.anthropic.com"
+      },
+      "customProviderId": "anthropic-custom"
+    },
+    "google-payg": {
+      "nativeProviderId": "google",
+      "protocol": "googleGenerateContent",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/google",
+        "baseUrl": "https://generativelanguage.googleapis.com/v1beta"
+      },
+      "customProviderId": "google-custom"
+    },
+    "xai-payg": {
+      "nativeProviderId": "xai",
+      "protocol": "openaiResponses",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/xai",
+        "baseUrl": "https://api.x.ai/v1"
+      },
+      "customProviderId": "xai-custom"
+    },
+    "minimax-payg-china": {
+      "nativeProviderId": "minimax-cn",
+      "protocol": "anthropicMessages",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/minimax-cn",
+        "baseUrl": "https://api.minimaxi.com/anthropic"
+      },
+      "customProviderId": "minimax-cn-custom"
+    },
+    "minimax-payg-global": {
+      "nativeProviderId": "minimax",
+      "protocol": "anthropicMessages",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/minimax",
+        "baseUrl": "https://api.minimax.io/anthropic"
+      },
+      "customProviderId": "minimax-custom"
+    },
+    "qwen-payg-china": {
+      "nativeProviderId": "ageneat-qwen-payg-china",
+      "officialUnavailableReason": "planMismatch",
+      "customProviderId": "ageneat-qwen-payg-china-custom"
+    },
+    "qwen-payg-global": {
+      "nativeProviderId": "ageneat-qwen-payg-global",
+      "officialUnavailableReason": "planMismatch",
+      "customProviderId": "ageneat-qwen-payg-global-custom"
+    },
+    "zhipu-payg-china": {
+      "nativeProviderId": "ageneat-zhipu-payg-china",
+      "officialUnavailableReason": "planMismatch",
+      "customProviderId": "ageneat-zhipu-payg-china-custom"
+    },
+    "zhipu-payg-global": {
+      "nativeProviderId": "ageneat-zhipu-payg-global",
+      "officialUnavailableReason": "planMismatch",
+      "customProviderId": "ageneat-zhipu-payg-global-custom"
+    },
+    "kimi-coding-china": {
+      "nativeProviderId": "kimi-coding",
+      "protocol": "openaiChat",
+      "officialCatalog": {
+        "url": "https://pi.dev/api/models/providers/kimi-coding",
+        "baseUrl": "https://api.kimi.com/coding/v1"
+      },
+      "customProviderId": "kimi-coding-custom"
+    },
+    "kimi-coding-global": {
+      "nativeProviderId": "ageneat-kimi-coding-global",
+      "officialUnavailableReason": "regionNotMapped",
+      "customProviderId": "ageneat-kimi-coding-global-custom"
+    }
+  },
+  "modelSelection": "generic"
+}

@@ -74,7 +74,8 @@
       "region": "china",
       "platformUrl": "https://platform.kimi.com/console/api-keys",
       "modelsUrl": "https://api.moonshot.cn/v1/models",
-      "documentationUrl": "https://platform.kimi.com/docs/get-api-key"
+      "documentationUrl": "https://platform.kimi.com/docs/get-api-key",
+      "modelsDevProvider": "moonshotai-cn"
     },
     {
       "id": "kimi-payg-global",
@@ -94,7 +95,8 @@
       "region": "global",
       "platformUrl": "https://platform.kimi.ai/console/api-keys",
       "modelsUrl": "https://api.moonshot.ai/v1/models",
-      "documentationUrl": "https://platform.kimi.ai/docs/get-your-api-key"
+      "documentationUrl": "https://platform.kimi.ai/docs/get-your-api-key",
+      "modelsDevProvider": "moonshotai"
     },
     {
       "id": "kimi-coding-china",
@@ -114,7 +116,8 @@
       "region": "china",
       "platformUrl": "https://www.kimi.com/code/console",
       "modelsUrl": "https://api.kimi.com/coding/v1/models",
-      "documentationUrl": "https://www.kimi.com/code/docs/"
+      "documentationUrl": "https://www.kimi.com/code/docs/",
+      "modelsDevProvider": "kimi-code-plan-cn"
     },
     {
       "id": "kimi-coding-global",
@@ -134,7 +137,8 @@
       "region": "global",
       "platformUrl": "https://www.kimi.com/code/console",
       "modelsUrl": "https://api.kimi.ai/coding/v1/models",
-      "documentationUrl": "https://www.kimi.com/code/docs/en/"
+      "documentationUrl": "https://www.kimi.com/code/docs/en/",
+      "modelsDevProvider": "kimi-code-plan-global"
     },
     {
       "id": "deepseek-payg",
@@ -154,7 +158,8 @@
       "region": "china",
       "platformUrl": "https://platform.deepseek.com/api_keys",
       "modelsUrl": "https://api.deepseek.com/models",
-      "documentationUrl": "https://api-docs.deepseek.com/"
+      "documentationUrl": "https://api-docs.deepseek.com/",
+      "modelsDevProvider": "deepseek"
     },
     {
       "id": "openai-payg",
@@ -171,7 +176,8 @@
         }
       },
       "modelsUrl": "https://api.openai.com/v1/models",
-      "documentationUrl": "https://developers.openai.com/api/docs"
+      "documentationUrl": "https://developers.openai.com/api/docs",
+      "modelsDevProvider": "openai"
     },
     {
       "id": "anthropic-payg",
@@ -190,7 +196,8 @@
       "modelListHeaders": {
         "anthropic-version": "2026-10-21"
       },
-      "modelListAuth": "apiKey"
+      "modelListAuth": "apiKey",
+      "modelsDevProvider": "anthropic"
     },
     {
       "id": "google-payg",
@@ -201,12 +208,16 @@
       "endpoints": {
         "openaiChat": {
           "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai"
+        },
+        "googleGenerateContent": {
+          "baseUrl": "https://generativelanguage.googleapis.com/v1beta"
         }
       },
       "modelsUrl": "https://generativelanguage.googleapis.com/v1beta/models",
       "documentationUrl": "https://ai.google.dev/gemini-api/docs",
       "modelListFormat": "google",
-      "modelListAuth": "googleKey"
+      "modelListAuth": "googleKey",
+      "modelsDevProvider": "google"
     },
     {
       "id": "xai-payg",
@@ -221,7 +232,8 @@
       },
       "modelsUrl": "https://api.x.ai/v1/models",
       "documentationUrl": "https://docs.x.ai/developers",
-      "modelDetailsUrl": "https://api.x.ai/v1/language-models"
+      "modelDetailsUrl": "https://api.x.ai/v1/language-models",
+      "modelsDevProvider": "xai"
     },
     {
       "id": "minimax-payg-china",
@@ -241,7 +253,8 @@
         }
       },
       "modelsUrl": "https://api.minimax.cn/v1/models",
-      "documentationUrl": "https://platform.minimax.cn/docs/api-reference/models/openai/list-models"
+      "documentationUrl": "https://platform.minimax.cn/docs/api-reference/models/openai/list-models",
+      "modelsDevProvider": "minimax-cn"
     },
     {
       "id": "minimax-payg-global",
@@ -261,7 +274,8 @@
         }
       },
       "modelsUrl": "https://api.minimax.io/v1/models",
-      "documentationUrl": "https://platform.minimax.io/docs/api-reference/models/openai/list-models"
+      "documentationUrl": "https://platform.minimax.io/docs/api-reference/models/openai/list-models",
+      "modelsDevProvider": "minimax"
     },
     {
       "id": "qwen-payg-china",
@@ -282,7 +296,8 @@
       },
       "documentationUrl": "https://help.aliyun.com/zh/model-studio/list-models",
       "modelsUrl": "https://dashscope.aliyuncs.com/api/v1/models",
-      "modelListFormat": "dashscope"
+      "modelListFormat": "dashscope",
+      "modelsDevProvider": "alibaba-cn"
     },
     {
       "id": "qwen-payg-global",
@@ -303,7 +318,8 @@
       },
       "documentationUrl": "https://help.aliyun.com/zh/model-studio/list-models",
       "modelsUrl": "https://dashscope-intl.aliyuncs.com/api/v1/models",
-      "modelListFormat": "dashscope"
+      "modelListFormat": "dashscope",
+      "modelsDevProvider": "alibaba"
     },
     {
       "id": "zhipu-payg-china",
@@ -322,7 +338,8 @@
           "baseUrl": "https://open.bigmodel.cn/api/anthropic"
         }
       },
-      "documentationUrl": "https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management"
+      "documentationUrl": "https://docs.bigmodel.cn/cn/coding-plan/notice/api-key-management",
+      "modelsDevProvider": "zhipuai"
     },
     {
       "id": "zhipu-payg-global",
@@ -341,7 +358,8 @@
           "baseUrl": "https://api.z.ai/api/anthropic"
         }
       },
-      "documentationUrl": "https://docs.z.ai/devpack/notice/api-key-management"
+      "documentationUrl": "https://docs.z.ai/devpack/notice/api-key-management",
+      "modelsDevProvider": "zai"
     }
   ]
 }

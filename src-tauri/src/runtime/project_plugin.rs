@@ -9,6 +9,7 @@ pub(crate) struct ProjectPluginWrite {
     pub agent_id: String,
     pub identifier: String,
     pub enabled: bool,
+    pub filters: Option<std::collections::BTreeMap<String, Vec<String>>>,
     pub expected_hash: String,
     pub file: ProjectFile,
 }
@@ -51,7 +52,7 @@ pub(crate) fn write(home: &Path, request: &ProjectPluginWrite) -> Result<(), App
 fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<(), AppError> {
     if request.path.is_empty() { super::resource_policy::ensure_managed(&request.agent_id, "plugin", &request.identifier)?; }
     let config = boundary(&request.agent_id)?;
-    if config.plugin_config_path.as_deref() != Some(&request.file.path) || request.identifier.is_empty() || request.identifier.len() > 2048 {
+    if !config.is_plugin_path(&request.file.path) || request.identifier.is_empty() || request.identifier.len() > 2048 {
         return Err(AppError::invalid_request());
     }
     let before = project::read_file(&root, &request.file.path)?;
@@ -59,11 +60,11 @@ fn write_at(home: &Path, root: &Path, request: &ProjectPluginWrite) -> Result<()
     let bytes = request.file.bytes.as_deref().ok_or_else(AppError::invalid_request)?;
     if bytes.len() as u64 > MAX_TEXT_FILE_BYTES { return Err(AppError::invalid_request()); }
     let mut expected = project::entry_document(&request.file.path, before.bytes.as_deref())?;
-    let key = config.plugin_config_key.as_ref().ok_or_else(AppError::unsupported)?;
-    let mut target = expected.get_mut(key).and_then(|value| value.get_mut(&request.identifier)).ok_or_else(AppError::precondition_failed)?;
-    for part in &config.plugin_enabled_path { target = target.get_mut(part).ok_or_else(AppError::precondition_failed)?; }
-    if !target.is_boolean() { return Err(AppError::precondition_failed()); }
-    *target = serde_json::json!(request.enabled);
+    if let Some(filters) = &request.filters {
+        super::plugin_state::set_filters(&mut expected, config, &request.identifier, filters, request.path.is_empty())?;
+    } else {
+        super::plugin_state::toggle_at(&mut expected, config, &request.identifier, request.enabled, request.path.is_empty(), Some(home), Some(root))?;
+    }
     if expected != project::entry_document(&request.file.path, Some(bytes))? { return Err(AppError::invalid_request()); }
     save_verified(home, root, &request.agent_id, &before, &request.file, ".ageneat/tmp/plugin-switch")
 }
@@ -100,7 +101,7 @@ pub(crate) struct AddMissingUserPlugins {
 
 pub(crate) fn add_missing_user(home: &Path, request: &AddMissingUserPlugins) -> Result<(), AppError> {
     let config = boundary(&request.agent_id)?;
-    if !config.allow_user_plugin_entry_addition || !config.plugin_enabled_path.is_empty() || config.plugin_config_path.as_deref() != Some(&request.file.path) || !config.user_files.contains(&request.file.path) {
+    if !config.allow_user_plugin_entry_addition || !config.plugin_enabled_path.is_empty() || !config.is_plugin_path(&request.file.path) || !config.user_files.contains(&request.file.path) {
         return Err(AppError::invalid_request());
     }
     if request.identifiers.is_empty() || request.identifiers.len() > 512 || request.identifiers.iter().any(|id| {
@@ -128,12 +129,75 @@ pub(crate) fn add_missing_user(home: &Path, request: &AddMissingUserPlugins) -> 
 mod tests {
     use super::*;
     #[test]
+    fn child_filters_are_bounded_and_preserve_master_restore_in_both_scopes() {
+        for user in [true, false] {
+            let home = std::env::temp_dir().join(format!("ageneat-child-switch-{}", uuid::Uuid::new_v4()));
+            let root = if user { home.clone() } else { home.join("project") };
+            let path = if user { ".pi/agent/settings.json" } else { ".pi/settings.json" };
+            fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            let original = serde_json::json!({"packages":[{"source":"npm:demo","extensions":[],"skills":[],"prompts":[],"themes":[],"usercustomsrestore":{}},"npm:keep"],"theme":"keep"});
+            let selected = serde_json::json!({"packages":[{"source":"npm:demo","extensions":["-extensions/one.ts"]},"npm:keep"],"theme":"keep"});
+            let original_bytes = serde_json::to_vec(&original).unwrap();
+            fs::write(root.join(path), &original_bytes).unwrap();
+            let filters = std::collections::BTreeMap::from([("extensions".into(), vec!["-extensions/one.ts".into()]), ("skills".into(), vec![]), ("prompts".into(), vec![]), ("themes".into(), vec![])]);
+            let mut request = ProjectPluginWrite { filters: Some(filters.clone()), path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "piAgent".into(), identifier: "npm:demo".into(), enabled: true, expected_hash: sha256(&original_bytes), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(serde_json::to_vec(&selected).unwrap()), hash: None, target: None, directory: false } };
+            let run = |request: &ProjectPluginWrite| if user { write_user(&home, request) } else { write(&home, request) };
+            for bad in ["../escape.ts", "-../escape.ts", "-/absolute.ts", "-extensions/../escape.ts", "-**/*.ts", "/absolute.ts", "+extensions/one.ts", "**/*.ts"] {
+                request.filters.as_mut().unwrap().insert("extensions".into(), vec![bad.into()]);
+                assert!(run(&request).is_err());
+            }
+            request.filters = Some(filters.clone());
+            request.filters.as_mut().unwrap().insert("model".into(), vec![]);
+            assert!(run(&request).is_err());
+            request.filters = Some(filters.clone());
+            let mut tampered = selected.clone(); tampered["theme"] = serde_json::json!("changed");
+            request.file.bytes = Some(serde_json::to_vec(&tampered).unwrap());
+            assert!(run(&request).is_err());
+            request.file.bytes = Some(serde_json::to_vec(&selected).unwrap());
+            run(&request).unwrap();
+            assert!(run(&request).is_err());
+            let selected_bytes = fs::read(root.join(path)).unwrap();
+            let off = serde_json::json!({"packages":["npm:demo","npm:keep"],"theme":"keep"});
+            request.expected_hash = sha256(&selected_bytes);
+            request.filters = Some(std::collections::BTreeMap::from([("extensions".into(), vec![]), ("skills".into(), vec![]), ("prompts".into(), vec![]), ("themes".into(), vec![])]));
+            request.file.bytes = Some(serde_json::to_vec(&off).unwrap());
+            run(&request).unwrap();
+            request.expected_hash = sha256(&fs::read(root.join(path)).unwrap());
+            request.filters = Some(filters);
+            request.file.bytes = Some(serde_json::to_vec(&selected).unwrap());
+            run(&request).unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(&fs::read(root.join(path)).unwrap()).unwrap(), selected);
+            fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    #[test]
+    fn filtered_packages_switch_in_user_and_project_scopes() {
+        for user in [true, false] {
+            let home = std::env::temp_dir().join(format!("ageneat-filter-switch-{}", uuid::Uuid::new_v4()));
+            let root = if user { home.clone() } else { home.join("project") };
+            let path = if user { ".pi/agent/settings.json" } else { ".pi/settings.json" };
+            fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+            let original = r#"{"packages":["npm:demo"],"theme":"keep"}"#;
+            let next = r#"{"packages":[{"source":"npm:demo","extensions":[],"skills":[],"prompts":[],"themes":[]}],"theme":"keep"}"#;
+            fs::write(root.join(path), original).unwrap();
+            let mut request = ProjectPluginWrite { filters: None, path: if user { String::new() } else { root.to_string_lossy().into_owned() }, agent_id: "piAgent".into(), identifier: "npm:demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(next.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            if user { write_user(&home, &request).unwrap(); } else { write(&home, &request).unwrap(); }
+            assert_eq!(fs::read_to_string(root.join(path)).unwrap(), next);
+            request.expected_hash = sha256(next.as_bytes());
+            request.file.bytes = Some(next.replace("keep", "tampered").into_bytes());
+            assert!(if user { write_user(&home, &request) } else { write(&home, &request) }.is_err());
+            fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    #[test]
     fn protected_plugin_switch_is_rejected_without_writing() {
         let home = std::env::temp_dir().join(format!("ageneat-protected-switch-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(home.join(".codex")).unwrap();
         let original = "[plugins.\"browser@openai-bundled\"]\nenabled = true\n";
         fs::write(home.join(".codex/config.toml"), original).unwrap();
-        let request = ProjectPluginWrite { path: String::new(), agent_id: "codex".into(), identifier: "browser@openai-bundled".into(), enabled: false,
+        let request = ProjectPluginWrite { filters: None, path: String::new(), agent_id: "codex".into(), identifier: "browser@openai-bundled".into(), enabled: false,
             expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: ".codex/config.toml".into(), bytes: Some(original.replace("true", "false").into_bytes()), hash: None, target: None, directory: false } };
         assert!(write_user(&home, &request).is_err());
         assert_eq!(fs::read_to_string(home.join(".codex/config.toml")).unwrap(), original);
@@ -186,7 +250,7 @@ mod tests {
             fs::write(home.join(path), original).unwrap();
             let snapshot = read_user(&home, agent).unwrap();
             assert_eq!(snapshot.file.hash.as_deref(), Some(sha256(original.as_bytes()).as_str()));
-            let mut request = ProjectPluginWrite { path: String::new(), agent_id: agent.into(), identifier: "demo".into(), enabled: true, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { filters: None, path: String::new(), agent_id: agent.into(), identifier: "demo".into(), enabled: true, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
             assert!(write_user(&home, &request).is_err());
             request.file.bytes = Some(next.as_bytes().to_vec());
             write_user(&home, &request).unwrap();
@@ -210,7 +274,7 @@ mod tests {
             let root = home.join("project");
             fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
             fs::write(root.join(path), original).unwrap();
-            let mut request = ProjectPluginWrite { path: root.to_string_lossy().into_owned(), agent_id: agent.into(), identifier: "demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
+            let mut request = ProjectPluginWrite { filters: None, path: root.to_string_lossy().into_owned(), agent_id: agent.into(), identifier: "demo".into(), enabled: false, expected_hash: sha256(original.as_bytes()), file: ProjectFile { direct_target: None, content_hash: None, path: path.into(), bytes: Some(malicious.as_bytes().to_vec()), hash: None, target: None, directory: false } };
             assert!(write(&home, &request).is_err());
             assert_eq!(fs::read_to_string(root.join(path)).unwrap(), original);
             request.file.bytes = Some(next.as_bytes().to_vec());

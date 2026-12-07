@@ -43,7 +43,7 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
     for target in request.agents {
         if rules().get(&target.agent_id) != Some(&target)
             || !safe_name(&target.agent_id)
-            || !safe_name(&target.config_directory)
+            || !super::path_guard::is_safe_relative_path(&target.config_directory) || !target.config_directory.split('/').all(safe_name)
             || target
                 .desktop_names
                 .iter()

@@ -36,6 +36,7 @@ const configPath = codexRules.pluginConfigPath
 const encoder = new TextEncoder()
 
 export class CodexAdapter implements AgentAdapter {
+  pluginLibraryResourceId(_name: string, identifier: string) { return `plugin/codex/${slug(identifier)}` }
   readonly apiConfiguration = apiConfiguration
   createProjectClearWrites(check: import('../../contracts/project-write').ProjectClearCheck) { return projectClearWrites(check, codexRules, parse, value => stringify(value as Parameters<typeof stringify>[0])) }
   readonly pluginConfigurationPath = codexRules.pluginConfigPath
@@ -269,7 +270,7 @@ export class CodexAdapter implements AgentAdapter {
       if (!manifest) throw Object.assign(new Error('missingFiles'), { code: 'preconditionFailed', params: { reason: 'missingFiles' } })
       const setting = object(object(config.plugins)?.[candidate.identifier])
       if (typeof setting?.enabled !== 'boolean') throw Object.assign(new Error('missing plugin setting'), { code: 'preconditionFailed', params: { reason: 'missing plugin setting' } })
-      return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: `plugin/codex/${slug(candidate.identifier)}`, nativeEnabled: setting.enabled }
+      return { ...candidate, source: pluginSource, settings: source, manifest, catalog: codexPluginCatalog(pluginSource), libraryResourceId: this.pluginLibraryResourceId(candidate.name, candidate.identifier), nativeEnabled: setting.enabled }
     }) }
   }
 

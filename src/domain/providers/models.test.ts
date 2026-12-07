@@ -41,18 +41,15 @@ it('模型资料遵循分类定义并附带来源', () => {
     }
   }
 })
-it('思考开关与强度分开，保留当前型号的官方默认值', () => {
-  expect(findModel('kimi', 'kimi-k2.6')?.capabilityOptions?.reasoning).toEqual({ canDisable: true, defaultEnabled: true })
-  for (const id of ['kimi-k2.7-code', 'kimi-k2.7-code-highspeed']) {
-    expect(findModel('kimi', id)?.capabilityOptions?.reasoning).toEqual({ canDisable: false })
-  }
-  for (const id of ['kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed']) {
-    expect(findModel('kimi', id)?.capabilityOptions?.reasoning).toEqual({ effortLevels: ['low', 'high', 'max'], defaultEffort: 'max', canDisable: false })
-  }
-  for (const id of ['deepseek-flash', 'deepseek-v4-pro']) {
-    expect(findModel('deepseek', id)?.capabilityOptions?.reasoning).toEqual({ effortLevels: ['low', 'high', 'max'], defaultEffort: 'high', canDisable: true, defaultEnabled: true })
-  }
-  expect(findModel('kimi', 'k3')).toBeUndefined()
+it('Models.dev 只提供已声明的思考能力，不捏造默认值', () => {
+  expect(findModel('kimi', 'kimi-k2.6')?.capabilityOptions?.reasoning?.canDisable).toBe(true)
+  const reasoning = findModel('kimi', 'kimi-k3')?.capabilityOptions?.reasoning
+  expect(reasoning?.effortLevels).toEqual(['low', 'high', 'max'])
+  expect(reasoning?.defaultEffort).toBeUndefined()
+  expect(reasoning?.canDisable).toBeUndefined()
+  expect(findModel('deepseek', 'deepseek-flash')?.capabilityOptions?.reasoning?.canDisable).toBe(true)
+  expect(findModel('kimi', 'k3', 'kimi-coding-china')?.capabilityOptions?.reasoning?.effortLevels).toContain('none')
+  expect(findModel('kimi', 'k3', 'kimi-payg-china')).toBeUndefined()
 })
 it('Kimi K3 上下文使用官方精确值，不使用计费单位 MTok', () => {
   for (const id of ['kimi-k3', 'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed']) {
@@ -73,4 +70,28 @@ it('例外按服务生效，所有角色取交集且不能新增服务协议', (
   expect(() => selectApiProtocol(['openaiResponses'], endpoints, [['openaiChat']])).toThrow('unsupported')
   expect(() => selectApiProtocol(['anthropicMessages'], endpoints, [['anthropicMessages']])).toThrow('unsupported')
   expect(() => selectApiProtocol(['openaiChat'], endpoints, [[]])).toThrow('unsupported')
+})
+
+it('所有服务预设保持1至3个型号，按地区和套餐查找目录', async () => {
+  const { default: presets } = await import('./integrations/generic.json')
+  const { findApiService } = await import('./catalog')
+  expect(presets.maxModelSlots).toBe(5)
+  for (const [serviceId, preset] of Object.entries(presets.services)) {
+    const provider = findApiService(serviceId)!.providerId
+    expect(preset.models.length).toBeGreaterThanOrEqual(1)
+    expect(preset.models.length).toBeLessThanOrEqual(3)
+    expect(new Set(preset.models).size).toBe(preset.models.length)
+    for (const id of preset.models) {
+      const model = findModel(provider, id, serviceId)!
+      expect(model).toBeDefined()
+      expect(model.sources.every(source => source.startsWith('https://'))).toBe(true)
+      expect(model.verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    }
+  }
+})
+it('不同服务商档位独立，开关和兼容别名不伪装成档位', () => {
+  expect(findModel('openai', 'gpt-6.2-sol')?.capabilityOptions?.reasoning?.effortLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+  expect(findModel('qwen', 'qwen3.8-flash')?.capabilityOptions?.reasoning?.effortLevels).toEqual(['low', 'medium', 'xhigh'])
+  expect(findModel('qwen', 'qwen3.7-plus')?.capabilityOptions?.reasoning?.effortLevels).toBeUndefined()
+  expect(findModel('minimax', 'MiniMax-M4')?.parameters?.maxOutputTokens).toBe(262144)
 })

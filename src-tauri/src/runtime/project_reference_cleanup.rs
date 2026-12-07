@@ -33,7 +33,7 @@ fn detach(lock: &mut ProjectLock, agent: &str, scope: WriteScope, ids: &[String]
         if scope.is_skill(agent, &output.path) && ids.iter().any(|id| id.strip_prefix("skill/").is_some_and(|name| output.path.ends_with(&format!("/{name}")))) { return false; }
         let keys: Vec<_> = output.entries.iter().filter(|entry| ids.contains(&entry.resource_id)).filter_map(|entry| entry.key_path.get(1).cloned()).collect();
         let mut touched = output.entries.iter().any(|entry| ids.contains(&entry.resource_id));
-        if rules.is_some_and(|rules| rules.plugin_config_path.as_deref() == Some(&output.path)) {
+        if rules.is_some_and(|rules| rules.is_plugin_path(&output.path)) {
             touched |= output.plugin_keys.iter().any(|key| plugin_matches(key));
             output.plugin_keys.retain(|key| !plugin_matches(key));
             if !rules.is_some_and(|rules| rules.mcp_config_paths.contains(&output.path)) {

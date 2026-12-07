@@ -14,6 +14,7 @@ export async function scanUserResourceStage(
   kind: ScanResourceKind,
   adapterRegistry: AdapterRegistry,
   nativeGateway: NativeGateway,
+  purpose?: 'discovery',
 ): Promise<ScanUserResourceStageResult> {
   const adapter = adapterRegistry.get(agentId)
   if (!adapter) {
@@ -35,7 +36,7 @@ export async function scanUserResourceStage(
 
   for (let iteration = 0; iteration < 5; iteration += 1) {
     let followUpRequest: NativeScanRequest | null | undefined
-    try { followUpRequest = adapter.createFollowUpUserScanRequest?.(kind, scannedFiles) }
+    try { followUpRequest = adapter.createFollowUpUserScanRequest?.(kind, scannedFiles, purpose) }
     catch { return { ok: false, error: { code: 'scanFailed', params: {} }, phase: 'interpret' } }
     if (!followUpRequest) break
 

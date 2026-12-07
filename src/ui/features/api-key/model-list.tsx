@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiModel } from '../../../contracts/api-key-registry'
+import { findModel } from '../../../domain/providers/models'
 import { findApiService } from '../../../domain/providers/catalog'
 import { resolveModelInfo } from '../../../application/model-info'
 
@@ -8,10 +9,11 @@ export function ModelList({ models, serviceId }: { models: ApiModel[]; serviceId
   const { t } = useTranslation()
   const [expandedModel, setExpandedModel] = useState<string | null>(null)
   const service = findApiService(serviceId)
-  // 按型号自然顺序展示，不修改接口结果；不代表发布日期。 / Natural model order, not release chronology; preserve the response.
-  const sortedModels = [...models].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }))
+  // 发布日期倒序，未知日期置后；同日期按型号排序，不修改接口结果。 / Newest releases first, unknown dates last; tie-break by ID without mutating the response.
+  const releaseDate = (id: string) => service ? findModel(service.providerId, id, service.id)?.releaseDate ?? '' : ''
+  const sortedModels = [...models].sort((a, b) => releaseDate(b.id).localeCompare(releaseDate(a.id)) || a.id.localeCompare(b.id, 'en', { numeric: true }))
   return <ul className="api-model-list">{sortedModels.map(model => {
-    const { metadata, capabilities, category } = resolveModelInfo(service?.providerId, model.id, model.metadata)
+    const { metadata, capabilities, category } = resolveModelInfo(service?.providerId, model.id, model.metadata, service?.id)
     if (category || capabilities.length || (metadata.inputModalities?.length || metadata.outputModalities?.length || metadata.contextWindow || metadata.maxInputTokens || metadata.maxOutputTokens || metadata.reasoning || metadata.effortLevels?.length || metadata.thinkingTypes?.length || metadata.shutdownDate)) return <li key={model.id}><details open={expandedModel === `${serviceId}:${model.id}`}>
       <summary onClick={event => { event.preventDefault(); const key = `${serviceId}:${model.id}`; setExpandedModel(current => current === key ? null : key) }}><span aria-hidden="true" className="ui-symbol ui-symbol--chevron-right api-model-list__chevron" />{model.id}</summary>
       <dl className="api-model-list__details">

@@ -4,6 +4,21 @@ export const enUs = {
   libraryReadErrors: { reasonLabel: 'Reason:', pathLabel: 'Path:',"notFile": "The required path is not a regular file.", "fileTooLarge": "The file exceeds the 1 MB reading limit.", "readBudgetExceeded": "The Library reading size limit was reached.", "invalidEncoding": "The file is not valid UTF-8 text.", "unknownField": "Unrecognized field \"{{field}}\".", "missingField": "Required field “{{field}}” is missing.", "invalidJson": "Invalid JSON syntax or incomplete file.", "invalidStructure": "The resource structure or field values do not meet the current format requirements.", "missingIdentity": "Resource metadata is missing resourceId.", "identityMismatch": "The resource ID, type or filename does not match its metadata.", "duplicateIdentity": "Multiple Library resources have the same resource ID.", "symlink": "This Library entry is a symbolic link; Library storage does not accept links.", "unsafePath": "The path contains a symbolic link or is outside the allowed Library location.", "missingFile": "A required resource file is missing.", "permissionDenied": "Permission denied while reading the resource.", "readFailed": "The resource file could not be read.", "invalidName": "The resource name or note does not meet the format requirements.", "unsupportedAgent": "The preset refers to an unsupported agent.", "emptySelection": "The preset exceeds the resource count limit.", "invalidVersion": "The preset contains invalid resource version or application mode fields.", "duplicateResource": "The preset contains duplicate or invalid resource references.", "invalidOrder": "The preset contains missing, duplicate or invalid instruction order fields.", "incompatibleResource": "The plugin references do not match the preset’s agent.", "nestedPreset": "The preset contains an unsupported resource type."},
   appUpdate: {exitUpdate: 'Exit update', manualDownloads: 'Manual downloads',releaseNotes: 'Release notes',failed: 'Update failed', retry: 'Retry',"update": "Update", "check": "Check updates", "upToDate": "Up to date", "downloading": "Downloading…", "installing": "Installing…", "restarting": "Restarting Ageneat…", "keepOpen": "Please keep Ageneat open.", "updated": "Updated to {{version}}", "close": "Close", "noNotes": "No release notes.", "errors": {"writesBusy": "A save is still running. Try updating again when it finishes.","authentication": "Updates are currently unavailable.", "credentialReadFailed": "Updates are currently unavailable.", "releaseUnavailable": "Updates are currently unavailable.", "connection": "Could not connect. Try again.", "manifest": "The update manifest is incomplete or invalid.", "configuration": "Updates are currently unavailable.", "checkFailed": "Could not check updates. Try again.", "downloadFailed": "Download or signature verification failed. Try again.", "installFailed": "Installation failed. Try again.", "storage": "Could not save update information.", "busy": "An update is already running.", "checkRequired": "Check for updates first.", "developmentBuild": "Updates are unavailable in this app."}},
   agentApi: {
+    catalogIncomplete: 'Official catalog unavailable and fallback metadata is incomplete. Nothing was written; retry or choose custom configuration.',
+    adaptationMode: "Model adaptation",
+    officialAdaptation: "Pi official adaptation",
+    customAdaptation: "Custom configuration",
+    officialDescription: "This API key plan supports Pi official model adaptation. Apply to configure it and download model metadata.",
+    officialRetry: "If the download fails, update manually:",
+    officialUnavailable: "No matching Pi official catalog for this service",
+    regionNotMapped: "Pi has no official mapping for this region",
+    planMismatch: "The Pi catalog plan does not match this service",
+    catalogCacheSaved: "Configuration saved. Official download failed; using cached metadata.",
+    catalogFallbackSaved: "Configuration saved. Official download failed without a cache; using Models.dev metadata.",
+    catalogUseCache: "Using local cache",
+    catalogUseFallback: "Trying Models.dev; incomplete metadata will not be written",
+    saved: "Configuration saved",
+    catalogFailure: {"timeout": "Catalog download timed out", "network": "Could not connect to the catalog", "http": "Catalog server returned an error", "invalidData": "Catalog validation failed", "cacheWrite": "Could not save catalog cache"},
     projectSpecific: 'Project-specific API key',
     delete: 'Remove',
     switchable: 'Switchable',
@@ -18,12 +33,19 @@ export const enUs = {
     reviewCopied: 'Copied',
     reviewCopyFailed: 'Could not copy. Try again.',
 
+    progressDownloaded: 'Download successful',
+    progressDownloading: 'Downloading Pi official model metadata',
+    progressPreparing: 'Preparing configuration preview…',
+    progressReady: 'Preview ready. Confirm to write configuration.',
+    progressWriting: 'Writing configuration…',
+    progressSaved: 'Configuration saved',
+    progressManual: 'Download failed, update manually: pi update --models',
     reviewTitle: 'Configuration change preview',
     reviewRemoved: 'Remove',
     reviewWritten: 'Write in',
     reviewCancel: 'Cancel',
     reviewConfirm: 'Confirm',
-"inUse": "In use", "official": "Official subscription", "activate": "Activate", "configure": "Configure API key", "missingKey": "API key unavailable", "title": "API key config", "choose": "Choose API key", "add": "Add", "fetchFailed": "Could not fetch models. Your selections have been kept.", "applyFailed": "Could not apply. The latest configuration has been reloaded. Review and try again.", "modelMissing": "Not in the fetched model list.", "plan": "Plan", "region": "Region", "name": "Name", "models": "Fetch models to customize →", "defaultModel": "Default model", "for": "For", "displayName": "Display name", "requestedModel": "Requested model", "fetching": "Fetching…", "fetch": "Fetch models", "switchFirst": "Switch to another configuration before removing this one.", "remove": "Remove", "applying": "Applying…", "apply": "Apply"},
+"inUse": "In use", "official": "Official subscription", "activate": "Activate", "configure": "Configure API key", "missingKey": "API key unavailable", "title": "API key config", "choose": "Choose API key", "add": "Add", "fetchFailed": "Could not fetch models. Your selections have been kept.", "applyFailed": "Could not apply. The latest configuration has been reloaded. Review and try again.", "modelMissing": "Not in the fetched model list.", "plan": "Plan", "region": "Region", "name": "Name", "models": "Fetch models to customize →", "protocolUnsupported": "Native protocol not supported", "optionalModel": "optional", "defaultModelHint": "default model", "defaultModel": "Default model", "for": "For", "displayName": "Display name", "requestedModel": "Requested model", "fetching": "Fetching…", "fetch": "Fetch models", "switchFirst": "Switch to another configuration before removing this one.", "remove": "Remove", "applying": "Applying…", "apply": "Apply"},
 
   pluginRemoval: {"unavailableHint": "No valid installation was found.", "title": "Remove {{count}} unavailable plugins?", "skipped": "Could not confirm these plugins are missing. Kept: {{names}}", "failed": "Some plugins could not be removed. They remain in the list."},
 
@@ -332,6 +354,7 @@ export const enUs = {
     "inlineLinkAndNumbers": "Internal link example: <a>Jump to notes</a>."
 },
   userPlugins: {
+    loadingResources: "Loading resources…",
     addTitle: "Add installed plugins to configuration?",
     addDescription: "Add to ~/.claude/settings.json as disabled.",
     switchDescription: "Use the switch to enable / disable plugins anytime.",
@@ -625,6 +648,7 @@ export const enUs = {
     updateChannel: 'Update version', updateChannelHint: 'stable usually trails latest by about one week and skips major regressions. Homebrew installations choose the channel by package name.',
   },
   agentsPage: {
+    compactCards: 'Compact Agent cards', expandCards: 'Expand Agent cards',
     detecting: 'Detecting installed Agents…', noneDetected: 'No Agent with an installation and default configuration folder was detected.',
     refreshDetection: 'Refresh Agent detection',
     discoveryFailed: 'Detection failed.',

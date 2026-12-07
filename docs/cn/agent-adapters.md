@@ -14,7 +14,7 @@
 | `src/adapters/agent-boundaries.json` | 原生根目录、读写边界、Instruction 类型、会话与 API 字段 |
 | `src/adapters/<agent-id>/` | JSON / TOML / Markdown 解析、优先级、启停与计划生成 |
 | `src/app/agent-config.json` | 名称、Logo、运行形态及 UI 例外 |
-| `src/domain/providers/integrations/<agent>.json` | API 认证能力、协议优先级与模型默认规则 |
+| `src/domain/providers/integrations/<agent>.json` | API 认证能力、协议优先级与模型选择方式 |
 
 `configDirectory` 与 `scanRoot` 必须一致，测试负责核对。
 读取范围、默认写入目标、兼容目录分别声明，不取数组首项猜测写入位置。
@@ -250,3 +250,65 @@ Claude 已卸载入口留下的版本缓存不作为独立安装证据。
 - 平台行为：路径别名、CLI / Desktop 来源及安装检测错误。
 
 涉及共用资源规则时同时检查 Project、Agent、Shared。命令入口见 [开发说明](development.md#验证入口)。
+
+## Pi Adapter
+
+基于 Pi 1.8.0 的官方配置契约。使用默认目录 `~/.pi/agent` 和 `<project>/.pi`。
+
+| 资源 | 用户级 | 项目级 |
+| --- | --- | --- |
+| 主 Instruction | `~/.pi/agent/AGENTS.md` | `<project>/AGENTS.md` |
+| 系统提示词 | `~/.pi/agent/SYSTEM.md`、`APPEND_SYSTEM.md` | `<project>/.pi/SYSTEM.md`、`APPEND_SYSTEM.md` |
+| Skill | `~/.pi/agent/skills` | `<project>/.pi/skills`；兼容读取 `.agents/skills` |
+| MCP | `~/.pi/agent/mcp.json` → `mcpServers` | `<project>/.pi/mcp.json` → `mcpServers` |
+| Package / Extension | `~/.pi/agent/settings.json` | `<project>/.pi/settings.json` |
+| 模型与 API key | `~/.pi/agent/models.json` → `providers.ageneat` | 不写项目凭据；使用用户级模型定义 |
+| 会话 | `~/.pi/agent/sessions/<目录>/*.jsonl` | 从会话头的 `cwd` 关联项目 |
+
+同目录的主 Instruction 按 `AGENTS.override.md`、`AGENTS.md`、`AGENTS.MD`、`CLAUDE.md`、`CLAUDE.MD` 顺序读取首个文件。编辑写回实际生效的文件，不额外生成被遮蔽的主文件。`compatiblePaths` 声明这些固定别名。
+
+Package 映射为 Plugin。独立 Extension 使用 `extension:<来源>` 标识。项目添加用户级相对来源时，转换为 `~/.pi/agent/...`，避免相对目录变化。
+
+- Package 停用：保留 `source`，把四个资源过滤字段设为 `[]`。
+- 原过滤项保存在同一条目的 `usercustomsrestore`。恢复区分缺省字段与空数组。
+- 重复停用不覆盖恢复值。发现外部修改或损坏的恢复数据时停止该次写入。
+- 显式 Extension 用原生 `+路径` / `-路径` 控制，不删除实体文件。
+- 文件型 Package、`autoload: false`、通配 Extension 不提供开关；初始化跳过不能安全管理的来源。
+
+Rust 通过 `resourceFilters` 声明独立重建开关变更，校验哈希、作用域与写入内容。用户级和项目级配置路径分别声明，不共用一个路径猜测作用域。
+
+模型仅写 `models.json`。不读取或修改 `auth.json`，不改 `settings.json` 的默认模型。使用独立的 `ageneat` Provider 槽位，保留其他 Provider；在 Pi 内选择对应模型。
+
+当前边界：不管理环境变量覆盖的配置根、自定义会话目录、根目录外的本地包，以及未在 `settings.json` 显式登记的自动发现 Extension。内置 Extension 不纳管。Package 入库不执行安装或卸载。
+
+官方依据：[配置目录](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/configuration.md)、[Packages](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/packages.md)、[模型](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/models.md)、[MCP](https://github.com/earendil-works/pi/blob/v1.8.0/packages/coding-agent/docs/mcp.md)。
+
+Plugin 列表发现与入库校验分离。Adapter 的 `pluginLibraryResourceId` 同时用于列表匹配和入库，避免提前生成完整快照。Pi 用户级列表读取配置及包清单，禁用项仍显示；缺失或身份不符的实体禁止切换。点击 Import 后重新读取来源、生成完整快照，并由原生端校验路径、哈希和 Library 状态。
+
+### Pi Package 子资源开关
+
+- Agent 和 Project 的 Overview 共用 Package 展开组件，按 Extensions、Skills、Prompts、Themes 分组
+- 展开时才读取目录和清单，跳过依赖树，不读取脚本正文
+- Adapter 解析清单与原生过滤规则；界面只展示子项和开关
+- 子项修改统一保存 `-包内相对路径` 禁用列表；空列表删除字段。覆盖原自定义方案，保留其他子项当前状态，不生成恢复记录。包新增资源默认开启
+- 仅在关闭前存在显式子资源过滤配置时生成 `usercustomsrestore`；整包再次开启恢复该选择，默认加载不生成恢复记录。恢复后仍无启用子项时回到包默认规则；默认包开启写字符串，其他字段保留
+- 每次修改重新读取配置与清单，执行端独立限制过滤字段、校验哈希、备份并验证写入
+- 无法完整枚举的来源只展示，不允许修改子项；不修改 Package 实体文件或 `auth.json`
+
+Pi 独立扩展以当前作用域的 settings 配置为准。相对路径、绝对路径和家目录路径解析后指向同一文件时合并显示；存在排除项时显示为关闭。切换时同步所有重复引用，保留路径原写法。包内同名但路径不同的扩展保持独立。
+
+## 模型预设与原生写入
+
+配置分三层，新增 Agent 不复制通用推荐模型：
+
+| 层级 | 文件 | 职责 |
+| --- | --- | --- |
+| 通用推荐 | `src/domain/providers/integrations/generic.json` | 按服务保存有序模型列表，首项为默认候选，最多 5 个配置槽位 |
+| 接入方式 | `src/domain/providers/integrations/<agent>.json` | `generic` 使用共享推荐；`roleMapping` 声明角色对应模型 |
+| 原生写入 | `src/adapters/agent-boundaries.json` | 文件路径、字段映射、协议和原生模型目录能力 |
+
+真实示例：`deepseek-payg` 推荐 `deepseek-flash`、`deepseek-v4-pro`。Codex 与 Pi 都读取这份推荐。Claude 保留独立角色映射，例如 Opus 对应 `deepseek-v4-pro`。
+
+推荐列表不作为白名单。用户选择优先；Fetch 只刷新候选项。目录请求最多 5 个型号，不允许重复，必须包含默认型号。Rust 独立校验型号、协议和文件写入安全。
+
+Codex 依据 Adapter 声明生成原生目录，所需参数和思考档位来自共享型号资料；多型号资料不全时拒绝写入。Pi 已支持将所选型号列表写入 `models.json`；默认型号及思考强度写入仍待单独接入，不修改 `auth.json`。

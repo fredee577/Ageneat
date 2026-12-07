@@ -52,6 +52,13 @@ export interface AgentsPageProps {
   onOpenBackupDirectory: (path: string) => Promise<GatewayResult<void>>
 }
 
+export function insertAgentCard(visible: readonly string[], saved: readonly string[], source: string, target: string, after: boolean): string[] {
+  if (source === target || !visible.includes(source) || !visible.includes(target)) return [...saved]
+  const next = visible.filter(id => id !== source)
+  next.splice(next.indexOf(target) + (after ? 1 : 0), 0, source)
+  return [...next, ...saved.filter(id => !next.includes(id))]
+}
+
 export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const [showDiscoveryError, setShowDiscoveryError] = useState(false)
@@ -61,7 +68,21 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
     const timer = setTimeout(() => setShowDiscoveryError(false), 3000)
     return () => clearTimeout(timer)
   }, [discoveryError, discoveryBusy])
-  const agents = executableAgentIds.filter(id => config.agents[id] && (!activeAgentIds || activeAgentIds.includes(id)))
+  const [sidebar, setSidebar] = useState<{ compact: boolean; order: string[] }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('ageneat.agentsSidebar') ?? '{}')
+      return { compact: saved?.compact === true, order: Array.isArray(saved?.order) ? saved.order.filter((id: unknown) => typeof id === 'string') : [] }
+    } catch { return { compact: false, order: [] } }
+  })
+  useEffect(() => { try { localStorage.setItem('ageneat.agentsSidebar', JSON.stringify(sidebar)) } catch { /* 存储失败不影响界面。 / Keep the UI usable without storage. */ } }, [sidebar])
+  const dragPointer = useRef<{ id: string; x: number; y: number; active: boolean; target: { id: string; after: boolean } | null } | null>(null)
+  const suppressClick = useRef(false)
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [insertion, setInsertion] = useState<{ id: string; after: boolean } | null>(null)
+  const agents = executableAgentIds.filter(id => config.agents[id] && (!activeAgentIds || activeAgentIds.includes(id))).sort((a, b) => {
+    const rank = (id: string) => { const index = sidebar.order.indexOf(id); return index < 0 ? sidebar.order.length + executableAgentIds.indexOf(id as typeof executableAgentIds[number]) : index }
+    return rank(a) - rank(b)
+  })
   const [selected, setSelected] = useState(initialAgentId ?? agents[0] ?? executableAgentIds[0])
   const selectedAvailable = agents.includes(selected)
   useEffect(() => { if (!selectedAvailable && agents[0]) setSelected(agents[0]) }, [selectedAvailable, agents.join(',')])
@@ -154,11 +175,56 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
   const info = selectedAvailable && config.agents[selected]?.info
   const installation = selected ? installations[selected] : undefined
   const launch = launchCheck?.agentId === selected ? launchCheck.result : null
-  return <section aria-label={t('agentsPage.title')} className="agents-layout">
+  return <section aria-label={t('agentsPage.title')} className={`agents-layout${sidebar.compact ? ' is-compact' : ''}`}>
     <nav aria-label={t('agentsPage.title')} className="agents-sidebar">
       {agents.map(id => {
         const agent = config.agents[id]!.info
-        return <AgentCard key={`${id}:${JSON.stringify(installations[id])}`} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} />
+        return <div key={id} className={`agents-card-slot${dragged === id ? ' is-dragging' : ''}${insertion?.id === id && dragged !== id ? (insertion.after ? ' insert-after' : ' insert-before') : ''}`} data-agent-id={id}
+          onDragStart={event => event.preventDefault()}
+          onPointerDown={event => {
+            if (event.button !== 0) return
+            dragPointer.current = { id, x: event.clientX, y: event.clientY, active: false, target: null }
+          }}
+          onPointerMove={event => {
+            const drag = dragPointer.current
+            if (!drag || drag.id !== id) return
+            if (!drag.active && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return
+            if (!drag.active) { drag.active = true; event.currentTarget.setPointerCapture(event.pointerId); setDragged(id) }
+            event.preventDefault()
+            const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-agent-id]')
+            if (!target || target.parentElement !== event.currentTarget.parentElement) { drag.target = null; setInsertion(null); return }
+            const bounds = target.getBoundingClientRect()
+            drag.target = { id: target.dataset.agentId!, after: event.clientY > bounds.top + bounds.height / 2 }
+            setInsertion(drag.target)
+            const sidebarBounds = target.parentElement!.getBoundingClientRect()
+            if (event.clientY < sidebarBounds.top + 24) target.parentElement!.scrollTop -= 10
+            else if (event.clientY > sidebarBounds.bottom - 24) target.parentElement!.scrollTop += 10
+          }}
+          onPointerUp={event => {
+            const drag = dragPointer.current
+            if (!drag || drag.id !== id) return
+            if (drag.active) {
+              suppressClick.current = true
+              if (drag.target && drag.target.id !== id) {
+                const target = drag.target
+                setSidebar(current => ({ ...current, order: insertAgentCard(agents, current.order, id, target.id, target.after) }))
+              }
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+              setTimeout(() => { suppressClick.current = false }, 0)
+            }
+            dragPointer.current = null; setDragged(null); setInsertion(null)
+          }}
+          onPointerCancel={() => { dragPointer.current = null; setDragged(null); setInsertion(null) }}
+          onLostPointerCapture={() => { dragPointer.current = null; setDragged(null); setInsertion(null) }}
+          onClickCapture={event => { if (suppressClick.current) { event.preventDefault(); event.stopPropagation() } }}
+          onKeyDown={event => {
+            if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+            event.preventDefault()
+            const next = [...agents]; const index = next.indexOf(id); const target = index + (event.key === 'ArrowUp' ? -1 : 1)
+            if (target < 0 || target >= next.length) return
+            ;[next[index], next[target]] = [next[target], next[index]]
+            setSidebar(current => ({ ...current, order: [...next, ...current.order.filter(value => !next.includes(value as typeof id))] }))
+          }}><AgentCard compact={sidebar.compact} key={`${id}:${JSON.stringify(installations[id])}`} id={id} name={agent.name} logo={agent.logo} active={!sharedActive && selected === id} installation={installations[id]} resources={overview?.agentId === id ? overview.resources : undefined} plugins={cardPlugins[id]} loadOverview={loadCachedOverview} pluginServices={pluginServices} onSelect={() => { setSharedActive(false); setVersionRefresh(null); setLaunchRefresh(null); setSelected(id) }} /></div>
       })}
       {refreshAgents && <button type="button" className="agents-details__refresh agents-sidebar__refresh" aria-label={t('agentsPage.refreshDetection')} title={t('agentsPage.refreshDetection')} disabled={discoveryBusy} aria-busy={discoveryBusy} onClick={() => {
         const refresh = () => { maintenance?.reset(); overviewRequests.clear(); setMaintenanceRound(value => value + 1); void refreshAgents() }
@@ -166,7 +232,9 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
         else refresh()
       }}><span aria-hidden="true" className={`agents-details__refresh-icon${discoveryBusy ? ' is-checking' : ''}`} /></button>}
       {showDiscoveryError && <span className="agents-sidebar__discovery-error" role="status">{t('agentsPage.discoveryFailed')}</span>}
-      {sharedSkills && <button className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => { notification?.acknowledge(); setSharedUnread(false); setSharedActive(true) }}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.navigationEntry')}</span><span className="agents-shared-entry__status">{sharedUnread && <span className="agents-shared-entry__new" role="img" aria-label={t('sharedSkills.newSkillsDetected')} />}<span>{sharedCount === null ? <EmptyValue /> : `× ${sharedCount}`}</span></span></button>}
+      <div className="agents-sidebar__footer"><button type="button" className="agents-sidebar__layout-toggle" aria-label={t(sidebar.compact ? 'agentsPage.expandCards' : 'agentsPage.compactCards')} title={t(sidebar.compact ? 'agentsPage.expandCards' : 'agentsPage.compactCards')} aria-pressed={sidebar.compact} onClick={() => setSidebar(current => ({ ...current, compact: !current.compact }))}><span aria-hidden="true" /></button>
+      {sharedSkills && <button aria-label={t('sharedSkills.navigationEntry')} title={sidebar.compact ? t('sharedSkills.navigationEntry') : undefined} className={`agents-shared-entry${sharedActive ? ' is-active' : ''}`} aria-pressed={sharedActive} onClick={() => { notification?.acknowledge(); setSharedUnread(false); setSharedActive(true) }}><span className="agents-shared-entry__icon" aria-hidden="true" /><span>{t('sharedSkills.navigationEntry')}</span><span className="agents-shared-entry__status">{sharedUnread && <span className="agents-shared-entry__new" role="img" aria-label={t('sharedSkills.newSkillsDetected')} />}<span>{sharedCount === null ? <EmptyValue /> : `× ${sharedCount}`}</span></span></button>}
+      </div>
     </nav>
     {sharedSkills && <SharedSkillsPanels navigationGuardRef={navigationGuardRef} pinSettings={pinSettings} autoImport={autoImport} maintenance={maintenance} maintenanceRound={maintenanceRound} autoImportEnabled={autoImportEnabled} services={sharedSkills} active={sharedActive} onCount={updateSharedCount} defaultMode={defaultSkillMode} />}
     {!sharedActive && !selectedAvailable && <section className="agents-details" role="status">{t(discoveryBusy ? 'agentsPage.detecting' : 'agentsPage.noneDetected')}</section>}

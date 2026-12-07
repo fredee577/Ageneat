@@ -44,12 +44,12 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
       const snapshot = await gateway.readUserPluginConfiguration(agentId)
       if (!snapshot.ok) return snapshot
       const { home, configRoot, file } = snapshot.value
-      const plugins = adapter.projectPlugins([file]).map(plugin => ({ ...plugin, readOnly: isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies) }))
+      const plugins = adapter.projectPlugins([file], { home }).map(plugin => ({ ...plugin, readOnly: isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies) }))
       if (!plugins.length && !adapter.missingUserPlugins) return { ok: true, value: { overview: { plugins: [], issues: [], incomplete: false }, file } }
       const request = adapter.createUserScanRequest('plugin')
       const first = await gateway.scanUserResources(request)
       if (!first.ok) return first
-      const followUp = adapter.createFollowUpUserScanRequest?.('plugin', first.value)
+      const followUp = adapter.createFollowUpUserScanRequest?.('plugin', first.value, 'discovery')
       const second = followUp ? await gateway.scanUserResources(followUp) : null
       if (second && !second.ok) return second
       const scans = [first.value, ...(second?.ok ? [second.value] : [])]
@@ -129,7 +129,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
         if (!snapshot.ok) return snapshot
         if (snapshot.value.file.hash !== plugin.hash || snapshot.value.file.path !== plugin.filePath) return failure('preconditionFailed')
         // 开关只检查配置基准，安装可用性沿用最近一次完整验证。 / Switches check configuration freshness and reuse the latest installation validation.
-        const file = adapter.toggleProjectPlugin(snapshot.value.file, plugin.identifier, enabled)
+        const file = adapter.toggleProjectPlugin(snapshot.value.file, plugin.identifier, enabled, { home: snapshot.value.home })
         const written = await gateway.writeUserPlugin({ path: '', agentId, identifier: plugin.identifier, enabled, expectedHash: plugin.hash, file })
         if (!written.ok) return written
         const latest = await gateway.readUserPluginConfiguration(agentId)

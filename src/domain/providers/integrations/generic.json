@@ -1,0 +1,102 @@
+{
+  "maxModelSlots": 5,
+  "services": {
+    "kimi-payg-china": {
+      "models": [
+        "kimi-k3.1-pro",
+        "kimi-k3"
+      ]
+    },
+    "kimi-payg-global": {
+      "models": [
+        "kimi-k3.1-pro",
+        "kimi-k3"
+      ]
+    },
+    "kimi-coding-china": {
+      "models": [
+        "k3.1-pro",
+        "k3",
+        "kimi-for-coding"
+      ]
+    },
+    "kimi-coding-global": {
+      "models": [
+        "k3.1-pro",
+        "k3",
+        "kimi-for-coding"
+      ]
+    },
+    "deepseek-payg": {
+      "models": [
+        "deepseek-flash",
+        "deepseek-v4-pro"
+      ]
+    },
+    "openai-payg": {
+      "models": [
+        "gpt-6.2-sol",
+        "gpt-6.2-astra",
+        "gpt-6-luna"
+      ]
+    },
+    "xai-payg": {
+      "models": [
+        "grok-4.7",
+        "grok-4.6"
+      ]
+    },
+    "minimax-payg-china": {
+      "models": [
+        "MiniMax-M4",
+        "MiniMax-M3.1-Flash"
+      ]
+    },
+    "minimax-payg-global": {
+      "models": [
+        "MiniMax-M4",
+        "MiniMax-M3.1-Flash"
+      ]
+    },
+    "qwen-payg-china": {
+      "models": [
+        "qwen4-max",
+        "qwen3.8-flash"
+      ]
+    },
+    "qwen-payg-global": {
+      "models": [
+        "qwen4-max",
+        "qwen3.8-flash"
+      ]
+    },
+    "zhipu-payg-china": {
+      "models": [
+        "glm-5.4",
+        "glm-5.3-flash",
+        "glm-5.3"
+      ]
+    },
+    "zhipu-payg-global": {
+      "models": [
+        "glm-5.4",
+        "glm-5.3-flash",
+        "glm-5.3"
+      ]
+    },
+    "anthropic-payg": {
+      "models": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5"
+      ]
+    },
+    "google-payg": {
+      "models": [
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-hydrogen"
+      ]
+    }
+  }
+}

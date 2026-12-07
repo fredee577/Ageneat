@@ -3529,3 +3529,52 @@ fn instruction_files_reject_stale_targets_and_unsafe_paths() {
         assert!(snapshot(&f.home, &input).is_err());
     }
 }
+
+#[test]
+fn pi_instruction_apply_keeps_scopes_and_auth_is_outside_boundary() {
+    for scope in [WriteScope::Project, WriteScope::User] {
+        let f = Fixture::new();
+        fs::create_dir_all(f.home.join(".pi/agent")).unwrap();
+        fs::write(f.home.join(".pi/agent/auth.json"), "untouched").unwrap();
+        let path = if scope == WriteScope::User { ".pi/agent/AGENTS.md" } else { "AGENTS.md" };
+        let mut plan = if scope == WriteScope::User { user_plan(&f, "piAgent", path) } else {
+            let mut input = f.input();
+            input.agent_id = "piAgent".into();
+            let mut plan = f.plan();
+            plan.snapshot = snapshot(&f.home, &input).unwrap();
+            plan.writes[0].path = path.into();
+            plan
+        };
+        let mut invalid = plan.clone();
+        invalid.writes[0].path = ".pi/agent/auth.json".into();
+        assert!(apply_in(&f.home, &invalid, scope).is_err());
+        apply_in(&f.home, &plan, scope).unwrap();
+        let root = if scope == WriteScope::User { &f.home } else { &f.root };
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "Context\n");
+        assert_eq!(fs::read_to_string(f.home.join(".pi/agent/auth.json")).unwrap(), "untouched");
+        plan.snapshot = snapshot_in(&f.home, &plan.snapshot.input, scope).unwrap();
+        plan.writes[0].bytes = Some(b"Updated\n".to_vec());
+        apply_in(&f.home, &plan, scope).unwrap();
+        assert_eq!(fs::read_to_string(root.join(path)).unwrap(), "Updated\n");
+    }
+}
+
+#[test]
+fn pi_package_and_extension_clear_preserves_unmanaged_entries() {
+    let f = Fixture::new();
+    let path = ".pi/settings.json";
+    let mut input = f.input(); input.agent_id = "piAgent".into();
+    let bytes = br#"{"packages":["npm:demo","npm:keep"],"extensions":["~/.pi/agent/learning/hello.ts","builtin:mcp"],"theme":"keep"}"#.to_vec();
+    let plan = ProjectPlan {
+        snapshot: snapshot(&f.home, &input).unwrap(),
+        writes: vec![ProjectWrite { path: path.into(), bytes: Some(bytes.clone()), track_hash: false, owned_keys: vec!["npm:demo".into(), "extension:~/.pi/agent/learning/hello.ts".into()], plugin_keys: vec![], entries: vec![] }],
+        skills: vec![], resources: input.resources.clone(), conflicts: vec![], retained_paths: vec![],
+    };
+    apply(&f.home, &plan).unwrap();
+    let request = ProjectClearRequest { path: input.path, agent_id: "piAgent".into() };
+    let check = inspect_clear(&f.home, &request).unwrap();
+    let after = br#"{"packages":["npm:keep"],"extensions":["builtin:mcp"],"theme":"keep"}"#.to_vec();
+    let clear_plan = ProjectClearPlan { lock_hash: check.lock_hash, writes: vec![ProjectClearWrite { path: path.into(), expected_hash: sha256(&bytes), bytes: after.clone() }] };
+    assert!(clear_with_plan(&f.home, &request, ProjectClearMode::DeleteAll, Some(&clear_plan)).unwrap().failed_paths.is_empty());
+    assert_eq!(fs::read(f.root.join(path)).unwrap(), after);
+}

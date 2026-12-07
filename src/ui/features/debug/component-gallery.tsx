@@ -1,6 +1,10 @@
+import { ModelSlots } from '../../components/model-slots'
+import { PluginPackage, PluginPackageList, PluginChildrenContext } from '../../components/plugin-package'
+import { PluginResourceType } from '../../components/plugin-resource-type'
 import { notifyFieldError } from '../../components/field-validation'
 import { InstructionFileEditor } from '../../components/instruction-file-editor'
 import { createInstructionFiles, reconcileInstructionModules } from '../../../application/instruction-files'
+import { instructionTypes as piInstructionTypes } from '../../../adapters/pi/instruction-types'
 import { instructionTypes as demoInstructionTypes } from '../../../adapters/claude/instruction-types'
 import { ResourcePreviewLibraryContext } from '../../components/resource-preview-card'
 import { ApiKeyPreview } from '../../components/api-key-preview'
@@ -52,7 +56,7 @@ import { ResourceList, ResourceListNotice } from '../../components/resource-list
 import { ResourcePreviewSection } from '../../components/resource-preview-section'
 import type { ResourcePreviewItem } from '../../../contracts/resource-preview'
 import type { AppError } from '../../../contracts/app-error'
-import { Children, isValidElement, useRef, useState, type ReactNode } from 'react'
+import { Children, isValidElement, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiKeyValue } from '../../components/api-key-value'
 import { AgentPicker } from '../../components/agent-picker'
@@ -99,6 +103,8 @@ const galleryAgentIcons = {
 const galleryResourceCards: ResourcePreviewItem[] = [
   { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查提示词。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 1.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\nnote: 项目协作与代码审查提示词\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
   { kind: 'skill', name: 'code-review', description: '检查代码质量、架构边界和潜在回归。', path: '~/.ageneat/library/skills/code-review', metrics: { skillTotalBytes: 8192, preloadBytes: 512, fullLoadBytes: 4096, extraFileCount: 2 }, status: { writeMode: 'link', linkTarget: '~/.ageneat/library/skills/code-review' }, body: '# Code review\n\n先检查变更范围，再逐项核对关键逻辑。' },
+  { kind: 'plugin', name: 'hello-pi.ts', resourceType: 'extension', identifier: 'extension:~/.pi/agent/learning/hello-pi.ts' },
+  { kind: 'plugin', name: 'hello-pi-package', resourceType: 'package', identifier: '../../../.pi/agent/learning/hello-pi-package', status: { path: '/demo/.pi/settings.json' } },
   { kind: 'plugin', name: 'review-toolkit', description: '提供审查命令与配套skill的插件。', identifier: 'review-toolkit@demo-marketplace', version: '1.0.0', path: '~/.claude/plugins/cache/demo-marketplace/review-toolkit/1.0.0', status: { path: '/demo/.claude/settings.json' } },
   { kind: 'mcp', name: 'docs-server', description: '通过 MCP 查询项目文档。', path: '.mcp.json', status: { path: '.mcp.json' }, body: '{\n  "command": "node",\n  "args": ["./tools/docs-server.mjs"]\n}' },
   { kind: 'preset', name: 'development', description: '包含项目提示词、审查skill和文档服务的开发预设。', path: '~/.ageneat/library/presets/development', preset: { agent: 'claude', note: 'easy use', resources: [{ id: 'skill/code-review', kind: 'skill', name: 'code-review' }, { id: 'skill/lark-approval', kind: 'skill', name: 'lark-approval' }, { id: 'plugin/review-toolkit', kind: 'plugin', name: 'review-toolkit' }, { id: 'instruction/project-guidelines', kind: 'instruction', name: 'project-guidelines' }] } },
@@ -131,6 +137,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
   const skillHintAnchor = useRef<HTMLSpanElement>(null)
   const [galleryListActive, setGalleryListActive] = useState<string | null>('skill')
   const [galleryAgent, setGalleryAgent] = useState('all')
+  const [slotDemo, setSlotDemo] = useState(['model-a', 'model-b', '', '', ''])
+  const [slotFetched, setSlotFetched] = useState(false)
+  const [slotDisabled, setSlotDisabled] = useState(false)
   const [gallerySelect, setGallerySelect] = useState('claude')
   const [galleryMiniAgent, setGalleryMiniAgent] = useState('claude')
   const [instructionDialogOpen, setInstructionDialogOpen] = useState(false)
@@ -224,6 +233,11 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="Input"><div className="component-gallery__form-showcase"><FormField label="Input（12px / 26px）"><Input defaultValue={t('form.workspaceNameValue')} /></FormField><FormField label="Input compact（统一 12px / 26px）"><Input density="compact" placeholder="Compact input" /></FormField><FormField label="Input compact disabled"><Input density="compact" disabled value="Disabled" /></FormField></div></ComponentRow>
         <ComponentRow name="SearchInput"><div className="component-gallery__form-showcase"><FormField label="SearchInput"><SearchInput placeholder={t('resourceList.search')} /></FormField></div></ComponentRow>
         <ComponentRow name="Select"><div className="component-gallery__form-showcase"><div className="form-field"><span className="form-field__label">Select（12px / 26px）</span><Select label="Select" onChange={setGallerySelect} options={[{ value: 'claude', label: t('form.claudeCode') }, { value: 'codex', label: t('form.codex') }, { value: 'pi', label: t('form.piAgent') }]} value={gallerySelect} /></div><div className="form-field"><span className="form-field__label">Select disabled</span><Select label="Select disabled" disabled onChange={() => {}} options={[{ value: 'disabled', label: 'Disabled' }]} value="disabled" /></div></div></ComponentRow>
+        <ComponentRow name="ModelSlots"><div style={{ width: '100%' }}>
+          <label><Checkbox checked={slotFetched} onChange={event => setSlotFetched(event.target.checked)} />Fetch 成功</label>
+          <label><Checkbox checked={slotDisabled} onChange={event => setSlotDisabled(event.target.checked)} />禁用</label>
+          <ModelSlots values={slotDemo} fetched={slotFetched} disabled={slotDisabled} choices={[{ id: 'model-a', effortLevels: ['low', 'high', 'max'] }, { id: 'model-b', effortLevels: ['low', 'medium', 'high'] }, { id: 'model-c' }]} onChange={(index, value) => setSlotDemo(current => current.map((item, i) => i === index ? value : item))} />
+        </div></ComponentRow>
         <ComponentRow name="Textarea"><div className="component-gallery__form-showcase"><FormField label="Textarea"><Textarea defaultValue={t('form.descriptionValue')} /></FormField></div></ComponentRow>
         <ComponentRow name="Checkbox"><div className="component-gallery__form-showcase"><div className="form-field"><span className="form-field__label">Checkbox</span><div className="component-gallery__checkbox-variants"><label><Checkbox />Default</label><label><Checkbox defaultChecked />Selected</label><label><Checkbox disabled />Disabled</label></div></div></div></ComponentRow>
         <ComponentRow name="Radio"><div className="component-gallery__form-showcase"><div className="form-field"><span className="form-field__label">Radio</span><div className="component-gallery__checkbox-variants"><label><Radio name="gallery-radio" />Default</label><label><Radio defaultChecked name="gallery-radio" />Selected</label><label><Radio disabled name="gallery-radio-disabled" />Disabled</label></div></div></div></ComponentRow>
@@ -353,7 +367,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="OperationErrorModal"><OperationErrorModal error={previewError} onClose={() => undefined} /></ComponentRow>
         <ComponentRow name="NativeInstructionDialog"><Button onClick={() => { instructionDemoTarget.current.filePath = '/Users/demo/.claude/CLAUDE.md'; setInstructionDialogOpen(true) }}>主文件编辑</Button><Button onClick={() => { instructionDemoTarget.current.filePath = '/Users/demo/.claude/rules/rules.md'; setInstructionDialogOpen(true) }}>可重命名文件编辑</Button></ComponentRow>
         <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
-        <ComponentRow name="Agent API settings" description="官方模式、三个快捷配置及首次写入确认；确认弹窗使用 modal--standard 和只读 JSON 编辑器；等宽字体统一使用 --font-family-mono，全部使用内存演示数据。"><AgentApiDemo /><AgentApiDemo agentId="codex" /><AgentApiDemo projectPath="/demo/project" /></ComponentRow>
+        <ComponentRow name="Agent API settings" description="官方模式、三个快捷配置及首次写入确认；确认弹窗使用 modal--standard 和只读 JSON 编辑器；等宽字体统一使用 --font-family-mono，全部使用内存演示数据。"><AgentApiDemo /><AgentApiDemo agentId="codex" /><AgentApiDemo agentId="piAgent" /><AgentApiDemo projectPath="/demo/project" /></ComponentRow>
         <ComponentRow name="SkillImportDialog" description="空任务或全部 Imported 可直接关闭；未完成时关闭确认使用 Keep working / Close，Clear 保留原有确认文案。"><SkillImportDemo /></ComponentRow>
         <ComponentRow name="ExternalDomainLink"><ExternalDomainLink url="https://github.com/example/skill" label="https://github.com/example/skill" onOpen={url => showToast(url)} /><ExternalDomainLink url="https://platform.deepseek.com/api_keys" onOpen={url => showToast(url)} /><header className="api-provider-brand"><div><img src="/asset/provider-logo/deepseek.svg" alt="" /><h3>DeepSeek</h3></div><ExternalDomainLink url="https://www.deepseek.com" onOpen={url => showToast(url)} /></header></ComponentRow>
         <ComponentRow name="ResourceCopyDialog"><Button onClick={() => { setCopyKind('skill'); setSkillCopyOpen(true) }}>Skill copy</Button><Button onClick={() => { setCopyKind('mcp'); setSkillCopyOpen(true) }}>MCP copy</Button>{skillCopyOpen && <ResourceCopyDialog resource={{ id: `${copyKind}/demo`, kind: copyKind, name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `${copyKind}/${name}`, path: `~/.ageneat/library/${copyKind}/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
@@ -470,7 +484,8 @@ function ConfigurationRowsDemo() {
   const resource = { id: 'skill/demo', kind: 'skill' as const, name: 'demo', description: 'Preview example', path: '~/.ageneat/library/skills/demo', tags: [], estimatedTokens: 20, skillMode: mode, skillMetrics: { skillTotalBytes: 4096, preloadBytes: 80, fullLoadBytes: 1024, extraFileCount: 1 } }
   return <div style={{ width: '100%' }}><ResourcePreviewSection title="SKILL"><SkillMetricsHeader overview />
     <ReadonlyResource resource={{ ...resource, kind: 'mcp', name: 'node_repl', access: 'readOnly' }} showStatus managed={false} />
-    <UserPluginRows busy={false} onToggle={() => {}} data={{ incomplete: false, issues: [], plugins: [true, false].map(enabled => ({ identifier: `protected-${enabled}`, name: `Protected ${enabled ? 'on' : 'off'}`, enabled, readOnly: true, filePath: '.codex/config.toml', hash: 'gallery', validation: { identifier: `protected-${enabled}`, scope: 'user', passed: true, installationCheck: { passed: true }, configuration: { status: enabled ? 'enabled' : 'disabled', path: '.codex/config.toml' } } })) }} />
+    <UserPluginRows busy={false} onToggle={() => {}} data={{ incomplete: false, issues: [], plugins: [true, false].map(enabled => ({ resourceType: enabled ? 'package' as const : 'extension' as const, identifier: `protected-${enabled}`, name: `Protected ${enabled ? 'on' : 'off'}`, enabled, readOnly: true, filePath: '.codex/config.toml', hash: 'gallery', validation: { identifier: `protected-${enabled}`, scope: 'user', passed: true, installationCheck: { passed: true }, configuration: { status: enabled ? 'enabled' : 'disabled', path: '.codex/config.toml' } } })) }} />
+    <PluginPackageList><PluginPackageDemo id="demo-a" /><PluginPackageDemo id="demo-b" /></PluginPackageList>
     <ReadonlyResource resource={resource} showStatus managed />
     <ReadonlyResource resource={{ ...resource, skillMetrics: undefined, discovery: { managed: false, status: 'inLibrary' } }} showStatus />
     <ReadonlyResource resource={{ ...resource, skillMetrics: undefined, discovery: { managed: false, status: 'notInLibrary' } }} showStatus />
@@ -659,7 +674,8 @@ function LocaleLayoutDemo() {
 }
 
 export function InstructionFilesDemo() {
-  const sources = [{ path: '.claude/CLAUDE.md', hash: 'demo', bytes: [...new TextEncoder().encode('Original prompt\n')] }]
+  const [pi, setPi] = useState(false)
+  const sources = [{ path: pi ? 'AGENTS.md' : '.claude/CLAUDE.md', hash: 'demo', bytes: [...new TextEncoder().encode('Original prompt\n')] }]
   const resources = ['style', 'testing'].map(name => ({ id: `instruction/${name}`, kind: 'instruction' as const, name, path: `instructions/${name}.md`, tags: [], description: '', estimatedTokens: 20 }))
   const [files, setFiles] = useState(() => createInstructionFiles(sources))
   const [selected, setSelected] = useState<string[]>([])
@@ -667,8 +683,41 @@ export function InstructionFilesDemo() {
   const [busy, setBusy] = useState(false)
   const draft = reconcileInstructionModules(files, selected, latest)
   return <div style={{ width: '100%' }}>
+    <label><Checkbox checked={pi} onChange={event => { const next = event.target.checked; setPi(next); setFiles(createInstructionFiles([{ ...sources[0], path: next ? 'AGENTS.md' : '.claude/CLAUDE.md' }])); setSelected([]); setLatest(undefined) }} />多个固定格式（Pi）</label>
     <label><Checkbox checked={busy} onChange={event => setBusy(event.target.checked)} />禁用编辑</label>
     {resources.map(resource => <label key={resource.id}><Checkbox disabled={busy} checked={selected.includes(resource.id)} onChange={event => setSelected(ids => event.target.checked ? [...ids, resource.id] : ids.filter(id => id !== resource.id))} />{resource.name}</label>)}
-    <InstructionFileEditor files={draft} sources={sources} resources={resources} types={demoInstructionTypes} scope="project" busy={busy} selectedPath={latest} onChange={setFiles} onLatest={(path, previousPath) => setLatest(current => !previousPath || current === previousPath ? path : current)} onRemoveResource={id => setSelected(ids => ids.filter(value => value !== id))} />
+    <InstructionFileEditor files={draft} sources={sources} resources={resources} types={pi ? piInstructionTypes : demoInstructionTypes} scope="project" busy={busy} selectedPath={latest} onChange={setFiles} onLatest={(path, previousPath) => setLatest(current => !previousPath || current === previousPath ? path : current)} onRemoveResource={id => setSelected(ids => ids.filter(value => value !== id))} />
   </div>
+}
+
+function PluginPackageDemo({ id }: { id: string }) {
+  const [rows, setRows] = useState<import('../../../contracts/plugin-children').PluginChild[]>([
+    { field: 'extensions', path: 'extensions/hello.ts', name: 'hello.ts', enabled: true },
+    { field: 'extensions', path: 'extensions/info.ts', name: 'info.ts', enabled: false },
+    { field: 'skills', path: 'skills/research/SKILL.md', name: 'research', enabled: true },
+  ])
+  const [revision, setRevision] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [disabled, setDisabled] = useState(false)
+  const services = useMemo<import('../../../application/plugin-children').PluginChildrenServices>(() => ({
+    load: async () => ({ ok: true, value: { children: rows, incomplete: false } }),
+    setEnabled: async (_scope, _plugin, enabled) => {
+      setRows(current => current.map(row => ({ ...row, enabled })))
+      setRevision(value => value + 1)
+      return { ok: true, value: { children: rows.map(row => ({ ...row, enabled })), incomplete: false } }
+    },
+    toggle: async (_scope, _plugin, child, enabled) => {
+      setRows(current => current.map(row => row.path === child.path ? { ...row, enabled } : row))
+      setRevision(value => value + 1)
+      return { ok: true, value: { children: rows.map(row => row.path === child.path ? { ...row, enabled } : row), incomplete: false } }
+    },
+  }), [rows])
+  const plugin = { resourceType: 'package' as const, identifier: 'npm:' + id, name: id, enabled: rows.some(row => row.enabled), filePath: '.pi/settings.json', hash: String(revision) }
+  return <PluginChildrenContext.Provider value={services}>
+    <label><input type="checkbox" checked={disabled} onChange={event => setDisabled(event.target.checked)} /> Disabled</label>
+    <PluginPackage plugin={plugin} busy={busy} disabled={disabled} onBusyChange={setBusy} onChange={async () => {}}>{(expand, enabled, togglePackage, loading) => <div className="project-preview-resource projects-overview-resource projects-overview-plugin">
+      <span className="project-preview-resource__name">{expand}{id} <PluginResourceType type="package" /></span>
+      <Switch label="Enable demo package" checked={enabled} disabled={disabled || busy || loading} onCheckedChange={enabled => togglePackage?.(enabled)} />
+    </div>}</PluginPackage>
+  </PluginChildrenContext.Provider>
 }

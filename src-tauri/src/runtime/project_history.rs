@@ -253,6 +253,31 @@ pub fn read_at_home(home: &Path, request: &HistoryRequest) -> Result<HistorySnap
 mod tests {
     use super::*;
     #[test]
+    fn pi_timestamped_history_is_discovered_and_session_is_readable() {
+        let home = std::env::temp_dir().join(format!("ageneat-pi-history-{}", uuid::Uuid::new_v4()));
+        let directory = "--Users-fredee-myProject-skilltest4--";
+        let name = "2026-12-05T16-58-16-729Z_01a24724-6318-73ed-bb9b-6dc9eaebe499.jsonl";
+        let relative = format!(".pi/agent/sessions/{directory}/{name}");
+        fs::create_dir_all(home.join(&relative).parent().unwrap()).unwrap();
+        let content = concat!(
+            "{\"type\":\"session\",\"version\":3,\"id\":\"01a24724-6318-73ed-bb9b-6dc9eaebe499\",\"timestamp\":\"2026-12-05T16:58:16.729Z\",\"cwd\":\"/Users/fredee/myProject/skilltest4\"}\n",
+            "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"hello\"}]}}\n"
+        );
+        fs::write(home.join(&relative), content).unwrap();
+        fs::write(home.join(&relative).with_file_name("not-a-session.jsonl"), content).unwrap();
+        let request = HistoryRequest { agent_id: "piAgent".into(), root: ".pi/agent/sessions".into() };
+        let result = read_at_home(&home, &request).unwrap();
+        assert!(!result.incomplete);
+        assert_eq!(result.files.len(), 1);
+        assert_eq!(result.files[0].directory, directory);
+        assert_eq!(result.files[0].name, name);
+        let reference = super::super::session::SessionReference { agent_id: "piAgent".into(), path: relative };
+        let session = super::super::session::read_at_home(&home, &reference).unwrap();
+        assert_eq!(session.content, content);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
     fn reads_claude_registry_without_session_history() {
         let home = std::env::temp_dir().join(format!("ageneat-registry-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&home).unwrap();

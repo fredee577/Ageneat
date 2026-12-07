@@ -46,9 +46,9 @@ export function nativeInstructionPreview(name: string, path: string | undefined,
     revision: file?.hash ?? undefined }
 }
 
-export function nativePluginPreview(plugin: { name: string; identifier: string; filePath: string }, resources: readonly LibraryResource[]): ResourcePreviewItem {
+export function nativePluginPreview(plugin: { name: string; identifier: string; filePath: string; resourceType?: 'package' | 'extension' }, resources: readonly LibraryResource[]): ResourcePreviewItem {
   const resource = resources.find(item => item.kind === 'plugin' && item.pluginIdentifier === plugin.identifier)
-  return { ...(resource ? libraryPreview(resource) : {}), name: plugin.name, kind: 'plugin', identifier: plugin.identifier, path: plugin.filePath, status: { path: plugin.filePath } }
+  return { ...(resource ? libraryPreview(resource) : {}), name: plugin.name, kind: 'plugin', resourceType: plugin.resourceType, identifier: plugin.identifier, path: undefined, status: { path: undefined } }
 }
 
 export function createResourcePreviewRevealer(reveal: (reference: LocalFileReference) => Promise<GatewayResult<void>>) {
@@ -70,12 +70,12 @@ export function resourcePreviewInformation(item: ResourcePreviewItem, resources:
   const base = resource ? libraryPreview({ ...resource, previewPath: undefined, instructionFile: undefined }) : item.source?.native
     ? { name: item.kind === 'instruction' ? item.source.path.split(/[\\/]/).at(-1) ?? item.name : item.name, kind: item.kind, path: item.source.path, identifier: item.identifier, body: item.body } as ResourcePreviewInformation
     : item
-  return { libraryResourceId: resource?.id, name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, identifier: base.identifier, metrics: base.metrics,
+  return { libraryResourceId: resource?.id, name: base.name, kind: base.kind, description: base.description, path: base.path, version: base.version, resourceType: item.resourceType ?? base.resourceType, identifier: base.identifier, metrics: base.metrics,
     preset: base.preset ? { ...base.preset, resources: base.preset.resources.map(entry => ({ ...entry, name: resources.find(resource => resource.id === entry.id)?.name ?? entry.name })) } : undefined,
     tokens: base.kind === 'instruction' && base.body !== undefined ? estimateTokensFromBytes(new TextEncoder().encode(base.body).length) : base.tokens, body: base.body }
 }
 
-export function createResourcePreviewLoader(loadCatalog: () => Promise<GatewayResult<LibraryCatalog>>, read: (request: ResourcePreviewRequest) => Promise<ResourcePreviewDocument>, readPluginSource?: ReadPluginSource) {
+export function createResourcePreviewLoader(loadCatalog: () => Promise<GatewayResult<LibraryCatalog>>, read: (request: ResourcePreviewRequest) => Promise<ResourcePreviewDocument>, readPluginSource?: ReadPluginSource, resolvePluginPath?: (item: ResourcePreviewItem, location: ResourcePreviewLocation) => Promise<string | undefined>) {
   return async (item: ResourcePreviewItem, location: ResourcePreviewLocation): Promise<ResourcePreviewContent> => {
     const catalog = await loadCatalog()
     if (!catalog.ok) throw new Error(catalog.error.code)
@@ -93,6 +93,11 @@ export function createResourcePreviewLoader(loadCatalog: () => Promise<GatewayRe
       if (!previewLibraryResource(item, resources) && failed?.status === 'rejected') throw failed.reason
     }
     const information = resourcePreviewInformation(item, resources)
+    if (item.kind === 'plugin' && resolvePluginPath) {
+      const path = await resolvePluginPath(item, location)
+      information.path = path
+      information.status = { path }
+    }
     const resource = previewLibraryResource(item, resources)
     const source = item.source ?? (resource ? libraryPreview(resource).source : undefined)
     if (!source) return { information }

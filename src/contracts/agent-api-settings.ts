@@ -4,6 +4,7 @@ export interface AgentApiSlot { id: string; request: ApiConfigurationRequest; di
 export interface AgentApiSettings { archivedIds: string[]; slots: AgentApiSlot[]; activeId: string | null; revision: string }
 export type AgentApiAction =
   | { kind: 'apply'; slotId?: string; request: ApiConfigurationRequest; displayNames: Record<string, string> }
+  | { kind: 'catalogPreview'; resourceId: string; serviceId: string }
   | { kind: 'official' }
   | { kind: 'remove'; slotId: string }
 

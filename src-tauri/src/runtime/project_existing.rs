@@ -188,7 +188,7 @@ pub(super) fn validate_plan(snapshot: &ProjectSnapshot, plan: &ProjectPlan) -> R
             if entry.key_path.len() != 2 { return Err(AppError::invalid_request()); }
             remove_entry(&mut before, &entry.key_path); remove_entry(&mut after, &entry.key_path);
         }
-        if boundary.plugin_config_path.as_deref() == Some(&draft.path) {
+        if boundary.is_plugin_path(&draft.path) {
             if let Some(key) = &boundary.plugin_config_key {
                 for name in old.into_iter().flat_map(|o| &o.plugin_keys).chain(write.plugin_keys.iter()) {
                     remove_entry(&mut before, &[key.clone(), name.clone()]); remove_entry(&mut after, &[key.clone(), name.clone()]);

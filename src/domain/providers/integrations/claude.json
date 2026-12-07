@@ -70,7 +70,6 @@
     },
     "anthropic-payg": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -81,7 +80,6 @@
     },
     "minimax-payg-china": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -92,7 +90,6 @@
     },
     "minimax-payg-global": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -103,7 +100,6 @@
     },
     "qwen-payg-china": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -114,7 +110,6 @@
     },
     "qwen-payg-global": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -125,7 +120,6 @@
     },
     "zhipu-payg-china": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -136,7 +130,6 @@
     },
     "zhipu-payg-global": {
       "defaultModel": "",
-      "supportsModelCatalog": false,
       "roles": {
         "opus": "",
         "sonnet": "",
@@ -145,5 +138,6 @@
         "subagent": ""
       }
     }
-  }
+  },
+  "modelSelection": "roleMapping"
 }

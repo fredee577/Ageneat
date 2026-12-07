@@ -6,7 +6,7 @@ import type { ApiConfigurationInput } from '../contracts/api-configuration'
 import { findModel } from '../domain/providers/models'
 import type { ApiKeySummary } from '../contracts/api-key-registry'
 
-type Gateway = Required<Pick<NativeGateway, 'readLibraryUiState' | 'prepareAgentApiSettings' | 'readAgentApiSettings' | 'changeAgentApiSettings' | 'listApiKeys' | 'readApiKeyValue' | 'fetchApiModels'>>
+type Gateway = Required<Pick<NativeGateway, 'readLibraryUiState' | 'prepareAgentApiSettings' | 'readAgentApiSettings' | 'changeAgentApiSettings' | 'listApiKeys' | 'readApiKeyValue' | 'fetchApiModels'>> & Pick<NativeGateway, 'fetchNativeModelCatalog'>
 const invalid = { ok: false, error: { code: 'invalidRequest', params: {} } } as const
 export function createAgentApiSettings(adapters: AdapterRegistry, gateway: Gateway) {
   const adapter = (agentId: string) => adapters.get(agentId as AgentId)?.apiConfiguration
@@ -21,7 +21,7 @@ export function createAgentApiSettings(adapters: AdapterRegistry, gateway: Gatew
     defaultDisplayName: (agentId: string, serviceId: string, modelId: string) => adapter(agentId)?.defaultDisplayName?.(serviceId, modelId) ?? modelId,
     catalogOptions(agentId: string, key: ApiKeySummary) {
       return (adapter(agentId)?.setup?.services[key.serviceId]?.catalogModels ?? []).map(id => ({
-        id, effortLevels: findModel(key.providerId, id)?.capabilityOptions?.reasoning?.effortLevels ?? [],
+        id, effortLevels: findModel(key.providerId, id, key.serviceId)?.capabilityOptions?.reasoning?.effortLevels ?? [],
       }))
     },
     loadPins: () => gateway.readLibraryUiState(),
@@ -38,8 +38,24 @@ export function createAgentApiSettings(adapters: AdapterRegistry, gateway: Gatew
         if (!preset) return false
         return Boolean(adapter(agentId)?.resolve({ model: preset.defaultModel || 'availability-check', roles: Object.fromEntries(Object.entries(preset.roles).map(([role, model]) => [role, model || 'availability-check'])), agentId, scope: projectPath ? 'project' : 'user', projectPath, resourceId: `apiKey/${key.recordId}`, serviceId: key.serviceId })) } catch { return false }
     },
-    async apply(agentId: string, revision: string, input: ApiConfigurationInput, slotId?: string, displayNames: Record<string, string> = {}, confirm?: ConfirmAgentApiChange) {
+    async apply(agentId: string, revision: string, input: ApiConfigurationInput, slotId?: string, displayNames: Record<string, string> = {}, confirm?: ConfirmAgentApiChange, onCatalogStatus?: (status: import('../contracts/api-configuration').NativeModelCatalogResult) => void, onInitialPreview?: (preview: import('../contracts/agent-api-settings').AgentApiPreview) => void) {
       try {
+        if (input.adaptationMode === 'official') {
+          if (!adapter(agentId)?.setup?.services[input.serviceId]?.officialCatalog || !gateway.fetchNativeModelCatalog) return invalid
+          if (onInitialPreview) {
+            const initial = await gateway.prepareAgentApiSettings(agentId, revision, { kind: 'catalogPreview', resourceId: input.resourceId, serviceId: input.serviceId }, input.projectPath)
+            if (!initial.ok) return initial
+            onInitialPreview(initial.value)
+          }
+          const result = await gateway.fetchNativeModelCatalog(agentId, input.serviceId)
+          if (!result.ok) return result
+          onCatalogStatus?.(result.value)
+          // 目录只在应用时获取；缓存缺失时由 Adapter 使用已加载的 Models.dev 补全。 / Fetch on Apply; Adapter fills from Models.dev only without a usable cache.
+          if (result.value.hash && result.value.modelIds.length) {
+            const selected = result.value.modelIds.includes(input.model ?? '') ? input.model! : result.value.modelIds[0]
+            input = { ...input, model: selected, catalogModels: [selected], nativeCatalogHash: result.value.hash, previousInlineModels: undefined, modelDetails: undefined }
+          } else input = { ...input, nativeCatalogHash: undefined, previousInlineModels: undefined }
+        }
         const request = adapter(agentId)?.resolve(input)
         if (!request) return invalid
         const resolvedNames = { ...displayNames }

@@ -1,3 +1,5 @@
+pub(crate) mod model_catalog;
+mod plugin_state;
 pub(crate) mod api_configuration;
 pub(crate) mod api_provider;
 pub(crate) mod agent_discovery;
@@ -146,3 +148,5 @@ mod update_pause_tests {
         assert!(UpdateWritePause::acquire(&active, &lock).is_ok());
     }
 }
+
+pub(crate) mod native_model_catalog;

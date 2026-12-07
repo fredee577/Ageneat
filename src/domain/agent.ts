@@ -16,6 +16,6 @@ export interface AgentDefinition {
 export const agentDefinitions: readonly AgentDefinition[] = [
   { id: 'claude', commandNames: ['claude'], supportStatus: 'supported' },
   { id: 'codex', commandNames: ['codex'], supportStatus: 'supported' },
-  { id: 'piAgent', commandNames: ['pi'], supportStatus: 'unsupported' },
+  { id: 'piAgent', commandNames: ['pi'], supportStatus: 'supported' },
   { id: 'hermesAgent', commandNames: ['hermes'], supportStatus: 'unsupported' },
 ]

@@ -86,6 +86,8 @@ export interface NativeGateway {
   saveLibraryNote?(request: import('../../contracts/library').SaveLibraryNoteRequest): Promise<GatewayResult<string>>
   saveLibraryTags?(request: import('../../contracts/library').SaveLibraryTagsRequest): Promise<GatewayResult<string[]>>
   readPluginSource?(resourceId: string, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginSource>>
+  inspectConfiguration?(path: string, agentId: import('../../domain/agent').AgentId, scope: import('../../contracts/project-write').ConfigurationScope, includeSkills?: boolean): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile[]>>
+  readPluginInventory?(request: import('../../contracts/plugin-children').PluginInventoryRequest): Promise<GatewayResult<import('../../contracts/plugin-children').PluginInventory>>
   readNativePluginTree?(agentId: import('../../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginFiles>>
   renameNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionRename): Promise<GatewayResult<string>>
   readNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionTarget): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
@@ -123,6 +125,7 @@ export interface NativeGateway {
   readApiKeyValue?(recordId: string): Promise<GatewayResult<string>>
   apiKeyExists?(value: string): Promise<GatewayResult<boolean>>
   listApiKeys?(): Promise<GatewayResult<import('../../contracts/api-key-registry').ApiKeySummary[]>>
+  fetchNativeModelCatalog?(agentId: string, serviceId: string): Promise<GatewayResult<import('../../contracts/api-configuration').NativeModelCatalogResult>>
   fetchApiModels?(request: FetchApiModelsRequest): Promise<GatewayResult<ApiModel[]>>
   createManualApiKey?(request: CreateManualApiKeyRequest): Promise<GatewayResult<ApiKeyCreated>>
   getInitializationStatus?(): Promise<GatewayResult<NativeInitializationStatus>>

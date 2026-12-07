@@ -61,7 +61,7 @@ Windows code signing is not integrated; test installers may trigger OS warnings.
 
 1. Align versions in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and lockfiles.
 2. Prepare `docs/releases/<version>.md`, English first, then Chinese. Commit and push a `v<version>` tag, or run the workflow manually.
-3. CI validation runs first. Build all three architectures and check signatures; create/update the draft Release only after success.
+3. Check for successful push-triggered CI on this repository’s `main` at the exact release commit. Reuse it when available; otherwise run cross-platform validation. Running, failed, or unavailable results are not reused. After validation, build all three architectures and check signatures; create/update the draft Release only after success.
 4. Upload update packages before generating and uploading `latest.json`. Do not overwrite a published Release.
 5. Check draft notes and artifacts. Test before publishing manually.
 6. If Release text changes, also update `latest.json.notes`. Clients display the manifest notes.

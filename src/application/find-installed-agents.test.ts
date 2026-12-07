@@ -14,8 +14,8 @@ describe('Finding', () => {
     const discovery: AgentDiscoveryResult = { platform: 'macos', agents: [{ ...agent, editions: { cli: { installed: true, version: 'codex-cli 0.155.0-alpha.16.4', manualAdjust: false } } }] }
     const discoverAgents = vi.fn(async () => ({ ok: true as const, value: discovery }))
     const result = await findInstalledAgents({ discoverAgents }, createScanAdapterRegistry(), agentConfig)
-    expect(discoverAgents).toHaveBeenCalledWith({ agents: [expect.objectContaining({ agentId: 'claude', configDirectory: '.claude' }), expect.objectContaining({ agentId: 'codex', configDirectory: '.codex' })] })
-    expect(result.ok && result.value.map(a => a.agentId)).toEqual(['claude', 'codex'])
+    expect(discoverAgents).toHaveBeenCalledWith({ agents: [expect.objectContaining({ agentId: 'claude', configDirectory: '.claude' }), expect.objectContaining({ agentId: 'codex', configDirectory: '.codex' }), expect.objectContaining({ agentId: 'piAgent', configDirectory: '.pi/agent' })] })
+    expect(result.ok && result.value.map(a => a.agentId)).toEqual(['claude', 'codex', 'piAgent'])
     expect(result.ok && result.value[1]?.editions.cli?.version).toBe('0.155.0-alpha.16.4')
   })
 

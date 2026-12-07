@@ -1,3 +1,4 @@
+pub mod model_catalog;
 pub mod backup;
 pub mod api_key_registry;
 pub mod agent_version;

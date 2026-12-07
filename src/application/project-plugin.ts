@@ -5,7 +5,7 @@ import type { ProjectPlugin, ProjectPluginWrite } from '../contracts/project-plu
 import type { ProjectFile } from '../contracts/project-write'
 import type { GatewayResult } from './ports/native-gateway'
 import type { AdapterRegistry } from './ports/adapter-registry'
-export function createProjectPluginServices(adapters: AdapterRegistry, inspect: (path: string, agent: AgentId) => Promise<GatewayResult<ProjectFile[]>>, write: (request: ProjectPluginWrite) => Promise<GatewayResult<void>>, policies: ResourcePolicies = emptyResourcePolicies, readLock?: (path: string, agent: AgentId) => Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>>) {
+export function createProjectPluginServices(adapters: AdapterRegistry, inspect: (path: string, agent: AgentId) => Promise<GatewayResult<ProjectFile[]>>, write: (request: ProjectPluginWrite) => Promise<GatewayResult<void>>, policies: ResourcePolicies = emptyResourcePolicies, readLock?: (path: string, agent: AgentId) => Promise<GatewayResult<import('../contracts/project-write').ProjectLock | null>>, readHome?: (agent: AgentId) => Promise<string>) {
   return {
     async loadExistingProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {
       if (!readLock) return { ok: false, error: { code: 'unsupported', params: {} } }
@@ -17,7 +17,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
         const files = await inspect(path, agent)
         if (!files.ok) return files
         const managed = new Set(adapter.managedProjectPluginIdentifiers?.(lock.value) ?? [])
-        return { ok: true, value: adapter.projectPlugins(files.value).map(plugin => ({ ...plugin, managed: managed.has(plugin.identifier) })) }
+        return { ok: true, value: adapter.projectPlugins(files.value, { projectPath: path, home: await readHome?.(agent) }).map(plugin => ({ ...plugin, managed: managed.has(plugin.identifier) })) }
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async loadProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {
@@ -30,7 +30,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
         if (!result.ok) return result
         // Overview 与 Edit 使用同一完整标识判断 Lock 归属。 / Overview and Edit resolve lock ownership with the same full identity.
         const managed = lock?.ok ? new Set(adapter.managedProjectPluginIdentifiers?.(lock.value) ?? []) : undefined
-        return { ok: true, value: adapter.projectPlugins(result.value).map(plugin => ({ ...plugin, ...(managed ? { managed: managed.has(plugin.identifier) } : {}) })) }
+        return { ok: true, value: adapter.projectPlugins(result.value, { projectPath: path, home: await readHome?.(agent) }).map(plugin => ({ ...plugin, ...(managed ? { managed: managed.has(plugin.identifier) } : {}) })) }
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
     async setProjectPluginEnabled(path: string, agent: AgentId, plugin: ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>> {
@@ -41,7 +41,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
         if (!result.ok) return result
         const file = result.value.find(file => file.path === plugin.filePath)
         if (!file || file.hash !== plugin.hash) return { ok: false, error: { code: 'preconditionFailed', params: {} } }
-        return await write({ path, agentId: agent, identifier: plugin.identifier, enabled, expectedHash: plugin.hash, file: adapter.toggleProjectPlugin(file, plugin.identifier, enabled) })
+        return await write({ path, agentId: agent, identifier: plugin.identifier, enabled, expectedHash: plugin.hash, file: adapter.toggleProjectPlugin(file, plugin.identifier, enabled, { projectPath: path, home: await readHome?.(agent) }) })
       } catch { return { ok: false, error: { code: 'operationFailed', params: {} } } }
     },
   }

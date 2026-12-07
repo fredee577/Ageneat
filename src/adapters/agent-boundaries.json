@@ -306,11 +306,19 @@
   "codex": {
     "apiConfiguration": {
       "inUseIgnoredPaths": [
-        ["model"],
-        ["model_reasoning_effort"]
+        [
+          "model"
+        ],
+        [
+          "model_reasoning_effort"
+        ]
       ],
       "desktopConstants": {
-        "desktop.enabled-reasoning-efforts": ["low", "high", "max"]
+        "desktop.enabled-reasoning-efforts": [
+          "low",
+          "high",
+          "max"
+        ]
       },
       "official": {
         "fields": {},
@@ -499,9 +507,6 @@
         },
         "modelOverrides": {
           "deepseek-v4-pro": {
-            "input_modalities": [
-              "text"
-            ],
             "supports_image_detail_original": false,
             "supports_search_tool": false
           },
@@ -524,7 +529,19 @@
             "reasoning_summary_format": "experimental",
             "minimal_client_version": "0.164.0"
           }
-        }
+        },
+        "requiredMetadata": [
+          "/capabilityOptions/reasoning/effortLevels"
+        ],
+        "capabilityFields": {
+          "reasoningLevels": "supported_reasoning_levels",
+          "defaultReasoning": "default_reasoning_level",
+          "inputModalities": "input_modalities"
+        },
+        "supportedInputModalities": [
+          "text",
+          "image"
+        ]
       }
     },
     "userInstructionPath": ".codex/AGENTS.md",
@@ -631,5 +648,232 @@
       ".codex/AGENTS.override.md",
       ".codex/config.toml"
     ]
+  },
+  "piAgent": {
+    "nativeAgent": true,
+    "directory": "pi-agent",
+    "label": "Pi",
+    "roots": [
+      ".pi/agent"
+    ],
+    "scanRoot": ".pi/agent",
+    "skillRoot": ".pi/agent/skills",
+    "userInstructionPath": ".pi/agent/AGENTS.md",
+    "projectInstructionPath": "AGENTS.md",
+    "instructionFiles": [
+      ".pi/agent/AGENTS.override.md",
+      ".pi/agent/AGENTS.md",
+      ".pi/agent/AGENTS.MD",
+      ".pi/agent/CLAUDE.md",
+      ".pi/agent/CLAUDE.MD",
+      ".pi/agent/SYSTEM.md",
+      ".pi/agent/APPEND_SYSTEM.md"
+    ],
+    "instructionRoots": [],
+    "projectInstructionFiles": [
+      "AGENTS.override.md",
+      "AGENTS.md",
+      "AGENTS.MD",
+      "CLAUDE.md",
+      "CLAUDE.MD",
+      ".pi/SYSTEM.md",
+      ".pi/APPEND_SYSTEM.md"
+    ],
+    "projectInstructionRoots": [],
+    "userMcpPath": ".pi/agent/mcp.json",
+    "projectMcpPath": ".pi/mcp.json",
+    "mcpConfigPaths": [
+      ".pi/agent/mcp.json",
+      ".pi/mcp.json"
+    ],
+    "mcpConfigKey": "mcpServers",
+    "userSettingsPath": ".pi/agent/settings.json",
+    "pluginConfigPath": ".pi/agent/settings.json",
+    "projectPluginConfigPath": ".pi/settings.json",
+    "pluginConfigKey": "packages",
+    "pluginStateStrategy": "resourceFilters",
+    "pluginFilterFields": [
+      "extensions",
+      "skills",
+      "prompts",
+      "themes"
+    ],
+    "pluginRestoreKey": "usercustomsrestore",
+    "pluginRoots": [
+      ".pi/agent"
+    ],
+    "pluginEnabledPath": [],
+    "pluginResourceIdentity": "identifier",
+    "projectSkillRoot": ".pi/skills",
+    "projectCompatibleSkillRoots": [
+      ".agents/skills"
+    ],
+    "userFiles": [
+      ".pi/agent/AGENTS.md",
+      ".pi/agent/SYSTEM.md",
+      ".pi/agent/APPEND_SYSTEM.md",
+      ".pi/agent/settings.json",
+      ".pi/agent/mcp.json"
+    ],
+    "projectFiles": [
+      "AGENTS.md",
+      ".pi/SYSTEM.md",
+      ".pi/APPEND_SYSTEM.md",
+      ".pi/settings.json",
+      ".pi/mcp.json"
+    ],
+    "newExecutable": "pi",
+    "newArgs": [],
+    "resumeExecutable": "pi",
+    "resumeArgs": [
+      "--session",
+      "{sessionId}"
+    ],
+    "apiConfiguration": {
+      "format": "json",
+      "userPath": ".pi/agent/models.json",
+      "official": {
+        "fields": {},
+        "constants": {},
+        "removePaths": [
+          [
+            "providers",
+            "ageneat"
+          ]
+        ]
+      },
+      "protocols": {
+        "openaiResponses": {
+          "fields": {
+            "baseUrl": [
+              "providers",
+              "{provider}",
+              "baseUrl"
+            ],
+            "secret": [
+              "providers",
+              "{provider}",
+              "apiKey"
+            ],
+            "inlineModels": [
+              "providers",
+              "{provider}",
+              "models"
+            ]
+          },
+          "constants": {
+            "providers.{provider}.api": "openai-responses"
+          },
+          "removePaths": [
+            [
+              "providers"
+            ]
+          ]
+        },
+        "anthropicMessages": {
+          "fields": {
+            "baseUrl": [
+              "providers",
+              "{provider}",
+              "baseUrl"
+            ],
+            "secret": [
+              "providers",
+              "{provider}",
+              "apiKey"
+            ],
+            "inlineModels": [
+              "providers",
+              "{provider}",
+              "models"
+            ]
+          },
+          "constants": {
+            "providers.{provider}.api": "anthropic-messages"
+          },
+          "removePaths": [
+            [
+              "providers"
+            ]
+          ]
+        },
+        "openaiChat": {
+          "fields": {
+            "baseUrl": [
+              "providers",
+              "{provider}",
+              "baseUrl"
+            ],
+            "secret": [
+              "providers",
+              "{provider}",
+              "apiKey"
+            ],
+            "inlineModels": [
+              "providers",
+              "{provider}",
+              "models"
+            ]
+          },
+          "constants": {
+            "providers.{provider}.api": "openai-completions"
+          },
+          "removePaths": [
+            [
+              "providers"
+            ]
+          ]
+        },
+        "googleGenerateContent": {
+          "fields": {
+            "baseUrl": [
+              "providers",
+              "{provider}",
+              "baseUrl"
+            ],
+            "secret": [
+              "providers",
+              "{provider}",
+              "apiKey"
+            ],
+            "inlineModels": [
+              "providers",
+              "{provider}",
+              "models"
+            ]
+          },
+          "constants": {
+            "providers.{provider}.api": "google-generative-ai"
+          },
+          "removePaths": [
+            [
+              "providers"
+            ]
+          ]
+        }
+      },
+      "secretEncoding": "dollarExpression",
+      "nativeCatalogCachePath": ".pi/agent/models-store.json"
+    },
+    "projectHistoryRoot": ".pi/agent/sessions",
+    "projectHistoryDepth": 1,
+    "sessionFilePattern": "^[0-9TZ_.:-]+_(?P<id>[0-9a-fA-F-]{36})\\.jsonl$",
+    "sessionPolicy": {
+      "recordType": "session",
+      "idPaths": [
+        "/id"
+      ],
+      "projectPath": "/cwd",
+      "sourcePath": "/source",
+      "originatorPath": "/originator",
+      "desktopClients": [],
+      "cliOrigins": [
+        ""
+      ],
+      "cliSources": [
+        ""
+      ],
+      "deepLinkPrefix": ""
+    }
   }
 }

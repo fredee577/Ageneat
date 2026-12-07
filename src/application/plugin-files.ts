@@ -39,3 +39,28 @@ export async function isMissingPlugin(source: import('../contracts/plugin-files'
     return !adapter.projectPlugins([config.value.file]).some(p => p.identifier === source.identifier)
   } catch { return false }
 }
+
+export function createPluginPreviewPathResolver(adapters: AdapterRegistry, gateway: NativeGateway) {
+  return async (item: import('../contracts/resource-preview').ResourcePreviewItem, location: import('../contracts/resource-preview').ResourcePreviewLocation): Promise<string | undefined> => {
+    let identifier = item.identifier
+    let agentId = location.agentId
+    if (!identifier && item.source && gateway.readPluginSource) {
+      const source = await gateway.readPluginSource(item.source.resourceId, item.source.path)
+      if (!source.ok) throw new Error(source.error.code)
+      identifier = source.value.identifier
+      agentId = source.value.agentId
+    }
+    if (!identifier) return undefined
+    const adapter = adapters.get(agentId)
+    // 原生实体定位由 Adapter 负责，配置文件路径不作为实体路径回退。 / Resolve native locations through the adapter, never fall back to settings files.
+    if (adapter?.pluginChildren && gateway.readUserPluginConfiguration) {
+      const config = await gateway.readUserPluginConfiguration(agentId)
+      if (!config.ok) throw new Error(config.error.code)
+      return adapter.pluginChildren.source(identifier, config.value.home, location.scope === 'project' ? location.projectPath : undefined)
+    }
+    const report = await scanUserResourceStage(agentId, 'plugin', adapters, gateway)
+    if (!report.ok) throw new Error(report.error.code)
+    const matches = report.value.resources.filter((resource): resource is ScanPlugin => resource.kind === 'plugin' && resource.id === `plugin:${identifier}`)
+    return matches.length === 1 ? matches[0].resolvedPath : undefined
+  }
+}

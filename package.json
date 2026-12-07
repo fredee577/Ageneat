@@ -12,8 +12,9 @@
     "start": "node ./scripts/start-ageneat.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run && node --test scripts/update-release.test.mjs",
-    "tauri": "tauri"
+    "test": "vitest run && node --test scripts/update-release.test.mjs scripts/check-release-ci.test.mjs",
+    "tauri": "tauri",
+    "update:models": "node scripts/update-models-dev.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
@@ -28,6 +29,8 @@
     "@tauri-apps/plugin-opener": "^2.5.5",
     "driver.js": "^1.10.2",
     "i18next": "^26.4.1",
+    "ignore": "^7.0.17",
+    "minimatch": "^11.0.10",
     "overlayscrollbars": "^2.17.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

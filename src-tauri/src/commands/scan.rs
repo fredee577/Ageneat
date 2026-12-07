@@ -216,3 +216,8 @@ pub async fn read_auto_import_ignored_resources() -> Result<Vec<String>, crate::
 pub async fn rename_native_instruction(request: crate::runtime::instruction_overview::InstructionRename) -> Result<String, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::instruction_overview::rename_document(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_plugin_inventory(request: crate::runtime::library_tree::PluginInventoryRequest) -> Result<crate::runtime::library_tree::PluginInventory, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::plugin_inventory(&crate::platform::current_user_home()?, &request)).await.map_err(|_| AppError::operation_failed())?
+}
