@@ -244,14 +244,24 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn interactive_shell_has_no_controlling_terminal() {
+        let home = std::env::temp_dir().join(format!("ageneat-shell-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).unwrap();
         let mut command = Command::new("/bin/zsh");
-        command.args(["-flic", "printf 'ready\\n'; /bin/ps -o tty= -p $$"]);
-        let (output, timed_out) = run(command, Duration::from_secs(2));
+        // 与实际探测一致，隔离 CI 环境和用户启动文件。 / Match probing and isolate CI environment and user startup files.
+        command
+            .env_clear()
+            .env("HOME", &home)
+            .env("ZDOTDIR", &home)
+            .env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+            .env("TERM", "dumb")
+            .args(["-flic", "printf 'ready\\n'; /bin/ps -o tty= -p $$"]);
+        let (output, timed_out) = run(command, Duration::from_secs(8));
+        std::fs::remove_dir_all(&home).unwrap();
         assert!(
             !timed_out,
             "交互式 Shell 不应被终端作业控制暂停 / Shell must not stop for terminal job control"
         );
-        assert!(output.lines().any(|line| line == "ready"));
+        assert!(output.lines().any(|line| line == "ready"), "{output:?}");
         assert!(output.lines().any(|line| line.trim() == "??"), "{output}");
     }
     #[cfg(unix)]
