@@ -48,6 +48,7 @@ pub(crate) fn read(
     }
     let mut budget = 16 * MAX_TEXT_FILE_BYTES;
     let mut result = Vec::new();
+    let mut resolved_paths = BTreeSet::new();
     for relative in paths {
         let path = guard(&root, &relative)?;
         match fs::metadata(&path) {
@@ -55,6 +56,17 @@ pub(crate) fn read(
             Err(_) => return Err(AppError::operation_failed()),
             Ok(_) => (),
         }
+        // 合并大小写别名；保留大小写敏感磁盘上的独立文件。 / Merge case aliases, preserving distinct files on case-sensitive disks.
+        let resolved = fs::canonicalize(&path).map_err(|_| AppError::operation_failed())?;
+        if !resolved_paths.insert(resolved.clone()) {
+            continue;
+        }
+        // 保留符号链接入口，普通文件显示磁盘上的实际名称。 / Preserve symlink entries; show actual disk names for regular files.
+        let path = if fs::symlink_metadata(&path).map_err(|_| AppError::operation_failed())?.file_type().is_symlink() {
+            path
+        } else {
+            path.with_file_name(resolved.file_name().ok_or_else(AppError::operation_failed)?)
+        };
         let body = read_text(&path, &mut budget)?;
         let empty = body.trim().is_empty();
         result.push(InstructionOverviewFile {
@@ -116,6 +128,37 @@ fn collect(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pi_case_aliases_are_unique_in_both_scopes() {
+        let base = std::env::temp_dir().join(format!("pi-instruction-case-{}", uuid::Uuid::new_v4()));
+        let home = base.join("home");
+        let project = base.join("project");
+        fs::create_dir_all(home.join(".pi/agent")).unwrap();
+        fs::create_dir_all(&project).unwrap();
+        let home = fs::canonicalize(home).unwrap();
+        let project = fs::canonicalize(project).unwrap();
+        for scope in ["user", "project"] {
+            let directory = if scope == "user" { home.join(".pi/agent") } else { project.clone() };
+            let request = InstructionOverviewRequest { agent_id: "pi".into(), scope: scope.into(), path: project.to_string_lossy().into_owned() };
+            for name in ["AGENTS.md", "AGENTS.MD"] {
+                let source = directory.join(name);
+                fs::write(&source, "instruction").unwrap();
+                let files = read(&home, &request).unwrap();
+                assert_eq!(files.len(), 1);
+                assert_eq!(files[0].name, name);
+                assert_eq!(files[0].path, source.to_string_lossy());
+                assert!(!files[0].empty);
+                fs::remove_file(source).unwrap();
+            }
+            fs::write(directory.join("AGENTS.md"), "lower").unwrap();
+            if !directory.join("AGENTS.MD").exists() {
+                fs::write(directory.join("AGENTS.MD"), "upper").unwrap();
+                assert_eq!(read(&home, &request).unwrap().len(), 2);
+            }
+        }
+        fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn scans_actual_files_without_locks_and_distinguishes_empty() {
         let base =

@@ -45,6 +45,17 @@ import { BookmarkButton } from '../../components/bookmark-button'
 import { ReversibleRemove } from '../../components/reversible-remove'
 import { lazy, Suspense } from 'react'
 const CodeEditor = lazy(() => import('../../components/code-editor'))
+
+function EditorLineEndingsDemo() {
+  const samples = { LF: '# Example\nFirst line\nSecond line\n', CRLF: '# Example\r\nFirst line\r\nSecond line\r\n', Mixed: '# Example\r\nFirst line\r\nSecond line\n' }
+  const [saved, setSaved] = useState(samples.Mixed)
+  const [body, setBody] = useState(samples.Mixed)
+  const [revision, setRevision] = useState(0)
+  return <div style={{ width: '100%' }}>
+    <div>{Object.entries(samples).map(([name, text]) => <Button key={name} variant="secondary" onClick={() => { setSaved(text); setBody(text); setRevision(value => value + 1) }}>{name}</Button>)}<Button variant="secondary" onClick={() => { setBody(saved); setRevision(value => value + 1) }}>放弃并重新打开</Button></div>
+    <div style={{ height: 260, display: 'flex' }}><InstructionEditor key={revision} body={body} onChange={setBody} dirty={body !== saved} onSave={() => setSaved(body)} /></div>
+  </div>
+}
 import { FileTree } from '../../components/file-tree'
 import { TagPicker } from '../../components/tag-picker'
 import { Tag, TagAddButton } from '../../components/tag'
@@ -268,6 +279,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="内容与编辑">
+        <ComponentRow name="编辑器换行与未保存状态" description="验证 LF、CRLF、混合换行：打开无修改提示，编辑后显示，撤销回原文后消失；所有操作仅使用内存。"><EditorLineEndingsDemo /></ComponentRow>
         <ComponentRow name="TextDisplay"><div className="component-gallery__text-display-examples"><TextDisplay lines={1} onCopy={showTextCopied} text="/Users/demo/.local/share/claude/versions/2.1.215" /><div className="component-gallery__text-display-multiline"><TextDisplay lines={2} onCopy={showTextCopied} text={'Claude CLI cannot start normally.\nCommand: claude\nExecutable: /Users/demo/.local/share/claude/versions/2.1.215\nDiagnose the issue and propose the smallest fix. Preserve unrelated configuration.'} /><TextDisplay lines={2} onCopy={showTextCopied} overflow="expand" text={'The selected text is limited to two lines. When more content is present, this example provides a control to reveal the entire message without changing the surrounding layout.'} /></div></div></ComponentRow>
         <ComponentRow name="InstructionEditor"><div style={{ height: editorMaximized ? 560 : 360, width: '100%', display: 'flex' }}><InstructionEditor showCopy maximized={editorMaximized} onToggleMaximize={() => setEditorMaximized(value => !value)} body={editorText} onChange={setEditorText} dirty={editorText !== editorSaved} onSave={() => { setEditorSaved(editorText); setEditorMaximized(false); showToast(t('libraryDetail.saved'), 'success') }} /></div><Button onClick={() => setUnsavedOpen(true)}>未保存提示（含 Save）</Button><div style={{ height: 240, width: '100%', display: 'flex' }}><InstructionEditor body={editorText} onChange={setEditorText} onSave={() => {}} actions={<><Button variant="secondary">Cancel</Button><Button disabled={!editorText.trim()} onClick={() => showToast('Created（演示）', 'success')}>Create</Button></>} /></div></ComponentRow>
         <ComponentRow name="MCP JSON editor"><div style={{ height: mcpMaximized ? 560 : 300, width: '100%', display: 'flex' }}><InstructionEditor language="json" maximized={mcpMaximized} onToggleMaximize={() => setMcpMaximized(value => !value)} body={mcpText} onChange={setMcpText} dirty={mcpText !== mcpSaved} onSave={() => { setMcpSaved(mcpText); setMcpMaximized(false) }} /></div><div style={{ height: 180, width: '100%', display: 'flex' }}><InstructionEditor language="json" body={mcpSaved} onChange={() => {}} onSave={() => {}} readOnly /></div></ComponentRow>
