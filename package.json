@@ -2,7 +2,7 @@
   "name": "ageneat",
   "private": true,
   "license": "MIT",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "type": "module",
   "engines": {
     "node": ">=20.19.0 || >=22.12.0"
