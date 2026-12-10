@@ -63,6 +63,7 @@ export class PiAdapter implements AgentAdapter {
   createProjectPlan = createProjectPlan
   resourceSourceReferences = resourceSourceReferences
   resolveResourceSources = resolveResourceSources
+  editMcp(text: string, name: string, value: Record<string, unknown>) { const document = JSON.parse(text); (document.mcpServers as Record<string, unknown>)[name] = value; return JSON.stringify(document, null, 2) + '\n' }
   previewMcp(text: string, name: string) { return object(json(text).mcpServers)[name] }
   existingProjectResources(inspection: import('../../contracts/project-existing').ProjectResourceInspection, scope: import('../../contracts/project-write').ConfigurationScope = 'project') { return existingProjectResources(inspection, scope === 'user' ? [piRules.skillRoot] : [piRules.projectSkillRoot, ...piRules.projectCompatibleSkillRoots], scope === 'user' ? piRules.userMcpPath : piRules.projectMcpPath, 'mcpServers', mcpDocument) }
   discoverProjectImports(scan: import('../../contracts/project-auto-import').AutoImportScan) { return discoverProjectImports(scan, 'mcpServers', mcpDocument) }

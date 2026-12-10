@@ -92,3 +92,7 @@ Ageneat 将资源保存在 Library，再按需应用到 Agent 或项目。Librar
 插件 `children` 存在即支持展开；`toggle: false` 仅查看。实际整包状态、保存的选择和是否允许修改由 Adapter 返回，通用组件不根据子项自行推导原生语义。发现请求的空 `skillRoot` 仅表示跳过技能扫描，非空路径仍受原生边界校验。
 
 现有三个 Adapter 已接入；Hermes 只在 `src/app/agent-config.draft.jsonc` 中保留讨论稿，未注册或启用。
+
+### 原生 MCP 单项编辑
+
+Overview 的 MCP 编辑复用 Instruction 弹窗与未保存确认交互，以 JSON 展示单个连接配置。`application/native-mcp` 负责读取和保存流程，Adapter 的 `previewMcp`、`editMcp` 解释及转换原生 JSON/TOML。Rust 的有限读写请求独立验证作用域、配置路径、资源保护、文件哈希和单项修改范围，并复用备份与原子写入；不执行连接配置中的认证辅助脚本。保存不会更新 Library 副本或 Lock 基准。

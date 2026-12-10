@@ -4,6 +4,7 @@ import type { NativeGateway, GatewayResult } from './ports/native-gateway'
 import type { InstructionDocument } from '../contracts/library-instruction'
 import type { NativeInstructionSave, NativeInstructionTarget } from '../contracts/instruction-overview'
 export interface NativeInstructionServices {
+  mcp?: (name: string) => NativeInstructionServices
   canRename?: (target: NativeInstructionTarget) => boolean
   rename?: (target: NativeInstructionTarget, name: string, checksum: string) => Promise<GatewayResult<string>>
   read: (target: NativeInstructionTarget) => Promise<GatewayResult<InstructionDocument>>

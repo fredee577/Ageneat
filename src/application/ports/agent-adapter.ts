@@ -16,6 +16,7 @@ export interface AgentAdapter {
   readonly userSettingsPath?: string
   readAgentSettings?(file: import('../../contracts/project-write').ProjectFile): import('../../contracts/agent-settings').AgentSetting[]
   changeAgentSetting?(file: import('../../contracts/project-write').ProjectFile, id: string, value: boolean | string): import('../../contracts/agent-settings').AgentSettingChange[]
+  editMcp?(text: string, name: string, value: Record<string, unknown>): string
   previewMcp?(text: string, name: string): unknown
   readonly userImportPaths?: { skillRoot: string; mcpPaths: string[] }
   readonly projectImportPaths?: { skillRoot: string; mcpPaths: string[] }

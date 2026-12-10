@@ -71,6 +71,8 @@ pub fn run() {
             commands::scan::read_library,
             commands::scan::read_instruction_overview,
             commands::scan::read_native_instruction,
+            commands::scan::read_native_mcp,
+            commands::scan::save_native_mcp,
             commands::scan::save_native_instruction,
             commands::scan::rename_native_instruction,
             commands::scan::read_resource_usage,

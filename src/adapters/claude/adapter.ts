@@ -62,6 +62,7 @@ export class ClaudeAdapter implements AgentAdapter {
   missingUserPlugins = missingUserPlugins
   addMissingUserPlugins = addMissingUserPlugins
   validatePluginAvailability = validatePluginAvailability
+  editMcp(text: string, name: string, value: Record<string, unknown>) { const document = JSON.parse(text); (document.mcpServers as Record<string, unknown>)[name] = value; return JSON.stringify(document, null, 2) + '\n' }
   previewMcp(text: string, name: string) { return (JSON.parse(text).mcpServers as Record<string, unknown> | undefined)?.[name] }
   readonly userImportPaths = { skillRoot: claudeRules.skillRoot, mcpPaths: [claudeRules.userMcpPath] }
   readonly projectImportPaths = { skillRoot: claudeRules.projectSkillRoot, mcpPaths: [claudeRules.projectMcpPath] }

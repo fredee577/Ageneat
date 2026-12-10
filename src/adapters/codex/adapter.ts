@@ -50,6 +50,7 @@ export class CodexAdapter implements AgentAdapter {
   configurationResourcePaths = configurationResourcePaths
   configurationModifiedResources = configurationModifiedResources
   validatePluginAvailability = validatePluginAvailability
+  editMcp(text: string, name: string, value: Record<string, unknown>) { const document = parseExistingToml(text); (document.mcp_servers as Record<string, unknown>)[name] = value; return stringify(document) }
   previewMcp(text: string, name: string) { return (parseExistingToml(text).mcp_servers as Record<string, unknown> | undefined)?.[name] }
   readonly userImportPaths = { skillRoot: codexRules.skillRoot, mcpPaths: [codexRules.userMcpPath] }
   readonly projectImportPaths = { skillRoot: codexRules.projectSkillRoot, mcpPaths: [codexRules.projectMcpPath] }

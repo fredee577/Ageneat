@@ -45,6 +45,7 @@ export interface AgentsPageProps {
   checkLaunchCommand?: (agentId: import('../../../domain/agent').ExecutableAgentId, version: string | null, force?: boolean) => Promise<import('../../../application/check-agent-launch').LaunchCommandCheck>
   loadOverview?: (agentId: import('../../../domain/agent').ExecutableAgentId) => Promise<GatewayResult<LibraryResource[]>>
   initialAgentId?: import('../../../domain/agent').ExecutableAgentId
+  onSelectedAgentChange?: (agentId: import('../../../domain/agent').ExecutableAgentId) => void
   onEdit?: (agentId: import('../../../domain/agent').ExecutableAgentId, path: string) => void
   config: AgentConfig
   load: () => Promise<GatewayResult<AgentInstallations>>
@@ -61,7 +62,7 @@ export function insertAgentCard(visible: readonly string[], saved: readonly stri
   return [...next, ...saved.filter(id => !next.includes(id))]
 }
 
-export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, loadOverview }: AgentsPageProps) {
+export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshAgents, discoveryBusy = false, discoveryError, navigationGuardRef, pinSettings, autoImport, maintenance, autoImportEnabled = false, sharedSkills, defaultSkillMode, pluginServices, checkLaunchCommand, config, load, checkLatestVersion, onRevealConfigRoot, backupDirectory, onOpenBackupDirectory, onEdit, initialAgentId, onSelectedAgentChange, loadOverview }: AgentsPageProps) {
   const { t } = useTranslation()
   const [showDiscoveryError, setShowDiscoveryError] = useState(false)
   useEffect(() => {
@@ -87,6 +88,7 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
   })
   const [selected, setSelected] = useState(initialAgentId ?? agents[0] ?? executableAgentIds[0])
   const selectedAvailable = agents.includes(selected)
+  useEffect(() => { if (selectedAvailable) onSelectedAgentChange?.(selected) }, [selected, selectedAvailable, onSelectedAgentChange])
   useEffect(() => { if (!selectedAvailable && agents[0]) setSelected(agents[0]) }, [selectedAvailable, agents.join(',')])
   const plugins = useMemo(() => selectedAvailable ? pluginServices?.(selected) : undefined, [pluginServices, selected, selectedAvailable])
   // 卡片与详情共享本次页面生命周期的读取，重新进入页面时重新加载。 / Cards and details share reads until the page is remounted.

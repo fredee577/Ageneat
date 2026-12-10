@@ -349,6 +349,12 @@ export class TauriNativeGateway implements NativeGateway {
   async renameNativeInstruction(request: import('../contracts/instruction-overview').NativeInstructionRename): Promise<GatewayResult<string>> {
     try { return { ok: true, value: await invoke('rename_native_instruction', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }
+  async readNativeMcp(request: import('../contracts/native-mcp').NativeMcpTarget): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+    try { return { ok: true, value: await invoke('read_native_mcp', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
+  async saveNativeMcp(request: import('../contracts/native-mcp').NativeMcpWrite): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+    try { return { ok: true, value: await invoke('save_native_mcp', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
+  }
   async readNativeInstruction(request: import('../contracts/instruction-overview').NativeInstructionTarget): Promise<GatewayResult<import('../contracts/library-instruction').InstructionDocument>> {
     try { return { ok: true, value: await invoke('read_native_instruction', { request }) } } catch (error) { return { ok: false, error: toAppError(error) } }
   }

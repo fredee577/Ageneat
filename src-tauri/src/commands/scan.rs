@@ -221,3 +221,12 @@ pub async fn rename_native_instruction(request: crate::runtime::instruction_over
 pub async fn read_plugin_inventory(request: crate::runtime::library_tree::PluginInventoryRequest) -> Result<crate::runtime::library_tree::PluginInventory, AppError> {
     tauri::async_runtime::spawn_blocking(move || crate::runtime::library_tree::plugin_inventory(&crate::platform::current_user_home()?, &request)).await.map_err(|_| AppError::operation_failed())?
 }
+
+#[tauri::command]
+pub async fn read_native_mcp(request: crate::runtime::native_mcp::McpTarget) -> Result<crate::models::project::ProjectFile, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::native_mcp::read(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}
+#[tauri::command]
+pub async fn save_native_mcp(request: crate::runtime::native_mcp::McpWrite) -> Result<crate::models::project::ProjectFile, AppError> {
+    tauri::async_runtime::spawn_blocking(move || crate::runtime::with_write_lock(|| crate::runtime::native_mcp::save(&crate::platform::current_user_home()?, &request))).await.map_err(|_| AppError::operation_failed())?
+}

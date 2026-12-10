@@ -90,6 +90,8 @@ export interface NativeGateway {
   readPluginInventory?(request: import('../../contracts/plugin-children').PluginInventoryRequest): Promise<GatewayResult<import('../../contracts/plugin-children').PluginInventory>>
   readNativePluginTree?(agentId: import('../../domain/agent').AgentId, path: string): Promise<GatewayResult<import('../../contracts/plugin-files').PluginFiles>>
   renameNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionRename): Promise<GatewayResult<string>>
+  readNativeMcp?(request: import('../../contracts/native-mcp').NativeMcpTarget): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
+  saveNativeMcp?(request: import('../../contracts/native-mcp').NativeMcpWrite): Promise<GatewayResult<import('../../contracts/project-write').ProjectFile>>
   readNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionTarget): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   saveNativeInstruction?(request: import('../../contracts/instruction-overview').NativeInstructionSave): Promise<GatewayResult<import('../../contracts/library-instruction').InstructionDocument>>
   readInstructionOverview?(request: import('../../contracts/instruction-overview').InstructionOverviewRequest): Promise<GatewayResult<import('../../contracts/instruction-overview').InstructionOverviewFile[]>>
