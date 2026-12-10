@@ -97,7 +97,7 @@ it('用户与共享入口受同一开关控制，路径由规则提供，开启�
     if (agent === 'agentsSharedSkills') return new SharedSkillAdapter().autoImportRules
     const adapter = registry.get(agent)!
     return { paths: adapter.userImportPaths!, discover: scan => adapter.discoverProjectImports!(scan) }
-  })
+  }, 'user')
   service.open('', 'claude', () => {})
   service.open('', 'agentsSharedSkills', () => {})
   await flush()

@@ -6,8 +6,8 @@ import { agentConfig } from '../app/agent-config'
 import { useAgentUI } from '../ui/hooks/use-agent-ui'
 import type { AgentInstallationState } from '../contracts/agent-config'
 
-const fixture = () => ({ schemaVersion: 1, agents: { codex: {
-  info: { name: 'Codex', logo: '/asset/agentlogo/openai.svg', editions: ['cli', 'desktop'] },
+const fixture = () => ({ schemaVersion: 2, agents: { codex: {
+  resources: {}, info: { name: 'Codex', logo: '/asset/agentlogo/openai.svg', editions: ['cli', 'desktop'] },
   ui: { projects: { sessionDelete: { when: 'desktopInstalled', availability: 'hidden', reason: '请在客户端管理' } } },
 } } })
 
@@ -22,8 +22,8 @@ describe('Agent UI 配置', () => {
     expect(resolveAgentUi(parseAgentConfig(fixture()), 'codex', 'projects', 'sessionDelete', installation)).toEqual({ visible: true, disabled: false })
   })
   it('支持无条件禁用及原因，无条件隐藏不依赖原生版本声明', () => {
-    const config = parseAgentConfig({ schemaVersion: 1, agents: { codex: {
-      info: { name: 'Codex', logo: '/logo.svg', editions: ['cli'] },
+    const config = parseAgentConfig({ schemaVersion: 2, agents: { codex: {
+      resources: {}, info: { name: 'Codex', logo: '/logo.svg', editions: ['cli'] },
       ui: { projects: { sessionDelete: { availability: 'disabled', reason: '暂停' }, modelInfo: { availability: 'hidden' } } },
     } } })
     expect(resolveAgentUi(config, 'codex', 'projects', 'sessionDelete')).toEqual({ visible: true, disabled: true, reason: '暂停' })
@@ -31,7 +31,7 @@ describe('Agent UI 配置', () => {
   })
   it.each([
     ['未知根字段', (value: any) => { value.version = 1 }],
-    ['错误版本', (value: any) => { value.schemaVersion = 2 }],
+    ['错误版本', (value: any) => { value.schemaVersion = 1 }],
     ['未知 Agent', (value: any) => { value.agents.codexCli = value.agents.codex }],
     ['未知字段', (value: any) => { value.agents.codex.defaults = {} }],
     ['重复版本形态', (value: any) => { value.agents.codex.info.editions = ['cli', 'cli'] }],
@@ -50,7 +50,7 @@ describe('Agent UI 配置', () => {
     expect(() => parseAgentConfig(value)).toThrow('Invalid agent-config:')
   })
   it('校验资源声明但不将其隐式映射为 UI 限制', () => {
-    expect(agentConfig.agents.codex?.resourcePicker?.plugin?.load).toBeUndefined()
+    expect(agentConfig.agents.codex?.resources.project?.plugin).toEqual({})
     expect(resolveAgentUi(agentConfig, 'codex', 'newProject', 'apply')).toEqual({ visible: true, disabled: false })
   })
   it('Hook 使用调用方提供的当前 Agent 安装状态', () => {
@@ -71,3 +71,14 @@ function checkControlTypes() {
   resolveAgentUi(agentConfig, 'codex', 'projects', 'sessionDelte')
 }
 void checkControlTypes
+
+it('常用链接保持配置顺序，拒绝非 HTTPS、重复标识和未知字段', () => {
+  const valid = () => ({ ...fixture(), agents: { pi: { info: { name: 'Pi', logo: '/pi.svg', editions: ['cli'] }, resources: {}, links: [{ id: 'website', url: 'https://pi.dev/' }, { id: 'marketplace', url: 'https://pi.dev/packages' }] } } })
+  expect(parseAgentConfig(valid()).agents.pi?.links?.map(link => link.id)).toEqual(['website', 'marketplace'])
+  for (const url of ['javascript:alert(1)', 'file:///tmp/demo', 'http://pi.dev/', 'https://user:secret@pi.dev/']) {
+    const config = valid(); config.agents.pi.links[0].url = url
+    expect(() => parseAgentConfig(config)).toThrow('Invalid agent-config')
+  }
+  const duplicate = valid(); duplicate.agents.pi.links[1].id = 'website'
+  expect(() => parseAgentConfig(duplicate)).toThrow('Invalid agent-config')
+})

@@ -33,7 +33,7 @@ See [AGENTS.md](../../AGENTS.md) for naming and code conventions.
 | Location | Purpose |
 | --- | --- |
 | [resource-policy.json](../../src/app/resource-policy.json) | Scan, import, and management permissions. `globalRules` match resource types; `agentRules` add `agentId`; `topRules` match `agentId + kind + resourceId`. `scan` and `import` control discovery and import. `access` is `managed` or `readOnly` |
-| [agent-config.json](../../src/app/agent-config.json) | Agent names, logos, supported `editions`, resource picker loading, and UI exceptions. Use `disabled` or `hidden`; omit rules for normal availability |
+| [agent-config.json](../../src/app/agent-config.json) | Agent information, user/project resource scopes, plugin child capabilities, API configuration scopes and UI exceptions. Native semantics remain in adapters |
 | [agent-discovery.json](../../src/adapters/agent-discovery.json) | Default directories, CLI candidates, Desktop names/Bundle IDs, bundled CLI paths, and launch commands. `cliPaths` accepts a single-level `*`. `launch.versionPattern` extracts a semantic version through the named group `version` |
 | [agent-boundaries.json](../../src/adapters/agent-boundaries.json) | Native scan roots, Instruction/Skill paths, session locations, and launch arguments. Changes must match Adapter and Rust validation; this is not an arbitrary path allowlist |
 | `~/.ageneat/setting.json` | Local preferences and runtime state. `resourcePolicy.rules` overrides scan/import policy; `agentInstallations` stores discovery results. Window, project filter, and initialization fields have their own owners. Do not treat detection results as system policy |
@@ -82,3 +82,11 @@ Keep native directory names, filenames, and third-party identifiers unchanged. S
 - Rust also validates permissions, paths, and write scope.
 - Give each rule one authoritative section. Link to it from other topics.
 - Describe current behavior. Keep release history in `../releases/`, not development notes.
+
+## Agent capability declarations
+
+`agent-config.json` is the single source for managed resource and API scopes. `resources.user/project` drives Overview sections, picker candidates and automatic discovery. Omitted categories are not managed. API integrations retain protocol and service mappings without duplicating scope declarations.
+
+Registration validates required implementations and binds API scopes. Application entry points check resource scope before configuration and plugin operations. Rust independently validates paths, hashes and writes, and reads the same bundled API scope declarations.
+
+`plugin.children` enables expansion; `toggle: false` is view-only. Adapters return package state, saved selections and editability. An empty discovery `skillRoot` skips skill scanning; nonempty paths retain native boundary validation. Hermes remains draft-only and is not registered.

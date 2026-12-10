@@ -33,7 +33,7 @@ Ageneat 将资源保存在 Library，再按需应用到 Agent 或项目。Librar
 | 入口 | 用途与使用方法 |
 | --- | --- |
 | [src/app/resource-policy.json](../../src/app/resource-policy.json) | 扫描、入库与管理权限。`globalRules` 按资源类型设置；`agentRules` 增加 `agentId`；`topRules` 指定 `agentId + kind + resourceId`。通过 `scan` 控制扫描，`import` 控制入库，`access` 控制是否允许管理（`managed` / `readOnly`）。 |
-| [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 名称、Logo、支持的 `editions`，以及资源选择器加载和页面控件例外规则。UI 规则只写 `disabled` 或 `hidden`；默认可用时省略规则。 |
+| [src/app/agent-config.json](../../src/app/agent-config.json) | Agent 信息、用户级／项目级资源范围、插件子资源能力、API 配置作用域及界面例外。统一声明是范围的唯一来源，原生规则仍由 Adapter 实现。 |
 | [src/adapters/agent-discovery.json](../../src/adapters/agent-discovery.json) | Finding 检测规则。调整默认目录、CLI 候选、Desktop 名称/Bundle ID、包内 CLI 路径和默认启动命令。`cliPaths` 支持单层 `*`；`launch.versionPattern` 用命名捕获组 `version` 提取语义版本。 |
 | [src/adapters/agent-boundaries.json](../../src/adapters/agent-boundaries.json) | 原生操作边界与路径声明，包括扫描根目录、指令/Skill 位置、项目会话位置及启动参数。修改时必须核对 Adapter 与 Rust 校验，不是任意目录的放行配置。 |
 | `~/.ageneat/setting.json` | 本机设置和运行状态。`resourcePolicy.rules` 可覆盖扫描/入库策略；`agentInstallations` 保存 Finding 结果。其他字段由窗口、项目筛选、初始化等功能维护，不应把检测结果当系统策略修改。 |
@@ -82,3 +82,13 @@ Ageneat 将资源保存在 Library，再按需应用到 Agent 或项目。Librar
 - 权限、路径及写入范围同时接受 Rust 校验。
 - 每条规则只维护一个正文位置。其他主题通过链接引用。
 - 文档描述当前行为。发布历史保留在 `../releases/`，不追加开发流水。
+
+## Agent 能力声明
+
+`agent-config.json` 的 `resources.user/project` 控制 Overview、候选选择与自动发现范围，未声明的资源不管理。`apiConfiguration` 单独控制 API 配置作用域；integrations 只维护协议和服务映射，不重复声明作用域。
+
+注册表检查已声明资源的必要实现，并为 API Adapter 绑定支持范围。应用层在配置预检、执行和插件操作入口复核资源范围；能力声明不替代 Rust 的独立安全检查。Rust API 写入也读取同一份内置作用域声明。
+
+插件 `children` 存在即支持展开；`toggle: false` 仅查看。实际整包状态、保存的选择和是否允许修改由 Adapter 返回，通用组件不根据子项自行推导原生语义。发现请求的空 `skillRoot` 仅表示跳过技能扫描，非空路径仍受原生边界校验。
+
+现有三个 Adapter 已接入；Hermes 只在 `src/app/agent-config.draft.jsonc` 中保留讨论稿，未注册或启用。

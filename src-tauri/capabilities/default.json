@@ -83,6 +83,33 @@
         },
         {
           "url": "https://z.ai/manage-apikey/apikey-list"
+        },
+        {
+          "url": "https://openai.com/codex/"
+        },
+        {
+          "url": "https://github.com/openai/plugins"
+        },
+        {
+          "url": "https://learn.chatgpt.com/docs"
+        },
+        {
+          "url": "https://claude.com/product/claude-code"
+        },
+        {
+          "url": "https://code.claude.com/docs/en/overview"
+        },
+        {
+          "url": "https://github.com/anthropics/claude-plugins-official"
+        },
+        {
+          "url": "https://pi.dev/"
+        },
+        {
+          "url": "https://docs.pi.dev/"
+        },
+        {
+          "url": "https://pi.dev/packages"
         }
       ]
     }

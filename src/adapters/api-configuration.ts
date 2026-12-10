@@ -11,8 +11,6 @@ export interface ApiIntegration {
   displayNameRoles?: string[]
   supportsDefaultModel?: boolean
   modelSelection: string
-  // 仅指项目独立 API Key；false 表示继承用户配置。 / Project API key only; false inherits user configuration.
-  project: { supportsAuthOverride: boolean }
   supportedProtocols: string[]
   services: Record<string, { nativeProviderId?: string; customProviderId?: string; protocol?: string; officialCatalog?: { url: string; baseUrl: string }; officialUnavailableReason?: string; defaultModel?: string; roles?: Record<string, string> }>
 }
@@ -25,7 +23,6 @@ export function selectApiProtocol(protocols: string[], endpoints: ApiServicePres
 }
 
 export function createApiConfigurationAdapter(agentId: string, integration: ApiIntegration): ApiConfigurationAdapter {
-  const projectSupported = integration.project.supportsAuthOverride
   const nativeRules = (boundaries as Record<string, { apiConfiguration?: { modelContextSuffix?: { minTokens: number; suffix: string }; modelCatalog?: object; protocols?: Record<string, { fields: Record<string, string[]> }> } }>)[agentId]?.apiConfiguration
   const supportsModelList = Boolean(nativeRules?.modelCatalog) || Object.values(nativeRules?.protocols ?? {}).some(rule => Boolean(rule.fields.inlineModels))
   const modelSelection = integration.modelSelection === 'roleMapping' ? 'roleMapping' : 'generic'
@@ -41,10 +38,10 @@ export function createApiConfigurationAdapter(agentId: string, integration: ApiI
     const rule = nativeRules?.modelContextSuffix
     const contextWindow = service && findModel(service.providerId, modelId, service.id)?.parameters?.contextWindow
     return rule && contextWindow && contextWindow >= rule.minTokens && !modelId.endsWith(rule.suffix) ? `${modelId}${rule.suffix}` : modelId
-  }, setup: { modelSelection, maxModelSlots: modelPresets.maxModelSlots, supportsModelCatalog: supportsModelList, supportsDefaultModel: integration.supportsDefaultModel !== false, officialLogin: integration.supportedAuthModes.includes('officialLogin'), services, displayNameRoles: integration.displayNameRoles ?? [] }, supportedScopes: projectSupported ? ['user', 'project'] : ['user'], resolve(input: ApiConfigurationInput) {
+  }, setup: { modelSelection, maxModelSlots: modelPresets.maxModelSlots, supportsModelCatalog: supportsModelList, supportsDefaultModel: integration.supportsDefaultModel !== false, officialLogin: integration.supportedAuthModes.includes('officialLogin'), services, displayNameRoles: integration.displayNameRoles ?? [] }, supportedScopes: [], resolve(input: ApiConfigurationInput) {
     const preset = services[input.serviceId]
     const service = findApiService(input.serviceId)
-    if (input.agentId !== agentId || integration.agentId !== agentId || !service || !preset || (input.scope !== 'user' && input.scope !== 'project') || (input.scope === 'project' && (!projectSupported || !input.projectPath))) throw new Error('unsupported')
+    if (input.agentId !== agentId || integration.agentId !== agentId || !service || !preset || (input.scope !== 'user' && input.scope !== 'project') || (input.scope === 'project' && !input.projectPath)) throw new Error('unsupported')
     if (!input.resourceId.startsWith('apiKey/')) throw new Error('invalidRequest')
     const roles = { ...preset.roles, ...input.roles }
     if (Object.keys(roles).some(role => !(role in preset.roles))) throw new Error('invalidRequest')

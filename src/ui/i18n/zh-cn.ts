@@ -405,6 +405,7 @@ export const zhCn = {
     }
   },
   "settingsPage": {
+    cliCommandCheck: 'CLI 命令检查', cliCommandCheckHint: '检查 CLI 是否可以正常启动，并在 Agent 页面显示状态。',
     "ui": "界面",
     "markdownPreviewMode": "资源悬浮卡 Markdown 默认显示方式",
     "markdownSource": "Markdown 原文",
@@ -863,6 +864,15 @@ export const zhCn = {
       "errorMessage": "无法定位文件"
     }
   },
+  agentLinks: {
+    "title": "常用链接",
+    "website": "官网",
+    "documentation": "官方文档",
+    "marketplace": "插件市场",
+    "pluginDirectory": "官方插件目录",
+    "pluginRepository": "官方插件仓库",
+    "pluginGuide": "插件使用指南"
+},
   "agentSettings": {
     defaultProjectTrust: '默认信任新项目',
     defaultProjectTrustHint: '开启后，新项目默认信任；关闭后默认询问，下次启动 Pi 生效，已保存的目录信任决定仍优先',

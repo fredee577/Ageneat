@@ -19,7 +19,7 @@ describe('Pi 配置契约', () => {
     expect(instructionTypes.map(type => type.targets.user.path)).toEqual(['.pi/agent/AGENTS.md', '.pi/agent/SYSTEM.md', '.pi/agent/APPEND_SYSTEM.md'])
     expect(piRules.projectFiles).not.toContain('.pi/AGENTS.md')
     expect(piRules.userFiles).not.toContain('.pi/agent/auth.json')
-    expect(adapter.apiConfiguration.supportedScopes).toEqual(['user'])
+    expect(adapter.apiConfiguration.supportedScopes).toEqual([])
   })
   it('解析 npm 包版本和 scoped package，不把路径中的 @ 当版本', () => {
     expect(packagePath('npm:@scope/demo@1.2.3')).toBe('.pi/agent/npm/node_modules/@scope/demo')

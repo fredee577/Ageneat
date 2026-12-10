@@ -1,3 +1,4 @@
+import { managesResource } from './agent-capabilities'
 import { overlayDiscoveredResources, type ResourceDiscovery } from './resource-discovery'
 import { createAgentSettingsServices, type AgentSettingsServices } from './agent-settings'
 import { resolvePluginLibraryIdentity } from './plugin-library-identity'
@@ -76,7 +77,7 @@ export function createAgentConfigurationServices(agentId: ExecutableAgentId, ada
       if (!lock.ok) return lock
       const discovered = discovery ? await discovery.load('', agentId) : undefined
       if (discovered && !discovered.ok) return discovered
-      const files = gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
+      const files = managesResource(adapters, agentId, 'user', 'instruction') && gateway.readInstructionOverview ? await gateway.readInstructionOverview({ path: '', agentId, scope: 'user' }) : { ok: true as const, value: [] }
       if (!files.ok) return files
       const instructions = instructionOverviewResources(files.value)
       if (discovery && discovered?.ok) {

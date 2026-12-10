@@ -41,6 +41,6 @@ it('恢复保存的紧凑模式与排序，同时保留展开按钮', () => {
     expect(html).toContain('agents-layout is-compact')
     expect(html).toContain('Expand Agent cards')
     expect(html.indexOf('data-agent-id="codex"')).toBeLessThan(html.indexOf('data-agent-id="claude"'))
-    expect(html).not.toContain('agents-card__metrics')
+    expect(html.match(/agents-card__body" aria-hidden="true"/g)).toHaveLength(2)
   } finally { vi.unstubAllGlobals() }
 })

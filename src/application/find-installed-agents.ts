@@ -80,7 +80,11 @@ export function cliLaunchWarnings(agents: readonly DiscoveredAgent[]) {
 }
 
 export function createCliLaunchWarning(agentId: ExecutableAgentId, launch: Pick<import('../contracts/agent-discovery').CliLaunch, 'command' | 'commandPath' | 'status'>, executablePath: string | null) {
-  const fallbackCommand = executablePath ? (/^[A-Za-z]:[\\/]/.test(executablePath)
+  // 修复命令使用普通 Windows 路径，避免扩展路径被误判为 Unix。 / Use regular Windows paths so repair commands select PowerShell quoting.
+  const repairPath = (path: string | null) => path?.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\(?=[a-z]:\\)/i, '') ?? null
+  executablePath = repairPath(executablePath)
+  launch = { ...launch, commandPath: repairPath(launch.commandPath) }
+  const fallbackCommand = executablePath ? (/^[A-Za-z]:[\\/]|^\\\\/.test(executablePath)
     ? `& '${executablePath.replaceAll("'", "''")}'`
     : "'" + executablePath.replaceAll("'", "'\\''") + "'") : null
   return { agentId, launch, executablePath, fallbackCommand }

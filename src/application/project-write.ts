@@ -1,3 +1,5 @@
+import { managesResource } from './agent-capabilities'
+import { agentResourceKinds, type AgentResourceKind } from '../contracts/agent-config'
 import type { ProjectClearCheck, ProjectClearMode, ProjectClearRequest, ProjectClearResult, ProjectConflictResolution, ProjectInput, ProjectPlan, ProjectSnapshot, ProjectWriteResult, PendingProject } from '../contracts/project-write'
 import type { AppError } from '../contracts/app-error'
 import type { AdapterRegistry } from './ports/adapter-registry'
@@ -43,17 +45,23 @@ export function createProjectWriteServices(adapters: AdapterRegistry, gateway: P
 
 // 共用预检、执行及冲突决策；项目清除不属于用户级入口。 / Share preparation, execution and conflict decisions, excluding project clearing from the user entry.
 export function createConfigurationWriteServices(adapters: AdapterRegistry, gateway: ConfigurationWriteGateway, scope: import('../contracts/project-write').ConfigurationScope = 'project', protectedKinds: readonly string[] = []): ConfigurationWriteServices {
+  const allowed = (input: ProjectInput, resolved: readonly { kind: string }[] = []) => {
+    const kinds = [...input.resources.map(item => item.resourceId.split('/')[0]), ...(input.existingResources ?? []).map(item => item.kind), ...resolved.map(item => item.kind)]
+    if (input.instruction || input.instructionFiles?.length) kinds.push('instruction')
+    if (input.pluginState || input.pluginRemoval) kinds.push('plugin')
+    return kinds.every(kind => !agentResourceKinds.includes(kind as AgentResourceKind) || managesResource(adapters, input.agentId, scope, kind as AgentResourceKind))
+  }
   return createConfigurationPlanServices({
     // 显式转发，保留类实例的原型方法及 this。 / Forward explicitly to preserve prototype methods and their receiver.
-    applyProject: request => gateway.applyProject(request),
+    applyProject: request => allowed(request.snapshot.input, request.snapshot.resources) ? gateway.applyProject(request) : Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),
     pendingProject: path => gateway.pendingProject(path),
     resumeProject: path => gateway.resumeProject(path),
-    prepareProject: input => adapters.get(input.agentId)?.createProjectPlan
+    prepareProject: input => allowed(input) && adapters.get(input.agentId)?.createProjectPlan
       ? gateway.prepareProject(input)
       : Promise.resolve({ ok: false, error: { code: 'unsupported', params: {} } }),
   }, (snapshot, decisions) => {
     const adapter = adapters.get(snapshot.input.agentId)
-    if (!adapter?.createProjectPlan) throw { code: 'unsupported', params: {} }
+    if (!allowed(snapshot.input, snapshot.resources) || !adapter?.createProjectPlan) throw { code: 'unsupported', params: {} }
     return adapter.createProjectPlan(snapshot, decisions, scope, protectedKinds)
   })
 }

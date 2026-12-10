@@ -7,7 +7,7 @@ export interface PluginScope { agentId: AgentId; projectPath?: string }
 export interface PluginInventoryRequest extends PluginScope { path: string }
 export interface PluginInventory { path: string; nodes: LibraryFileNode[]; manifests: Record<string, string>; incomplete: boolean }
 export interface PluginChild { field: string; path: string; name: string; enabled: boolean; selected?: boolean }
-export interface PluginChildren { children: PluginChild[]; incomplete: boolean }
+export interface PluginChildren { enabled: boolean; editable: boolean; children: PluginChild[]; incomplete: boolean }
 export interface PluginChildrenAdapter {
   source(identifier: string, home: string, projectPath?: string): string
   read(file: ProjectFile, plugin: ProjectPlugin, inventory: PluginInventory): PluginChildren

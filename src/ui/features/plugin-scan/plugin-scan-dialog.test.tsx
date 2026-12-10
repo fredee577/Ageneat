@@ -20,7 +20,7 @@ it.each([true, false])('扫描后按 New 选择并正确禁用导入：%s', asyn
   const row: PluginScanRow = { id: 'plugin/claude/demo', agentId: 'claude', name: 'Demo', identifier: 'demo@market', path: '/demo', description: '', readOnly: false, tags: [], status: hasNew ? 'new' : 'inLibrary', selected: hasNew }
   const imported = vi.fn()
   const services: PluginScanServices = { supports: () => true, scan: vi.fn(async () => ({ ok: true as const, value: { rows: [row], tags: [], failures: [] } })), importSelected: vi.fn(async (rows: PluginScanRow[], update: (row: PluginScanRow) => void) => { rows.forEach(row => update({ ...row, status: 'imported', selected: false })) }) }
-  const render = () => { state.cursor = 0; state.refCursor = 0; return PluginScanDialog({ services, agents: ['claude'], config: { schemaVersion: 1, agents: {} }, onClose: vi.fn(), onImported: imported }) }
+  const render = () => { state.cursor = 0; state.refCursor = 0; return PluginScanDialog({ services, agents: ['claude'], config: { schemaVersion: 2, agents: {} }, onClose: vi.fn(), onImported: imported }) }
   expect(find(render(), e => e.props.children?.[1] === 'skillImport.import')?.props.disabled).toBe(true)
   find(render(), e => e.props.children === 'pluginScan.start')!.props.onClick()
   await tick()
@@ -48,7 +48,7 @@ it('New 与 Unavailable 互斥选择，全选只处理当前类型，确认后�
   const removal = { prepare: vi.fn(async () => ({ entries: [{ row: rows[1], preview: { resourceId: 'gone', checksum: 'x', items: [] } }], skipped: [] })), remove: vi.fn(async (_entries, update) => update('gone', true)) }
   const services: PluginScanServices = { supports: () => true, scan: vi.fn(async () => ({ ok: true as const, value: { rows, tags: [], failures: [] } })), importSelected: vi.fn(), removal }
   const onImported = vi.fn()
-  const render = () => { state.cursor = 0; state.refCursor = 0; return PluginScanDialog({ services, agents: ['claude'], config: { schemaVersion: 1, agents: {} }, onClose: vi.fn(), onImported }) }
+  const render = () => { state.cursor = 0; state.refCursor = 0; return PluginScanDialog({ services, agents: ['claude'], config: { schemaVersion: 2, agents: {} }, onClose: vi.fn(), onImported }) }
   const checkbox = (name: string) => find(render(), e => e.type === Checkbox && e.props['aria-label'] === name)
   find(render(), e => e.props.children === 'pluginScan.start')!.props.onClick(); await tick()
   expect(checkbox('Gone')!.props.disabled).toBe(true)

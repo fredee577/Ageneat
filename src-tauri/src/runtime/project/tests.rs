@@ -3599,3 +3599,17 @@ fn pi_project_inspection_accepts_library_plugins_without_project_configuration()
     input.agent_id = "claude".into();
     assert!(snapshot(&f.home, &input).is_err());
 }
+
+#[test]
+fn discovery_empty_skill_root_skips_skills_and_keeps_path_validation() {
+    let f = Fixture::new();
+    fs::create_dir_all(f.root.join(".codex/skills/demo")).unwrap();
+    fs::write(f.root.join(".codex/skills/demo/SKILL.md"), "demo").unwrap();
+    let mut request = auto_import::AutoImportRequest { path: f.root.to_string_lossy().into_owned(), agent_id: "codex".into(), skill_root: String::new(), mcp_paths: vec![] };
+    let scan = resource_discovery::discover(&f.home, &request, false, false).unwrap();
+    assert!(scan.skills.is_empty());
+    assert!(scan.skill_directory.is_empty());
+    assert!(!scan.directory_exists);
+    request.skill_root = "../outside".into();
+    assert!(resource_discovery::discover(&f.home, &request, false, false).is_err());
+}

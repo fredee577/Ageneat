@@ -7,6 +7,8 @@ export interface Preferences {
   // 默认保留内置字体；开启后使用系统界面字体。 / Keep bundled fonts by default; opt into system UI fonts.
   useSystemFont: boolean
   locale: Locale
+  // 默认关闭命令启动探测；版本检查独立保留。 / Command probing is opt-in; version checks stay independent.
+  cliCommandCheck: boolean
   cliVersionFrequency: 'daily' | 'weekly' | 'never'
   terminalId: 'system'
   skillWriteMode: 'copy' | 'symlink'
@@ -21,4 +23,4 @@ export interface Preferences {
   // 两档共用的列表文字样式预设。 / Shared list text presets for both highlight levels.
   projectHighlightStyles: { highlight1: ProjectHighlightStyle; highlight2: ProjectHighlightStyle }
 }
-export const defaultPreferences: Preferences = { useSystemFont: false, markdownPreviewMode: 'rendered', locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'symlink', projectTimeRange: 'all', autoImportProjectResources: true, autoManageProjectResources: false, autoRelinkSkills: false, showModifiedStatusInOverview: true, projectHighlightStyles: { highlight1: 'rainbow', highlight2: 'shimmer' } }
+export const defaultPreferences: Preferences = { cliCommandCheck: false, useSystemFont: false, markdownPreviewMode: 'rendered', locale: 'en-US', cliVersionFrequency: 'daily', terminalId: 'system', skillWriteMode: 'symlink', projectTimeRange: 'all', autoImportProjectResources: true, autoManageProjectResources: false, autoRelinkSkills: false, showModifiedStatusInOverview: true, projectHighlightStyles: { highlight1: 'rainbow', highlight2: 'shimmer' } }

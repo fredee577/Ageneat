@@ -1,3 +1,4 @@
+import { managesResource } from './agent-capabilities'
 import type { AgentId } from '../domain/agent'
 import type { ScanReport } from '../contracts/scan-result'
 import type { ResourcePolicies } from '../contracts/resource-policy'
@@ -24,7 +25,7 @@ export function createUserPluginAutoImport(adapters: AdapterRegistry, gateway: N
   }
   async function perform(report: ScanReport, overview: UserPluginOverview) {
     const adapter = adapters.get(report.agentId)
-    if (!enabled || !adapter?.pluginLibraryResourceId || !gateway.importLibraryOnly) return
+    if (!managesResource(adapters, report.agentId, 'user', 'plugin') || !enabled || !adapter?.pluginLibraryResourceId || !gateway.importLibraryOnly) return
     const ignored = await gateway.readAutoImportIgnoredResources?.()
     if (ignored && !ignored.ok) return
     const ignoredIds = new Set(ignored?.ok ? ignored.value : [])

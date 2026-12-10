@@ -27,7 +27,7 @@ describe('Finding result presentation', () => {
     expect(html).toContain('>Uninstalled</span>')
   })
   it('has no dropdown for an unsupported edition', () => {
-    const html = renderToStaticMarkup(<DiscoveryResults {...props} config={{ schemaVersion: 1, agents: { codex: { info: { name: 'Codex', logo: '/asset/agentlogo/openai.svg', editions: ['cli'] } } } }} />)
+    const html = renderToStaticMarkup(<DiscoveryResults {...props} config={{ schemaVersion: 2, agents: { codex: { resources: {}, info: { name: 'Codex', logo: '/asset/agentlogo/openai.svg', editions: ['cli'] } } } }} />)
     expect(html.match(/agent-picker__trigger/g)).toHaveLength(1)
     expect(html).not.toContain('<select')
     expect(html).toContain('<span class="discovery-results__unsupported">Unsupported</span>')

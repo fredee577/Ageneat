@@ -874,3 +874,6 @@ span.resource-status-label { display: inline-block; line-height: 14px; font-size
 .model-slots__control:focus-within .model-slots__default { visibility: hidden; }
 .model-slots__efforts { justify-self: end; text-align: right; white-space: pre-wrap; font-size: 12px; }
 .model-slots__control .form-input { padding-inline: 12px; }
+
+.external-domain-link--truncate { min-width: 0; max-width: 100%; }
+.external-domain-link--truncate > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

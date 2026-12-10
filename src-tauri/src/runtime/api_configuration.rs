@@ -277,12 +277,12 @@ fn context(home: &Path, target: &Target) -> Result<Context, AppError> {
         }
     }
     let (root, path, lock_path) = match target.scope.as_str() {
-        "user" if target.project_path.is_none() => (
+        "user" if target.project_path.is_none() && api_scope_supported(&target.agent_id, "user") => (
             fs::canonicalize(home).map_err(|_| fail())?,
             rules.user_path.clone(),
             format!(".ageneat/agents/{}/agent-lock.json", target.agent_id),
         ),
-        "project" if integration(&target.agent_id)?.project.supports_auth_override => (
+        "project" if api_scope_supported(&target.agent_id, "project") => (
             project_root(home, target.project_path.as_deref().ok_or_else(fail)?)?,
             rules
                 .project_path
@@ -450,11 +450,13 @@ struct Integration {
     supported_protocols: Vec<String>,
     supported_auth_modes: Vec<String>,
     services: BTreeMap<String, Value>,
-    project: ProjectApiSupport,
 }
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ProjectApiSupport { supports_auth_override: bool }
+// 与前端共享作用域声明，后端仍独立校验原生路径与协议。 / Share scope declarations; independently validate native paths and protocols.
+fn api_scope_supported(agent: &str, scope: &str) -> bool {
+    static CONFIG: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    CONFIG.get_or_init(|| serde_json::from_str(include_str!("../../../src/app/agent-config.json")).expect("Invalid bundled agent config"))
+        .get("agents").and_then(|v| v.get(agent)).and_then(|v| v.get("apiConfiguration")).and_then(|v| v.get(scope)).is_some_and(Value::is_object)
+}
 
 fn integration(agent: &str) -> Result<Integration, AppError> {
     for source in [

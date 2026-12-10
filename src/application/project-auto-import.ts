@@ -1,3 +1,4 @@
+import { scopeImportRules } from './agent-capabilities'
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 import type { LibraryCatalog } from '../contracts/library'
@@ -36,7 +37,7 @@ export function createProjectAutoImport(adapters: AdapterRegistry, gateway: Proj
   const reason = (error: import('../contracts/app-error').AppError) => String(error.params.reason ?? error.code)
   async function perform(path: string, agent: AgentId) {
     const id = key(path, agent), generation = epoch, revision = revisions.get(id) ?? 0
-    const rules = rulesFor(agent)
+    const rules = scopeImportRules(adapters, agent, scope, rulesFor(agent))
     if (!rules) return
     const current = () => enabled && epoch === generation && (revisions.get(id) ?? 0) === revision
     try {

@@ -1,3 +1,4 @@
+import { useAgentResources } from '../../hooks/use-agent-ui'
 import { PluginResourceType } from '../../components/plugin-resource-type'
 import { notifyFieldError } from '../../components/field-validation'
 import { InstructionFileEditor } from '../../components/instruction-file-editor'
@@ -104,6 +105,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
   const [category, setCategory] = useState<string | null>(null)
   // API 配置入口移至 Overview，Edit 暂不展示或加载。 / API configuration moves to Overview; keep it hidden and unloaded in Edit.
   const showApiKeys = false
+  const resourceCapability = useAgentResources(agentId ?? 'agentsSharedSkills', scope)
   const apiUnsupported = Boolean(agentId && services.supportsApiConfiguration?.(agentId, scope) === false)
   const pickerNotice = category === 'api' && apiUnsupported
     ? t('resourceList.apiScopeUnsupported', { agent: t(`initialization.agents.${agentId}`).replace(/^./u, letter => letter.toLocaleUpperCase()), scope: t(scope === 'project' ? 'resourceList.projectScope' : 'resourceList.userScope') })
@@ -519,7 +521,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
       </div>
     </section> : <ResourceList pinnedIds={new Set(pins)} onTogglePin={id => void togglePin(id)} pinDisabled={!pinsReady || pinBusy || interactionBusy} title={t('newProject.chooseResource')} subtitle={t('newProject.library')}
       displayOnly={category === 'api'}
-      categories={categories.filter(id => id !== 'api' || showApiKeys).map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
+      categories={categories.filter(id => id === 'api' ? showApiKeys : id === 'preset' || resourceCapability(id)).map((id) => ({ id, label: t(`newProject.categories.${id}`) }))}
       activeCategory={category} onCategoryChange={changeCategory} query={query} onQueryChange={setQuery}
       tags={pickerNotice || category === 'api' ? [] : tags} activeTag={tag} onTagChange={setTag} selectedIds={category === 'preset' ? new Set(appliedPreset && !modified ? [appliedPreset.id] : []) : new Set([...selectedIds].filter(id => !nativeIds.has(id) && !removedIds.has(id) && !existingPluginIdentifiers.has(resources.find(resource => resource.id === id)?.pluginIdentifier ?? '')).concat(adoptedNative.map(resource => resource.resourceId)).concat(resources.filter(resource => resource.kind === 'plugin' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '') && !removedExistingPlugins.has(resource.pluginIdentifier!)).map(resource => resource.id)))}
       onToggleItem={category === 'api' ? () => {} : category === 'preset' ? (id) => void applyPreset(id) : toggleResource}
@@ -541,10 +543,10 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
       </div>}
       <div className="project-preview__groups" aria-label={t('newProject.preview')}>
         <div className="project-preview__groups-content">
-          <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+          {resourceCapability('instruction') && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
           <InstructionFileEditor files={instructionFiles} sources={instructionSources} resources={resources} types={agentId ? services.instructionTypes?.(agentId) ?? [] : []} scope={scope} busy={interactionBusy} onChange={setInstructionDrafts} selectedPath={selectedInstructionPath} onLatest={(path, previousPath) => setSelectedInstructionPath(current => !previousPath || current === previousPath ? path : current)} onRemoveResource={id => setSelectedIds(current => { const next = new Set(current); next.delete(id); return next })} />
-          </ResourcePreviewSection>
-          {previewKinds.map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
+          </ResourcePreviewSection>}
+          {previewKinds.filter(kind => resourceCapability(kind)).map((kind) => <ResourcePreviewSection title={t(`newProject.categories.${kind}`).toUpperCase()} key={kind}>
           {kind === 'skill' && (skills.length > 0 || nativeDrafts.some(resource => resource.kind === 'skill')) && <div className="project-preview-resource__metrics-header project-preview-resource__metrics-header--skill">
             <span /><span className="project-preview-resource__symlink"><SkillModeHint><span ref={skillHintAnchor}>{t('newProject.symlink')}</span></SkillModeHint></span><span className="project-preview-resource__size-header"><HoverInfo content={t('newProject.skillMetrics.sizeHint')}><span>{t('newProject.skillMetrics.size')}</span></HoverInfo></span><HoverInfo direction="left" content={t('newProject.skillMetrics.preloadHint')}><span>{t('newProject.skillMetrics.preload')}</span></HoverInfo>
           </div>}

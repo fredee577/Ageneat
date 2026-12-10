@@ -4,9 +4,6 @@
     "apiKey"
   ],
   "supportsDefaultModel": false,
-  "project": {
-    "supportsAuthOverride": false
-  },
   "supportedProtocols": [
     "anthropicMessages",
     "openaiResponses",

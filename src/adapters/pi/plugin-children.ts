@@ -137,7 +137,8 @@ export const pluginChildren: PluginChildrenAdapter = {
         })
       }
     }
-    return { children, incomplete }
+    const active = children.some(child => child.enabled)
+    return { children, incomplete, enabled: incomplete ? plugin.enabled === true : active, editable: !incomplete && active }
   },
   change(file, plugin, children, child, state) {
     const { config, entry, value } = entryFor(file, plugin.identifier)
@@ -156,7 +157,7 @@ export const pluginChildren: PluginChildrenAdapter = {
   },
   master(file, plugin, inventory, state) {
     const changed = toggleProjectPlugin(file, plugin.identifier, state)
-    if (!state || this.read(changed, plugin, inventory).children.some(child => child.enabled)) return { file: changed }
+    if (!state || this.read(changed, plugin, inventory).enabled) return { file: changed }
     // 恢复后仍全部关闭时回到默认加载。 / An all-disabled restore falls back to package defaults.
     const { config, entry, value } = entryFor(changed, plugin.identifier)
     const copy = { ...value }

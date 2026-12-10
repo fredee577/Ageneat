@@ -35,12 +35,12 @@ export function AgentCard({ id, name, logo, active, compact = false, installatio
   const total = pluginData?.plugins.length
   const enabled = pluginData?.plugins.filter(plugin => plugin.enabled === true).length
   return <button type="button" aria-pressed={active} aria-label={name} title={compact ? name : undefined} className={`agents-card${compact ? ' is-compact' : ''}${active ? ' is-active' : ''}`} onClick={onSelect}>
-    <span className="agents-card__heading"><img data-monochrome={id === 'codex' || undefined} src={logo} alt="" />{!compact && <><span className="agents-card__name">{name}</span><span className="agents-card__editions">{installation?.editions.cli?.installed && <span>{t('technicalLabels.cli')}</span>}{installation?.editions.desktop?.installed && <span>{t('technicalLabels.desktop')}</span>}</span></>}</span>
-    {!compact && <><DottedDivider />
+    <span className="agents-card__heading"><img data-monochrome={id === 'codex' || undefined} src={logo} alt="" /><span className="agents-card__name" aria-hidden={compact}>{name}</span><span className="agents-card__editions" aria-hidden={compact}>{installation?.editions.cli?.installed && <span>{t('technicalLabels.cli')}</span>}{installation?.editions.desktop?.installed && <span>{t('technicalLabels.desktop')}</span>}</span></span>
+    <span className="agents-card__body" aria-hidden={compact}><DottedDivider />
     <span className="agents-card__metrics">
       <span><span className="agents-card__label">✦ {t('agentCard.instruction')}</span><span>{tokens === undefined ? <EmptyValue /> : tokens === 0 ? '× 0' : `${tokens.toLocaleString()} ${t('agentCard.tokens')}`}</span></span>
       <span><span className="agents-card__label">✦ {t('agentCard.skill')}</span><span>{skills === undefined ? <EmptyValue /> : `× ${skills}`}</span></span>
       <span><span className="agents-card__label">✦ {t('agentCard.plugin')}</span><span>{total === undefined ? <EmptyValue /> : total === 0 ? '× 0' : <><span className="agents-card__enabled">{enabled}</span> / {total}</>}</span></span>
-    </span></>}
+    </span></span>
   </button>
 }

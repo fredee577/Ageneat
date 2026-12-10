@@ -16,6 +16,7 @@ export function createPluginChildrenServices(adapters: AdapterRegistry, gateway:
   const scopeKey = (scope: PluginScope) => JSON.stringify([scope.agentId, scope.projectPath ?? ''])
   const inspect = async (scope: PluginScope, plugin: ProjectPlugin) => {
     const adapter = adapters.get(scope.agentId)?.pluginChildren
+    if (adapters.resourceCapability && !adapters.resourceCapability(scope.agentId, scope.projectPath ? 'project' : 'user', 'plugin')?.children) throw { code: 'unsupported', params: {} }
     if (!adapter || plugin.resourceType !== 'package' || plugin.enabled === null || !gateway.readPluginInventory || !gateway.readUserPluginConfiguration) throw { code: 'unsupported', params: {} }
     const user = await gateway.readUserPluginConfiguration(scope.agentId)
     if (!user.ok) throw user.error
@@ -68,7 +69,8 @@ export function createPluginChildrenServices(adapters: AdapterRegistry, gateway:
         const { adapter, file, data } = await inspect(scope, plugin)
         if (data.incomplete) throw { code: 'preconditionFailed', params: {} }
         // 整包关闭时仅允许先开启总开关。 / Closed packages must be enabled before editing children.
-        if (!data.children.some(item => item.enabled)) throw { code: 'preconditionFailed', params: {} }
+        if (adapters.resourceCapability && !adapters.resourceCapability(scope.agentId, scope.projectPath ? 'project' : 'user', 'plugin')?.children?.toggle) throw { code: 'unsupported', params: {} }
+        if (!data.editable) throw { code: 'preconditionFailed', params: {} }
         const change = adapter.change(file, plugin, data.children, child, enabled)
         const request = { path: scope.projectPath ?? '', agentId: scope.agentId, identifier: plugin.identifier, enabled, expectedHash: plugin.hash, ...change }
         const write = scope.projectPath ? gateway.writeProjectPlugin?.bind(gateway) : gateway.writeUserPlugin?.bind(gateway)

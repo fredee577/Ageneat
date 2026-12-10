@@ -1,3 +1,4 @@
+import { managesResource } from './agent-capabilities'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import { emptyResourcePolicies, isReadOnlyNativeResource } from './resource-policy'
 import type { AgentId } from '../domain/agent'
@@ -11,7 +12,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
       if (!readLock) return { ok: false, error: { code: 'unsupported', params: {} } }
       try {
         const adapter = adapters.get(agent)
-        if (!adapter?.projectPlugins) return { ok: true, value: [] }
+        if (!managesResource(adapters, agent, 'project', 'plugin') || !adapter?.projectPlugins) return { ok: true, value: [] }
         const lock = await readLock(path, agent)
         if (!lock.ok) return lock
         const files = await inspect(path, agent)
@@ -23,7 +24,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
     async loadProjectPlugins(path: string, agent: AgentId): Promise<GatewayResult<ProjectPlugin[]>> {
       try {
         const adapter = adapters.get(agent)
-        if (!adapter?.projectPlugins) return { ok: true, value: [] }
+        if (!managesResource(adapters, agent, 'project', 'plugin') || !adapter?.projectPlugins) return { ok: true, value: [] }
         const lock = readLock ? await readLock(path, agent) : undefined
         if (lock && !lock.ok) return lock
         const result = await inspect(path, agent)
@@ -36,7 +37,7 @@ export function createProjectPluginServices(adapters: AdapterRegistry, inspect: 
     async setProjectPluginEnabled(path: string, agent: AgentId, plugin: ProjectPlugin, enabled: boolean): Promise<GatewayResult<void>> {
       try {
         const adapter = adapters.get(agent)
-        if (!adapter?.toggleProjectPlugin || plugin.enabled === null) return { ok: false, error: { code: 'unsupported', params: {} } }
+        if (!managesResource(adapters, agent, 'project', 'plugin') || !adapter?.toggleProjectPlugin || plugin.enabled === null) return { ok: false, error: { code: 'unsupported', params: {} } }
         const result = await inspect(path, agent)
         if (!result.ok) return result
         const file = result.value.find(file => file.path === plugin.filePath)

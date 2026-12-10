@@ -22,3 +22,8 @@ it('自动管理默认关闭且与自动入库独立', () => {
 })
 
 it('Markdown 默认使用渲染预览', () => { expect(defaultPreferences.markdownPreviewMode).toBe('rendered') })
+
+it('CLI 命令检查默认关闭，版本检查仍每天执行', () => {
+  expect(defaultPreferences.cliCommandCheck).toBe(false)
+  expect(defaultPreferences.cliVersionFrequency).toBe('daily')
+})

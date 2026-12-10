@@ -282,7 +282,7 @@ fn deleted_key_reference_never_attaches_to_replacement() {
 
 #[test]
 fn protocol_priority_and_no_common_protocol() {
-    let rules = Integration { project: ProjectApiSupport { supports_auth_override: false }, agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let rules = Integration { agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
     let service = json!({"endpoints":{"openaiChat":{"baseUrl":"https://example.com"}}});
     assert_eq!(select_model_protocol(&rules, &service, &json!({}), &[]).unwrap(), "openaiChat");
     let service = json!({"endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
@@ -309,7 +309,7 @@ fn rejects_forged_protocol_and_records_selected_protocol() {
 
 #[test]
 fn model_exceptions_are_service_specific_and_include_roles() {
-    let rules = Integration { project: ProjectApiSupport { supports_auth_override: false }, agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
+    let rules = Integration { agent_id: "test".into(), supported_auth_modes: vec![], supported_protocols: vec!["openaiResponses".into(), "openaiChat".into()], services: BTreeMap::new() };
     let service = json!({"id":"service", "providerId":"provider", "endpoints":{"openaiResponses":{"baseUrl":"https://example.com"},"openaiChat":{"baseUrl":"https://example.com"}}});
     let catalog = json!({"providers":{"provider":{"models":{
         "restricted":{"protocolOverrides":{"service":{"supportedProtocols":["openaiChat"]}}},
@@ -599,4 +599,13 @@ fn catalog_preview_is_read_only_and_cannot_be_executed() {
     assert!(!f.0.join(".pi/agent/models.json").exists());
     assert!(agent_settings::change_scoped(&f.0, &target, revision, action, Some("")).is_err());
     assert!(!f.0.join(".pi/agent/models-store.json").exists());
+}
+
+#[test]
+fn unified_api_scope_declarations() {
+    assert!(api_scope_supported("claude", "user"));
+    assert!(api_scope_supported("claude", "project"));
+    assert!(!api_scope_supported("codex", "project"));
+    assert!(!api_scope_supported("pi", "project"));
+    assert!(!api_scope_supported("hermesAgent", "user"));
 }

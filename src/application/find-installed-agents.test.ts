@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createScanAdapterRegistry } from '../app/adapter-registry'
 import { agentConfig } from '../app/agent-config'
-import { canScanAgent, cliLaunchWarnings, correctEdition, findInstalledAgents, saveDiscoveredAgents, type DiscoveredAgent } from './find-installed-agents'
+import { canScanAgent, createCliLaunchWarning, cliLaunchWarnings, correctEdition, findInstalledAgents, saveDiscoveredAgents, type DiscoveredAgent } from './find-installed-agents'
 import type { AgentDiscoveryResult } from '../contracts/agent-discovery'
 
 const agent: DiscoveredAgent = {
@@ -46,7 +46,7 @@ describe('Finding', () => {
   })
 
   it('omits unsupported editions according to static configuration', async () => {
-    const result = await findInstalledAgents({ discoverAgents: async () => ({ ok: true, value: { platform: 'macos', agents: [agent] } }) }, createScanAdapterRegistry(), { schemaVersion: 1, agents: { codex: { info: { name: 'Codex', logo: '', editions: ['cli'] } } } })
+    const result = await findInstalledAgents({ discoverAgents: async () => ({ ok: true, value: { platform: 'macos', agents: [agent] } }) }, createScanAdapterRegistry(), { schemaVersion: 2, agents: { codex: { resources: {}, info: { name: 'Codex', logo: '', editions: ['cli'] } } } })
     expect(result.ok && result.value[1]?.editions.desktop).toBeUndefined()
   })
 })
@@ -87,4 +87,15 @@ it('Claude 仅声明 CLI，不能通过手动修正增加 Desktop', () => {
   expect(target.windowsDesktopPaths).toEqual([])
   const cliOnly = { ...agent, agentId: 'claude' as const, editions: { cli: agent.editions.cli } }
   expect(correctEdition(cliOnly, 'desktop', true)).toBe(cliOnly)
+})
+
+
+it.each([
+  [String.raw`\\?\C:\Program Files\Agent\agent.exe`, String.raw`C:\Program Files\Agent\agent.exe`],
+  [String.raw`\\?\UNC\server\share\agent.exe`, String.raw`\\server\share\agent.exe`],
+])('Windows 扩展路径使用正常路径及 PowerShell 修复命令：%s', (source, path) => {
+  const warning = createCliLaunchWarning('codex', { command: 'codex', commandPath: source, status: 'executionFailed' }, source)
+  expect(warning.executablePath).toBe(path)
+  expect(warning.launch.commandPath).toBe(path)
+  expect(warning.fallbackCommand).toBe(`& '${path}'`)
 })

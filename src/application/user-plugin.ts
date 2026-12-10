@@ -1,3 +1,4 @@
+import { managesResource } from './agent-capabilities'
 import type { ResourcePolicies } from '../contracts/resource-policy'
 import { emptyResourcePolicies, isReadOnlyNativeResource } from './resource-policy'
 import type { MissingUserPlugin, AddMissingUserPluginsRequest } from '../contracts/missing-user-plugins'
@@ -41,7 +42,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
   const batchKey = (identifiers: string[]) => JSON.stringify([...new Set(identifiers)].sort())
   const inspectUserPlugins = async (): Promise<GatewayResult<{ overview: UserPluginOverview; file: ProjectFile }>> => {
     try {
-      if (!gateway.readUserPluginConfiguration || !adapter?.projectPlugins || !adapter.validatePluginAvailability) return failure('unsupported')
+      if (!managesResource(adapters, agentId, 'user', 'plugin') || !gateway.readUserPluginConfiguration || !adapter?.projectPlugins || !adapter.validatePluginAvailability) return failure('unsupported')
       const snapshot = await gateway.readUserPluginConfiguration(agentId)
       if (!snapshot.ok) return snapshot
       const { home, configRoot, file } = snapshot.value
@@ -128,7 +129,7 @@ export function createUserPluginServices(agentId: AgentId, adapters: AdapterRegi
     async setUserPluginEnabled(plugin, enabled) {
       try {
         if (isReadOnlyNativeResource(agentId, 'plugin', plugin.identifier, policies)) return failure('preconditionFailed')
-        if (!gateway.readUserPluginConfiguration || !gateway.writeUserPlugin || !adapter?.toggleProjectPlugin) return failure('unsupported')
+        if (!managesResource(adapters, agentId, 'user', 'plugin') || !gateway.readUserPluginConfiguration || !gateway.writeUserPlugin || !adapter?.toggleProjectPlugin) return failure('unsupported')
         if (!plugin.validation.passed) return failure('preconditionFailed')
         const snapshot = await gateway.readUserPluginConfiguration(agentId)
         if (!snapshot.ok) return snapshot

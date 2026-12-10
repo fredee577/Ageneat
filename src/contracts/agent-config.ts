@@ -1,3 +1,4 @@
+import type { ConfigurationScope } from './project-write'
 import type { ExecutableAgentId } from '../domain/agent'
 
 // 业务 ID 与 DOM/CSS 无关；新增控件时在此登记。 / Business IDs are independent of DOM/CSS; register new controls here.
@@ -22,17 +23,20 @@ export interface AgentAccessRule {
 export interface AgentUiRule extends AgentAccessRule {
   readonly when?: AgentUiCondition
 }
+export const agentLinkIds = ['website', 'documentation', 'marketplace', 'pluginDirectory', 'pluginRepository', 'pluginGuide'] as const
 export interface AgentConfigEntry {
+  readonly links?: readonly { readonly id: typeof agentLinkIds[number]; readonly url: string }[]
   readonly info: {
     readonly name: string
     readonly logo: string
     readonly editions: readonly AgentEdition[]
   }
-  readonly resourcePicker?: Partial<Readonly<Record<AgentResourceKind, { readonly load: boolean; readonly reason?: string }>>>
+  readonly resources: Partial<Record<ConfigurationScope, Partial<Record<AgentResourceKind, ResourceCapability>>>>
+  readonly apiConfiguration?: Partial<Record<ConfigurationScope, Record<string, never>>>
   readonly ui?: { readonly [P in AgentUiPage]?: Partial<Readonly<Record<AgentUiControl<P>, AgentUiRule>>> }
 }
 export interface AgentConfig {
-  readonly schemaVersion: 1
+  readonly schemaVersion: 2
   readonly agents: Partial<Readonly<Record<ExecutableAgentId, AgentConfigEntry>>>
 }
 
@@ -49,3 +53,6 @@ export interface AgentUiState {
 export interface AgentUiReader<P extends AgentUiPage> {
   get(controlId: AgentUiControl<P>): AgentUiState
 }
+
+// 子资源存在即允许查看；toggle 只声明编辑能力。 / Children imply viewing; toggle declares editing capability.
+export interface ResourceCapability { readonly children?: { readonly toggle: boolean } }

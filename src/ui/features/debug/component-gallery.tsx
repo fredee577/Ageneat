@@ -112,7 +112,7 @@ const galleryAgentIcons = {
 }
 
 const galleryResourceCards: ResourcePreviewItem[] = [
-  { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查提示词。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 1.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\nnote: 项目协作与代码审查提示词\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
+  { kind: 'instruction', name: 'project-guidelines', description: '项目协作与代码审查提示词。', path: '~/.ageneat/library/instructions/project-guidelines', tokens: 128, status: { path: '/demo/AGENTS.md' }, body: '---\nschemaVersion: 2.0\nresourceId: instruction/project-guidelines\ntype: instruction\nname: project-guidelines\nnote: 项目协作与代码审查提示词\n---\n\n# 项目规范\n\n使用 **中文** 说明变更，并验证受影响的功能。\n\n- 检查变更范围\n- 验证 `tests`\n- 运行 `npx shadcn@latest search`\n\n> 保持修改简洁。\n\n---\n\n[参考文档](https://example.com)\n\n```ts\nconst ready = true\n```\n\n| 资源 | 说明 |\n| :--- | ---: |\n| Instruction | **项目规范** |\n| Skill | `code-review` |' },
   { kind: 'skill', name: 'code-review', description: '检查代码质量、架构边界和潜在回归。', path: '~/.ageneat/library/skills/code-review', metrics: { skillTotalBytes: 8192, preloadBytes: 512, fullLoadBytes: 4096, extraFileCount: 2 }, status: { writeMode: 'link', linkTarget: '~/.ageneat/library/skills/code-review' }, body: '# Code review\n\n先检查变更范围，再逐项核对关键逻辑。' },
   { kind: 'plugin', name: 'hello-pi.ts', resourceType: 'extension', identifier: 'extension:~/.pi/agent/learning/hello-pi.ts' },
   { kind: 'plugin', name: 'hello-pi-package', resourceType: 'package', identifier: '../../../.pi/agent/learning/hello-pi-package', status: { path: '/demo/.pi/settings.json' } },
@@ -381,7 +381,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="ApiKeyDialog"><ApiKeyDemo /></ComponentRow>
         <ComponentRow name="Agent API settings" description="官方模式、三个快捷配置及首次写入确认；确认弹窗使用 modal--standard 和只读 JSON 编辑器；等宽字体统一使用 --font-family-mono，全部使用内存演示数据。"><AgentApiDemo /><AgentApiDemo agentId="codex" /><AgentApiDemo agentId="pi" /><AgentApiDemo projectPath="/demo/project" /></ComponentRow>
         <ComponentRow name="SkillImportDialog" description="空任务或全部 Imported 可直接关闭；未完成时关闭确认使用 Keep working / Close，Clear 保留原有确认文案。"><SkillImportDemo /></ComponentRow>
-        <ComponentRow name="ExternalDomainLink"><ExternalDomainLink url="https://github.com/example/skill" label="https://github.com/example/skill" onOpen={url => showToast(url)} /><ExternalDomainLink url="https://platform.deepseek.com/api_keys" onOpen={url => showToast(url)} /><header className="api-provider-brand"><div><img src="/asset/provider-logo/deepseek.svg" alt="" /><h3>DeepSeek</h3></div><ExternalDomainLink url="https://www.deepseek.com" onOpen={url => showToast(url)} /></header></ComponentRow>
+        <ComponentRow name="ExternalDomainLink"><div style={{ width: 180 }}><ExternalDomainLink className="external-domain-link--truncate" url="https://github.com/anthropics/claude-plugins-official" label="github.com/anthropics/claude-plugins-official" onOpen={url => showToast(url)} /></div><ExternalDomainLink url="https://github.com/example/skill" label="https://github.com/example/skill" onOpen={url => showToast(url)} /><ExternalDomainLink url="https://platform.deepseek.com/api_keys" onOpen={url => showToast(url)} /><header className="api-provider-brand"><div><img src="/asset/provider-logo/deepseek.svg" alt="" /><h3>DeepSeek</h3></div><ExternalDomainLink url="https://www.deepseek.com" onOpen={url => showToast(url)} /></header></ComponentRow>
         <ComponentRow name="ResourceCopyDialog"><Button onClick={() => { setCopyKind('skill'); setSkillCopyOpen(true) }}>Skill copy</Button><Button onClick={() => { setCopyKind('mcp'); setSkillCopyOpen(true) }}>MCP copy</Button>{skillCopyOpen && <ResourceCopyDialog resource={{ id: `${copyKind}/demo`, kind: copyKind, name: 'demo', tags: [], description: '', path: '~/.ageneat/library/skills/demo' }} items={[]} copy={async (_resource, name) => ({ ok: true, value: { resourceId: `${copyKind}/${name}`, path: `~/.ageneat/library/${copyKind}/${name}` } })} onClose={() => setSkillCopyOpen(false)} onCreated={() => { setSkillCopyOpen(false); showToast('副本创建演示：不写入文件') }} />}</ComponentRow>
         <ComponentRow name="ResourceDeleteDialog"><Button onClick={() => setDeleteKind('skill')}>Delete Skill</Button><Button onClick={() => setDeleteKind('mcp')}>Delete MCP</Button>{deleteKind && <ResourceDeleteDialog resourceId={`${deleteKind}/demo`} name="demo" services={{ prepare: async resourceId => ({ ok: true, value: { resourceId, checksum: 'demo', items: [{ scope: 'library', item: 'files', path: `~/.ageneat/library/${deleteKind}/demo` }, { scope: 'preset', item: 'reference', path: '~/.ageneat/library/presets/demo.json' }, { scope: 'project', item: deleteKind === 'mcp' ? 'entry' : 'link', path: deleteKind === 'mcp' ? '~/project/.mcp.json' : '~/project/.claude/skills/demo' }] } }), remove: async () => ({ ok: true, value: undefined }) }} onClose={() => setDeleteKind(null)} onDeleted={() => { setDeleteKind(null); showToast('删除演示：不写入文件') }} onArchive={async () => { showToast('归档演示：不写入文件'); return true }} />}</ComponentRow>
         <ComponentRow name="LinkedSkillsRemovalDialog"><LinkedRemovalDemo /></ComponentRow>
@@ -411,9 +411,9 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
         <ComponentRow name="Configuration resource rows"><ConfigurationRowsDemo /></ComponentRow>
         <ComponentRow name="Configuration Overview"><ConfigurationOverviewDemo /></ComponentRow>
         <ComponentRow name="ResourceUsageSection"><div style={{ width: '100%', maxWidth: 420 }}>
-          <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 1, agents: {
-            claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
-            codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli', 'desktop'] } },
+          <ResourceUsageSection resourceId="skill/demo" agentConfig={{ schemaVersion: 2, agents: {
+            claude: { resources: {}, info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } },
+            codex: { resources: {}, info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli', 'desktop'] } },
           } }} usage={{ incomplete: false, issues: [], byResourceId: { 'skill/demo': [
             { scope: 'shared', agentId: 'agentsSharedSkills', path: '/Users/demo/.agents/skills', projectId: null, projectName: null, skillMode: 'symlink', target: '/Users/demo/.ageneat/library/skills/demo' },
             { scope: 'user', agentId: 'claude', path: '/Users/demo', projectId: null, projectName: null, skillMode: 'copy' },
@@ -422,8 +422,8 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
             { scope: 'project', agentId: 'claude', path: '/Projects/design-workspace', projectId: 'design-workspace', projectName: 'Design workspace', skillMode: 'copy' },
             { scope: 'project', agentId: 'codex', path: '/Projects/review-workspace', projectId: 'review-workspace', projectName: 'Review workspace', skillMode: 'copy' },
           ] } }} />
-          <ResourceUsageSection resourceId="mcp/empty" agentConfig={{ schemaVersion: 1, agents: {} }} usage={{ incomplete: false, issues: [], byResourceId: {} }} />
-          <ResourceUsageSection resourceId="skill/unavailable" agentConfig={{ schemaVersion: 1, agents: {} }} />
+          <ResourceUsageSection resourceId="mcp/empty" agentConfig={{ schemaVersion: 2, agents: {} }} usage={{ incomplete: false, issues: [], byResourceId: {} }} />
+          <ResourceUsageSection resourceId="skill/unavailable" agentConfig={{ schemaVersion: 2, agents: {} }} />
         </div></ComponentRow>
         <ComponentRow name="SessionCard"><div className="component-gallery__session-examples"><div style={{ width: '100%', maxWidth: 560 }}>
           <Button variant="secondary" onClick={() => setSessionBusy((value) => !value)}>{sessionBusy ? '显示可用状态' : '显示禁用状态'}</Button>
@@ -644,7 +644,7 @@ function PresetEditorDemo() {
     }
   })
   const [pins] = useState(() => ({ load: async () => ({ ok: true as const, value: { pinnedResourceIds: [] } }), set: async () => ({ ok: true as const, value: { pinnedResourceIds: [] } }) }))
-  return <><Button onClick={() => setOpen(true)}>打开 Preset 编辑演示</Button>{open && <div style={{ position: 'fixed', inset: 24, zIndex: 600, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}><span>{dirty ? '有未保存修改' : '已保存 / 空白'}</span><NewProjectPage mode="preset" agentConfig={{ schemaVersion: 1, agents: { claude: { info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } }, codex: { info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli'] } } } }} services={demo} pinSettings={pins} onDirtyChange={setDirty} onBusyChange={() => {}} onCancel={() => setOpen(false)} /></div>}</>
+  return <><Button onClick={() => setOpen(true)}>打开 Preset 编辑演示</Button>{open && <div style={{ position: 'fixed', inset: 24, zIndex: 600, background: 'var(--background)', display: 'flex', flexDirection: 'column' }}><span>{dirty ? '有未保存修改' : '已保存 / 空白'}</span><NewProjectPage mode="preset" agentConfig={{ schemaVersion: 2, agents: { claude: { resources: {}, info: { name: 'Claude', logo: galleryAgentIcons.claude, editions: ['cli'] } }, codex: { resources: {}, info: { name: 'Codex', logo: galleryAgentIcons.codex, editions: ['cli'] } } } }} services={demo} pinSettings={pins} onDirtyChange={setDirty} onBusyChange={() => {}} onCancel={() => setOpen(false)} /></div>}</>
 }
 
 function ConflictCheckDemo() {
@@ -712,16 +712,16 @@ function PluginPackageDemo({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const [disabled, setDisabled] = useState(false)
   const services = useMemo<import('../../../application/plugin-children').PluginChildrenServices>(() => ({
-    load: async () => ({ ok: true, value: { children: rows, incomplete: false } }),
+    load: async () => ({ ok: true, value: { children: rows, incomplete: false, enabled: rows.some(row => row.enabled), editable: rows.some(row => row.enabled) } }),
     setEnabled: async (_scope, _plugin, enabled) => {
       setRows(current => current.map(row => ({ ...row, enabled })))
       setRevision(value => value + 1)
-      return { ok: true, value: { children: rows.map(row => ({ ...row, enabled })), incomplete: false } }
+      return { ok: true, value: { children: rows.map(row => ({ ...row, enabled })), incomplete: false, enabled, editable: enabled } }
     },
     toggle: async (_scope, _plugin, child, enabled) => {
       setRows(current => current.map(row => row.path === child.path ? { ...row, enabled } : row))
       setRevision(value => value + 1)
-      return { ok: true, value: { children: rows.map(row => row.path === child.path ? { ...row, enabled } : row), incomplete: false } }
+      return { ok: true, value: { children: rows.map(row => row.path === child.path ? { ...row, enabled } : row), incomplete: false, enabled: rows.some(row => row.path === child.path ? enabled : row.enabled), editable: rows.some(row => row.path === child.path ? enabled : row.enabled) } }
     },
   }), [rows])
   const plugin = { resourceType: 'package' as const, identifier: 'npm:' + id, name: id, enabled: rows.some(row => row.enabled), filePath: '.pi/settings.json', hash: String(revision) }

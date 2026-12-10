@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "agents": {
     "codex": {
       "info": {
@@ -18,7 +18,38 @@
             "reason": "请在 Codex 客户端中管理会话删除"
           }
         }
-      }
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://openai.com/codex/"
+        },
+        {
+          "id": "documentation",
+          "url": "https://learn.chatgpt.com/docs"
+        },
+        {
+          "id": "pluginRepository",
+          "url": "https://github.com/openai/plugins"
+        }
+      ]
     },
     "claude": {
       "info": {
@@ -27,7 +58,39 @@
         "editions": [
           "cli"
         ]
-      }
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {},
+        "project": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://claude.com/product/claude-code"
+        },
+        {
+          "id": "documentation",
+          "url": "https://code.claude.com/docs/en/overview"
+        },
+        {
+          "id": "pluginDirectory",
+          "url": "https://github.com/anthropics/claude-plugins-official"
+        }
+      ]
     },
     "pi": {
       "info": {
@@ -36,7 +99,46 @@
         "editions": [
           "cli"
         ]
-      }
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            "children": {
+              "toggle": true
+            }
+          },
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            "children": {
+              "toggle": true
+            }
+          },
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://pi.dev/"
+        },
+        {
+          "id": "documentation",
+          "url": "https://docs.pi.dev/"
+        },
+        {
+          "id": "marketplace",
+          "url": "https://pi.dev/packages"
+        }
+      ]
     }
   }
 }

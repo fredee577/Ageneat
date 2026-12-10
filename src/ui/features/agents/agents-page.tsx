@@ -1,3 +1,5 @@
+import { ExternalDomainLink } from '../../components/external-domain-link'
+import { openExternalUrl } from '../../open-external-url'
 import { formatPath } from '../../format-path'
 import { EmptyValue } from '../../components/empty-value'
 import { AgentApiOverview } from './agent-api-overview'
@@ -260,6 +262,16 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
         }} title={formatPath(backupDirectory) || undefined} type="button">{backupDirectory == null ? <EmptyValue /> : formatPath(backupDirectory)}</button>
       </div>
       {plugins?.quickSettings && <><DottedDivider /><AgentSettings key={selected} services={plugins.quickSettings} /></>}
+      {Boolean(config.agents[selected]?.links?.length) && <><DottedDivider /><section className="agents-settings agents-links" aria-label={t('agentLinks.title')}>
+        <h2>{t('agentLinks.title')}</h2>
+        {config.agents[selected]!.links!.map(link => <div key={link.id} className="agents-links__row">
+          <span className="agents-links__label">{t(`agentLinks.${link.id}`)}</span>
+          <ExternalDomainLink className="external-domain-link--truncate" url={link.url} label={link.url.replace(/^https:\/\//u, '').replace(/\/$/u, '')} onOpen={url => {
+            void openExternalUrl(url).then(ok => { if (!ok) setError({ code: 'operationFailed', params: {} }) }).catch(() => setError({ code: 'operationFailed', params: {} }))
+          }} />
+        </div>)}
+      </section></>}
+
     </section>
     <section aria-label={t('agentsPage.configuration')} className="agents-content"><ResourcePreviewScopeContext.Provider value={{ agentId: selected, scope: 'user', projectPath: '' }}>
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
@@ -273,7 +285,7 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
       })} nativeInstructions resources={overview?.agentId === selected ? overview.resources : []} pluginContent={plugins?.loadUserPlugins && plugins.setUserPluginEnabled ? <UserPluginOverview key={selected} onChange={onPluginsChange} services={plugins as import('../../../application/user-plugin').UserPluginServices} /> : undefined} />}
     </ResourcePreviewScopeContext.Provider></section>
     </>}
-    {repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
+    {checkLaunchCommand && repairOpen && launch && launch.status !== 'unsupported' && <CliLaunchModal warnings={[createCliLaunchWarning(selected, { ...launch, status: launch.status }, installation?.editions.cli?.executablePath ?? null)]} onClose={() => setRepairOpen(false)} onRecheck={() => { setRepairOpen(false); refreshLaunchCommand() }} />}
     {error && <OperationErrorModal error={error} onClose={() => setError(null)} />}
   </section>
 }

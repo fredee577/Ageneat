@@ -40,7 +40,7 @@ it('类实例接口保留恢复检查、执行和恢复方法及其接收者', a
   const gateway = new Gateway()
   const service = createProjectWriteServices(createAdapterRegistry(), gateway)
   await expect(service.pendingProject('/project')).resolves.toEqual({ ok: true, value: null })
-  await expect(service.applyProject({} as import('../contracts/project-write').ProjectPlan)).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
+  await expect(service.applyProject({ snapshot: { input: { agentId: 'claude', path: '/project', resources: [] }, resources: [] } } as unknown as import('../contracts/project-write').ProjectPlan)).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
   await expect(service.resumeProject('/project')).resolves.toEqual({ ok: true, value: { projectId: 'test', path: '/project', skippedSkills: [] } })
   expect(gateway.calls).toEqual(['pending:/project', 'apply', 'resume:/project'])
 })

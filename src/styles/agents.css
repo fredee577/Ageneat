@@ -78,7 +78,7 @@
 .agents-settings h2 { font-size: 16px; font-weight: 450; margin: 20px 0; }
 .agents-settings__row { align-items: center; display: flex; font-size: 12px; gap: 12px; justify-content: space-between; margin: 18px 0; }
 .agents-settings__row > span { min-width: 0; }
-.agents-settings__row > .form-select { flex: 0 0 80px; min-width: 0; }
+.agents-settings__row > .form-select { flex: 0 0 110px; min-width: 110px; }
 .agents-settings > p { color: var(--foreground-muted); font-size: 10px; }
 
 .agent-config__identity { flex: 0 0 auto; font-size: 33.6px; gap: 11.2px; margin: 28px 0; text-transform: capitalize; }
@@ -125,3 +125,24 @@
 .agents-layout.is-compact .agents-shared-entry { width: 36px; min-height: 32px; flex: none; justify-content: center; position: relative; }
 .agents-layout.is-compact .agents-shared-entry > span:nth-child(2), .agents-layout.is-compact .agents-shared-entry__status > span:last-child { display: none; }
 .agents-layout.is-compact .agents-shared-entry__status { position: absolute; top: 4px; right: 4px; }
+
+.agents-layout { transition: grid-template-columns .28s cubic-bezier(.22, 1, .36, 1); }
+.agents-card { position: relative; overflow: hidden; transition: height .28s cubic-bezier(.22, 1, .36, 1), padding .28s cubic-bezier(.22, 1, .36, 1), border-radius .28s ease, border-color .16s ease, transform .16s ease; }
+.agents-card__heading { position: absolute; top: 11px; left: 14px; width: calc(100% - 28px); height: 25px; transition: top .28s cubic-bezier(.22, 1, .36, 1); }
+.agents-card__heading img { flex: 0 0 21px; }
+.agents-card__name, .agents-card__editions { white-space: nowrap; transition: opacity .12s ease, visibility .12s; }
+.agents-card__body { position: absolute; top: 43px; left: 14px; width: 210px; display: flex; flex-direction: column; gap: 9px; transition: opacity .12s ease, transform .28s ease, visibility .12s; }
+.agents-card.is-compact .agents-card__heading { top: 12.5px; justify-content: flex-start; }
+.agents-card.is-compact .agents-card__name, .agents-card.is-compact .agents-card__editions, .agents-card.is-compact .agents-card__body { opacity: 0; visibility: hidden; pointer-events: none; }
+.agents-card.is-compact .agents-card__body { transform: translateY(-6px); }
+.agents-card:not(.is-compact) .agents-card__name, .agents-card:not(.is-compact) .agents-card__editions, .agents-card:not(.is-compact) .agents-card__body { transition-delay: .08s; }
+@media (prefers-reduced-motion: reduce) {
+  .agents-layout, .agents-card, .agents-card__heading, .agents-card__name, .agents-card__editions, .agents-card__body { transition: none; }
+}
+
+.agents-links { padding-bottom: 4px; }
+.agents-links h2 { margin-bottom: 12px; }
+.agents-links__row { display: flex; align-items: center; flex-wrap: nowrap; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 12px; line-height: 1.5; }
+.agents-links__label { flex-shrink: 0; color: var(--foreground); font-weight: 450; white-space: nowrap; }
+.agents-links__row .external-domain-link { min-width: 0; max-width: 100%; color: color-mix(in srgb, var(--foreground) 25%, var(--background)); }
+.agents-links__row .external-domain-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; border-radius: 3px; }

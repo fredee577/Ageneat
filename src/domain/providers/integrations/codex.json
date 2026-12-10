@@ -4,9 +4,6 @@
     "officialLogin",
     "apiKey"
   ],
-  "project": {
-    "supportsAuthOverride": false
-  },
   "supportedProtocols": [
     "openaiResponses"
   ],

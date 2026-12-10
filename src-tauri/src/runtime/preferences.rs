@@ -20,6 +20,8 @@ pub(crate) struct Preferences {
     #[serde(default)]
     pub use_system_font: bool,
     pub locale: String,
+    #[serde(default)]
+    pub cli_command_check: bool,
     pub cli_version_frequency: String,
     pub terminal_id: String,
     pub skill_write_mode: String,
@@ -47,6 +49,7 @@ impl Default for Preferences {
             markdown_preview_mode: default_markdown_preview_mode(),
             use_system_font: false,
             locale: "en-US".into(),
+            cli_command_check: false,
             cli_version_frequency: "daily".into(),
             terminal_id: "system".into(),
             skill_write_mode: "symlink".into(),
@@ -210,6 +213,7 @@ mod tests {
             markdown_preview_mode: "rendered".into(),
             use_system_font: true,
             locale: "zh-CN".into(),
+            cli_command_check: true,
             cli_version_frequency: "weekly".into(),
             terminal_id: "system".into(),
             skill_write_mode: "symlink".into(),

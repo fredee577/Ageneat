@@ -30,7 +30,7 @@ function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
 }
 beforeEach(() => {
   hooks.cursor = 0
-  hooks.values = [true, { children: [child], incomplete: false }, false, null]
+  hooks.values = [true, { children: [child], incomplete: false, enabled: true, editable: true }, false, null]
   hooks.contexts.clear()
   hooks.toast.mockClear()
 })
@@ -47,7 +47,7 @@ it('刷新时保留子行且禁止重复操作，不替换为加载文字', () =
 })
 it('包总开关走统一写入并等待刷新完成后解锁', async () => {
   const order: string[] = []
-  const setEnabled = vi.fn(async () => { order.push('write'); return { ok: true, value: { children: [child], incomplete: false } } })
+  const setEnabled = vi.fn(async () => { order.push('write'); return { ok: true, value: { children: [child], incomplete: false, enabled: true, editable: true } } })
   hooks.contexts.set(PluginChildrenContext, { setEnabled })
   let toggle: ((enabled: boolean) => void) | undefined
   PluginPackage({ plugin, busy: false, onBusyChange: value => order.push(value ? 'lock' : 'unlock'), onChange: async () => { order.push('refresh') }, children: (_expand, _enabled, action) => { toggle = action; return null } })
@@ -101,7 +101,7 @@ it('子项复用勾选框，显示类型和名称', () => {
 it('关闭包灰显子项且无法直接勾选，开启后恢复操作', async () => {
   const toggle = vi.fn()
   hooks.contexts.set(PluginChildrenContext, { toggle })
-  hooks.values[1] = { children: [{ ...child, enabled: false }], incomplete: false }
+  hooks.values[1] = { children: [{ ...child, enabled: false }], incomplete: false, enabled: false, editable: false }
   let tree = PluginPackage({ plugin, busy: false, children: () => null })
   let checkbox = elements(tree).find(element => element.props.type === 'checkbox')!
   expect(checkbox.props.disabled).toBe(true)
@@ -110,7 +110,7 @@ it('关闭包灰显子项且无法直接勾选，开启后恢复操作', async (
   await Promise.resolve()
   expect(toggle).not.toHaveBeenCalled()
   hooks.cursor = 0
-  hooks.values[1] = { children: [child], incomplete: false }
+  hooks.values[1] = { children: [child], incomplete: false, enabled: true, editable: true }
   tree = PluginPackage({ plugin, busy: false, children: () => null })
   checkbox = elements(tree).find(element => element.props.type === 'checkbox')!
   expect(checkbox.props.disabled).toBe(false)
@@ -118,7 +118,7 @@ it('关闭包灰显子项且无法直接勾选，开启后恢复操作', async (
 
 it('关闭时保存的勾选保持选中且不可操作，总开关仍关闭', () => {
   hooks.contexts.set(PluginChildrenContext, {})
-  hooks.values[1] = { children: [{ ...child, enabled: false, selected: true }], incomplete: false }
+  hooks.values[1] = { children: [{ ...child, enabled: false, selected: true }], incomplete: false, enabled: false, editable: false }
   const render = vi.fn((_expand: ReactNode, _enabled: boolean) => null)
   const tree = PluginPackage({ plugin, busy: false, children: render })
   const checkbox = elements(tree).find(element => element.props.type === 'checkbox')!
@@ -129,7 +129,7 @@ it('关闭时保存的勾选保持选中且不可操作，总开关仍关闭', (
 
 
 it('刷新失败不显示成功 Toast', async () => {
-  hooks.contexts.set(PluginChildrenContext, { setEnabled: async () => ({ ok: true, value: { children: [child], incomplete: false } }) })
+  hooks.contexts.set(PluginChildrenContext, { setEnabled: async () => ({ ok: true, value: { children: [child], incomplete: false, enabled: true, editable: true } }) })
   let toggle: ((enabled: boolean) => void) | undefined
   PluginPackage({ plugin, busy: false, onChange: async () => { throw new Error('refresh failed') }, children: (_expand, _enabled, action) => { toggle = action; return null } })
   toggle!(false)

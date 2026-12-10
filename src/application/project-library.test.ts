@@ -49,10 +49,10 @@ describe('project Library', () => {
 
 it('resourcePicker 仅过滤候选，默认加载且保留完整目录与 Preset', async () => {
   const { resourcePickerResources } = await import('./project-library')
-  const config: import('../contracts/agent-config').AgentConfig = { schemaVersion: 1, agents: { codex: { info: { name: 'Codex', logo: 'logo', editions: ['cli'] }, resourcePicker: { plugin: { load: false }, instruction: { load: true } } } } }
+  const config: import('../contracts/agent-config').AgentConfig = { schemaVersion: 2, agents: { codex: { info: { name: 'Codex', logo: 'logo', editions: ['cli'] }, resources: { project: { instruction: {} } } } } }
   const resources = [instruction, plugin('codex'), { ...instruction, id: 'preset/example', kind: 'preset' as const }]
   expect(resourcePickerResources(config, 'codex', resources).map(resource => resource.kind)).toEqual(['instruction', 'preset'])
-  expect(resourcePickerResources(config, 'claude', resources)).toEqual(resources)
+  expect(resourcePickerResources(config, 'claude', resources)).toEqual([resources[2]])
   expect(resources).toHaveLength(3)
 })
 

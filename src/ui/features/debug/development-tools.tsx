@@ -49,7 +49,7 @@ export function DevelopmentTools({
       style={triggerStyle}
       type="button"
     >
-      {t('debug.windowSize', windowSize)}
+      {t('debug.windowSize', { width: Math.round(windowSize.width), height: Math.round(windowSize.height) })}
     </button>
     <div style={{ textAlign: 'right', lineHeight: 1, marginTop: 3 }}>
       <button type="button" style={triggerStyle} onClick={() => void onToggleLocale()}>EN / CN</button>

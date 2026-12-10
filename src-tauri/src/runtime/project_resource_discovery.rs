@@ -31,15 +31,16 @@ fn scan_mode(home: &Path, request: &AutoImportRequest, scope: WriteScope, discov
     let root = scope.root(home, &request.path)?;
     let boundary = boundary(&request.agent_id)?;
     let allowed_files = scope.files(&request.agent_id)?;
-    if request.mcp_paths.len() > boundary.mcp_config_paths.len() || request.skill_root != scope.skill_prefix(&request.agent_id)? || request.mcp_paths.iter().any(|path| !boundary.mcp_config_paths.contains(path) || !allowed_files.contains(path)) { return Err(AppError::path_out_of_bounds()); }
+    if request.mcp_paths.len() > boundary.mcp_config_paths.len() || (!request.skill_root.is_empty() && request.skill_root != scope.skill_prefix(&request.agent_id)?) || request.mcp_paths.iter().any(|path| !boundary.mcp_config_paths.contains(path) || !allowed_files.contains(path)) { return Err(AppError::path_out_of_bounds()); }
     let lock_file = read_file(&root, &scope.lock_path(&request.agent_id)?)?;
     let lock = lock_file.bytes.as_deref().map(|bytes| scope.decode_lock(bytes)).transpose()?;
     validate_import_lock(lock.as_ref(), &request.agent_id, scope)?;
-    let mut result = AutoImportScan { direct_targets: Default::default(), link_targets: Default::default(), skill_directory: root.join(&request.skill_root).to_string_lossy().into_owned(), directory_exists: root.join(&request.skill_root).is_dir(), resolved_paths: Default::default(), skills: vec![], files: vec![], issues: vec![], lock };
+    let mut result = AutoImportScan { direct_targets: Default::default(), link_targets: Default::default(), skill_directory: if request.skill_root.is_empty() { String::new() } else { root.join(&request.skill_root).to_string_lossy().into_owned() }, directory_exists: !request.skill_root.is_empty() && root.join(&request.skill_root).is_dir(), resolved_paths: Default::default(), skills: vec![], files: vec![], issues: vec![], lock };
     if lock_only { return Ok(result); }
     let mut seen_roots = std::collections::HashSet::new();
     let mut seen_targets = std::collections::HashSet::new();
-    for skill_root in scope.discovery_skill_roots(&request.agent_id)? {
+    // 空根仅关闭扫描，不放宽非空路径校验。 / Empty root skips scanning without relaxing nonempty path checks.
+    for skill_root in scope.discovery_skill_roots(&request.agent_id)?.into_iter().filter(|_| !request.skill_root.is_empty()) {
         let directory = match skill_read::path(&root, skill_root) { Ok(path) => Some(path), Err(error) => { result.issues.push(issue("skill", skill_root, error.params.get("reason").and_then(serde_json::Value::as_str).unwrap_or("readFailed"))); None } };
         if let Some(directory) = directory {
             if discovery && !fs::canonicalize(&directory).is_ok_and(|path| seen_roots.insert(path)) { continue; }

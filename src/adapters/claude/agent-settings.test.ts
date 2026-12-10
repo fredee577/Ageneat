@@ -6,7 +6,7 @@ const file = (value?: unknown): ProjectFile => ({ path: userSettingsPath, hash: 
 
 it('缺失配置沿用默认值；权限开关同时设置默认模式和启用提示', () => {
   const source = file()
-  expect(readAgentSettings(source).map(setting => setting.value)).toEqual([false, 'latest'])
+  expect(readAgentSettings(source).map(setting => setting.value)).toEqual([false, 'stable'])
   expect(changeAgentSetting(source, 'autoDangerousMode', true)).toEqual([
     { path: ['permissions', 'defaultMode'], value: 'bypassPermissions' },
     { path: ['skipDangerousModePermissionPrompt'], value: true },
@@ -30,4 +30,8 @@ it('拒绝错误格式、未知设置、无效值及已禁用的权限模式', (
   expect(() => changeAgentSetting(file(), 'autoUpdate', 'true')).toThrow()
   expect(() => changeAgentSetting(file(), 'updateChannel', 'preview')).toThrow()
   expect(() => changeAgentSetting(file({ permissions: { disableBypassPermissionsMode: 'disable' } }), 'autoDangerousMode', true)).toThrow()
+})
+
+it('已配置的更新渠道优先于默认 stable', () => {
+  expect(readAgentSettings(file({ autoUpdatesChannel: 'latest' })).find(item => item.id === 'updateChannel')?.value).toBe('latest')
 })

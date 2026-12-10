@@ -1,11 +1,8 @@
+import { createAdapterRegistry } from '../app/adapter-registry'
 import { describe, expect, it, vi } from 'vitest'
 import { createAgentApiSettings } from './agent-api-settings'
-import { PiAdapter } from '../adapters/pi/adapter'
-import { ClaudeAdapter } from '../adapters/claude/adapter'
-import { CodexAdapter } from '../adapters/codex/adapter'
 import type { ApiKeySummary } from '../contracts/api-key-registry'
-const adapters = [new ClaudeAdapter(), new CodexAdapter(), new PiAdapter()]
-const registry = { get: (id: string) => adapters.find(a => a.agentId === id), has: (id: string) => adapters.some(a => a.agentId === id) }
+const registry = createAdapterRegistry()
 const key: ApiKeySummary = { recordId: 'demo', displayName: 'Demo', serviceId: 'deepseek-payg', providerId: 'deepseek', maskedValue: '••••', note: '', usages: [] }
 const fixture = () => {
   const gateway = { fetchNativeModelCatalog: vi.fn().mockResolvedValue({ok:true,value:{source:'official',hash:'a'.repeat(64),modelIds:['deepseek-v4-pro']}}), readLibraryUiState: vi.fn().mockResolvedValue({ok:true,value:{pinnedResourceIds:['apiKey/demo']}}), prepareAgentApiSettings: vi.fn().mockResolvedValue({ok:true,value:{token:'preview',needsConfirmation:false,path:'.claude/settings.json',removed:'{}',written:'{}'}}), readAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: { slots: [], activeId: null, revision: 'r', archivedIds: [] } }), changeAgentApiSettings: vi.fn().mockResolvedValue({ ok: true, value: {} }), listApiKeys: vi.fn().mockResolvedValue({ ok: true, value: [key] }), readApiKeyValue: vi.fn().mockResolvedValue({ ok: true, value: 'test-secret' }), fetchApiModels: vi.fn().mockResolvedValue({ ok: true, value: [{ id: 'deepseek-flash', name: 'Flash' }] }) }

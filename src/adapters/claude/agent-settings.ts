@@ -21,7 +21,7 @@ export function readAgentSettings(file: ProjectFile): AgentSetting[] {
   if (config.autoUpdatesChannel !== undefined && !['stable', 'latest'].includes(String(config.autoUpdatesChannel))) throw Error('Invalid update channel')
   return [
     { id: 'autoDangerousMode', labelKey: 'agentSettings.autoDangerousMode', hintKey: permissions.disableBypassPermissionsMode === 'disable' ? 'agentSettings.bypassBlocked' : 'agentSettings.autoDangerousModeHint', control: 'toggle', value: permissions.defaultMode === 'bypassPermissions', disabled: permissions.disableBypassPermissionsMode === 'disable' },
-    { id: 'updateChannel', labelKey: 'agentSettings.updateChannel', hintKey: 'agentSettings.updateChannelHint', control: 'select', value: config.autoUpdatesChannel as string ?? 'latest', options: [{ value: 'stable', label: 'stable' }, { value: 'latest', label: 'latest' }] },
+    { id: 'updateChannel', labelKey: 'agentSettings.updateChannel', hintKey: 'agentSettings.updateChannelHint', control: 'select', value: config.autoUpdatesChannel as string ?? 'stable', options: [{ value: 'stable', label: 'stable' }, { value: 'latest', label: 'latest' }] },
   ]
 }
 

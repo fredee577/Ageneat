@@ -1,3 +1,4 @@
+import { useAgentResources } from '../hooks/use-agent-ui'
 import { PluginPackage, PluginPackageList } from './plugin-package'
 import { PluginResourceType } from './plugin-resource-type'
 import { formatPath } from '../format-path'
@@ -23,6 +24,7 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
   const { t } = useTranslation()
   const editorServices = useContext(NativeInstructionContext)
   const scope = useContext(ResourcePreviewScopeContext)
+  const capability = useAgentResources(scope.agentId, scope.scope)
   const [editing, setEditing] = useState<{ target: NativeInstructionTarget; resource: LibraryResource } | null>(null)
   const [updated, setUpdated] = useState<Record<string, LibraryResource>>({})
 
@@ -43,21 +45,21 @@ export function ManagedResources({ onInstructionSaved, modifiedResources = [], c
       setUpdated(current => ({ ...current, [resource.id]: resource })); onInstructionSaved?.(resource)
     }} />}
     {autoImports?.issues.filter(issue => issue.kind === 'project' || issue.kind === 'library').map((issue, index) => <ImportFailure key={index} name={formatPath(issue.path)} reason={issue.reason} />)}
-    {(!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
+    {capability('instruction') && (!hideEmpty || instructions.length > 0) && <ResourcePreviewSection title={t('newProject.categories.instruction').toUpperCase()}>
       {instructions.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource: updated[resource.id] ?? resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: (updated[resource.id] ?? resource).path! } }) : undefined} />)}
     </ResourcePreviewSection>}
-    {(!hideEmpty || skills.length > 0 || modifiedResources.some(resource => resource.kind === 'skill') || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
+    {capability('skill') && (!hideEmpty || skills.length > 0 || modifiedResources.some(resource => resource.kind === 'skill') || discovered('skill').length > 0 || issues('skill').length > 0) && <ResourcePreviewSection title={t('newProject.categories.skill').toUpperCase()}>
       {skills.length > 0 && <SkillMetricsHeader overview />}
       {skills.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('skill')}
     </ResourcePreviewSection>}
-    {(pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
+    {capability('plugin') && (pluginContent !== undefined || !hideEmpty || (pluginControls ? pluginControls.plugins.length : plugins.length) > 0) && <ResourcePreviewSection title={t('newProject.categories.plugin').toUpperCase()}>
       {pluginContent ?? (pluginControls ? <PluginPackageList>{pluginControls.plugins.map(plugin => <PluginPackage key={plugin.identifier} plugin={plugin} busy={pluginControls.busy} onBusyChange={pluginControls.onBusyChange} onChange={pluginControls.onChange}>{(expand, enabled, togglePackage, loading) => <div className="project-preview-resource projects-overview-resource projects-overview-plugin" key={plugin.identifier}>
         <span className="project-preview-resource__name">{expand}<OverviewResourcePreview item={nativePluginPreview(plugin, catalogResources)} /><PluginResourceType type={plugin.resourceType} />{showLockIndicators && plugin.managed !== undefined && <ResourceLockIndicator hasProjectLock={hasProjectLock} locked={plugin.managed} />}</span>
         <Switch label={t('userPlugins.enable', { name: plugin.name })} checked={enabled} disabled={pluginControls.busy || loading || plugin.enabled === null} onCheckedChange={enabled => togglePackage ? togglePackage(enabled) : pluginControls.onToggle(plugin, enabled)} />
       </div>}</PluginPackage>)}</PluginPackageList> : plugins.map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />))}
     </ResourcePreviewSection>}
-    {(!hideEmpty || mcps.length > 0 || modifiedResources.some(resource => resource.kind === 'mcp') || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
+    {capability('mcp') && (!hideEmpty || mcps.length > 0 || modifiedResources.some(resource => resource.kind === 'mcp') || discovered('mcp').length > 0 || issues('mcp').length > 0) && <ResourcePreviewSection title={t('newProject.categories.mcp').toUpperCase()}>
       {mcps.filter(resource => resource.access !== 'readOnly').map((resource) => <ReadonlyResource key={resource.id} resource={updated[resource.id] ?? resource} hasLock={hasProjectLock} showStatus={nativeInstructions} onEdit={editorServices && resource.path ? () => setEditing({ resource, target: { agentId: scope.agentId, scope: scope.scope, path: scope.projectPath, filePath: resource.path! } }) : undefined} />)}
       {extra('mcp')}
       {mcps.filter(resource => resource.access === 'readOnly').map(resource => <ReadonlyResource key={resource.id} resource={resource} hasLock={hasProjectLock} showStatus={nativeInstructions} />)}

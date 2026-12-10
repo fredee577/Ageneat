@@ -34,6 +34,8 @@ fn safe_name(value: &str) -> bool {
 
 pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryResult, AppError> {
     let home = current_user_home()?;
+    // 关闭时跳过启动探测，保留安装发现与版本读取。 / Skip launch probing when disabled; keep discovery and version reads.
+    let check_command = super::preferences::read(&home)?.cli_command_check;
     let resolver = PlatformCommandResolver::from_current_environment()?;
     if request.agents.len() > 16 {
         return Err(AppError::invalid_request());
@@ -80,6 +82,7 @@ pub(crate) fn discover(request: AgentDiscoveryRequest) -> Result<AgentDiscoveryR
         let (launch, command_version) = target
             .launch
             .as_ref()
+            .filter(|_| check_command)
             .map(|rule| crate::platform::cli_launch::detect(rule, &home))
             .map(|(launch, version)| (Some(launch), version))
             .unwrap_or((None, None));

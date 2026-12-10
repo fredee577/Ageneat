@@ -11,9 +11,6 @@
     "officialLogin",
     "apiKey"
   ],
-  "project": {
-    "supportsAuthOverride": true
-  },
   "supportedProtocols": [
     "anthropicMessages"
   ],

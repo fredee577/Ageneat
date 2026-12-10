@@ -1,3 +1,5 @@
+import { managesResource } from './agent-capabilities'
+import { resourceCapability } from './agent-capabilities'
 import { instructionTargetMatches } from './instruction-files'
 import { compareResourceNames } from './resource-name-order'
 import { resolvePluginLibraryIdentity, type ReadPluginSource } from './plugin-library-identity'
@@ -73,13 +75,13 @@ export function projectTokenEstimate(resources: readonly LibraryResource[]): num
 export type ConfigurationLibraryServices = Omit<ProjectLibraryServices, 'inspectProjectClear' | 'clearProject'>
 
 // 仅筛选选择器候选，完整 Catalog 继续用于 Lock、Preset 和配置写入。 / Filter picker candidates only; retain the full catalog for locks, presets and writes.
-export function resourcePickerResources(config: import('../contracts/agent-config').AgentConfig, agentId: AgentId, resources: readonly LibraryResource[]): LibraryResource[] {
-  const rules = agentId === 'agentsSharedSkills' ? undefined : config.agents[agentId]?.resourcePicker
-  return resources.filter(resource => !resource.archivedAt && resource.access !== 'readOnly' && (resource.kind === 'preset' || rules?.[resource.kind]?.load !== false))
+export function resourcePickerResources(config: import('../contracts/agent-config').AgentConfig, agentId: AgentId, resources: readonly LibraryResource[], scope: import('../contracts/project-write').ConfigurationScope = 'project'): LibraryResource[] {
+  return resources.filter(resource => !resource.archivedAt && resource.access !== 'readOnly' && (resource.kind === 'preset' || resourceCapability(config, agentId, scope, resource.kind) !== undefined))
 }
 
 
 export async function loadInstructionDraft(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope, adapters: AdapterRegistry, inspect: () => Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>): Promise<GatewayResult<import('../contracts/project-write').ProjectFile>> {
+  if (!managesResource(adapters, agentId, scope, 'instruction')) return { ok: false, error: { code: 'unsupported', params: {} } }
   const result = await inspect()
   if (!result.ok) return result
   const snapshot: import('../contracts/project-write').ProjectSnapshot = { input: { path, agentId, resources: [] }, files: result.value, projectId: '', lock: null, lockHash: null, resources: [] }
@@ -89,6 +91,7 @@ export async function loadInstructionDraft(path: string, agentId: AgentId, scope
 }
 
 export async function loadInstructionFiles(path: string, agentId: AgentId, scope: import('../contracts/project-write').ConfigurationScope, adapters: AdapterRegistry, inspect: () => Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>>): Promise<GatewayResult<import('../contracts/project-write').ProjectFile[]>> {
+  if (!managesResource(adapters, agentId, scope, 'instruction')) return { ok: true, value: [] }
   const result = await inspect()
   if (!result.ok) return result
   const adapter = adapters.get(agentId)

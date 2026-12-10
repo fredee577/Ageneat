@@ -1,0 +1,140 @@
+// 临时评审样稿，不被应用导入，不改变现有流程。
+// 采用精简版：先统一资源范围、插件子资源能力及 API 配置作用域，不建立完整操作矩阵。
+// 声明表示 Ageneat 的管理范围，不代表原生工具的全部能力或文件操作授权。
+// 原生路径、格式、启用语义和写入算法仍由 Adapter 实现；执行层仍独立校验。
+{
+  // 结构版本与正式配置一致；此稿包含尚未开发的 Hermes，不能直接替换正式配置。
+  "schemaVersion": 2,
+  "agents": {
+    "claude": {
+      "info": {
+        "name": "Claude",
+        "logo": "/asset/agentlogo/claude.svg",
+        // 产品形态，不代表当前电脑的安装状态。
+        "editions": ["cli"]
+      },
+      // user 为用户级，project 为项目级；两者独立声明，不相互继承。
+      // 未声明的资源不纳入该作用域的管理入口和自动发现。
+      // 空对象表示纳入管理；具体可执行操作仍由 Adapter 实现与资源当前限制决定。
+      "resources": {
+        "user": {
+          "instruction": {}, // 原生指令文件。
+          "skill": {},       // 技能资源。
+          "plugin": {},      // 插件资源；默认不提供子内容独立控制。
+          "mcp": {}          // MCP 服务配置。
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      // API 配置与 Library 资源分开；未声明的作用域不提供独立 API 配置。
+      // 此处只管范围；协议、角色映射、Provider 映射继续由 integrations 和 Adapter 处理。
+      "apiConfiguration": {
+        "user": {},
+        "project": {}
+      }
+    },
+    "codex": {
+      "info": {
+        "name": "Codex",
+        "logo": "/asset/agentlogo/openai.svg",
+        "editions": ["cli", "desktop"]
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        // 不声明 project：不提供项目独立 API 写入；不影响会话模型信息展示。
+        "user": {}
+      },
+      // 保留现有界面限制：只能收紧入口，不能开启 Adapter 未实现的能力。
+      "ui": {
+        "projects": {
+          "sessionDelete": {
+            "when": "desktopInstalled",
+            "availability": "hidden",
+            "reason": "请在 Codex 客户端中管理会话删除"
+          }
+        }
+      }
+    },
+    "pi": {
+      "info": {
+        "name": "Pi",
+        "logo": "/asset/agentlogo/pi.svg",
+        "editions": ["cli"]
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            // 可查看并控制子资源。省略 children 表示不提供此能力。
+            // 不意味着所有插件都可展开：仍须 Adapter 返回该资源有可用子内容。
+            // 总开关状态、保存的勾选状态及可编辑性由 Adapter 计算。
+            "children": { "toggle": true }
+          },
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            "children": { "toggle": true }
+          },
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {}
+      }
+    },
+    // 沿用当前 domain/agent.ts 的 ID；名称显示 Hermes，不在本样稿中进行 ID 重命名。
+    // Hermes 尚未实现 Adapter：以下为接入范围提案，不能据此启用生产入口。
+    "hermesAgent": {
+      "info": {
+        "name": "Hermes",
+        "logo": "/asset/agentlogo/hermes.svg",
+        "editions": ["cli"]
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          // 用户级 Plugin/MCP 为待落实的接入目标，原生格式和操作边界须在实现前验证。
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          // 按本轮约定，项目级仅管理 Instruction 和 Skill。
+          "instruction": {},
+          "skill": {}
+        }
+      },
+      "apiConfiguration": {
+        // 用户级 API 为规划目标；凭据写入位置和 Profile 边界尚需单独对齐。
+        "user": {}
+      }
+    }
+  }
+}
+// 接入前约定：
+// 1. 本样稿的声明不自动赋予 write/import/toggle 权限；这些仍须调用已实现的能力。
+// 2. Overview、选择器、自动发现读取同一作用域的资源范围；有栏目不等于有全部按钮。
+// 3. 正式配置的 apiConfiguration 已成为唯一作用域来源，integrations 不重复声明。
+// 4. 现有 resourcePicker 的候选限制不能简单等价成“关闭整个资源”；迁移须明确两者差别。
+// 5. 不将路径、usercustomsrestore、包过滤语法等原生规则放入本文件。

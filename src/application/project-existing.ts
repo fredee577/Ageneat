@@ -1,3 +1,4 @@
+import { managesResource } from './agent-capabilities'
 import type { AdapterRegistry } from './ports/adapter-registry'
 import type { GatewayResult } from './ports/native-gateway'
 import type { AgentId } from '../domain/agent'
@@ -12,7 +13,7 @@ export function createExistingProjectServices(adapters: AdapterRegistry, inspect
       if (!adapter?.existingProjectResources) return { ok: true, value: { rows: [] } }
       const result = await inspect(path, agent)
       if (!result.ok) return result
-      return { ok: true, value: { inspection: result.value, rows: adapter.existingProjectResources(result.value, scope).filter(r => scope !== 'user' || !isReadOnlyNativeResource(agent, r.kind, r.name, policies)) } }
+      return { ok: true, value: { inspection: result.value, rows: adapter.existingProjectResources(result.value, scope).filter(r => managesResource(adapters, agent, scope, r.kind) && (scope !== 'user' || !isReadOnlyNativeResource(agent, r.kind, r.name, policies))) } }
     } catch (error) { return { ok: false, error: typeof error === 'object' && error !== null && 'code' in error ? error as import('../contracts/app-error').AppError : { code: 'operationFailed', params: { reason: 'readFailed' } } } }
   }
   return {

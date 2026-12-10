@@ -1,3 +1,4 @@
+import { useAgentResources } from '../hooks/use-agent-ui'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PluginChildrenServices } from '../../application/plugin-children'
@@ -24,6 +25,7 @@ export function PluginPackage({ plugin, busy, disabled = false, onBusyChange, on
   const services = useContext(PluginChildrenContext)
   const previewScope = useContext(ResourcePreviewScopeContext)
   const scope = { agentId: previewScope.agentId, ...(previewScope.scope === 'project' ? { projectPath: previewScope.projectPath } : {}) }
+  const capability = useAgentResources(scope.agentId, previewScope.scope)('plugin')?.children
   const { t } = useTranslation()
   const [localOpen, setOpen] = useState(false)
   const expansion = useContext(PackageExpansionContext)
@@ -35,7 +37,7 @@ export function PluginPackage({ plugin, busy, disabled = false, onBusyChange, on
   const [error, setError] = useState<AppError | null>(null)
   const saving = useRef(false)
   const { notification, showToast, dismissToast } = useStatusToast()
-  const expandable = Boolean(services && plugin.resourceType === 'package' && plugin.enabled !== null)
+  const expandable = Boolean(capability && services && plugin.resourceType === 'package' && plugin.enabled !== null)
   const scopeKey = JSON.stringify(scope)
   useEffect(() => { setData(null) }, [scopeKey, plugin.identifier])
   useEffect(() => {
@@ -50,10 +52,10 @@ export function PluginPackage({ plugin, busy, disabled = false, onBusyChange, on
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [expandable, services, plugin.hash, plugin.identifier, scopeKey])
-  const packageEnabled = data && !data.incomplete ? data.children.some(child => child.enabled) : plugin.enabled === true
+  const packageEnabled = data && !data.incomplete ? data.enabled : plugin.enabled === true
   const toggle = async (child: PluginChild | null, enabled: boolean) => {
     if (!services || busy || loading || saving.current || disabled || !data || data.incomplete) return
-    if (child && !packageEnabled) return
+    if (child && (!capability?.toggle || !data.editable)) return
     saving.current = true; onBusyChange?.(true)
     try {
       const result = child ? await services.toggle(scope, plugin, child, enabled) : await services.setEnabled(scope, plugin, enabled)
@@ -78,7 +80,7 @@ export function PluginPackage({ plugin, busy, disabled = false, onBusyChange, on
         {data.children.map(child => <div className={`plugin-package__child${!packageEnabled ? ' is-disabled' : ''}`} key={child.field + ':' + child.path}>
           <span className="plugin-package__type">{({ extensions: 'Extension', skills: 'Skill', prompts: 'Prompt', themes: 'Theme' } as Record<string, string>)[child.field] ?? child.field}</span>
           <span className="plugin-package__name" title={child.path}>{child.name}</span>
-          <input type="checkbox" className="form-checkbox" aria-label={t('userPlugins.enable', { name: child.name })} checked={child.selected ?? child.enabled} disabled={!packageEnabled || disabled || busy || loading || data.incomplete} onChange={event => void toggle(child, event.target.checked)} />
+          <input type="checkbox" className="form-checkbox" aria-label={t('userPlugins.enable', { name: child.name })} checked={child.selected ?? child.enabled} disabled={!capability?.toggle || !data.editable || !packageEnabled || disabled || busy || loading || data.incomplete} onChange={event => void toggle(child, event.target.checked)} />
         </div>)}
       </>}
     </div>}

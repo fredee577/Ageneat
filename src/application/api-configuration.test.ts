@@ -1,3 +1,4 @@
+import { createAdapterRegistry } from '../app/adapter-registry'
 import { selectApiProtocol } from '../adapters/api-configuration'
 import claudeIntegration from '../domain/providers/integrations/claude.json'
 import codexIntegration from '../domain/providers/integrations/codex.json'
@@ -8,8 +9,8 @@ import { CodexAdapter } from '../adapters/codex/adapter'
 import boundaries from '../adapters/agent-boundaries.json'
 import { apiServices } from '../domain/providers/catalog'
 import type { ApiConfigurationPreview } from '../contracts/api-configuration'
-const adapters = [new ClaudeAdapter(), new CodexAdapter()]
-const registry = { get: (id: string) => adapters.find(a => a.agentId === id), has: (id: string) => adapters.some(a => a.agentId === id) }
+const registry = createAdapterRegistry()
+const adapters = [registry.get('claude') as ClaudeAdapter, registry.get('codex') as CodexAdapter]
 const input = { agentId: 'claude', scope: 'user' as const, resourceId: 'apiKey/test', serviceId: 'deepseek-payg' }
 describe('API 配置独立服务', () => {
   it('在 application 中解析规则，然后交给端口；不读取或传递密钥', async () => {
@@ -37,8 +38,7 @@ describe('API 配置独立服务', () => {
     expect(new Set(integration.supportedAuthModes).size).toBe(integration.supportedAuthModes.length)
     expect(integration.supportedAuthModes.every(mode => ['officialLogin', 'apiKey'].includes(mode))).toBe(true)
     expect(integration.supportedAuthModes).toContain('apiKey')
-    expect(integration.project.supportsAuthOverride).toBe(adapter.apiConfiguration.supportedScopes.includes('project'))
-    expect(integration.project.supportsAuthOverride).toBe(Boolean(rules.projectPath))
+    expect(adapter.apiConfiguration.supportedScopes.includes('project')).toBe(Boolean(rules.projectPath))
     expect(new Set(integration.supportedProtocols).size).toBe(integration.supportedProtocols.length)
     expect(integration.supportedProtocols.every(protocol => Object.hasOwn(rules.protocols, protocol))).toBe(true)
     expect(Object.keys(integration.services).every(id => apiServices.some(service => service.id === id))).toBe(true)

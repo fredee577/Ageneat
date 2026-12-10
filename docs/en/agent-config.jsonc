@@ -1,73 +1,153 @@
-// Agent configuration reference; this JSONC is not read at runtime.
-// Actual configuration: src/app/agent-config.json, bundled with the app.
-// Statically imported and validated once. Vite can hot-reload development edits; production changes ship in releases.
-// No polling, user-disk reads, installation detection, native writes, or global UI renderer registration.
-// Controls must explicitly adopt UI rules. User/project pickers already use resourcePicker.
+// Agent capability reference; runtime reads src/app/agent-config.json, not this JSONC.
+// Schema version 2: user/project resources are independent, with no inheritance.
+// Omitted resources are excluded from sections, picker candidates and automatic discovery.
+// {} declares a managed resource category, not permission for every operation.
+// plugin.children enables expansion; toggle permits child edits when true, viewing only when false.
+// Adapters compute enabled/editable/selected states; UI does not infer native package semantics.
+// apiConfiguration declares API configuration scopes, not session model-information visibility.
+// UI exceptions may only restrict capabilities. Native paths and formats remain in adapters.
+// links：按数组顺序显示常用链接；id 对应界面翻译，仅接受 HTTPS 地址。
 {
-  // Required. Only 1 is accepted; no legacy-data migration.
-  "schemaVersion": 1,
-  // IDs match src/domain/agent.ts. List only Agents that need configuration.
-  // Current keys: claude, codex, pi, hermesAgent; excludes the shared Skill source.
+  "schemaVersion": 2,
   "agents": {
     "codex": {
-      // Declared Agents require info. It does not automatically replace page names or logos.
       "info": {
         "name": "Codex",
         "logo": "/asset/agentlogo/openai.svg",
-        // Native editions, not local installation state. Only cli/desktop; nonempty and unique.
-        // CLI only: ["cli"]; Desktop only: ["desktop"]; both: ["cli", "desktop"].
-        "editions": ["cli", "desktop"]
+        "editions": [
+          "cli",
+          "desktop"
+        ]
       },
-      // Optional. Controls candidate loading in user/project resource pickers only.
-      // Categories: instruction, skill, plugin, mcp. Default: load:true.
-      // Does not affect scanning, import, Overview, existing Lock, Preset application, or native write permissions.
-      // reason explains the choice; availability and when are not accepted here.
-      "resourcePicker": {
-        "plugin": {
-          "load": true
-        }
-      },
-      // Optional: page -> business control ID -> exception. No sections/actions/fields nesting or inheritance.
-      // Pages and IDs are registered in agentUiControls in src/contracts/agent-config.ts.
-      // projects: sessionDelete / sessionResume / modelInfo; newProject: apply; library: no controls registered yet.
       "ui": {
         "projects": {
           "sessionDelete": {
-            // Optional; currently only desktopInstalled. Not JavaScript or an arbitrary field path.
-            // Matches when the caller supplies installation.desktop === true for the current Agent.
-            // false, null, or missing values do not match. Independent of info.editions.
             "when": "desktopInstalled",
-            // Only hidden / disabled. Omit rules for normal controls; do not use enabled.
-            // hidden -> { visible: false, disabled: true }
-            // disabled -> { visible: true, disabled: true }
-            // No rule or unmet condition -> { visible: true, disabled: false }, without reason.
             "availability": "hidden",
-            // Optional nonempty string, returned when the rule applies. Hidden controls do not display it themselves.
-            "reason": "Manage session deletion in the Codex client"
+            "reason": "请在 Codex 客户端中管理会话删除"
           }
         }
-      }
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://openai.com/codex/"
+        },
+        {
+          "id": "documentation",
+          "url": "https://learn.chatgpt.com/docs"
+        },
+        {
+          "id": "pluginRepository",
+          "url": "https://github.com/openai/plugins"
+        }
+      ]
+    },
+    "claude": {
+      "info": {
+        "name": "Claude",
+        "logo": "/asset/agentlogo/claude.svg",
+        "editions": [
+          "cli"
+        ]
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {},
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {},
+        "project": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://claude.com/product/claude-code"
+        },
+        {
+          "id": "documentation",
+          "url": "https://code.claude.com/docs/en/overview"
+        },
+        {
+          "id": "pluginDirectory",
+          "url": "https://github.com/anthropics/claude-plugins-official"
+        }
+      ]
+    },
+    "pi": {
+      "info": {
+        "name": "Pi",
+        "logo": "/asset/agentlogo/pi.svg",
+        "editions": [
+          "cli"
+        ]
+      },
+      "resources": {
+        "user": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            "children": {
+              "toggle": true
+            }
+          },
+          "mcp": {}
+        },
+        "project": {
+          "instruction": {},
+          "skill": {},
+          "plugin": {
+            "children": {
+              "toggle": true
+            }
+          },
+          "mcp": {}
+        }
+      },
+      "apiConfiguration": {
+        "user": {}
+      },
+      "links": [
+        {
+          "id": "website",
+          "url": "https://pi.dev/"
+        },
+        {
+          "id": "documentation",
+          "url": "https://docs.pi.dev/"
+        },
+        {
+          "id": "marketplace",
+          "url": "https://pi.dev/packages"
+        }
+      ]
     }
   }
 }
-
-// Integration example:
-// import { useAgentUI } from '../hooks/use-agent-ui' // Adjust the relative path for the caller.
-// const ui = useAgentUI(session.reference.agentId, 'projects', installation)
-// const deleteState = ui.get('sessionDelete')
-// Render according to deleteState.visible; use disabled={busy || !supported || deleteState.disabled}.
-// Use existing hint components for reasons; a wrapper can show hints around disabled buttons.
-// Multiple session cards can share a business ID; no matching HTML id or CSS class is required.
-// installation must match agentId. The Hook does not select state from multiple Agents.
-// Finding saves local results to setting.json agentInstallations[agentId], not this configuration.
-// Pass { cli: saved?.editions.cli?.installed, desktop: saved?.editions.desktop?.installed } to the Hook.
-// Unknown edition version is null. manualAdjust is false for scanning or true for user correction.
-// Native personal settings do not belong here.
-// UI state grants no permissions. Delete/write entry points must independently enforce business and Rust safety checks.
-//
-// Adding rules:
-// 1. Register a stable business ID in the page's agentUiControls array if absent.
-// 2. Add the Agent/page/control rule to the actual JSON.
-// 3. Explicitly call ui.get(ID) in the control and use its result. JSON alone does not change controls.
-// 4. For a new when, extend AgentUiCondition, parsing, condition evaluation, and tests.
-// Unknown fields, Agents, pages, controls, states, and conditions throw path-specific errors; never silently ignore them.

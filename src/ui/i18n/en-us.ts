@@ -386,6 +386,7 @@ export const enUs = {
     }
   },
   settingsPage: {
+    cliCommandCheck: 'CLI Command Check', cliCommandCheckHint: 'Check CLI launch availability and show its status on the Agent page.',
     ui: 'UI', markdownPreviewMode: 'Resource hover card Markdown default preview mode', markdownSource: 'MD source', markdownRendered: 'MD rendered',
     showModifiedStatusInOverview: "Show \"Modified\" Status", showModifiedStatusInOverviewHint: "Detects changes. May slightly slow down loading.",
     autoRelinkSkills: "Auto-link to Library", autoRelinkSkillsHint: "Create symlinks for Skills only when contents match the Library.", autoRelinkSkillsScope: 'Project · Agent · .agents/skills. Existing Library links, folders and broken links are skipped.',
@@ -641,6 +642,15 @@ export const enUs = {
       errorMessage: 'The file could not be revealed.',
     },
   },
+  agentLinks: {
+    "title": "Useful Links",
+    "website": "Website",
+    "documentation": "Docs",
+    "marketplace": "Plugin Marketplace",
+    "pluginDirectory": "Official Plugin Repo",
+    "pluginRepository": "Official Plugin Repo",
+    "pluginGuide": "Plugin Guide"
+},
   agentSettings: {
     defaultProjectTrust: 'Trust new projects by default',
     defaultProjectTrustHint: 'On: trust new projects; off: ask. Applies on the next Pi launch. Saved directory decisions still take precedence.',
