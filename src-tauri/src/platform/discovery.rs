@@ -11,6 +11,10 @@ pub(crate) fn output(program: &Path, args: &[&str]) -> Option<String> {
 }
 
 pub(crate) fn output_with_timeout(program: &Path, args: &[&str], timeout: Duration) -> Option<String> {
+    bounded_output(program, args, timeout, 65536).ok()
+}
+
+pub(crate) fn bounded_output(program: &Path, args: &[&str], timeout: Duration, max_bytes: u64) -> Result<String, &'static str> {
     let mut command = Command::new(program);
     super::configure_background_process(&mut command);
     let mut child = command.args(args)
@@ -18,18 +22,18 @@ pub(crate) fn output_with_timeout(program: &Path, args: &[&str], timeout: Durati
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
-    let stdout = child.stdout.take()?;
+        .map_err(|_| "process start failed")?;
+    let stdout = child.stdout.take().ok_or("stdout unavailable")?;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        let _ = stdout.take(65536).read_to_end(&mut bytes);
+        let _ = stdout.take(max_bytes + 1).read_to_end(&mut bytes);
         let _ = sender.send(bytes);
     });
     let start = Instant::now();
     let success = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break status.success(),
+            Ok(Some(status)) => break if status.success() { Ok(()) } else { Err("process exited unsuccessfully") },
             Ok(None) if start.elapsed() < timeout => {
                 std::thread::sleep(Duration::from_millis(20))
             }
@@ -37,12 +41,14 @@ pub(crate) fn output_with_timeout(program: &Path, args: &[&str], timeout: Durati
                 super::terminate_process_tree(child.id());
                 let _ = child.kill();
                 let _ = child.wait();
-                break false;
+                break Err("process timed out or wait failed");
             }
         }
     };
-    let bytes = receiver.recv_timeout(Duration::from_millis(200)).ok()?;
-    success.then(|| String::from_utf8_lossy(&bytes).trim().to_owned())
+    success?;
+    let bytes = receiver.recv_timeout(Duration::from_secs(1)).map_err(|_| "stdout read timed out")?;
+    if bytes.len() as u64 > max_bytes { return Err("output exceeds size limit"); }
+    Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
 }
 
 pub(crate) fn expand(value: &str, home: &Path) -> Option<PathBuf> {
@@ -235,6 +241,14 @@ mod tests {
             output(Path::new("/usr/bin/printf"), &["1.2.3"]),
             Some("1.2.3".into())
         );
+    }
+    #[test]
+    fn bounded_probe_reports_failures_and_allows_larger_environment_output() {
+        assert_eq!(bounded_output(Path::new("/nonexistent/ageneat"), &[], Duration::from_secs(1), 64), Err("process start failed"));
+        assert_eq!(bounded_output(Path::new("/usr/bin/false"), &[], Duration::from_secs(1), 64), Err("process exited unsuccessfully"));
+        assert_eq!(bounded_output(Path::new("/usr/bin/printf"), &["12345"], Duration::from_secs(1), 4), Err("output exceeds size limit"));
+        let large = "a".repeat(70000);
+        assert_eq!(bounded_output(Path::new("/usr/bin/printf"), &[&large], Duration::from_secs(3), 1024 * 1024).unwrap().len(), 70000);
     }
     #[test]
     fn custom_probe_timeout_remains_bounded() {

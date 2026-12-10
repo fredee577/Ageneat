@@ -221,7 +221,7 @@ pub(crate) struct InstructionSave {
 fn editor_target(home: &Path, target: &InstructionTarget) -> Result<(std::path::PathBuf, String), AppError> {
     let request = InstructionOverviewRequest { agent_id: target.agent_id.clone(), scope: target.scope.clone(), path: target.path.clone() };
     // 仅允许已发现的原生 Instruction，路径边界由 Rust 再次校验。 / Revalidate native Instruction membership and paths in Rust.
-    if !read(home, &request)?.iter().any(|file| file.path == target.file_path) { return Err(AppError::invalid_request()); }
+    if !read(home, &request)?.iter().any(|file| crate::platform::path_spelling(Path::new(&file.path)) == crate::platform::path_spelling(Path::new(&target.file_path))) { return Err(AppError::invalid_request()); }
     let root = if target.scope == "user" { home.to_path_buf() } else { project_root(home, &target.path)? };
     let relative = crate::platform::relative_path(&root, Path::new(&target.file_path)).ok_or_else(AppError::invalid_request)?;
     guard(&root, &relative)?;
@@ -272,6 +272,19 @@ mod editor_tests {
         }
         assert_eq!(fs::read_dir(home.join(".ageneat/tmp/instruction-edit")).unwrap().count(), 0);
         fs::remove_dir_all(base).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn accepts_windows_path_spellings_without_resolving_link_aliases() {
+        let home = std::env::temp_dir().join(format!("instruction-path-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(home.join(".claude")).unwrap();
+        let file = home.join(".claude/CLAUDE.md");
+        fs::write(&file, "original").unwrap();
+        for path in [file.clone(), fs::canonicalize(&file).unwrap(), std::path::PathBuf::from(file.to_string_lossy().replace('\\', "/"))] {
+            let target = InstructionTarget { agent_id: "claude".into(), scope: "user".into(), path: String::new(), file_path: path.to_string_lossy().into_owned() };
+            assert_eq!(read_document(&home, &target).unwrap().body, "original");
+        }
+        fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn reads_linked_instruction_but_rejects_linked_writes() {
