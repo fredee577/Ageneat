@@ -220,10 +220,12 @@ pub(crate) struct InstructionSave {
 }
 fn editor_target(home: &Path, target: &InstructionTarget) -> Result<(std::path::PathBuf, String), AppError> {
     let request = InstructionOverviewRequest { agent_id: target.agent_id.clone(), scope: target.scope.clone(), path: target.path.clone() };
-    // 仅允许已发现的原生 Instruction，路径边界由 Rust 再次校验。 / Revalidate native Instruction membership and paths in Rust.
-    if !read(home, &request)?.iter().any(|file| crate::platform::path_spelling(Path::new(&file.path)) == crate::platform::path_spelling(Path::new(&target.file_path))) { return Err(AppError::invalid_request()); }
     let root = if target.scope == "user" { home.to_path_buf() } else { project_root(home, &target.path)? };
-    let relative = crate::platform::relative_path(&root, Path::new(&target.file_path)).ok_or_else(AppError::invalid_request)?;
+    // 仅规范化根目录别名，文件仍按声明路径校验，不能通过解析文件链接扩大编辑范围。 / Normalize root aliases only; keep file membership and link checks intact.
+    let canonical_root = fs::canonicalize(&root).map_err(|_| AppError::operation_failed())?;
+    let relative_to_root = |path: &Path| crate::platform::relative_path(&root, path).or_else(|| crate::platform::relative_path(&canonical_root, path));
+    let relative = relative_to_root(Path::new(&target.file_path)).ok_or_else(AppError::invalid_request)?;
+    if !read(home, &request)?.iter().any(|file| relative_to_root(Path::new(&file.path)).as_deref() == Some(relative.as_str())) { return Err(AppError::invalid_request()); }
     guard(&root, &relative)?;
     Ok((root, relative))
 }
