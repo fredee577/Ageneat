@@ -7,7 +7,8 @@ import { CloseButton } from '../../components/close-button'
 import { Button } from '../../components/button'
 import { Checkbox, Input } from '../../components/form-controls'
 import { Tag, TagAddButton } from '../../components/tag'
-import { HoverInfo } from '../../components/hover-info'
+import { ResourceStatus } from '../../components/resource-status'
+import { skillImportStatus } from '../../../application/resource-status'
 import { TagPicker } from '../../components/tag-picker'
 import { formatFileSize } from '../../formatters/file-size'
 
@@ -83,7 +84,7 @@ export function SkillImportDialog({ services, onClose, onImported }: { services:
               <td>{!['alreadyInLibrary', 'imported'].includes(row.status) && <Checkbox aria-label={t('skillImport.select', { name: row.name })} checked={row.selected} disabled={busy || !selectable(row)} onChange={e => task.select(row.id, e.target.checked)} />}</td>
               <td><span title={row.description}>{row.name}</span>{row.sizeBytes != null && <span className="skill-import-name-size"> · {formatFileSize(row.sizeBytes)}</span>}{row.status === 'nameConflict' && <div className="skill-import-conflict-actions"><button type="button" disabled={busy} className="skill-import-rename" onClick={() => { setName(row.name); setRenameTarget(row.id); setNameError(null) }}>{t('skillImport.rename')}</button>{row.replacementChecksum && <button type="button" className="skill-import-rename" disabled={busy} onClick={() => task.replace(row.id)}>{t('skillImport.replace')}</button>}</div>}</td>
               <td><div className="modal-import-tags">{row.tags.map(tag => <Tag key={tag} label={tag} selected size="small" disabled={busy || !['ready', 'failed', 'nameConflict'].includes(row.status)} removeLabel={t('libraryDetail.removeTag', { tag })} onRemove={() => task.tags(row.id, row.tags.filter(value => value !== tag))} />)}{!['imported', 'invalid', 'duplicate', 'alreadyInLibrary'].includes(row.status) && <TagAddButton label={t('skillImport.tags')} disabled={busy} onClick={() => setTagTarget(row.id)} />}</div></td>
-              <td><span title={row.source}>{row.origin === 'github' ? 'GitHub' : row.origin === 'npx' ? 'npx' : t('skillImport.localSource')}</span></td><td>{row.status === 'nameConflict' ? <HoverInfo fitViewport content={t(row.conflictSource === 'batch' ? 'skillImport.batchConflictHint' : 'skillImport.libraryConflictHint', { name: row.name })}><span className="skill-import-status--conflict" tabIndex={0}>{t('skillImport.states.nameConflict')}</span></HoverInfo> : <span className={row.status === 'imported' ? 'skill-import-status--imported' : undefined}>{row.replace && row.status === 'ready' ? t('skillImport.replace') : t(`skillImport.states.${row.status}`)}</span>}{row.reason && <small className="skill-import-row-error">{reason(row.reason)}</small>}</td>
+              <td><span title={row.source}>{row.origin === 'github' ? 'GitHub' : row.origin === 'npx' ? 'npx' : t('skillImport.localSource')}</span></td><td><ResourceStatus table status={skillImportStatus(row.status, row.replace)} hint={row.status === 'nameConflict' ? t(row.conflictSource === 'batch' ? 'skillImport.batchConflictHint' : 'skillImport.libraryConflictHint', { name: row.name }) : undefined} />{row.reason && <small className="skill-import-row-error">{reason(row.reason)}</small>}</td>
             </tr>)}
           </tbody></table></div>
           {state.error && <p className="skill-import-error" role="alert">{reason(state.error)}</p>}

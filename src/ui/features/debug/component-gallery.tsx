@@ -16,7 +16,7 @@ import type { LibraryResource } from '../../../contracts/library'
 import { ExternalDomainLink } from '../../components/external-domain-link'
 import { ResourceDeleteDialog } from '../library/resource-delete-dialog'
 import { ResourceTypeBadge } from '../../components/resource-type-badge'
-import { ResourceStatusLabel } from '../../components/resource-status-label'
+import { ResourceStatus, resourceStatuses } from '../../components/resource-status'
 import { UserPluginRows } from '../agents/user-plugin-overview'
 import { resourcePreviewInformation } from '../../../application/resource-preview'
 import { EditableDetailField } from '../../components/editable-detail-field'
@@ -389,7 +389,7 @@ export function ComponentGallery({ onClose }: ComponentGalleryProps) {
       </GallerySection>
 
       <GallerySection title="资源与流程">
-        <ComponentRow name="ResourceStatusLabel" description="资源状态统一 10px、300 字重、左间距 5px，括号内保留空格。"><div>{['Existing', 'New', 'Modified', 'In library', 'Not in Library', 'Importing…', 'Added to Library', 'Import failed', 'Read-only'].map(label => <div key={label}>Resource<ResourceStatusLabel label={label} className={label === 'Not in Library' || label === 'Import failed' ? 'project-import-status is-failed' : label === 'Read-only' ? 'resource-read-only-label' : label === 'Importing…' ? 'project-import-status is-importing' : 'instruction-origin'} /></div>)}</div></ComponentRow>
+        <ComponentRow name="ResourceStatus" description="资源标签与表格状态，悬停查看说明。"><div>{(Object.keys(resourceStatuses) as Array<keyof typeof resourceStatuses>).map(status => <div key={status}>Resource<ResourceStatus status={status} /> · <ResourceStatus table status={status} /></div>)}</div></ComponentRow>
         <ComponentRow name="Markdown preview mode" description="本地切换原文 / 渲染模式，文本区右上角小开关可临时切换，重新打开恢复默认：共用 CodeMirror 黑底和圆角，渲染区域四周 5px 内边距、代码块使用更明显的灰底，渲染模式将开头元信息按原文显示，正文正常排版，检查标题、引用、代码和表格的深色显示；同时作用于 Edit 和 Overview，不修改实际设置。"><Select label="卡片 Markdown 预览模式" value={previewMode} onChange={value => setPreviewMode(value as 'source' | 'rendered')} options={[{ value: 'source', label: 'MD 原文' }, { value: 'rendered', label: 'MD 渲染' }]} /></ComponentRow>
         <ComponentRow name="EditResourcePreview" description="Edit：所有资源隐藏 Source 和 Description，类型标签与阴影同色，共享基本信息与 Markdown 预览模式（原文 / 渲染），优先向右弹出；卡片外侧一圈 10px 保持显示；进入任意侧 10px 悬停区或图标时两侧同时显示，三角形按镜像偏移做视觉居中，拖动可临时调宽，重新触发恢复默认宽度。">
           <div className="component-gallery__resource-cards">

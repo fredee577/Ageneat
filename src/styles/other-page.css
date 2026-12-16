@@ -73,7 +73,6 @@
 .skill-import-rename { color: var(--foreground-muted); padding: 1px 3px; background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; font-size: 9px; line-height: 1.2; }
 .skill-import-conflict-actions { display: flex; gap: 6px; margin-top: 4px; }
 .skill-import-rename:hover:not(:disabled) { color: var(--foreground); border-color: var(--foreground); background: var(--surface-hover); }
-.skill-import-status--conflict { color: #c44141; cursor: help; }
 .skill-import-row-error { display: block; margin-top: 4px; color: #c44141; font-size: 10px; }
 .skill-import-error { color: #c44141; font-size: 12px; }
 .skill-import-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 5px; }
@@ -84,7 +83,6 @@
 .skill-import-list th { vertical-align: middle; }
 .skill-import-list .form-checkbox { width: 12px; height: 12px; vertical-align: middle; display: block; }
 .skill-import-source-input input::placeholder { font-size: var(--input-font-size); color: var(--border); opacity: 1; }
-.skill-import-status--imported { color: var(--accent-dark); }
 
 .modal-skill-import .skill-import-footer .button, .modal-plugin-scan .plugin-scan-footer .button, .plugin-scan-agents > .button { font-size: 15px; }
 
@@ -220,8 +218,7 @@
 .plugin-scan-check { width: 24px; }
 .plugin-scan-agent { width: 56px; }
 .plugin-scan-status { width: 112px; }
-.plugin-scan-status--imported { color: var(--accent-dark); }
-.plugin-scan-status--failed, .plugin-scan-error { color: var(--danger); }
+.plugin-scan-error { color: var(--danger); }
 .plugin-scan-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 5px; }
 .plugin-scan-footer > span { font-size: 10px; color: var(--foreground-muted); }
 .plugin-scan-empty { font-size: 12px; color: var(--foreground-placeholder); }
@@ -251,7 +248,6 @@
 
 .preset-editor-fields .required-mark { color: var(--danger); }
 
-.plugin-scan-status--invalid { color: var(--danger); }
 
 .button.plugin-scan-remove { background: var(--danger); border-color: var(--danger); color: white; }
 .button.plugin-scan-remove:hover:not(:disabled) { background: var(--danger); filter: brightness(.9); }

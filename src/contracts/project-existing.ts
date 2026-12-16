@@ -29,4 +29,3 @@ export interface ProjectResourceInspection {
   resources: ProjectSnapshot['resources']
   lock: ProjectLock | null
 }
-export const resourceStatusLabels: Record<ProjectResourceStatus, string> = { existing: 'Existing', modified: 'Modified', notInLibrary: 'Not in Library', new: 'New' }

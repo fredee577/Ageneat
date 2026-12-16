@@ -214,8 +214,6 @@
 
 .project-instruction-tree__modules > li { padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
 .project-instruction-tree__modules > li:last-child { border-bottom: 0; }
-.instruction-origin { color: var(--accent); }
-.reversible-remove.is-removed .instruction-origin { color: inherit; }
 
 .project-preview-resource > .reversible-remove { flex: 1 1 42%; }
 .project-preview .reversible-remove { font-size: 12px; }
@@ -323,10 +321,6 @@
 
 .projects-hidden-row > button:hover:not(:disabled), .projects-hidden-row > button:focus-visible:not(:disabled) { color: var(--foreground); text-decoration: none; }
 
-.project-import-status { font-size: 10px; white-space: nowrap; }
-.project-import-status.is-notInLibrary, .project-import-status.is-failed { color: var(--danger); }
-.project-import-status.is-added { color: var(--accent); }
-.project-import-status.is-importing { color: var(--foreground-placeholder); }
 .project-import-failure { font-size: 10px; overflow-wrap: anywhere; }
 
 .projects-agent-filter.is-all .agent-picker__trigger img, .projects-agent-filter .agent-picker__option:first-child img { flex-basis: 16px; width: 16px; height: 14px; }

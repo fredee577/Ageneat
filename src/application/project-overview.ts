@@ -59,3 +59,9 @@ export async function loadProjectOverview(project: ProjectListItem, services: Pr
 function isExecutableAgent(agentId: ProjectListItem['agentId']): agentId is ExecutableAgentId {
   return executableAgentIds.includes(agentId as ExecutableAgentId)
 }
+
+// 保存后只复查资源，跳过自动导入与纳管。 / Recheck after save without importing or adopting resources.
+export function refreshProjectResources(project: ProjectListItem, services: ProjectLibraryServices) {
+  if (project.path) services.modifiedCache?.invalidate(project.path, project.agentId)
+  return loadProjectOverview(project, { ...services, autoImport: undefined, autoManage: undefined })
+}

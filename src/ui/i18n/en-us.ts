@@ -47,6 +47,7 @@ export const enUs = {
 
   pluginRemoval: {"unavailableHint": "No valid installation was found.", "title": "Remove {{count}} unavailable plugins?", "skipped": "Could not confirm these plugins are missing. Kept: {{names}}", "failed": "Some plugins could not be removed. They remain in the list."},
 
+  resourceReadOnly: 'Read-only',
   pluginScanInvalid: "Unavailable",
 
   missingPlugin: {"title": "Plugin “{{name}}” not found", "description": "This plugin is no longer detected in its native agent.", "keep": "Keep in Library", "remove": "Remove"},

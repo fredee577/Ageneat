@@ -16,10 +16,12 @@ import { PresetReadonlyDialog } from './preset-readonly-dialog'
 import { presetAgent } from '../../../domain/preset-scope'
 import { configurationEditRows, configurationResourceDrafts, nativeResourcePresentation, nextNativeResourceAction } from '../../../application/configuration-resources'
 import { NativeResourceRow } from '../../components/configuration-resource-row'
-import { PreviewResource, ResourceStatus } from '../../components/configuration-resource-row'
+import { ResourceStatus } from '../../components/resource-status'
+import { editStatus } from '../../../application/resource-status'
+import { PreviewResource } from '../../components/configuration-resource-row'
 import { EditResourcePreview, ResourcePreviewScopeContext } from '../../components/resource-preview-card'
 import { libraryPreview, nativePluginPreview } from '../../../application/resource-preview'
-import { resourceStatusLabels, type ExistingProjectResource } from '../../../contracts/project-existing'
+import type { ExistingProjectResource } from '../../../contracts/project-existing'
 import { Switch } from '../../components/switch'
 import { applyPresetPluginStates, userPluginDraft } from '../../../application/user-plugin-draft'
 import type { UserPluginOverview } from '../../../application/user-plugin'
@@ -561,7 +563,7 @@ export function ProjectConfigurationEditor({ loadApiKeyLibrary, pinSettings, def
           {kind === 'plugin' && scope === 'project' && existingPlugins?.map(plugin => <div className="project-preview-resource" key={`existing:${plugin.identifier}`}><ReversibleRemove name={plugin.name} removed={removedExistingPlugins.has(plugin.identifier)} disabled={interactionBusy} onToggle={() => toggleExistingPlugin(plugin.identifier)}><span><EditResourcePreview item={nativePluginPreview(plugin, resources)} /><PluginResourceType type={plugin.resourceType} /> {!plugin.managed && <ResourceStatus status="existing" kind="plugin" />}</span></ReversibleRemove></div>)}
           {configurationEditRows(nativeDrafts.filter(resource => resource.kind === kind), selected.filter((resource) => resource.kind === kind && !nativeIds.has(resource.id) && !(kind === 'plugin' && scope === 'project' && existingPluginIdentifiers.has(resource.pluginIdentifier ?? '')))).map(row => {
             if (row.native) { const resource = row.native; return <NativeResourceRow key={`native:${resource.resourceId}`} resource={resource} mode={skillModes[resource.resourceId]} disabled={interactionBusy} skillHintAnchor={skillHintAnchor} onRemove={() => toggleNativeRemoval(resource.resourceId)} onModeChange={mode => setSkillModes(current => ({ ...current, [resource.resourceId]: mode }))} /> }
-            const resource = row.selected; return <PreviewResource status={!lockedIds.has(resource.id) ? resource.kind === 'plugin' ? 'new' : resourceStatusLabels[existingResources?.find(row => row.resourceId === resource.id)?.status ?? 'new'] : undefined} operationHint={kind === 'plugin' && scope === 'project' && !lockedIds.has(resource.id) && agentId && services.pluginConfigurationPath?.(agentId) ? t('newProject.addToProject', { path: services.pluginConfigurationPath(agentId) }) : undefined} removed={removedIds.has(resource.id)} reversible={Boolean(resource.modified) || lockedIds.has(resource.id)} skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />
+            const resource = row.selected; return <PreviewResource status={editStatus(lockedIds.has(resource.id), resource.modified, existingResources?.find(row => row.resourceId === resource.id)?.status)} operationHint={kind === 'plugin' && scope === 'project' && !lockedIds.has(resource.id) && agentId && services.pluginConfigurationPath?.(agentId) ? t('newProject.addToProject', { path: services.pluginConfigurationPath(agentId) }) : undefined} removed={removedIds.has(resource.id)} reversible={Boolean(resource.modified) || lockedIds.has(resource.id)} skillHintAnchor={skillHintAnchor} onSkillModeChange={mode => setSkillModes(current => ({ ...current, [resource.id]: mode }))} disabled={interactionBusy || Boolean(resource.disabled)} resource={resource} key={resource.id} showPath={false} onRemove={() => toggleResource(resource.id)} />
           })}</>}
           </ResourcePreviewSection>)}
         </div>

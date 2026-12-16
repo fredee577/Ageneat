@@ -47,6 +47,7 @@ export const zhCn = {
 
   pluginRemoval: {"unavailableHint": "未找到有效的安装", "title": "移除 {{count}} 个失效插件？", "skipped": "无法确认以下插件已缺失，已保留：{{names}}", "failed": "部分插件未能移除，已保留在列表中"},
 
+  resourceReadOnly: '只读保护',
   pluginScanInvalid: "失效",
 
   missingPlugin: {"title": "未找到插件“{{name}}”", "description": "原生智能体中已检测不到此插件", "keep": "保留在 Library", "remove": "移除"},

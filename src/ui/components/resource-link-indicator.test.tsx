@@ -17,13 +17,13 @@ it('Overview 的纳管和未纳管链接在名称后显示，红点及状态在�
   expect(html).toContain('Link target: /shared/native')
   expect(html).toContain('class="project-preview-resource projects-overview-resource"')
   const tail = html.slice(html.indexOf('Link target: /shared/native'))
-  expect(tail.indexOf('resource-lock-indicator')).toBeLessThan(tail.indexOf('project-import-status'))
+  expect(tail.indexOf('resource-lock-indicator')).toBeLessThan(tail.indexOf('is-importing'))
 })
 
 it('Edit 已纳管及原生链接在状态前显示，待写入 Symlink 不提前标记', () => {
   const props = { disabled: false, onRemove: vi.fn(), onModeChange: vi.fn() }
   const html = renderToStaticMarkup(<NativeResourceRow {...props} resource={{ kind: 'skill', name: 'demo', resourceId: 'skill/demo', path: 'skills/demo', expectedHash: 'hash', action: 'retain', status: 'notInLibrary', symlink: true, managed: false, target: '/shared/demo' }} />)
-  expect(html.indexOf('resource-link-indicator')).toBeLessThan(html.indexOf('is-not-in-library'))
+  expect(html.indexOf('resource-link-indicator')).toBeLessThan(html.indexOf('is-notInLibrary'))
   const resource = { id: 'skill/demo', name: 'demo', kind: 'skill' as const, path: '/library/demo', description: '', tags: [], estimatedTokens: 0, skillMode: 'symlink' as const }
   expect(renderToStaticMarkup(<PreviewResource {...props} resource={resource} />)).not.toContain('resource-link-indicator')
   expect(renderToStaticMarkup(<PreviewResource {...props} resource={{ ...resource, previewTarget: '/shared/demo' }} />)).toContain('Link target: /shared/demo')

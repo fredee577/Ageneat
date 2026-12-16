@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectListItem } from '../../../contracts/project-discovery'
 import type { ProjectLibraryServices } from '../../../application/project-library'
-import { loadProjectOverview, type ProjectOverviewData } from '../../../application/project-overview'
+import { loadProjectOverview, refreshProjectResources, type ProjectOverviewData } from '../../../application/project-overview'
 import { presetReferences, type PreparedPreset } from '../../../application/preset-workflow'
 import { ProjectWriteControls } from './project-write-controls'
 import { Button } from '../../components/button'
@@ -56,6 +56,20 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
   const [pluginBusy, setPluginBusy] = useState(false)
   const pluginSaving = useRef(false)
   const generation = useRef(0)
+  const saveSequence = useRef(0)
+  const onMcpSaved = async () => {
+    const page = generation.current
+    const save = ++saveSequence.current
+    const current = () => page === generation.current && save === saveSequence.current
+    try {
+      const result = await refreshProjectResources(project, services)
+      if (!current()) return
+      if (!result.ok) { onNotice(t('projects.failed'), 'error'); return }
+      setState(previous => previous.status === 'ready' ? { ...previous, data: {
+        ...previous.data, resources: result.value.resources, modifiedResources: result.value.modifiedResources,
+      } } : previous)
+    } catch { if (current()) onNotice(t('projects.failed'), 'error') }
+  }
   const [readonlyPreset, setReadonlyPreset] = useState<PreparedPreset | null>(null)
   const [fastPreset, setFastPreset] = useState<PreparedPreset | null>(null)
   const [fastPresetBusy, setFastPresetBusy] = useState(false)
@@ -125,9 +139,9 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
     </div>
   </div>
   if (state.status === 'loading') return <p className="projects-overview-message">{t('projects.loading')}</p>
-  if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
+  if (state.status === 'error') return <><p className="projects-overview-message">{t('projects.failed')}</p><ManagedResources onMcpSaved={onMcpSaved} showLockIndicators hasProjectLock={Boolean(project.managed)} resources={[]} autoImports={importView} hideEmpty /></>
   const apiSection = project.path && agent && apiSettings?.supportsProject(project.agentId) ? <AgentApiOverview key={`${project.agentId}:${project.path}:${importRound}`} projectPath={project.path} agentId={project.agentId} agent={agent} services={apiSettings} apiKeyImport={apiKeyImport} /> : null
-  if (project.managed) return <>{apiSection}<ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
+  if (project.managed) return <>{apiSection}<ManagedResources onMcpSaved={onMcpSaved} showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions /></>
 
   return <div className="projects-overview-unmanaged">
     {apiSection}
@@ -157,7 +171,7 @@ function ProjectOverviewContent({ apiSettings, apiKeyImport, agent, autoImportEn
       </div>
 
     </div>
-    <ManagedResources showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
+    <ManagedResources onMcpSaved={onMcpSaved} showLockIndicators hasProjectLock={Boolean(project.managed)} autoImports={importView} modifiedResources={state.data.modifiedResources} catalogResources={state.data.catalog.resources} pluginControls={pluginControls} resources={state.data.resources} nativeInstructions hideEmpty />
   </div>
 }
 

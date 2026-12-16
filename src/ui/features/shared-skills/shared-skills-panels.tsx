@@ -1,3 +1,4 @@
+import { editStatus } from '../../../application/resource-status'
 import { formatPath } from '../../format-path'
 import { CloseButton } from '../../components/close-button'
 import { orderPinnedResources, type LibraryPinSettings } from '../../../application/library-browser'
@@ -230,7 +231,7 @@ export function SharedSkillsPanels({ navigationGuardRef, pinSettings, autoImport
             {previewRows.length > 0 && <SkillMetricsHeader />}
             {previewRows.map(entry => {
               if (entry.native) { const row = entry.native; return <NativeResourceRow key={row.resourceId} resource={row} mode={modes[row.resourceId]} disabled={busy} onRemove={() => toggleNative(row.resourceId)} onModeChange={mode => setModes(current => ({ ...current, [row.resourceId]: mode }))} /> }
-              const row = entry.selected; return <PreviewResource key={row.id} resource={resourceFor(row)} status={lockedIds.has(row.id) ? undefined : 'New'} removed={!selected.includes(row.id)} reversible={Boolean(row.native) || lockedIds.has(row.id)} disabled={busy} showPath={false} onRemove={() => toggle(row.id)} onSkillModeChange={mode => setModes(current => ({ ...current, [row.id]: mode }))} /> })}
+              const row = entry.selected; const resource = resourceFor(row); return <PreviewResource key={row.id} resource={resource} status={editStatus(lockedIds.has(row.id), resource.modified)} removed={!selected.includes(row.id)} reversible={Boolean(row.native) || lockedIds.has(row.id)} disabled={busy} showPath={false} onRemove={() => toggle(row.id)} onSkillModeChange={mode => setModes(current => ({ ...current, [row.id]: mode }))} /> })}
           </ResourcePreviewSection>
         </div></div>
         <footer className="project-preview__footer"><div className="project-preview__footer-row"><div className="project-preview__actions">

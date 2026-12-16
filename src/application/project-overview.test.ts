@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ProjectListItem } from '../contracts/project-discovery'
 import type { LibraryCatalog, LibraryResource } from '../contracts/library'
 import type { ProjectLibraryServices } from './project-library'
-import { loadProjectOverview } from './project-overview'
+import { loadProjectOverview, refreshProjectResources } from './project-overview'
 
 const resource = (id: string, kind: LibraryResource['kind']): LibraryResource => ({ id, kind, name: id, description: '', path: id, tags: [], estimatedTokens: 0 })
 const claudePreset = { ...resource('preset/initial-claude', 'preset'), preset: { resourceId: 'preset/initial-claude', type: 'preset' as const, name: 'Previous setup · Claude', agentId: 'claude' as const, resources: [{ resourceId: 'instruction/base', order: 0 }] } }
@@ -161,4 +161,17 @@ it('Library 与 Lock 比较复用本次 inspection，关闭 Modified 不采集',
   loadExistingProjectInspection.mockClear()
   await loadProjectOverview({ ...unmanaged, managed: true }, { ...projectServices, showModifiedStatusInOverview: false } as unknown as ProjectLibraryServices)
   expect(loadExistingProjectInspection).not.toHaveBeenCalled()
+})
+
+it('MCP 保存后重新比对 Lock，恢复原内容时移除 Modified，不重新执行导入或纳管', async () => {
+  const project = { ...unmanaged, managed: true }
+  const mcp = resource('mcp/demo', 'mcp')
+  const base = services({ ok: true, value: { path: '/project', selection: [{ ...mcp, modified: true }], skippedCount: 0, gitIgnoreMode: null } })
+  const svc = { ...base, modifiedCache: createProjectModifiedCache(), autoImport: { run: vi.fn() }, autoManage: vi.fn() }
+  const gateway = svc as unknown as ProjectLibraryServices
+  expect(await loadProjectOverview(project, gateway)).toMatchObject({ value: { resources: [{ modified: true }] } })
+  base.prepareFolder.mockResolvedValue({ ok: true, value: { path: '/project', selection: [{ ...mcp, modified: false }], skippedCount: 0, gitIgnoreMode: null } })
+  expect(await refreshProjectResources(project, gateway)).toMatchObject({ value: { resources: [{ modified: false }] } })
+  expect(svc.autoImport.run).toHaveBeenCalledTimes(1)
+  expect(svc.autoManage).toHaveBeenCalledTimes(1)
 })

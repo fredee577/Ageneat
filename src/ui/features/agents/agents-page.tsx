@@ -114,6 +114,7 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
   const [installationsReady, setInstallationsReady] = useState(false)
   const [cardPlugins, setCardPlugins] = useState<Record<string, import('../../../application/user-plugin').UserPluginOverview>>({})
   const [sharedActive, setSharedActive] = useState(false)
+  const [mcpRevision, setMcpRevision] = useState(0)
   const [maintenanceRound, setMaintenanceRound] = useState(0)
   const importView = useResourceAutoImport(selectedAvailable && !sharedActive ? autoImport : undefined, autoImportEnabled, selected, maintenanceRound)
   const [sharedCount, setSharedCount] = useState<number | null>(null)
@@ -153,7 +154,7 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
       else setError(result.error)
     }).catch(() => { if (active) setError({ code: 'operationFailed', params: {} }) })
     return () => { active = false }
-  }, [selected, selectedAvailable, sharedActive, loadCachedOverview, maintenance, maintenanceRound])
+  }, [selected, selectedAvailable, sharedActive, loadCachedOverview, maintenance, maintenanceRound, mcpRevision])
   useEffect(() => {
     let active = true
     setLaunchCheck(null)
@@ -279,7 +280,10 @@ export function AgentsPage({ apiSettings, apiKeyImport, activeAgentIds, refreshA
       <PanelHeader title={t('agentsPage.overviewTitle')} description={t('agentsPage.configurationHint')} actions={<Button className="agents-content__edit" disabled={!installation?.configRoot} onClick={() => selected && installation?.configRoot && onEdit?.(selected, installation.configRoot)}>{t('projects.edit')}</Button>} />
       {info && <div className="agents-content__identity"><img src={info.logo} alt="" /><span>{info.name}</span></div>}
       {apiSettings?.setup(selected) && info && <AgentApiOverview key={selected} agentId={selected} agent={info} services={apiSettings} apiKeyImport={apiKeyImport} />}
-      {(overview?.agentId === selected || plugins?.loadUserPlugins || importView) && <ManagedResources autoImports={importView} showLockIndicators hasProjectLock onInstructionSaved={resource => setOverview(current => {
+      {(overview?.agentId === selected || plugins?.loadUserPlugins || importView) && <ManagedResources onMcpSaved={() => {
+        overviewRequests.delete(selected)
+        setMcpRevision(value => value + 1)
+      }} autoImports={importView} showLockIndicators hasProjectLock onInstructionSaved={resource => setOverview(current => {
         if (!current) return current
         const resources = current.resources.map(item => item.id === resource.id ? resource : item)
         overviewRequests.set(selected, Promise.resolve({ ok: true, value: resources }))

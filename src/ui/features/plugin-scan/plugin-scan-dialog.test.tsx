@@ -53,7 +53,7 @@ it('New 与 Unavailable 互斥选择，全选只处理当前类型，确认后�
   find(render(), e => e.props.children === 'pluginScan.start')!.props.onClick(); await tick()
   expect(checkbox('Gone')!.props.disabled).toBe(true)
   expect(checkbox('Readonly')).toBeUndefined()
-  expect(find(render(), e => e.props.title === 'pluginRemoval.unavailableHint')).toBeDefined()
+  expect(find(render(), e => e.props.status === 'unavailable' && e.props.hint === 'pluginRemoval.unavailableHint')).toBeDefined()
   checkbox('pluginScan.selectAll')!.props.onChange({ target: { checked: false } })
   expect(checkbox('Gone')!.props.disabled).toBe(false)
   checkbox('Gone')!.props.onChange({ target: { checked: true } })

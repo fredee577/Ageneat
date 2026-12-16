@@ -549,7 +549,6 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 
 .modal-native-instruction:focus { outline: none; }
 
-.instruction-origin.is-not-in-library { color: var(--danger); }
 
 .resource-link-indicator { display: inline-block; width: 12px; height: 12px; margin-left: 5px; vertical-align: middle; background: var(--foreground-muted); mask: no-repeat center / contain; -webkit-mask: no-repeat center / contain; }
 
@@ -658,7 +657,6 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 
 .projects-overview-resource.is-read-only { color: var(--foreground-placeholder); }
 .projects-overview-resource.is-read-only .resource-preview-trigger { color: inherit; }
-.resource-read-only-label { color: inherit; }
 
 .editable-detail-field { position: relative; min-height: 24px; min-width: 0; white-space: pre-wrap; }
 .editable-detail-field__content { display: flex; min-height: 24px; align-items: center; max-width: 100%; }
@@ -684,6 +682,12 @@ button.reversible-remove.is-removed:disabled { cursor: not-allowed; }
 .resource-preview-card__preset-group li { margin: 6px 0; overflow-wrap: anywhere; }
 
 
+.resource-status--success { color: #00b878; }
+.resource-status--warning { color: #f57000; }
+.resource-status--danger { color: #ff252f; }
+.resource-status--muted { color: var(--foreground-muted); }
+.resource-status[tabindex] { cursor: help; }
+.reversible-remove.is-removed .resource-status { color: inherit; }
 span.resource-status-label { display: inline-block; line-height: 14px; font-size: 10px; margin-left: 5px; white-space: nowrap; }
 
 .instruction-editor__toolbar { display: flex; gap: 4px; position: absolute; top: 8px; right: 8px; z-index: 2; }

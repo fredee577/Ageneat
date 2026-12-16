@@ -8,7 +8,7 @@ import { libraryPreview, nativeInstructionPreview } from '../../application/reso
 import { EditableDetailField } from './editable-detail-field'
 import { ReversibleRemove } from './reversible-remove'
 import { EditResourcePreview } from './resource-preview-card'
-import { ResourceStatus } from './configuration-resource-row'
+import { ResourceStatus } from './resource-status'
 import { Button } from './button'
 
 import { estimateTokensFromBytes } from '../../domain/token-estimate'
